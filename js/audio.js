@@ -7,8 +7,13 @@ const ramp = (x, a, b) => clamp((x - a) / (b - a));
 const set = (p, value, t, tau = .035) => p.setTargetAtTime(value, t, tau);
 const live = c => c && !c.retired && !c.out && c.state !== 'garage';
 const params = new URLSearchParams(globalThis.location?.search);
-const variant = params.get('motor') || 'd';
-const options = { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
+const variant = params.get('motor') || 'real';
+const real = variant === 'real';        // V8 grabado; si la muestra no carga, suena la síntesis de 2012
+const classic = real || variant === '2012';
+const grave = classic || variant === 'grave';
+const v8 = variant === 'v8';
+const racing = v8 || variant === 'v6';
+const options = grave ? { org: 1, low: 1, grave, v8: classic, classic } : racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
 
 function gain(ctx, bus, value = 0) {
   const g = ctx.createGain();
@@ -98,6 +103,7 @@ function revs(c, lights, t, launch = 0) {
   if (c.pitPhase === 'stop' || (c.v < .5 && !c.throttle)) return 4000;
   const rpm = clamp(c.rpm || 4800, 3600, 12800);
   const floor = gearFloor[Math.round(c.gear)] ?? 7000;
+  if (classic && rpm < 7000) return 3600 + (rpm - 3600) * (floor - 3600) / 3400;
   return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
 }
 
@@ -194,7 +200,14 @@ export class EngineAudio {
     comp.knee.value = 6;
     comp.attack.value = .002;
     comp.release.value = .11;
-    comp.connect(ctx.destination);
+    // Varias ruedas, un choque y piezas rotas pueden coincidir durante el ataque
+    // del compresor. Dejar la mezcla lineal hasta .68 y redondear solo esos picos.
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const x = i / 1024 - 1;
+      return Math.abs(x) <= .68 ? x : Math.sign(x) * (.68 + .27 * Math.tanh((Math.abs(x) - .68) / .27));
+    });
+    comp.connect(limiter).connect(ctx.destination);
     this.master = gain(ctx, comp);
     this.scene = gain(ctx, this.master);
     this.track = gain(ctx, this.scene, 1);
@@ -202,8 +215,16 @@ export class EngineAudio {
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
     this.ignition = gain(ctx, this.air, 1);
-    this.motor = gain(ctx, this.ignition, 1);
-    this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), .55);
+    this.exhaustBus = grave && !real ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition;
+    this.motor = gain(ctx, this.exhaustBus, 1);
+    // El escape grabado aporta el timbre. Reservar la sintesis para el pulso del bloque.
+    const block = classic ? filter(ctx, this.motor, 'lowpass', 285) : this.motor;
+    this.dsp = gain(ctx, filter(ctx, block, 'highpass', 32), classic ? .61 : grave ? .78 : .55);
+    if (real) {
+      // Tras el casco llega más vibración que aire: refuerzo grave a bordo y menos fuera.
+      this.weight = filter(ctx, this.motor, 'lowshelf', 170);
+      this.recorded = gain(ctx, this.weight, 1);
+    }
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
     this.createTrack();
@@ -226,10 +247,22 @@ export class EngineAudio {
       sp.connect(this.dsp);
     };
     if (!ctx.audioWorklet) return fallback();
-    const timeout = setTimeout(fallback, 1500);
+    const timeout = setTimeout(fallback, real ? 6000 : 1500);
     try {
       await ctx.audioWorklet.addModule(new URL('./v6worklet.js', import.meta.url));
       if (this.v6) return;
+      if (real) try {
+        const bank = (await sample(ctx, 'v8', false)).getChannelData(0);
+        if (this.v6) return;
+        const engine = (bus, seed, channels) => {
+          const n = new AudioWorkletNode(ctx, 'v8', { outputChannelCount: [channels], processorOptions: { bank, seed } });
+          n.connect(bus);
+          return n;
+        };
+        this.v6 = engine(this.recorded, 1, 2);
+        this.rivals.forEach((v, i) => { v.engine = engine(v.lp, i + 2, 1); });
+        return;
+      } catch (e) { console.warn('Motor sin grabación', e); }
       const node = new AudioWorkletNode(ctx, 'v6', { outputChannelCount: [1], processorOptions: options });
       node.connect(this.dsp);
       this.v6 = node;
@@ -246,7 +279,7 @@ export class EngineAudio {
         if (bus) this.layers[name] = loop(ctx, bus, b);
       } catch (e) { console.warn('Audio sin ' + name, e); }
     };
-    await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
+    if (!real) await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
     if (this.buffers.escape) {
       this.rivals.forEach((v, i) => {
         v.exhaust = loop(ctx, v.lp, this.buffers.escape, this.buffers.escape.duration * (.15 + .21 * i));
@@ -282,7 +315,8 @@ export class EngineAudio {
 
   tone(bus, type = 'sine') {
     const ctx = this.ctx, osc = ctx.createOscillator(), g = gain(ctx, bus);
-    osc.type = type;
+    if (typeof type === 'string') osc.type = type;
+    else osc.setPeriodicWave(type);
     osc.connect(g);
     osc.start();
     return { level: g.gain, freq: osc.frequency };
@@ -299,13 +333,17 @@ export class EngineAudio {
     this.radio = filter(ctx, filter(ctx, this.master, 'lowpass', 3100), 'highpass', 390);
     this.static = this.band(this.radio, 1670, 1.4);
     this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.scene, hz, 2.4, this.low), hz, next: 0 }));
+    // Un impulso por vuelta de una rueda con un plano. Los armónicos se
+    // siguen oyendo cuando la frecuencia de rotación cae por debajo de 20 Hz.
+    const harmonics = Float32Array.from({ length: 16 }, (_, i) => i ? Math.exp(-i * .17) : 0);
+    const flat = ctx.createPeriodicWave(harmonics, new Float32Array(harmonics.length));
     this.tyres = [-1, 1].map(side => {
       const p = stereo(ctx, this.car);
       if (p.pan) p.pan.value = side * .56;
       return {
         skid: this.band(p, 1050, 12), lock: this.band(p, 1850, 25),
         grit: this.band(p, 930, .9, this.low), kerb: this.tone(p, 'triangle'),
-        spray: this.band(p, 4200, .8),
+        spray: this.band(p, 4200, .8), flat: this.tone(p, flat), bus: p,
       };
     });
     this.walls = [1, -1].map(side => {
@@ -389,19 +427,19 @@ export class EngineAudio {
         set(ignition, 1, this.cut, .016);
       } else this.blip = t + .148;
       this.hit(this.car, t, up ? .35 : .23, .12, 144, 48);
-      this.hit(this.car, t, .24, .12, 1250, 370, true);
+      this.hit(this.car, t, classic ? .09 : .24, .12, 1250, 370, true);
     }
-    if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, .22, .42, 4600, 1100, true);
+    if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, classic ? .07 : .22, .42, 4600, 1100, true);
     this.prevGas = throttle;
     this.prevGear = gear;
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
-    const gas = Math.max(throttle, .49 * blip);
-    const rpm = Math.min(15000, revs(c, lights, t, launch) + 780 * blip);
+    const gas = Math.max(throttle, real ? .5 * blip : classic ? .11 * blip * blip : .49 * blip);
+    const rpm = Math.min(15000, revs(c, lights, t, launch) + (real ? 420 : classic ? 230 : 780) * blip);
     // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
     const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
       const p = this.v6.parameters;
-      set(p.get('rpm'), pitch, t, .013);
+      set(p.get('rpm'), pitch, t, classic ? .026 : .013);
       set(p.get('load'), gas, t, .016);
       const gate = p.get('cut');
       if (this.gated !== cut) {
@@ -411,24 +449,34 @@ export class EngineAudio {
         if (cut) set(gate, 0, this.cut, .004);
       }
     } else if (this.v6) Object.assign(this.v6, { rpm: pitch, load: gas, cut: +cut });
+    if (this.weight) set(this.weight.gain, onboard ? 3.5 : 1, t);
+    else if (classic) set(this.exhaustBus.frequency, (onboard ? 1350 : 2500) + gas * 1300, t);
     set(this.motor.gain, .85 + .15 * gas, t, .015);
     const mid = ramp(rpm, 5100, 8600), high = ramp(rpm, 8200, 12400);
     const layer = (name, base, level) => {
       const l = this.layers[name];
       if (!l) return;
-      set(l.rate, clamp(pitch / base, .38, 2.8), t, .013);
-      set(l.level, level, t, .024);
+      const ratio = classic ? (base >= 8000 ? .9 : 1.35) : grave ? (base >= 8000 ? .5 : 1) : v8 ? (base >= 8000 ? .9 : 1.35) : 1;
+      set(l.rate, clamp(pitch / base * ratio, .25, 2.8), t, classic ? .026 : .013);
+      const weight = classic ? (base >= 10000 ? 1.03 : base === 8000 ? .74 : 1.25) : grave && base >= 8000 ? .48 : 1;
+      set(l.level, level * weight, t, classic ? .045 : .024);
     };
-    // 67 y 85 Hz siguen al cigüeñal. A 400, 500 y 560 Hz seguimos las tres explosiones por vuelta.
+    // Afinar el escape a una bancada (1.35 x 4 / 3 / 2) para seguir el giro del motor.
+    // V8: el motor gira un 35 % por encima del V6 y hay cuatro encendidos por vuelta.
+    // V6: 67 y 85 Hz siguen al cigüeñal. A 400, 500 y 560 Hz seguimos las tres explosiones por vuelta.
     layer('bloque', 4020, (.52 - .27 * gas) * (1 - mid));
-    layer('admision', 5100, (.16 + .14 * (1 - gas)) * (1 - .86 * high) * (onboard ? 1 : .65));
+    const intake = classic ? (.39 - .23 * gas) * (1 - .38 * high) : (.16 + .14 * (1 - gas)) * (1 - .86 * high);
+    layer('admision', 5100, intake * (onboard ? 1 : .65));
     layer('gas', 8000, (.25 + .50 * gas) * Math.sqrt(1 - high) * (.24 + .76 * mid));
     layer('escape', 10000, Math.sqrt(mid) * (.19 + .27 * gas) * (1 - .78 * high));
     layer('recta', 11200, Math.sqrt(high) * (.16 + .42 * gas) * (onboard ? .85 : 1.1));
     set(this.turbo.freq, (2350 + rpm * .21) * doppler, t, .12);
-    set(this.turbo.level, .085 * gas, t);
+    set(this.turbo.level, v8 || grave ? 0 : .085 * gas, t);
+    const assist = c.ersMode === 'boost' && (c.ers ?? 1) > 0;
+    const charge = c.ersMode === 'charge' && (c.ers ?? 0) < 1;
+    const recovery = Math.max(brake, charge ? .52 * (1 - .5 * gas) : 0);
     set(this.ers.freq, (790 + speed * 23) * doppler, t);
-    set(this.ers.level, ramp(speed, 6, 18) * (.003 * gas + .017 * brake), t);
+    set(this.ers.level, real || c.inPit ? 0 : ramp(speed, 6, 18) * ((assist ? .011 : .003) * gas + .017 * recovery), t);
   }
 
   play(name, t, level, pan = 0, rate = 1, duration, offset = 0, bus = this.scene) {
@@ -539,6 +587,11 @@ export class EngineAudio {
       const a = space(e.car, root, camera);
       if (!mine && a.dist > 85) continue;
       const level = mine ? 1 : .6 / (1 + a.dist / 18);
+      if (e.type === 'puncture' && mine) {
+        const side = this.tyres[e.wheel & 1].bus;
+        this.hit(side, t, .59, .25, 167, 47);
+        this.hit(side, t, .75, .88, 4100, 670, true);
+      }
       if (e.type === 'overtake' && (!e.how || e.how === 'pista') && (mine || !onboard)) this.reaction(t, 'pass', onboard);
       if (e.type === 'contact' && t >= this.nextCrash) {
         this.nextCrash = t + .12;
@@ -569,10 +622,15 @@ export class EngineAudio {
       const water = clamp(c.inPit ? wet : (c.w?.[side]?.water ?? wet));
       set(b.spray.level, Math.sqrt(water) * ramp(v, 0, 76) * .165, t, .075);
       set(b.spray.freq, 2700 + v * 20 + water * 580, t, .11);
-      let skid = 0, lock = 0, kerb = 0, grit = 0;
+      let skid = 0, lock = 0, kerb = 0, grit = 0, flat = 0, omega = 0;
       for (let j = side; j < 4; j += 2) {
         const w = c.w?.[j], load = clamp((w?.load ?? 2100) / 2100);
         const slip = Math.abs(w?.slip ?? 0), angle = Math.abs(w?.ang ?? c.beta ?? 0);
+        const damage = w?.puncture ? 1 : clamp((w?.flat ?? 0) * 2.4) * load;
+        if (damage > flat) {
+          flat = damage;
+          omega = Math.abs(w?.omega ?? v / .36);
+        }
         const ratio = Math.hypot(slip / .105, angle / (j < 2 ? .077 : .083));
         const surface = w?.surf ?? (Math.abs(c.d || 0) > 10.6 && !c.inPit ? 1 : -1);
         const scrub = ramp(ratio, .78, 1.65) * load;
@@ -596,6 +654,8 @@ export class EngineAudio {
       set(b.grit.rate, .5 + v * .014, t);
       set(b.kerb.freq, clamp(v / .52, 25, 210) * doppler, t);
       set(b.kerb.level, speed * kerb * .19, t, .009);
+      set(b.flat.freq, clamp(omega / (2 * Math.PI), 1, 63) * doppler, t);
+      set(b.flat.level, flat * .31 * ramp(omega, 6, 38), t);
     }
     const stones = this.layers.grava;
     if (stones) {
@@ -635,6 +695,17 @@ export class EngineAudio {
       set(v.level, level * (onboard ? .102 : .29) * (.55 + .45 * gas), t);
       set(v.freq, 800 + 4500 / (1 + a.dist / 28), t);
       if (v.p.pan) set(v.p.pan, a.pan, t);
+      if (v.engine) {
+        const p = v.engine.parameters;
+        set(p.get('rpm'), clamp(hz * 40, 1000, 16000), t, .018);
+        set(p.get('load'), gas, t, .03);
+        set(p.get('cut'), 0, t, .004);
+        set(v.bank.level, 0, t);
+        set(v.body.level, 0, t);
+        set(v.level, level * (onboard ? .3 : .85), t);
+        set(v.freq, 1100 + 9500 / (1 + a.dist / 34), t);
+        continue;
+      }
       set(v.bank.freq, hz, t, .018);
       set(v.body.freq, hz * .668, t, .018);
       if (v.exhaust) {
@@ -644,7 +715,10 @@ export class EngineAudio {
       set(v.bank.level, (v.exhaust ? .21 : .53) + gas * .22, t);
       set(v.body.level, .42, t);
     }
-    for (const v of this.rivals) if (!v.c) set(v.level, 0, t);
+    for (const v of this.rivals) if (!v.c) {
+      set(v.level, 0, t);
+      if (v.engine) set(v.engine.parameters.get('cut'), 1, t, .05);
+    }
   }
 
   ambience(sim, t, onboard, fixed, v, s) {
@@ -704,7 +778,7 @@ export class EngineAudio {
     const doppler = fixed ? a.doppler : 1;
     const distance = fixed ? 1 / (1 + a.dist / 40) : 1;
     const volume = onboard ? 1 : fixed ? 1.26 * distance : cam === 'heli' ? .54 : .87;
-    const hz = cam === 'cockpit' ? 5400 : cam === 'nose' ? 4200 : cam === 'heli' ? 3200 : 8900;
+    const hz = cam === 'cockpit' ? (real ? 7600 : 5400) : real && fixed ? 14000 : cam === 'nose' ? 4200 : cam === 'heli' ? 3200 : 8900;
     set(this.air.frequency, hz * (.29 + .71 * distance), t, .06);
     set(this.car.gain, volume, t, .052);
     if (this.pan.pan) set(this.pan.pan, fixed ? a.pan : 0, t);
