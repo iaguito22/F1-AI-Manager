@@ -46,7 +46,7 @@ export function buildForest(nat, ctx, renderer) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = c[0] - half + 30 + (i + 0.1 + 0.8 * r()) * sp0, z = c[1] - half + 30 + (j + 0.1 + 0.8 * r()) * sp0, q = r(), d = dAt(x, z); if (d <= 0) continue; const thin = P.farThin ? 1 - P.farThin * sstep(1200, 2400, Math.hypot(x - c[0], z - c[1])) : 1; if (q > d * thin * (F.max ?? 0.95)) continue;
     const k = Math.round((z - c[1] + half) / cell) * n + Math.round((x - c[0] + half) / cell), y = Y(x, z), e = E[k], w = F.mix(x, z, y, d, { e, flow: g.flow[k], n: noise2(x / 140, z / 140, 21), r }); let t = 0; for (const s in w) t += w[s]; if (t <= 0) continue; let u = r() * t, nm = null; for (const s in w) { u -= w[s]; if (u <= 0) { nm = s; break; } } if (!nm) continue;
-    if (e < 9 && kinds[byName[nm][0]].R > 3.2 && r() < 0.7) continue; if (ctx.occ.some((o) => Math.hypot(o.x - x, o.z - z) < o.r)) continue;
+    if (e < 9 && kinds[byName[nm][0]].R > 3.2 && r() < 0.7) continue; if (ctx.occ.some((o) => Math.hypot(o.x - x, o.z - z) < o.r) || nat.waterY && y < nat.waterY(x, z) + 0.6) continue;
     const vs = byName[nm], ed = d < 0.5 ? 0.84 : 1, ht = clamp(1 - sstep(F.treeline - 160, F.treeline + 40, y) * 0.55, 0.3, 1); px.push(x); py.push(y); pz.push(z); ps.push((0.72 + 0.5 * Math.pow(r(), 0.8)) * ed * ht); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); mix[nm] = (mix[nm] || 0) + 1;
   }
   for (const t of nat.extraTrees || []) { const vs = byName[t[2]]; if (!vs) continue; px.push(t[0]); py.push(Y(t[0], t[1])); pz.push(t[1]); ps.push(t[3] || 1); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); }

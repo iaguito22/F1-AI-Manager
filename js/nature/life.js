@@ -2,32 +2,10 @@
 import * as THREE from 'three';
 import { SHARED, noiseTex } from './terrainMat.js';
 import { rng, clamp } from './noise.js';
+import { addCrowd } from '../world/crowd.js';
 
-const mrg = (list) => { const p = [], n = [], c = [], ix = []; for (const [g, id, dy = 0] of list) { const b = p.length / 3, q = g.index ? g : g; const P = q.attributes.position, N = q.attributes.normal; for (let k = 0; k < P.count; k++) { p.push(P.getX(k), P.getY(k) + dy, P.getZ(k)); n.push(N.getX(k), N.getY(k), N.getZ(k)); c.push(id); } if (q.index) for (let k = 0; k < q.index.count; k++) ix.push(b + q.index.getX(k)); else for (let k = 0; k < P.count; k++) ix.push(b + k); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(c, 1)); g.setIndex(ix); return g; };
-const box = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
-let personG = null;
-function person() {   // partes: 0 pantalón, 1 camiseta, 2 piel, 3 pelo o gorra, 4 brazos (se levantan)
-  if (personG) return personG; const cy = (r0, r1, h, x, y, z, n = 6) => { const g = new THREE.CylinderGeometry(r1, r0, h, n); g.translate(x, y + h / 2, z); return g; }, hd = new THREE.SphereGeometry(0.115, 8, 6); hd.translate(0, 1.6, 0); const hr = new THREE.SphereGeometry(0.125, 8, 4, 0, 6.29, 0, 1.5); hr.translate(0, 1.62, -0.01);
-  personG = mrg([[cy(0.07, 0.09, 0.8, -0.1, 0, 0, 5), 0], [cy(0.07, 0.09, 0.8, 0.1, 0, 0, 5), 0], [cy(0.17, 0.21, 0.62, 0, 0.8, 0, 7), 1], [hd, 2], [hr, 3], [cy(0.05, 0.06, 0.3, -0.25, 1.1, 0, 5), 4], [cy(0.05, 0.06, 0.3, 0.25, 1.1, 0, 5), 4], [cy(0.04, 0.05, 0.32, -0.27, 0.78, 0, 5), 5], [cy(0.04, 0.05, 0.32, 0.27, 0.78, 0, 5), 5]]); return personG;
-}
-const COLS = [[0.55, 0.03, 0.03], [0.02, 0.09, 0.4], [0.7, 0.68, 0.62], [0.03, 0.035, 0.04], [0.65, 0.3, 0.01], [0.02, 0.3, 0.22], [0.6, 0.5, 0.05], [0.35, 0.05, 0.3], [0.1, 0.25, 0.5], [0.45, 0.42, 0.38]];
-let crowdM = null;
-function crowdMat() {
-  if (crowdM) return crowdM; const m = crowdM = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const V = `attribute float aPart; attribute vec4 aS; varying vec3 vCol; uniform float uTime; vec3 pal(float k) { ${COLS.map((c, i) => `if (k < ${i + 1}.0) return vec3(${c.join(',')});`).join(' ')} return vec3(0.5); }`;
-  m.onBeforeCompile = (sh) => { sh.uniforms.uTime = SHARED.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + V).replace('#include <begin_vertex>', `#include <begin_vertex>
-      { float t = uTime * (2.2 + aS.y * 2.0) + aS.x * 40.0, ex = smoothstep(0.55, 0.75, sin(uTime * 0.23 + aS.z * 6.28) * 0.5 + 0.5 * aS.y); float hop = abs(sin(t)) * ex; transformed.y += hop * 0.13;
-        if (aPart > 3.5) { float s = sign(position.x), up = ex * (0.6 + 0.4 * sin(t * 1.7 + s)) + step(0.86, aS.w); up = clamp(up, 0.0, 1.0); vec3 q = transformed - vec3(s * 0.22, 1.4 + hop * 0.13, 0.0); float a = up * 2.7; float c = cos(a), n = sin(a); q = vec3(q.x + s * up * 0.05, c * q.y - n * q.z, n * q.y + c * q.z); transformed = q + vec3(s * 0.22, 1.4 + hop * 0.13, 0.0); }
-        if (aPart < 0.5) transformed.y = max(transformed.y, position.y);
-        vCol = aPart < 0.5 ? mix(vec3(0.03, 0.04, 0.08), vec3(0.2, 0.17, 0.13), step(0.6, fract(aS.x * 7.7))) : aPart < 1.5 || (aPart > 3.5 && aPart < 4.5) ? pal(floor(aS.z * 10.0)) : aPart < 2.5 || aPart > 4.5 ? mix(vec3(0.55, 0.33, 0.22), vec3(0.16, 0.08, 0.05), aS.y * aS.y) : fract(aS.w * 3.0) < 0.5 ? pal(floor(aS.w * 10.0)) : mix(vec3(0.02, 0.013, 0.01), vec3(0.25, 0.15, 0.06), fract(aS.w * 9.0)); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol;').replace('#include <map_fragment>', 'diffuseColor.rgb = vCol;'); };
-  m.customProgramCacheKey = () => 'nat-gente'; return m;
-}
 // list: [x, y, z, rumbo, escala?]; una malla por sitio
-export function crowd(group, list, seed = 1, far = 420) {
-  if (!list.length) return null; const r = rng(seed), im = new THREE.InstancedMesh(person().clone(), crowdMat(), list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), a = new Float32Array(list.length * 4);
-  list.forEach((p, k) => { const s = (p[4] || 1) * (0.92 + r() * 0.16); m.compose(new THREE.Vector3(p[0], p[1], p[2]), q.setFromAxisAngle(U, p[3] + (r() - 0.5) * 0.6), new THREE.Vector3(s, s, s)); im.setMatrixAt(k, m); for (let e = 0; e < 4; e++) a[k * 4 + e] = r(); }); im.geometry.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); im.computeBoundingSphere(); im.castShadow = list.length < 400; im.receiveShadow = true; im.userData.noOcclude = true; im.userData.far = far; group.add(im); return im;
-}
+export function crowd(group, list, seed = 1) { return addCrowd(group, list.map((p) => ({ p: [p[0], p[1], p[2]], yaw: p[3] })), { seed, fans: 0.6 }); }
 // banderas: list [x, y, z (pie del mástil), alto, ancho de tela, c1, c2, c3, tipo]  tipo 0 franjas verticales, 1 horizontales, 2 cruz, 3 bandera larga vertical
 export function flags(group, list, wind) {
   if (!list.length) return; const g = new THREE.PlaneGeometry(1, 1, 14, 5); g.translate(0.5, 0, 0); const N = list.length, A = new Float32Array(N * 4), B = new Float32Array(N * 4), c1 = new Float32Array(N * 3), c2 = new Float32Array(N * 3), c3 = new Float32Array(N * 3); const gg = new THREE.InstancedBufferGeometry(); gg.index = g.index; for (const k in g.attributes) gg.setAttribute(k, g.attributes[k]);

@@ -53,7 +53,7 @@ function build(nat, ctx) {
   nat.edge = edgeMap(nat, nat.terrain); 
   { const g = nat.relief.near, c = nat.relief.c; nat.edgeRaw = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.edge[j * g.n + i]; }; }
   const SC = SCENES[nat.id]; SC?.design(nat, ctx); nat.group.name = 'decorado'; scene.add(nat.group); if (SC) { nat.mats.kit = kitMaterial(nat.kit); SC.decorate(nat, ctx, nat.mats.kit); flags(nat.group, nat.flagList); smoke(nat.group, nat.smokes); } paintWear(nat); mark('decorado');
-  nat.blocked = (x, z) => (nat.blockR || []).some((b) => Math.hypot(x - b[0], z - b[1]) < b[2]);
+  nat.blocked = (x, z) => (nat.blockR || []).some((b) => Math.hypot(x - b[0], z - b[1]) < b[2]) || (!!nat.waterY && world.meshY(x, z) < nat.waterY(x, z) + 0.15);
   nat.dens = densityMap(nat, nat.relief.near, nat.edge); nat.densF = densityMap(nat, nat.relief.far, null); mark('densidad');
   paintControls(nat, world.sunDir); mark('luces');
   { const g = nat.relief.near, c = nat.relief.c; nat.shadeY = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.ray[j * g.n + i]; }; }

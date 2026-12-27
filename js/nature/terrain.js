@@ -3,10 +3,17 @@
 import * as THREE from 'three';
 import { between } from '../track.js';
 import { reliefSampler, bilinear } from './relief.js';
-import { clamp, sstep, lerp, noise2, fbm } from './noise.js';
+import { clamp, sstep, lerp, noise2, fbm, curve } from './noise.js';
+
+// cauce: el fondo baja siempre aguas abajo (la erosión y los taludes de la pista no pueden dejarlo embalsado)
+function riverBed(R, H) {
+  const cv = new THREE.CatmullRomCurve3(R.pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), n = Math.round(cv.getLength() / 6), C = 60, grid = new Map(), a = new THREE.Vector3(), t = new THREE.Vector3(); let lv = 1e9;
+  for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); let m = 1e9; for (let d = -9; d <= 9; d += 3) m = Math.min(m, H(a.x - t.z * d, a.z + t.x * d)); lv = Math.min(lv - 0.02, m); const p = [a.x, a.z, lv, curve(R.wid, k / n) * 1.1]; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = (Math.floor(a.x / C) + i) * 100003 + Math.floor(a.z / C) + j; let l = grid.get(q); if (!l) grid.set(q, l = []); l.push(p); } }
+  return (x, z) => { const l = grid.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) return 1e9; let b = 1e9; for (const p of l) { const d = Math.max(0, Math.hypot(x - p[0], z - p[1]) - p[3]), v = p[2] + d * (R.bank ?? 1.5) + (R.bank ? 0 : 0.02 * d * d); if (v < b) b = v; } return b; };
+}
 
 export function fitTrack(T, relief, plan) {
-  const H = reliefSampler(relief), STEP = 4, M = Math.floor(T.L / STEP), P = [0, 0, 0];
+  const H0 = reliefSampler(relief), bed = plan.river ? riverBed(plan.river, H0) : null, H = bed ? (x, z) => Math.min(H0(x, z), bed(x, z)) : H0, STEP = 4, M = Math.floor(T.L / STEP), P = [0, 0, 0];
   const via = plan.viaducts || [], S = [];
   const padA = T.wrap(T.pit.boxes[0].s - 95), padB = T.wrap(T.pit.boxes[10].s + 115);
   for (let k = 0; k < M; k++) {
@@ -38,6 +45,7 @@ export function fitTrack(T, relief, plan) {
     info.e = e; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
     let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
     if (near.v > 0) { const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
+    if (bed && e > flat + 1.5) { const b = bed(x, z); if (b < h) h = lerp(h, b, sstep(1.5, 5, e - flat)); }
     if (e < 0) return base - 0.55 * sstep(0, 1.3, -e);
     if (e < flat) return base - 0.28 * sstep(0.5, 3, e);
     const q = e - flat; if (q < 9) { h = lerp(base - (flat ? 0.28 : 0), h, sstep(1.0, 9, q)); h -= 0.55 * Math.exp(-((q - 3.4) ** 2) / 1.6) * (plan.ditch ?? 1); }

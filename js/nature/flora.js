@@ -139,11 +139,11 @@ export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
         vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl, -1.3).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 1.3);
         if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.10) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
         vec3 a = texture(tFA, uvl, -0.7).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75);
-        diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
+        ${cover ? 'if (vT.w > 0.5) a *= vec3(1.5, 1.42, 1.25);' : ''} diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vT.w > 0.5 ? 0.62 : 0.92;')
       .replace('#include <normal_fragment_maps>', `{ vec3 n0 = normalize(vNormal); vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, n0), q0p = cross(n0, q0); vec3 Tn = q1p * s0.x + q0p * s1.x, Bn = q1p * s0.y + q0p * s1.y; float dt = max(dot(Tn, Tn), dot(Bn, Bn)); float sc = dt == 0.0 ? 0.0 : inversesqrt(dt);
         normal = normalize(n0 * (vT.w > 0.5 ? 1.1 : 1.0) + (Tn * gNT.x - Bn * gNT.y) * sc * (vT.w > 0.5 ? 0.6 : 1.0)); }`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vT.y; reflectedLight.indirectSpecular *= vT.y * vT.y; if (vT.w > 0.5) reflectedLight.directDiffuse *= 0.45 + 0.55 * vT.y;');
+      .replace('#include <aomap_fragment>', `{ float ao = ${cover ? 'mix(vT.y, 1.0, 0.55 * step(0.5, vT.w))' : 'vT.y'}; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; if (vT.w > 0.5) reflectedLight.directDiffuse *= 0.45 + 0.55 * ao; }`);
   };
   m.customProgramCacheKey = () => 'nat-flora' + cover;
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });

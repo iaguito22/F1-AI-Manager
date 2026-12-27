@@ -4,7 +4,7 @@ import { SHARED, noiseTex } from './terrainMat.js';
 import { curve, clamp, sstep } from './noise.js';
 
 export function waterMaterial({ deep = [0.015, 0.06, 0.07], shallow = [0.10, 0.26, 0.25], lake = false, wave = 1 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0, transparent: !lake, depthWrite: lake }); m.defines = { ...m.defines, NO_WET: '' };
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 0, transparent: !lake, depthWrite: true }); m.defines = { ...m.defines, NO_WET: '' };
   const u = { tNoise: { value: noiseTex() }, uTime: SHARED.uTime, uDeep: { value: new THREE.Vector3(...deep) }, uShal: { value: new THREE.Vector3(...shallow) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aW; varying vec4 vW; varying vec3 vP; varying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = aW; vP = position; vF = uv;');
@@ -22,9 +22,15 @@ export function waterMaterial({ deep = [0.015, 0.06, 0.07], shallow = [0.10, 0.2
 export function river(R, Y, { depth = 0.7, extra = 1.25, mat }) {
   const cv = new THREE.CatmullRomCurve3(R.pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), L = cv.getLength(), n = Math.round(L / 5), pos = [], uv = [], w4 = [], ix = [], a = new THREE.Vector3(), t = new THREE.Vector3(), ys = [];
   for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); let m = 1e9; cv.getTangentAt(k / n, t); for (let d = -6; d <= 6; d += 3) m = Math.min(m, Y(a.x - t.z * d, a.z + t.x * d)); ys.push(m + depth); } for (let k = n - 1; k >= 0; k--) ys[k] = Math.max(ys[k], ys[k + 1] + 0.004); const y2 = ys.map((_, k) => { let s = 0, c = 0; for (let q = -2; q <= 2; q++) if (ys[k + q] != null) { s += ys[k + q]; c++; } return s / c; }), C = 6;
-  for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); const w = curve(R.wid, k / n) * extra, sl = clamp((y2[Math.max(0, k - 1)] - y2[Math.min(n, k + 1)]) / 10); for (let q = 0; q <= C; q++) { const d = (q / C - 0.5) * 2 * w; pos.push(a.x - t.z * d, y2[k], a.z + t.x * d); uv.push(d, k * L / n); w4.push(0, clamp(sl * 2.2), q / C * 2 - 1, 0); if (k && q) { const b = k * (C + 1) + q, c = b - C - 1; ix.push(c - 1, b - 1, c, c, b - 1, b); } } }
+  // cada orilla llega hasta donde el terreno asoma por encima del agua (en las pozas el río se ensancha solo)
+  const WD = [[], []]; for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); const w = curve(R.wid, k / n) * extra; for (const e of [0, 1]) { const sg = e ? 1 : -1; let d = w * 0.6; while (d < w * 3.2 + 14 && Y(a.x - t.z * d * sg, a.z + t.x * d * sg) < y2[k] + 0.25) d += 1.5; WD[e].push(Math.max(w * 0.6, d + 1)); } }
+  const W2 = WD.map((l) => l.map((_, k) => { let m = 0; for (let q = -2; q <= 2; q++) m = Math.max(m, l[clamp(k + q, 0, n)]); return m; })).map((l) => l.map((_, k) => { let s = 0; for (let q = -2; q <= 2; q++) s += l[clamp(k + q, 0, n)]; return s / 5; }));
+  for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); const sl = clamp((y2[Math.max(0, k - 1)] - y2[Math.min(n, k + 1)]) / 10); for (let q = 0; q <= C; q++) { const f = (q / C - 0.5) * 2, d = f * (f < 0 ? W2[0][k] : W2[1][k]); pos.push(a.x - t.z * d, y2[k], a.z + t.x * d); uv.push(d, k * L / n); w4.push(0, clamp(sl * 2.2), f, 0); if (k && q) { const b = k * (C + 1) + q, c = b - C - 1; ix.push(c - 1, b - 1, c, c, b - 1, b); } } }
+  // altura del agua en un punto (−∞ si no hay): para no plantar nada debajo
+  const gw = new Map(); for (let k = 0; k <= n; k += 2) { cv.getPointAt(k / n, a); const w = Math.max(W2[0][k], W2[1][k]) + 3, p = [a.x, a.z, y2[k], w * w]; for (let i = Math.floor((a.x - w) / 40); i <= Math.floor((a.x + w) / 40); i++) for (let j = Math.floor((a.z - w) / 40); j <= Math.floor((a.z + w) / 40); j++) { const q = i * 100003 + j; let l = gw.get(q); if (!l) gw.set(q, l = []); l.push(p); } }
+  const level = (x, z) => { const l = gw.get(Math.floor(x / 40) * 100003 + Math.floor(z / 40)); let m = -1e9; if (l) for (const p of l) if (p[2] > m && (x - p[0]) ** 2 + (z - p[1]) ** 2 < p[3]) m = p[2]; return m; };
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(w4, 4)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]]; g.setIndex(ix); g.computeVertexNormals(); }
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = 1; m.userData.noOcclude = true; return { mesh: m, curve: cv, len: L, y: (f) => y2[Math.round(clamp(f) * n)] };
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = 1; m.userData.noOcclude = true; return { mesh: m, curve: cv, len: L, y: (f) => y2[Math.round(clamp(f) * n)], level };
 }
 // lago: rejilla con la profundidad en cada vértice (orilla clara, centro oscuro)
 export function lake(H, level, x0, x1, z0, z1, step, mat) {

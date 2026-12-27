@@ -1,6 +1,6 @@
 // Monte Alto: viaductos sobre la garganta, río del glaciar y lago, pueblo alpino con iglesia, teleférico, refugio y afición.
 import * as THREE from 'three';
-import { rng, clamp } from './noise.js';
+import { rng, clamp, polyDist } from './noise.js';
 import { RIVERS } from './layout.js';
 import { Kit, chalet, church, viaduct, ribbon, windowAt, PAINT, METAL, GLASS } from './kit.js';
 import { waterMaterial, river, lake } from './water.js';
@@ -26,14 +26,17 @@ export function decorate(nat, ctx, kitMat) {
   // --- viaductos
   { const k = new Kit(); for (const [a, b] of nat.plan.viaducts) viaduct(k, T, a, b, Y); add(k); }
   // --- río, cascadas y lago
-  const RV = river(RIVERS.mount, Y, { depth: 0.9, mat: waterMaterial({ deep: [0.05, 0.13, 0.13], shallow: [0.16, 0.30, 0.29] }) }); g.add(RV.mesh);
+  const RV = river(RIVERS.mount, Y, { depth: 0.9, mat: waterMaterial({ deep: [0.05, 0.13, 0.13], shallow: [0.16, 0.30, 0.29] }) }); g.add(RV.mesh); nat.waterY = RV.level;
   g.add(lake(nat.terrain.H, nat.plan.water.lake, -4600, -700, -3900, 800, 40, waterMaterial({ lake: true, deep: [0.008, 0.035, 0.045], shallow: [0.06, 0.16, 0.15] })));
   // --- pueblo
   {
-    const k = new Kit(), taken = [[CH[0], CH[1], 22], [SQ[0], SQ[1], 17], [ST[0], ST[1], 20]], cv = new THREE.CatmullRomCurve3(STREET.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), L = cv.getLength(), p = new THREE.Vector3(), t = new THREE.Vector3(), sm = [];
-    const place = (x, z, yaw, o) => { if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + 8.5)) return; const lo = Math.min(Y(x, z), Y(x + 5, z), Y(x - 5, z), Y(x, z + 5), Y(x, z - 5)); if (Math.max(Y(x + 6, z), Y(x - 6, z), Y(x, z + 6), Y(x, z - 6)) - lo > 5) return; const o2 = { ...o, smoke: r() < 0.45 ? sm : null }, R = chalet(k, x, lo + 0.4, z, yaw, r, o2); taken.push([x, z, R]); };
+    const green = [], k = new Kit(), taken = [[CH[0], CH[1], 22], [SQ[0], SQ[1], 17], [ST[0], ST[1], 20]], cv = new THREE.CatmullRomCurve3(STREET.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), L = cv.getLength(), p = new THREE.Vector3(), t = new THREE.Vector3(), sm = [];
+    const place = (x, z, yaw, o) => { if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + 8.5)) return; const lo = Math.min(Y(x, z), Y(x + 5, z), Y(x - 5, z), Y(x, z + 5), Y(x, z - 5)); if (Math.max(Y(x + 6, z), Y(x - 6, z), Y(x, z + 6), Y(x, z - 6)) - lo > 5) return; const o2 = { ...o, smoke: r() < 0.45 ? sm : null }, R = chalet(k, x, lo + 0.4, z, yaw, r, o2); taken.push([x, z, R]); green.push([x, z, R, yaw]); };
     for (const [row, stp] of [[13.5, 19], [38, 25], [64, 31]]) for (const sd of [1, -1]) for (let s = 8; s < L; s += stp * (0.85 + r() * 0.35)) { cv.getPointAt(s / L, p); cv.getTangentAt(s / L, t); const x = p.x - t.z * sd * row, z = p.z + t.x * sd * row; if (row > 40 && r() < 0.4) continue; if (z < 185 || nat.edgeRaw(x, z) < 26) continue; place(x + (r() - 0.5) * 4, z + (r() - 0.5) * 4, Math.atan2(t.z * sd, -t.x * sd) + (row > 20 ? (r() - 0.5) * 0.7 : (r() - 0.5) * 0.12), row < 14 ? { fl: r() < 0.65 ? 2 : 1 } : {}); }
     place(560, 268, 2.9, { w: 17, d: 13, fl: 3 }); church(k, CH[0], Y(CH[0], CH[1]) + 0.3, CH[1], -0.5, r);
+    // árboles y huertos entre las casas (nunca encima de la calle ni de otra casa)
+    { const on = (x, z, m) => green.some((g) => Math.hypot(g[0] - x, g[1] - z) < g[2] + m) || polyDist(STREET, x, z).d < 5.5 || Math.hypot(SQ[0] - x, SQ[1] - z) < 19 || Math.hypot(CH[0] - x, CH[1] - z) < 20 || Math.hypot(ST[0] - x, ST[1] - z) < 22; for (const [x, z, R, w] of green) for (let q = 0; q < 4; q++) { const a = w + Math.PI + (r() - 0.5) * 4.2, d = R + 1.5 + r() * 7, tx = x + Math.sin(a) * d, tz = z + Math.cos(a) * d; if (on(tx, tz, 0.4)) continue; const u = r(); (nat.extraTrees ||= []).push([tx, tz, u < 0.3 ? 'mugo' : u < 0.55 ? 'alerce' : u < 0.7 ? 'alerceVerde' : u < 0.85 ? 'cembro' : 'abetoJoven', u < 0.3 ? 0.6 + r() * 0.5 : 0.5 + r() * 0.45]); green.push([tx, tz, 2.2, 0]); if (green.length > 260) break; }
+      for (const [x, z, R, w] of green.slice(0, 60)) { if (R < 5 || r() < 0.45) continue; const a = w + (r() < 0.5 ? 1 : -1) * 1.57, tx = x + Math.sin(a) * (R + 4), tz = z + Math.cos(a) * (R + 4); if (on(tx, tz, 2)) continue; const y = Y(tx, tz); k.push(tx, y, tz, w); for (let u = 0; u < 4; u++) { k.box(0, -0.4, (u - 1.5) * 1.3, 4.6, 0.58, 0.75, { c: [0.06, 0.04, 0.025], r: 0.95 }); for (let e = 0; e < 7; e++) k.cyl((e - 3) * 0.62, 0.16, (u - 1.5) * 1.3, 0.24, 0.05, 0.2 + r() * 0.35, 6, { c: [0.05 + r() * 0.05, 0.12 + r() * 0.07, 0.02], r: 0.95 }); } k.pop(); fence(k, Y, [[tx - 3.4, tz - 3.4], [tx + 3.4, tz - 3.4], [tx + 3.4, tz + 3.4], [tx - 3.4, tz + 3.4], [tx - 3.4, tz - 3.4]], { h: 0.8, step: 1.7 }); } }
     for (const [x, z, w] of HUTS) chalet(k, x, Y(x, z) + 0.3, z, w, r, { w: 6.5, d: 8, fl: 1, smoke: sm }); for (const q of sm) smokes.push([q, 1.3, 0.42]);
     ribbon(k, Y, STREET, 6.4, { l: 'adoquin', c: [0.62, 0.6, 0.58] }, 0.07); ribbon(k, Y, [[660, 322], [720, 390], [745, 412]], 4.5, { l: 'grava', c: [0.55, 0.52, 0.48] }, 0.06); ribbon(k, Y, [[495, 300], [482, 335], [476, 350]], 4, { l: 'adoquin', c: [0.62, 0.6, 0.58] }, 0.06);
     { const n = 28, c = Y(SQ[0], SQ[1]); for (let q = 0; q < n; q++) { const a = q / n * 6.2832, b = (q + 1) / n * 6.2832, P = (a, R) => { const x = SQ[0] + Math.cos(a) * R, z = SQ[1] + Math.sin(a) * R; return [x, Y(x, z) + 0.1, z]; }; for (const [R0, R1] of [[0.01, 6], [6, 11], [11, 16]]) k.face([P(b, R0), P(a, R0), P(a, R1), P(b, R1)].reverse(), { l: 'adoquin', c: [0.7, 0.67, 0.64] }); } k.cyl(SQ[0], c - 0.4, SQ[1], 2.6, 2.5, 1.25, 16, { l: 'silleria', c: [1.4, 1.4, 1.4] }); k.cyl(SQ[0], c + 0.6, SQ[1], 0.35, 0.22, 2.4, 10, { l: 'silleria', c: [1.4, 1.4, 1.4] }); }
