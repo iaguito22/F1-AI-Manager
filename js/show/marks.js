@@ -75,15 +75,15 @@ export function buildMarks(scene, soft, quality) {
   { const id = []; for (let r = 0; r < VC * 2; r++) for (let i = 0; i < VP - 1; i++) { const a = (r * VP + i) * 2; id.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } vg.setIndex(id); }
   const vapor = new THREE.Mesh(vg, new THREE.ShaderMaterial({
     uniforms: U, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    vertexShader: `attribute vec3 aD; varying float vS, vO;
+    vertexShader: `attribute vec3 aD; varying float vS, vO, vN;
       #include <fog_pars_vertex>
-      void main() { vS = sign( aD.z ); vO = abs( aD.z ) - 0.001; vec4 mvPosition = viewMatrix * vec4( position, 1.0 ); vec3 d = normalize( mat3( viewMatrix ) * vec3( aD.x, 0.0, aD.y ) + 1e-5 ), n = normalize( cross( d, normalize( mvPosition.xyz ) ) );
+      void main() { vS = sign( aD.z ); vO = abs( aD.z ) - 0.001; vec4 mvPosition = viewMatrix * vec4( position, 1.0 ); vN = smoothstep( 1.5, 7.0, - mvPosition.z ); vec3 d = normalize( mat3( viewMatrix ) * vec3( aD.x, 0.0, aD.y ) + 1e-5 ), n = normalize( cross( d, normalize( mvPosition.xyz ) ) );   // pegado a la cámara se deshace: si no, es una barra opaca
         mvPosition.xyz += n * vS * ( 0.012 + 0.035 * ( 1.0 - min( 1.0, vO * 2.0 ) ) ); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec3 uSun, uAmb; varying float vS, vO;
+    fragmentShader: `uniform vec3 uSun, uAmb; varying float vS, vO, vN;
       #include <fog_pars_fragment>
-      void main() { float a = vO * ( 1.0 - vS * vS ); if ( a < 0.004 ) discard; gl_FragColor = vec4( ( uAmb * 0.9 + uSun * 0.35 ) * a, a ); }`,
+      void main() { float a = vO * pow( 1.0 - vS * vS, 1.6 ) * ( 0.04 + 0.32 * vN ); if ( a < 0.004 ) discard; gl_FragColor = vec4( ( uAmb * 0.9 + uSun * 0.12 ) * a, a ); }`,
   }));
   vapor.frustumCulled = false; vapor.renderOrder = 5; vapor.visible = false; scene.add(vapor);
   const trails = new Map(); let vt = 0;
