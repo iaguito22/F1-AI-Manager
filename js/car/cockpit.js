@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch, box, ball, rod, plate, tube, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
-import { paintCanvas, texture, word, emblem } from './livery.js';
+import { panel, paintCanvas, texture, word, emblem } from './livery.js';
 import { clamp, surface } from './surface.js';
 
 let displayGeo, armGeo, visorMat;
@@ -100,7 +100,37 @@ function controls(parent,d,material) {
   }};
 }
 
-let shellGeo, visorGeo, smallGeo;
+let shellGeo, visorGeo, smallGeo, trimGeo;
+
+function shield(a, t, offset = 0) {
+  const scale = Math.cos(t);
+  return [(0.148+offset)*scale*Math.sin(a),0.15*Math.sin(t),(0.168+offset)*scale*Math.cos(a)+0.015];
+}
+
+// Juntas, anclajes, tomas de ventilación y banda del patrocinador. Un lote para los 22 cascos.
+function helmetTrim() {
+  const trim = new Batch();
+  for (const s of [-1,1]) {
+    trim.add(rod([s*0.13,0.016,0.049],[s*0.149,0.016,0.049],0.022,16),DARK,'rubber');
+    trim.add(rod([s*0.148,0.016,0.049],[s*0.152,0.016,0.049],0.014,16),STEEL,'chrome');
+    trim.add(rod([s*0.151,0.016,0.049],[s*0.154,0.016,0.049],0.008,6),DARK);
+    trim.add(tube([-0.122,0.08,0.22,0.358].map(t=>shield(s*1.325,t)),0.0045,6,6),DARK,'rubber');
+    for(let i=0;i<3;i++){
+      const a=s*(0.39+0.086*i);
+      const vent=box(0.007,0.019,0.005,0.002).rotateZ(-s*0.29).rotateY(a);
+      trim.add(vent.translate(0.136*Math.sin(a),-0.058,0.155*Math.cos(a)+0.021),DARK,'rubber');
+    }
+  }
+  for(const t of [-0.122,0.358]) {
+    const rim=Array.from({length:13},(_,i)=>shield((i-6)*2.65/12,t));
+    trim.add(tube(rim,0.004,26,6),DARK,'rubber');
+  }
+  trim.add(surface(26,2,(u,v)=>shield((u-0.5)*2.64,0.234+v*0.123,0.0015),
+    {uv:(_,u,v)=>panel('halo',u*1.9-0.45,1-v)}),0xffffff,'satin',true);
+  trim.add(box(0.081,0.029,0.014,0.005).rotateX(-0.15).translate(0,-0.052,0.166),DARK,'rubber');
+  for(const h of [-1,0,1])trim.add(box(0.068,0.002,0.006).translate(0,-0.052+h*0.007,0.173+h*0.001),CF,'satin');
+  return trim.bake();
+}
 function helmetMap(d,drv){
   const g=paintCanvas(512,256);
   g.fillStyle=drv.helmet;g.fillRect(0,0,512,256);
@@ -123,26 +153,9 @@ export function cockpit(hi,lo,d,drv,material){
     return [0.139*r*Math.sin(a),0.15*Math.sin(t),0.159*r*Math.cos(a)+0.029*(1-v)+0.02*Math.max(0,0.45-v)*Math.max(0,Math.cos(a))];
   },{wrapU:true});
   mesh(head,shell,hull);
-  const visor=visorGeo ??= surface(26,7,(u,v)=>{
-    const a=(u-0.5)*2.65,t=(v-0.5)*0.48+0.118;
-    return [0.148*Math.cos(t)*Math.sin(a),0.15*Math.sin(t),0.168*Math.cos(t)*Math.cos(a)+0.015];
-  });
+  const visor=visorGeo ??= surface(26,7,(u,v)=>shield((u-0.5)*2.65,(v-0.5)*0.48+0.118));
   mesh(head,visor,visorMat ??= new THREE.MeshStandardMaterial({color:0x344961,metalness:0.91,roughness:0.105}),false);
-  const trim=new Batch();
-  for(const s of [-1,1]){
-    trim.add(rod([s*0.132,0.016,0.042],[s*0.152,0.016,0.042],0.017),STEEL,'chrome');
-    trim.add(rod([s*0.149,0.016,0.042],[s*0.155,0.016,0.042],0.011),DARK);
-  }
-  for(const t of [-0.122,0.358]) {
-    const rim=Array.from({length:13},(_,i)=>{
-      const a=(i-6)*2.65/12;
-      return [0.148*Math.cos(t)*Math.sin(a),0.15*Math.sin(t),0.168*Math.cos(t)*Math.cos(a)+0.015];
-    });
-    trim.add(tube(rim,0.006,26,6),DARK,'rubber');
-  }
-  trim.add(ball(0.087,0.04,0.033).translate(0,-0.058,0.139),drv.helmet,'paint');
-  trim.add(box(0.061,0.017,0.019,0.006).translate(0,-0.052,0.169),DARK);
-  mesh(head,trim.bake(),material,false);
+  const trim=mesh(head,trimGeo ??= helmetTrim(),material,false);
   mesh(lo,smallGeo ??= ball(0.14,0.15,0.16,10,7),hull,false).position.copy(head.position);
   let sg=seatGeoCache.get(d.id);
   if(!sg){
@@ -153,5 +166,5 @@ export function cockpit(hi,lo,d,drv,material){
     seatGeoCache.set(d.id, sg=seat.bake());
   }
   mesh(hi,sg,material,false);
-  return {head,...controls(hi,d,material)};
+  return {head,trim,...controls(hi,d,material)};
 }

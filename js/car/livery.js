@@ -6,6 +6,7 @@ import { clamp } from './surface.js';
 
 const W = 2048, H = 1024;
 const panels = {
+  cam0: [1952, 896, 96, 48], cam1: [1952, 944, 96, 48],
   podL: [0, 0, 896, 384], podR: [0, 384, 896, 384],
   nose0: [896, 0, 896, 320], nose1: [896, 320, 896, 320],
   engineL: [0, 768, 896, 256], engineR: [896, 768, 896, 256],
@@ -17,6 +18,14 @@ export function panel(id, u, v) {
   const [x, y, w, h] = panels[id];
   return [(x + 4 + clamp(u) * (w - 8)) / W, 1 - (y + 4 + clamp(v) * (h - 8)) / H];
 }
+
+// En las piezas con dorsal y la cámara, la altura de cada panel es también
+// el desplazamiento hasta el segundo piloto. Calculado en vértice, antes del filtrado.
+export const driverUV = ['nose','tail','cam'].map(key=>{
+  const [x,y,w,h] = panels[key+'0'];
+  const dy = panels[key+'1'][1]-y;
+  return 'if (atlas.x > '+x+'.0 && atlas.x < '+(x+w)+'.0 && atlas.y > '+y+'.0 && atlas.y < '+(y+h)+'.0) uvCar.y -= slot * '+dy+'.0 / '+H+'.0;';
+}).join('\n');
 
 export function paintCanvas(width, height) {
   const canvas = document.createElement('canvas');
@@ -290,6 +299,10 @@ export function livery(d) {
     g.beginPath(); g.rect(0, 0, w, h); g.clip();
     g.fillStyle = d.a; g.fillRect(0, 0, w, h);
     const num = drivers[+id.endsWith('1')]?.num ?? 1;
+    if (id.startsWith('cam')) {
+      g.fillStyle = id === 'cam1' ? '#ffde14' : '#262930';
+      g.fillRect(0, 0, w, h);
+    }
     if (id.startsWith('pod')) pod(g, d, id.endsWith('R'));
     if (id.startsWith('engine')) cover(g, d, id.endsWith('R'));
     if (id.startsWith('nose')) nose(g, d, num);

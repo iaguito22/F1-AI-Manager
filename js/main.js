@@ -147,6 +147,7 @@ async function main(choice) {
   }
 
   sim.on((e) => {
+    scenery.city?.event?.(e, sim);   // (fuegos de Al Noor al ganar)
     if (e.type === 'sessionEnd') {
       app.skipping = false; document.getElementById('skipBar')?.remove();
       setTimeout(() => ui.results(e.id, e.cls), app.speed > 4 ? 300 : 2500);

@@ -95,6 +95,43 @@ function revs(c, lights, t) {
   return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
 }
 
+// El primer gesto en el paddock desbloquea el contexto que luego usa la carrera.
+// No se carga Web Audio al importar el módulo ni cuando se arranca sin portada.
+let menu, current;
+function button(ctx, bus) {
+  const t = ctx.currentTime, g = gain(ctx, bus), osc = ctx.createOscillator();
+  osc.frequency.setValueAtTime(1160, t);
+  osc.frequency.exponentialRampToValueAtTime(480, t + .045);
+  g.gain.linearRampToValueAtTime(.055, t + .002);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .055);
+  osc.connect(g);
+  osc.start(t);
+  osc.stop(t + .06);
+}
+
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  if (!e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
+  if (current) {
+    if (current.on) {
+      if (current.ctx.state === 'suspended') current.ctx.resume();
+      button(current.ctx, current.master);
+    }
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !e.target.closest('#paddock')) return;
+  if (!menu) {
+    const ctx = new AC(), bus = gain(ctx, ctx.destination, 1);
+    menu = { ctx, bus };
+    sample(ctx, 'portada').then(buffer => {
+      if (menu?.ctx !== ctx) return;
+      menu.music = loop(ctx, bus, buffer);
+      set(menu.music.level, .51, ctx.currentTime, .35);
+    }).catch(() => { /* el menú sigue disponible sin Opus */ });
+  }
+  button(menu.ctx, menu.bus);
+}, true);
+
 export class EngineAudio {
   constructor() {
     this.on = false;
@@ -108,7 +145,14 @@ export class EngineAudio {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      this.init(new AC());
+      if (menu) {
+        const { ctx, bus, music } = menu;
+        menu = null;
+        set(bus.gain, 0, ctx.currentTime, .085);
+        music?.src.stop(ctx.currentTime + .55);
+        this.init(ctx);
+      } else this.init(new AC());
+      current = this;
     }
     this.on = true;
     if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
@@ -118,6 +162,11 @@ export class EngineAudio {
   stop() {
     this.on = false;
     this.prevCar = null;
+    if (this.radioOpen) {
+      globalThis.speechSynthesis?.cancel();
+      this.radioOpen = false;
+      set(this.static.level, 0, this.ctx.currentTime);
+    }
     if (this.ctx) set(this.master.gain, 0, this.ctx.currentTime, .015);
   }
 
@@ -188,7 +237,25 @@ export class EngineAudio {
     };
     await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
     await Promise.all([add('grada', this.scene), add('ovacion'), add('gato'), add('pistola'),
-      add('parrilla', this.master), add('podio')]);
+      add('parrilla', this.master), add('podio'), add('lluvia', this.scene),
+      add('grava', this.gravelPan), add('piedras')]);
+  }
+
+  // Solo se trae el paisaje sonoro de la sede actual. Si cambia el circuito
+  // durante la descarga, ignorar la respuesta anterior.
+  async loadVenue(id) {
+    this.venueId = id;
+    if (this.venue) {
+      const t = this.ctx.currentTime;
+      set(this.venue.level, 0, t, .08);
+      this.venue.src.stop(t + .5);
+      this.venue = null;
+    }
+    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(id)) return;
+    try {
+      const b = await sample(this.ctx, id);
+      if (this.venueId === id) this.venue = loop(this.ctx, this.scene, b);
+    } catch (e) { console.warn('Sin ambiente local', id, e); }
   }
 
   band(bus, hz, q = 1, buffer = this.white, type = 'bandpass') {
@@ -212,7 +279,9 @@ export class EngineAudio {
     this.wind = this.band(this.scene, 500, .55, this.low, 'lowpass');
     this.road = this.band(this.car, 280, .8, this.low);
     this.rain = this.band(this.scene, 3200, .55);
-    this.spray = this.band(this.car, 4600, .8);
+    this.gravelPan = stereo(ctx, this.car);
+    this.radio = filter(ctx, filter(ctx, this.master, 'lowpass', 3100), 'highpass', 390);
+    this.static = this.band(this.radio, 1670, 1.4);
     this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.scene, hz, 2.4, this.low), hz, next: 0 }));
     this.tyres = [-1, 1].map(side => {
       const p = stereo(ctx, this.car);
@@ -220,6 +289,7 @@ export class EngineAudio {
       return {
         skid: this.band(p, 1050, 12), lock: this.band(p, 1850, 25),
         grit: this.band(p, 930, .9, this.low), kerb: this.tone(p, 'triangle'),
+        spray: this.band(p, 4200, .8),
       };
     });
     this.walls = [1, -1].map(side => {
@@ -249,6 +319,19 @@ export class EngineAudio {
       const lp = filter(ctx, g, 'lowpass', 3600);
       return { p, level: g.gain, freq: lp.frequency, bank: this.tone(lp, 'sawtooth'), body: this.tone(lp, 'triangle') };
     });
+  }
+
+  // El navegador reproduce speechSynthesis fuera del grafo Web Audio. El canal
+  // de radio filtra la portadora y los avisos, y deja sitio a la voz en la mezcla.
+  radioCue(g = 1) {
+    if (!this.on) return;
+    const t = this.ctx.currentTime;
+    this.radioOpen = g === 1;
+    this.radioDeadline = t + 18;
+    this.hit(this.radio, t, .45 * g, .18, 2450, 640, true);
+    this.hit(this.radio, t + .012, .15 * g, .105, 1210, 1210);
+    this.hit(this.radio, t + .077, .13 * g, .091, 930, 930);
+    set(this.static.level, this.radioOpen ? .045 : 0, t);
   }
 
   // Los transitorios se apagan solos. Toda la señal, incluida la cola, pasa por el mute.
@@ -290,7 +373,8 @@ export class EngineAudio {
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
     const gas = cut ? 0 : Math.max(throttle, .49 * blip);
     const rpm = Math.min(15000, revs(c, lights, t) + 780 * blip);
-    const pitch = rpm * doppler;
+    // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
+    const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
       const p = this.v6.parameters;
       set(p.get('rpm'), pitch, t, .013);
@@ -363,7 +447,7 @@ export class EngineAudio {
       this.stopCar = null;
       this.podium = false;
     }
-    const grid = ss?.phase === 'grid' || ss?.phase === 'lights';
+    const grid = !paused && (ss?.phase === 'grid' || ss?.phase === 'lights');
     if (this.layers.parrilla) set(this.layers.parrilla.level, grid ? .64 - .095 * (sim.lights || 0) : 0, t, grid ? .24 : .038);
     // Fuera del bus de carrera para oír el podio con el reloj parado en resultados.
     if (!this.podium && ss?.id === 'RACE' && ss.done && this.buffers.podio) {
@@ -394,7 +478,7 @@ export class EngineAudio {
     // La lista de eventos de Sim es circular. Guardar la identidad del último
     // evita reproducir impactos por duplicado y no obliga a modificar la simulación.
     let first = end;
-    while (first && events[first - 1] !== last && sim.t - events[first - 1].t < .45) first--;
+    while (first && events[first - 1] !== last && sim.t >= events[first - 1].t && sim.t - events[first - 1].t < .45) first--;
     for (let i = first; i < end; i++) {
       const e = events[i];
       if (e.type === 'light') this.hit(this.scene, t, .12, .17, 840, 820);
@@ -407,7 +491,7 @@ export class EngineAudio {
       const a = space(e.car, root, camera);
       if (!mine && a.dist > 85) continue;
       const level = mine ? 1 : .6 / (1 + a.dist / 18);
-      if (e.type === 'overtake' && (mine || !onboard)) this.reaction(t, 'pass', onboard);
+      if (e.type === 'overtake' && (!e.how || e.how === 'pista') && (mine || !onboard)) this.reaction(t, 'pass', onboard);
       if (e.type === 'contact' && t >= this.nextCrash) {
         this.nextCrash = t + .12;
         const k = level * clamp(e.sev / 14, .21, 1);
@@ -429,9 +513,14 @@ export class EngineAudio {
     const v = c.v || 0, speed = ramp(v, 2, 24);
     set(this.road.level, .17 * ramp(v, 0, 80), t);
     set(this.road.freq, 90 + v * 4, t);
-    set(this.spray.level, Math.sqrt(wet) * ramp(v, 0, 76) * .28, t, .1);
+    let gravel = 0, balance = 0;
     for (let side = 0; side < 2; side++) {
       const b = this.tyres[side];
+      // La lluvia y el agua que levantan las ruedas son independientes. En la
+      // trazada se seca antes y al pisar un charco puede mojarse un solo lado.
+      const water = clamp(c.inPit ? wet : (c.w?.[side]?.water ?? wet));
+      set(b.spray.level, Math.sqrt(water) * ramp(v, 0, 76) * .165, t, .075);
+      set(b.spray.freq, 2700 + v * 20 + water * 580, t, .11);
       let skid = 0, lock = 0, kerb = 0, grit = 0;
       for (let j = side; j < 4; j += 2) {
         const w = c.w?.[j], load = clamp((w?.load ?? 2100) / 2100);
@@ -439,21 +528,38 @@ export class EngineAudio {
         const ratio = Math.hypot(slip / .105, angle / (j < 2 ? .077 : .083));
         const surface = w?.surf ?? (Math.abs(c.d || 0) > 10.6 && !c.inPit ? 1 : -1);
         const scrub = ramp(ratio, .78, 1.65) * load;
-        if (surface === 0 || surface === 1) grit = Math.max(grit, load * (surface ? 1 : .45));
-        else {
+        if (surface === 0 || surface === 1) {
+          grit = Math.max(grit, load * (surface ? 1 : .45));
+          if (surface === 1) {
+            gravel += load;
+            balance += side ? load : -load;
+          }
+        } else {
           skid = Math.max(skid, scrub);
           lock = Math.max(lock, (w?.lock ?? c.lock ?? 0) * load);
           if (surface === 4) kerb = Math.max(kerb, load);
         }
       }
       set(b.skid.freq, (880 + 340 * skid + v * 2.4) * doppler, t);
-      set(b.skid.level, speed * skid * .5 * (1 - .5 * wet), t);
+      set(b.skid.level, speed * skid * .5 * (1 - .5 * water), t);
       set(b.lock.freq, (1520 + 500 * lock + v * 4) * doppler, t);
       set(b.lock.level, speed * lock * .95, t, .016);
-      set(b.grit.level, speed * grit * .8, t);
+      set(b.grit.level, speed * grit * .55, t);
       set(b.grit.rate, .5 + v * .014, t);
       set(b.kerb.freq, clamp(v / .52, 25, 210) * doppler, t);
       set(b.kerb.level, speed * kerb * .19, t, .009);
+    }
+    const stones = this.layers.grava;
+    if (stones) {
+      const pan = .7 * balance / Math.max(1, gravel);
+      if (this.gravelPan.pan) set(this.gravelPan.pan, pan, t);
+      set(stones.rate, (.84 + .012 * v) * doppler, t);
+      set(stones.level, speed * clamp(gravel * .58) * .98, t, .023);
+      if (gravel > .35 && this.lastGravel <= .35 && v > 5 && t >= (this.nextStones || 0)) {
+        this.play('piedras', t, 1.35, pan, 1 + .007 * v, undefined, 0, this.car);
+        this.nextStones = t + .74;
+      }
+      this.lastGravel = gravel;
     }
   }
 
@@ -487,9 +593,16 @@ export class EngineAudio {
     for (const v of this.rivals) if (!v.c) set(v.level, 0, t);
   }
 
-  ambience(sim, t, onboard, fixed, v) {
-    const rain = clamp(sim.wx?.rain || 0), tunnel = clamp(this.tunnel || 0);
+  ambience(sim, t, onboard, fixed, v, s) {
+    const shower = sim.wx?.rain || 0;
+    const rain = clamp(shower * (shower && s != null ? sim.rainCell?.(s) ?? 1 : 1));
+    const tunnel = clamp(this.tunnel || 0);
     const id = sim.T?.id;
+    if (id !== this.venueId) this.venueReady = this.loadVenue(id);
+    if (this.venue) {
+      const level = onboard ? .034 : fixed ? .18 : .095;
+      set(this.venue.level, level * (1 - tunnel) * (1 - rain * .65), t, .26);
+    }
     const stands = id === 'gp' ? 1.3 : id === 'urban' ? 1.1 : id === 'forest' ? .4 : .8;
     const crowd = (onboard ? .03 : fixed ? .16 : .085) * stands * (1 - tunnel);
     if (this.layers.grada) set(this.layers.grada.level, crowd, t, .32);
@@ -502,7 +615,12 @@ export class EngineAudio {
     const gust = this.gust.k * (id === 'mount' ? 1.7 : id === 'coast' ? 1.4 : 1);
     set(this.wind.level, (.033 * gust + ramp(v, 0, 95) ** 2 * (onboard ? .29 : fixed ? .025 : .13)) * (1 - .7 * tunnel), t, .24);
     set(this.wind.freq, (260 + 14 * v) * (.78 + .24 * gust), t, .3);
-    set(this.rain.level, Math.sqrt(rain) * (onboard ? .12 : .21) * (1 - tunnel), t, .18);
+    const drops = this.layers.lluvia, fall = Math.sqrt(rain) * (1 - tunnel);
+    set(this.rain.level, fall * (onboard ? .12 : .21) * (drops ? .4 : 1), t, .18);
+    if (drops) {
+      set(drops.level, fall * (onboard ? .43 : .65), t, .13);
+      set(drops.rate, .86 + rain * .18 + (onboard ? v * .002 : 0), t, .29);
+    }
     set(this.tail, .035 + (id === 'urban' ? .105 : id === 'mount' ? .08 : .02) + tunnel * .37, t, .09);
   }
 
@@ -514,9 +632,13 @@ export class EngineAudio {
     const fixed = ['track', 'wide', 'free'].includes(cam);
     const active = live(c);
     this.race(sim, c, t, paused, onboard, camera, visuals);
-    set(this.scene.gain, paused || this.podium ? 0 : 1, t, .036);
+    if (this.radioOpen && (paused || t > this.radioDeadline)) {
+      this.radioOpen = false;
+      set(this.static.level, 0, t);
+    }
+    set(this.scene.gain, paused || this.podium ? 0 : this.radioOpen ? .43 : 1, t, this.radioOpen ? .035 : .09);
     if (paused) { this.prevCar = null; return; }
-    this.ambience(sim, t, onboard, fixed, active ? c.v || 0 : 0);
+    this.ambience(sim, t, onboard, fixed, active ? c.v || 0 : 0, c?.s);
     this.traffic(sim, c, t, visuals, camera, fixed, onboard);
     if (!active) {
       set(this.car.gain, 0, t);

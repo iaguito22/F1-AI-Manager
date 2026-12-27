@@ -236,6 +236,7 @@ export class Radio {
 
   // pitido de radio (dos tonos cortos con algo de ruido)
   beep(g = 1) {
+    if (this.app.audio?.radioCue) return this.app.audio.radioCue(g);
     try {
       const ctx = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
       const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = 0.06 * g; out.connect(ctx.destination);
