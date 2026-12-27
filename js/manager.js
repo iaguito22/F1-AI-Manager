@@ -5,7 +5,9 @@
 // garaje en libres y clasificación, o en la parrilla), rendimiento real por compuesto y desgaste, y radar de lluvia.
 // La estrategia es siempre manual: el equipo no para por su cuenta (ni por lluvia ni por daños): te avisa y decides tú.
 import { COMPOUNDS } from './teams.js';
-import { MGR, wetGrip, isFP } from './sim.js';
+import { MGR, idealTyre, isFP } from './sim.js';
+import { WEAR_LAPS } from './sim/const.js';
+import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from './sim/goma.js';
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
@@ -50,7 +52,6 @@ const condOf = (l) => (waterOf(l) < 0.2 ? 'dry' : 'wet');
 const rightTyre = (l) => { const w = waterOf(l); return w < 0.2 ? !COMPOUNDS[l.c].wet : l.c === 'I' ? w < 0.85 : l.c === 'W' ? w > 0.65 : false; };
 const usable = (l) => l.ok && rightTyre(l);
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-const PIT_LOSS = 22;
 export const FOCUS_N = { frenada: 'la frenada', paso: 'el paso por curva', gas: 'el gas a la salida', trazada: 'la trazada' };
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
@@ -468,24 +469,26 @@ export class Manager {
 
   // desgaste por vuelta de carrera con esa goma (del rendimiento real del equipo si ya hay vueltas; si no, el medio de la sim)
   wearK(c) {
+    if (COMPOUNDS[c].wet) return siteWear(this.sim.T, c);
     const C = COMPOUNDS[c], ks = [];
     for (const car of this.cars) for (const l of car.mgr.laps) {
       if (l.c !== c || !usable(l) || condOf(l) !== 'dry') continue;
-      const sc = l.s === 'RACE' ? this.sim.raceLaps : 20, f = MGR.pace[l.pace].wear * (1 + 0.1 * l.susp);
+      const sc = WEAR_LAPS(this.sim.raceLaps, l.s === 'RACE'), f = MGR.pace[l.pace].wear * (1 + 0.1 * l.susp);
       ks.push(((l.w1 - l.w0) * sc) / (C.wear * f));
     }
-    return ks.length >= 3 ? med(ks.slice(-14)) : MGR.WEAR_K;
+    return ks.length >= 3 ? med(ks.slice(-14)) : siteWear(this.sim.T, c);
   }
-  wpl(car, c) { return (COMPOUNDS[c].wear * this.wearK(c) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0))) / this.sim.raceLaps; }
+  wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c)) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
   // desgaste al final de cada vuelta: lo real hasta ahora y lo previsto después
   project(car, P) {
     const N = this.sim.raceLaps, st = P.st, out = new Array(N + 1).fill(null), real = new Map();
     if (P.live) for (const l of car.mgr.laps) if (l.s === 'RACE') real.set(l.lap, l.w1);
-    const now = P.live && !this.onGrid() ? car.lap : -1;
+    const now = P.live && !this.onGrid() ? car.lap : -1, rates = this.rates(car, Math.max(0, now));
     st.forEach((s, k) => {
       let w = k === 0 ? (P.live ? car.mgr.plan0Wear ?? 0.05 : 0.05) : 0;
-      const r = this.wpl(car, s.c);
+      const rate = rates[s.c];
       for (let l = s.from + 1; l <= s.to; l++) {
+        const r = rate[l];
         if (l <= now) { w = real.get(l) ?? w + r; out[l] = { w, c: s.c, k, real: true }; continue; }
         if (l === now + 1 && k === car.stint) w = car.tyre.wear;
         w += r; out[l] = { w, c: s.c, k, real: false };
@@ -494,17 +497,19 @@ export class Manager {
     return out;
   }
   // tiempo que cuesta un plan (goma, desgaste, precipicio, paradas), relativo: sirve para comparar planes
-  rates(car) { const R = {}; for (const c of TYRES) R[c] = this.wpl(car, c); return R; }
-  cost(car, st, w0, from, wl, R = this.rates(car)) {
-    const base = isFinite(car.best) ? car.best : 85; let t = 0;
+  // (con agua, la que se espera en cada vuelta: si ha parado de llover se seca y si arrecia sube)
+  rates(car, from = 0) {
+    const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat };
+    for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w = waterNext(w, W?.target ?? 0); }
+    for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k)); }
+    return R;
+  }
+  cost(car, st, w0, from, R = this.rates(car, from)) {
+    let t = 0;
     st.forEach((s, k) => {
-      const r = R[s.c]; let w = k === 0 ? w0 : 0;
-      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) {
-        let g = COMPOUNDS[s.c].grip * wetGrip(s.c, wl) * (1 - 0.07 * w);
-        if (w > 0.72) g *= Math.max(0.72, 1 - (w - 0.72) * 1.15);
-        t += base * 0.5 * (1 - g / 0.994); w += r;
-      }
-      if (k > 0) t += PIT_LOSS;
+      let w = k === 0 ? w0 : 0;
+      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) { const r = R[s.c][l]; t += lapLoss(this.sim.T, s.c, w + r / 2, R.wat[l]); w += r; }
+      if (k > 0) t += pitCost(this.sim.T) + WARM[s.c];
     });
     return t;
   }
@@ -512,15 +517,15 @@ export class Manager {
   suggest(car, draft = false) {
     const sim = this.sim, N = sim.raceLaps, wl = sim.wx?.line ?? 0;
     const live = !draft && this.race() && car.strategy && !this.onGrid();
-    const R = this.rates(car), key = [car.code, live, live ? car.lap : -1, live ? car.tyre.c : '', Math.round(wl * 20), ...TYRES.map((c) => R[c].toFixed(4))].join('|');
+    const from = live ? car.lap : 0, R = this.rates(car, from), key = [car.code, live, live ? car.lap : -1, live ? car.tyre.c : '', Math.round(wl * 20), Math.round((sim.wx?.target ?? 0) * 10), ...DRY.map((c) => R[c][N].toFixed(4))].join('|');
     if (this.sugMemo?.key === key) return this.sugMemo.v && { t: this.sugMemo.v.t, st: this.sugMemo.v.st.map((x) => ({ ...x })) };
-    const from = live ? car.lap : 0, w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
-    const cands = wl > 0.2 ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
-    const legal = (cs) => wl > 0.2 || cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
+    const w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
+    const damp = R.wat.some((w) => w > CROSS), cands = damp ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
+    const legal = (cs) => cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
     let best = null; const seqs = new Map();
     const tryP = (st) => {
       const cs = st.map((x) => x.c); if (!legal(cs)) return;
-      const t = this.cost(car, st, w0, from, wl, R), k = cs.join(''); if (!best || t < best.t) best = { t, st };
+      const t = this.cost(car, st, w0, from, R), k = cs.join(''); if (!best || t < best.t) best = { t, st };
       const o = seqs.get(k); if (!o || t < o.t) seqs.set(k, { t, st });
     };
     for (const a of firsts) {
@@ -719,7 +724,7 @@ export class Manager {
     // controles
     const k = this.stSel != null && st[this.stSel] ? this.stSel : null;
     const canC = k != null && this.canComp(c, P, k);
-    const sug = this.suggest(c), cur = this.cost(c, P.live && !this.onGrid() ? st.slice(c.stint).map((x, i) => (i ? x : { ...x })) : st, P.live && !this.onGrid() ? c.tyre.wear : 0.05, P.live && !this.onGrid() ? c.lap : 0, sim.wx?.line ?? 0);
+    const sug = this.suggest(c), cur = this.cost(c, P.live && !this.onGrid() ? st.slice(c.stint).map((x, i) => (i ? x : { ...x })) : st, P.live && !this.onGrid() ? c.tyre.wear : 0.05, P.live && !this.onGrid() ? c.lap : 0);
     const diff = sug ? cur - sug.t : 0;
     const maxW = Math.max(...proj.filter(Boolean).filter((p) => !p.real).map((p) => p.w), 0);
     const dryUsed = new Set(st.map((x) => x.c).filter((x) => !COMPOUNDS[x].wet)), wetRace = st.some((x) => COMPOUNDS[x.c].wet) || (sim.wx?.line ?? 0) > 0.2;
@@ -930,7 +935,7 @@ export class Manager {
       return `<i style="height:${Math.max(6, h)}%;background:${col};opacity:${coming ? 0.35 + F.prob / 160 : 1}"></i>`;
     }).join('');
     const txt = F ? (F.kind === 'stop' ? `Puede escampar en ~${F.mins} min (${F.prob} %)` : F.kind === 'less' ? `Aflojará en ~${F.mins} min (${F.prob} %)` : `Lluvia ${rainWord(F.rain)} en ~${F.mins} min (${F.prob} %)`) : W.rain > 0.05 ? 'Sigue lloviendo' : 'Sin lluvia a la vista';
-    const rec = W.line < 0.2 ? 'lisos' : W.line < 0.78 ? 'intermedios' : 'lluvia extrema';
+    const rec = { I: 'intermedios', W: 'lluvia extrema' }[idealTyre(W.line)] || 'lisos';
     return `<div class="gtitle"><b>Lluvia prevista en 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
       <div class="rw"><span>Agua en la trazada <b>${Math.round(W.line * 100)} %</b></span><span>Fuera <b>${Math.round(W.wet * 100)} %</b></span><span>Goma ideal ahora <b>${rec}</b></span></div></div>`;
   }

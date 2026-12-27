@@ -1,25 +1,27 @@
 // Estrategia y decisiones de parada.
 import { COMPOUNDS } from '../teams.js';
 import { gauss, degSlope } from '../brain.js';
+import { pitCost, WARM, stintTable, slickFor, siteWear, wearPerLap, lapLoss } from './goma.js';
 
 export class Strategy {
+  // lo que cuesta una tanda con cada compuesto: lo que sabe el equipo, algo corregido por la caída que ha medido el piloto
+  stintTables(car) {
+    const tab = {}, prior = { S: 0.22, M: 0.15, H: 0.1 };
+    for (const c of 'SMH') tab[c] = stintTable(this.T, c, this.raceLaps, Math.max(0.92, Math.min(1.08, 0.85 + 0.15 * degSlope(car.brain, c, prior[c]) / prior[c])));
+    return tab;
+  }
   // Estrategia: combina degradación que ha medido el piloto con la previa del equipo
   chooseStrategy(car) {
     const laps = this.raceLaps, r = this.rng;
-    const baseDeg = { S: 0.22, M: 0.12, H: 0.075 };
-    const slope = {}; for (const c of 'SMH') slope[c] = degSlope(car.brain, c, baseDeg[c] * 20 / laps);
-    const pace = { S: 0, M: 0.5, H: 0.9 };
-    const life = { S: 0.42, M: 0.72, H: 1.1 }; // fracción de carrera antes del precipicio
-    const pitLoss = 23;   // (la parada y el tráfico con que se vuelve)
+    const tab = this.stintTables(car), pitLoss = pitCost(this.T);
     const cands = [];
-    const HARD = { S: 0, M: 1, H: 2 }, warm = { S: 0.4, M: 0.8, H: 1.6 };   // (calentar la goma en la vuelta de salida)
+    const HARD = { S: 0, M: 1, H: 2 };
     const add = (stints) => {
       let t = 0, ok = true;
       for (const st of stints) {
         const n = st.to - st.from;
-        if (n > life[st.c] * laps + 1) ok = false;
-        t += st.from > 0 ? warm[st.c] : 0;
-        for (let a = 0; a < n; a++) t += pace[st.c] + slope[st.c] * a + (a > life[st.c] * laps * 0.9 ? 1.5 : 0);
+        if (n * tab[st.c].wear > 0.84) ok = false;      // nadie planifica rodar con la goma hundida
+        t += (st.from > 0 ? WARM[st.c] : 0) + tab[st.c][n];
       }
       // con criterio: la goma más dura nunca para la tanda más corta (nada de duros 6 vueltas y luego blandos 7)
       for (const x of stints) for (const y of stints) if (HARD[x.c] > HARD[y.c] && x.to - x.from < y.to - y.from + 1) ok = false;
@@ -62,12 +64,8 @@ export class Strategy {
   // más tarde (duros cambiados por blandos en la vuelta 5 y blandos hasta el final)
   replan(car) {
     const laps = this.raceLaps, left = laps - car.lap, used = car.tyre.used;
-    const life = { S: 0.42, M: 0.72, H: 1.1 }, pace = { S: 0, M: 0.5, H: 0.9 }, baseDeg = { S: 0.22, M: 0.12, H: 0.075 };
-    const cost = (c, n) => {
-      if (n > life[c] * laps + 1) return Infinity;
-      const sl = degSlope(car.brain, c, baseDeg[c] * 20 / laps); let t = 0;
-      for (let a = 0; a < n; a++) t += pace[c] + sl * a; return t;
-    };
+    const tab = this.stintTables(car);
+    const cost = (c, n) => (n * tab[c].wear > 1 ? Infinity : tab[c][n] + WARM[c]);
     const legal = (cs) => used.has('I') || used.has('W') || used.size >= 2 || cs.some((c) => !used.has(c));
     let best = null;
     for (const a of 'SMH') {
@@ -75,7 +73,7 @@ export class Strategy {
       for (const b of 'SMH') {
         if (!legal([a, b])) continue;
         for (let p = car.lap + Math.max(3, Math.round(left * 0.3)); p <= laps - Math.max(3, Math.round(left * 0.3)); p++) {
-          const t = cost(a, p - car.lap) + cost(b, laps - p) + 21;
+          const t = cost(a, p - car.lap) + cost(b, laps - p) + pitCost(this.T);
           if (!best || t < best.t) best = { t, st: [{ c: a, from: car.lap, to: p }, { c: b, from: p, to: laps }] };
         }
       }
@@ -112,6 +110,14 @@ export class Strategy {
     sts[sts.length - 1].to = this.raceLaps;
   }
 
+  // segundos que se ganan de aquí a meta con goma nueva (sin contar la parada)
+  freshGain(car, left) {
+    const T = this.T, N = this.raceLaps, c = car.tyre.c, wat = this.wx.line, n = slickFor(T, left, N), a = COMPOUNDS[c].wet ? c : n;
+    const rc = wearPerLap(c, N, siteWear(T, c), wat), ra = wearPerLap(a, N, siteWear(T, a), wat); let g = 0;
+    for (let k = 0; k < left; k++) g += lapLoss(T, c, Math.min(1.2, car.tyre.wear + rc * (k + 0.5)), wat) - lapLoss(T, a, ra * (k + 0.5), wat);
+    return g - WARM[a];
+  }
+
   // ¿parar esta vuelta? plan + desgaste real + reacción al rival + VSC barato
 
   pitDecision(car) {
@@ -124,7 +130,9 @@ export class Strategy {
     if (this.mgrHand(car)) return this.mgrPit(car);
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
-    if (car.tyre.wear > 0.8 && lapsLeft > 2) want = true;
+    // Entra al final de esta vuelta. Solo recupera el coste en las vueltas posteriores.
+    const afterStop = lapsLeft - 1;
+    if (car.tyre.wear > 0.72 && afterStop > 0 && this.freshGain(car, afterStop) > pitCost(T)) want = true;
     if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
     // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)
@@ -147,9 +155,9 @@ export class Strategy {
     if (want && lapsLeft > 0) {
       car.pitReq = true;
       if (!car.strategy.stints[car.stint + 1]) {
-        const opts = ['H', 'M', 'S'].filter((c) => lapsLeft <= [1.05, 0.72, 0.45][['H', 'M', 'S'].indexOf(c)] * this.raceLaps + 1);
-        let c = opts.find((x) => !car.tyre.used.has(x)) || opts[opts.length - 1] || 'H';
-        if (lapsLeft < this.raceLaps * 0.35) c = !car.tyre.used.has('S') || car.tyre.used.size >= 2 ? 'S' : c;
+        // la más blanda que llega; si aún debe un compuesto, la siguiente
+        let c = slickFor(T, afterStop, this.raceLaps);
+        if (needNew && car.tyre.used.has(c)) c = c === 'S' ? 'M' : c === 'M' ? 'H' : 'M';
         car.strategy.stints.push({ c, from: car.lap, to: this.raceLaps });
       }
     }

@@ -5,7 +5,7 @@
 import { HALF_W, CAR_HALF, between } from '../track.js';
 import { COMPOUNDS } from '../teams.js';
 import { buildLine, lineGeometry } from '../brain.js';
-import { DT, G, MU, AERO, AEROP, MASS, CD, ROLL, POWER, LEN, SEP, MGR, ellipse, vCorner, gearPower, wetGrip } from './const.js';
+import { DT, G, MU, AERO, AEROP, MASS, CD, ROLL, POWER, LEN, SEP, MGR, ellipse, vCorner, gearPower, wetGrip, WEAR_LAPS } from './const.js';
 import { loadWheels, coastWheels, roadData, RADIUS } from '../physics/wheels.js';
 import { drive, spinForces } from '../physics/dynamics.js';
 import { updateTyres } from '../physics/tyres.js';
@@ -374,9 +374,9 @@ export class Driving {
       ENV.lane[j] = car.inPit || off ? 0.985 : 0.975 + 0.027 * g.rub[q] - (w > 0.05 ? Math.min(0.06, w * 0.14) * g.rub[q] : 0);
       ENV.dirt[j] = car.inPit || off ? 0 : Math.max(g.marb[q], this.gravel.length ? this.gravelDirt(car) : 0);
     }
-    const M = car.mgr, wearK = (1 / (race ? this.raceLaps : 20)) / (T.L / 55);
+    const M = car.mgr, perLap = WEAR / (T.L / 55), wearK = perLap / WEAR_LAPS(this.raceLaps, race);
     const manage = (1.12 - car.drv.tyre * 0.3) * (M ? MGR.pace[M.pace].wear * (1 + 0.1 * (car.susp || 0)) : 1);
-    updateTyres(car, ENV, car.tyT, wearK * WEAR, manage);
+    updateTyres(car, ENV, car.tyT, wearK, manage, perLap / 12);
     // lo nota con retraso (los finos, antes): de ahí que se le vaya el coche cuando la goma cae de golpe o sale fría
     car.gripEst += (car.gripReal - car.gripEst) * Math.min(1, car.tyT / (1.2 + 5 * (1 - car.drv.tyre) + (car.gripReal < car.gripEst ? 1.2 : 0)));
     car.tyT = 0;
@@ -621,5 +621,5 @@ export class Driving {
   }
 }
 
-const WEAR = 1.45;   // desgaste medio por vuelta = MGR.WEAR_K (tools/wearlap.mjs)
+const WEAR = 2.75;   // desgaste medio por vuelta = MGR.WEAR_K (tools/wearlap.mjs)
 const GEARS = [0, 95, 130, 165, 200, 240, 275, 310, 358];
