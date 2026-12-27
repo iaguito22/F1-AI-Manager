@@ -159,13 +159,13 @@ body.mgr #qlive { display: none; }
 @media (min-height: 900px) { body.mgr #qlive { display: flex; } }
 
 /* ---------- radio (espectador) */
-#radio { position: absolute; left: 10px; top: 520px; width: 300px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; padding: 9px 12px 11px; opacity: 0; transform: translateX(-8px); transition: opacity .25s, transform .25s; pointer-events: none; box-shadow: var(--shadow); }
+#radio { position: absolute; left: 236px; top: 62px; width: 300px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--hair); border-radius: 10px; padding: 9px 12px 11px; opacity: 0; transform: translateX(-8px); transition: opacity .25s, transform .25s; pointer-events: none; box-shadow: var(--shadow); }
 #radio.on { opacity: 1; transform: none; }
 #radio .rh { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; color: var(--muted); }
 #radio .rh b { color: var(--ink); font: italic 800 19px var(--title); }
 #radio .rh .bar { width: 4px; height: 15px; border-radius: 2px; }
 #radio p { margin: 5px 0 0; font-size: 14px; line-height: 1.38; font-weight: 500; }
-#radio p span { display: inline-block; min-width: 72px; font-size: 10px; font-weight: 700; color: var(--muted); }
+#radio p span { display: block; min-width: 72px; font-size: 10px; font-weight: 700; color: var(--muted); }
 #radio p.e { color: #cfe0ff; }
 .wave { margin-left: auto; display: flex; gap: 2px; align-items: center; height: 12px; }
 .wave em { width: 3px; height: 100%; background: currentColor; border-radius: 1px; animation: rw .5s ease-in-out infinite alternate; }
@@ -400,3 +400,16 @@ body.portrait #mpVote { top: 60px; width: calc(100vw - 16px); flex-wrap: wrap; }
 body.replay #top, body.replay #radio, body.replay #battle, body.replay #qlive, body.replay #dock, body.replay #calls { visibility: hidden; }
 @media (pointer: coarse) { .start .keys, .pause .keys, .dm kbd, .call kbd { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .note, .call, #goBanner, #lapPop, .dm .start, .dc .box, .dc .seg button.pend { animation: none !important; } }
+
+/* ayuda de la primera carrera: un globo pegado a lo que señala */
+#coach { position: fixed; z-index: 30; width: min(300px, 80vw); background: var(--ink); color: #0c1421; border-radius: 10px; padding: 12px 14px 10px; box-shadow: 0 10px 30px #0008; pointer-events: auto; animation: coachIn .28s ease-out; }
+#coach.hidden { display: none; }
+#coach p { margin: 0 0 8px; font: 650 14px/1.35 var(--font); }
+#coach div { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+#coach button { border: 0; border-radius: 5px; cursor: pointer; font: 800 13px var(--font); padding: 6px 14px; background: #0c1421; color: #fff; }
+#coach button[data-c="off"] { background: transparent; color: #44556b; margin-right: auto; padding-left: 0; font-weight: 650; }
+#coach i { position: absolute; width: 14px; height: 14px; background: inherit; transform: rotate(45deg); }
+#coach[data-side="top"] i { bottom: -6px; left: calc(var(--ax) - 7px); }
+#coach[data-side="bottom"] i { top: -6px; left: calc(var(--ax) - 7px); }
+#coach[data-side="left"] i { right: -6px; top: 18px; }
+@keyframes coachIn { from { opacity: 0; transform: translateY(8px); } }

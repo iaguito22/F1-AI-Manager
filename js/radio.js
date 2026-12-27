@@ -199,15 +199,10 @@ export class Radio {
     }
     el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio · ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
       m.lines.map(([w, t]) => `<p class="${w}"><span>${w === 'd' ? c.drv.last : 'Ingeniero'}</span>${t}</p>`).join('');
-    // justo debajo de la torre de tiempos (su alto cambia con la sesión); en pantallas bajas, donde taparía la ficha
-    // del piloto, a la derecha de la torre y a ras de su parte de abajo
-    const tw = document.getElementById('tower')?.getBoundingClientRect(), cd = document.getElementById('card')?.getBoundingClientRect();
-    if (tw) {
-      const h = el.offsetHeight || 110, lim = cd && cd.height ? cd.top - 10 : innerHeight - 16;
-      const below = tw.bottom + 10 + h <= lim;
-      el.style.left = `${below ? tw.left : tw.right + 10}px`;
-      el.style.top = `${below ? tw.bottom + 10 : Math.max(16, tw.bottom - h)}px`;
-    }
+    // a la derecha de la torre y debajo de la barra de vuelta: nunca encima de la clasificación (la torre crece al
+    // llenarse, así que no vale colocarla debajo)
+    const tw = document.getElementById('tower')?.getBoundingClientRect(), bar = document.getElementById('top')?.getBoundingClientRect();
+    if (tw?.width) { el.style.left = `${Math.round(tw.right + 10)}px`; el.style.top = `${Math.round((bar?.bottom || 52) + 8)}px`; }
     el.classList.add('on');
     const txt = m.lines.reduce((n, [, t]) => n + t.length, 0);
     this.curT = Math.max(3.5, 1.2 + txt * 0.07);
