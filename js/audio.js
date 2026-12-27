@@ -187,7 +187,8 @@ export class EngineAudio {
       } catch (e) { console.warn('Audio sin ' + name, e); }
     };
     await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
-    await Promise.all([add('grada', this.scene), add('ovacion')]);
+    await Promise.all([add('grada', this.scene), add('ovacion'), add('gato'), add('pistola'),
+      add('parrilla', this.master), add('podio')]);
   }
 
   band(bus, hz, q = 1, buffer = this.white, type = 'bandpass') {
@@ -279,15 +280,15 @@ export class EngineAudio {
     if (gear !== this.prevGear && speed > 6) {
       const up = gear > this.prevGear;
       if (up) this.cut = t + .048;
-      else this.blip = t + .092;
+      else this.blip = t + .148;
       this.hit(this.car, t, up ? .35 : .23, .12, 144, 48);
       this.hit(this.car, t, .36, .088, 1650, 370, true);
     }
     if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, .22, .42, 4600, 1100, true);
     this.prevGas = throttle;
     this.prevGear = gear;
-    const cut = t < this.cut, blip = ramp(this.blip - t, 0, .09);
-    const gas = cut ? 0 : Math.max(throttle, .68 * blip);
+    const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
+    const gas = cut ? 0 : Math.max(throttle, .49 * blip);
     const rpm = Math.min(15000, revs(c, lights, t) + 780 * blip);
     const pitch = rpm * doppler;
     if (this.v6?.parameters) {
@@ -314,6 +315,114 @@ export class EngineAudio {
     set(this.turbo.level, .085 * gas, t);
     set(this.ers.freq, (790 + speed * 23) * doppler, t);
     set(this.ers.level, ramp(speed, 6, 18) * (.003 * gas + .017 * brake), t);
+  }
+
+  play(name, t, level, pan = 0, rate = 1, duration, offset = 0, bus = this.scene) {
+    const buffer = this.buffers[name];
+    if (!buffer) return;
+    const ctx = this.ctx, src = ctx.createBufferSource(), p = stereo(ctx, bus);
+    if (p.pan) p.pan.value = pan;
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const g = gain(ctx, p);
+    const len = duration ?? (buffer.duration - offset) / rate;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + .008);
+    g.gain.setValueAtTime(level, t + len * .67);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(g);
+    src.start(t, offset);
+    src.stop(t + len);
+  }
+
+  reaction(t, kind, onboard) {
+    if (kind !== 'victory' && t < this.nextCheer) return;
+    const win = kind === 'victory', crash = kind === 'crash';
+    this.nextCheer = t + (win ? 8 : 2.4);
+    const level = win ? 1 : (onboard ? .3 : .68);
+    this.play('ovacion', t + .08, level, 0, crash ? .81 : win ? 1 : 1.08, win ? 7.7 : crash ? 1.8 : 3.2, win ? 0 : .83);
+  }
+
+  guns(t, fitting) {
+    // Cada mecánico trabaja en un lado. El segundo grupo lo dispara el tiempo
+    // restante de la parada, incluso si hay un problema y se alarga.
+    for (let j = 0; j < 4; j++) {
+      const rate = (fitting ? 1.45 : 1.19) + j * .069;
+      this.play('pistola', t + j * .042, .87, j % 2 ? .72 : -.72, rate);
+    }
+  }
+
+  race(sim, c, t, paused, onboard, camera, visuals) {
+    const events = sim.events || [], end = events.length;
+    const last = this.lastEvent;
+    this.lastEvent = events[end - 1];
+    const ss = sim.session;
+    if (ss !== this.session) {
+      this.session = ss;
+      this.nextCheer = this.nextCrash = this.nextDebris = 0;
+      this.stopCar = null;
+      this.podium = false;
+    }
+    const grid = ss?.phase === 'grid' || ss?.phase === 'lights';
+    if (this.layers.parrilla) set(this.layers.parrilla.level, grid ? .64 - .095 * (sim.lights || 0) : 0, t, grid ? .24 : .038);
+    // Fuera del bus de carrera para oír el podio con el reloj parado en resultados.
+    if (!this.podium && ss?.id === 'RACE' && ss.done && this.buffers.podio) {
+      this.podium = true;
+      this.play('podio', t, .85, 0, 1, undefined, 0, this.master);
+    }
+    if (paused) return;
+    if (live(c) && c.pitPhase === 'stop' && c.inPit) {
+      if (this.stopCar !== c) {
+        this.stopCar = c;
+        this.fitted = false;
+        if ((c.pitT || 0) < .4) {
+          this.play('gato', t, 1.25, -.18, .95);
+          this.guns(t + .12, false);
+        }
+      }
+      if (!this.fitted && c.stopTime - c.pitT < .86) {
+        this.fitted = true;
+        this.guns(t, true);
+      }
+    } else {
+      if (this.stopCar === c && c?.inPit) {
+        this.play('gato', t, 1.16, .15, 1.28);
+        this.hit(this.scene, t, .48, .23, 106, 38);
+      }
+      this.stopCar = null;
+    }
+    // La lista de eventos de Sim es circular. Guardar la identidad del último
+    // evita reproducir impactos por duplicado y no obliga a modificar la simulación.
+    let first = end;
+    while (first && events[first - 1] !== last && sim.t - events[first - 1].t < .45) first--;
+    for (let i = first; i < end; i++) {
+      const e = events[i];
+      if (e.type === 'light') this.hit(this.scene, t, .12, .17, 840, 820);
+      if (e.type === 'start') this.reaction(t, 'pass', onboard);
+      if (e.type === 'finish' && e.pos === 1) this.reaction(t, 'victory', false);
+      if (!e.car) continue;
+      const mine = e.car === c || e.other === c;
+      const root = visuals?.[e.car.i]?.root;
+      if (!mine && !root) continue;
+      const a = space(e.car, root, camera);
+      if (!mine && a.dist > 85) continue;
+      const level = mine ? 1 : .6 / (1 + a.dist / 18);
+      if (e.type === 'overtake' && (mine || !onboard)) this.reaction(t, 'pass', onboard);
+      if (e.type === 'contact' && t >= this.nextCrash) {
+        this.nextCrash = t + .12;
+        const k = level * clamp(e.sev / 14, .21, 1);
+        this.hit(this.scene, t, .95 * k, .34, 157, 36);
+        this.hit(this.scene, t, 1.8 * k, .59, 1520, 180, true);
+        if (e.sev > 5) this.reaction(t, 'crash', onboard);
+      }
+      if (e.type === 'debris' && t >= this.nextDebris) {
+        this.nextDebris = t + .16;
+        const k = level * (e.broken ? 1 : .42);
+        for (let j = 0; j < 6; j++) {
+          this.hit(this.scene, t + j ** 1.5 * .031, k / (1 + j * .3), .13, 5800 - 480 * j, 1650, true, 2);
+        }
+      }
+    }
   }
 
   wheels(c, t, doppler, wet) {
@@ -404,7 +513,8 @@ export class EngineAudio {
     const onboard = ['cockpit', 'tcam', 'nose', 'rear'].includes(cam);
     const fixed = ['track', 'wide', 'free'].includes(cam);
     const active = live(c);
-    set(this.scene.gain, paused ? 0 : 1, t, .036);
+    this.race(sim, c, t, paused, onboard, camera, visuals);
+    set(this.scene.gain, paused || this.podium ? 0 : 1, t, .036);
     if (paused) { this.prevCar = null; return; }
     this.ambience(sim, t, onboard, fixed, active ? c.v || 0 : 0);
     this.traffic(sim, c, t, visuals, camera, fixed, onboard);

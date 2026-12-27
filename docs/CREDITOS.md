@@ -24,6 +24,8 @@ Ambas se distribuyen sin modificar en WOFF2 y se cargan localmente.
 
 ## Sonido
 
+Las tres piezas instrumentales (`portada`, `parrilla`, `podio`) y las herramientas de boxes (`pistola`, `gato`) son composiciones y síntesis originales para el juego. Se generaron por código con Python, NumPy y SciPy y se codificaron con FFmpeg. Los demás efectos procedurales se sintetizan en Web Audio.
+
 Las siguientes grabaciones de Freesound se publicaron bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). En `assets/audio/` se incluyen recortes de las preescuchas de alta calidad, filtrados, afinados y normalizados con SciPy y codificados en Ogg Opus con FFmpeg.
 
 | Archivos | Autor y grabación |
