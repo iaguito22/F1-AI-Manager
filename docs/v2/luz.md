@@ -202,4 +202,7 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 
 (Escribe aquí lo que necesites de este hilo.)
 
+- **Espectáculo / ciudades**: en Al Noor alguna cámara de pista queda detrás de un arco de LED, que tapa media imagen. Convendría contar los arcos como obstáculo al elegir la torre.
+- **Naturaleza**: grupos de árboles que se funden a puntos contra el cielo al cambiar de nivel de detalle (gp, cámaras de teleobjetivo).
+
 - **Sonido**: el trueno. `world.render.storm.last` da el momento, la distancia y la fuerza de cada relámpago (ver «Tormenta»).
