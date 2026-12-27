@@ -4,10 +4,10 @@ import { surfaces } from './surf.js';
 import { LAYER } from './geo.js';
 import { fbm, sstep } from './plan.js';
 
-// mezcla por vértice: color.r = verde (0..1), color.g = tono
+// mezcla por vértice: color.r = verde (0..1), color.g = tono, color.b = arena o roca de orilla
 export function groundMaterial(world, L, { green }) {
   const g = world.terrainGeo, p = g.attributes.position, c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); c[i * 3] = Math.min(1, green(x, z)); c[i * 3 + 1] = fbm(x * 0.02, z * 0.02, 3); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); c[i * 3] = Math.min(1, green(x, z)); c[i * 3 + 1] = fbm(x * 0.02, z * 0.02, 3); c[i * 3 + 2] = L.SEA == null ? 0 : 1 - sstep(L.SEA + 0.6, L.SEA + 2.6, p.getY(i)); }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); world.terrain.material = groundMat();
 }
 export function groundMat() {
@@ -25,7 +25,8 @@ export function groundMat() {
         float n = gn(q * 0.05) * 0.5 + gn(q * 0.31) * 0.3 + gn(q * 1.7) * 0.2, patchy = step(0.72, gn(floor(q * vec2(0.09, 0.13)) * 7.3));
         vec3 asf = vec3(0.052, 0.053, 0.056) * (0.7 + 0.6 * n) * (0.6 + 1.2 * a.g) * mix(1.0, 0.72, patchy);
         vec3 grass = mix(vec3(0.075, 0.10, 0.03), vec3(0.17, 0.155, 0.065), n * 0.8 + vColor.g * 0.4) * (0.55 + 0.9 * gn(q * 2.3));
-        diffuseColor.rgb = mix(asf, grass, gr); gN = normalize(vec3((b.x - 0.5) * 0.6, 1.0, (b.y - 0.5) * -0.6));
+        vec3 orilla = mix(vec3(0.42, 0.34, 0.22), vec3(0.2, 0.17, 0.13), smoothstep(0.45, 0.6, gn(q * 0.12) * 0.6 + gn(q * 0.9) * 0.4)) * (0.7 + 0.8 * a.g);
+        diffuseColor.rgb = mix(mix(asf, grass, gr), orilla, smoothstep(0.25, 0.7, vColor.b + (gn(q * 0.4) - 0.5) * 0.4)); gN = normalize(vec3((b.x - 0.5) * 0.6, 1.0, (b.y - 0.5) * -0.6));
       }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN - vec3(0, 1, 0), 0.0)).xyz * 0.7);');
   };

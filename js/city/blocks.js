@@ -106,7 +106,7 @@ export class DynSet {
         const cap = Math.ceil(n[t] * 1.4) + 16; if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
-        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true }; m.frustumCulled = false; m.raycast = () => {};
+        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true }; m.frustumCulled = false; m.raycast = () => {};
         m.castShadow = ty.shadow !== false; m.receiveShadow = true; if (ty.depth) m.customDepthMaterial = ty.depth; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
         m.onBeforeShadow = (_r, _o, _c, sc) => { const u = m.userData; u.n = m.count; m.count = sc.right < 40 ? u.n0 : sc.right < 150 ? u.ns : this.far ? u.n : 0; }; m.onAfterShadow = () => { m.count = m.userData.n; };
       }
@@ -125,7 +125,7 @@ export const packItems = (map) => { const o = new Map(); for (const [t, l] of ma
 // ---------------------------------------------------------------- ciudad
 const FLAGS = 128;
 export class City {
-  constructor(scene, renderer, { near = 95, cell = 220, night = 0 } = {}) {
+  constructor(scene, renderer, { near = 95, cell = 620, night = 0 } = {}) {
     this.scene = scene; this.cell = cell; this.n = 0; this.flats = new Map(); this.roofs = new Map(); this.night = night; this.tris = 0;
     const b = bakeModules(renderer); this.modMat = cityMaterial('inst', { module: true });
     this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat })), { near, far: false });
@@ -206,9 +206,9 @@ export class City {
     for (const F of this.flats.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(F.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(F.n), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(F.u), 2));
       g.setAttribute('aFac', new THREE.BufferAttribute(new Uint8Array(F.f), 4)); g.setAttribute('aInst', new THREE.BufferAttribute(new Float32Array(F.a), 4)); g.setIndex(F.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(F.i), 1) : new THREE.BufferAttribute(new Uint16Array(F.i), 1));
-      const m = new THREE.Mesh(g, fm); m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m);
+      const m = new THREE.Mesh(g, fm); m.userData.dynamic = true; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m);
     }
-    for (const G of this.roofs.values()) { if (!G.v) continue; const m = new THREE.Mesh(G.build(), rm); m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m); this.tris += G.i.length / 3; }
+    for (const G of this.roofs.values()) { if (!G.v) continue; const m = new THREE.Mesh(G.build(), rm); m.userData.dynamic = true; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m); this.tris += G.i.length / 3; }
     this.flats.clear(); this.roofs.clear(); return this;
   }
   update(camera, k = 1) { this.dyn.update(camera, k); }
@@ -227,11 +227,11 @@ export class Scatter {
 export class Movers {
   constructor(scene, cat, layer = REFL) { this.scene = scene; this.cat = cat; this.L = layer; this.g = new Map(); this.t = 0; }
   path(pts, closed = false) { const P = closed ? pts.concat([pts[0]]) : pts, S = [0]; for (let k = 1; k < P.length; k++) S.push(S[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2])); return { P, S, L: S[S.length - 1], closed }; }
-  add(name, path, v, off = 0, pal = 0, { side = 0, bob = 0, s = 1, bank = 0, flap = 0 } = {}) { let l = this.g.get(name); if (!l) this.g.set(name, l = []); l.push({ path, v, off, pal, side, bob, s, bank, flap, seg: 0, seed: l.length * 7.3 }); }
-  finish() { for (const [n, l] of this.g) { const ty = this.cat.types[this.cat.id[n]], g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index); const A = new Float32Array(l.length * 4); l.forEach((o, k) => { A[k * 4] = o.pal; A[k * 4 + 1] = k; A[k * 4 + 3] = 0.6; }); g.setAttribute('aInst', new THREE.InstancedBufferAttribute(A, 4)); const m = new THREE.InstancedMesh(g, ty.mat, l.length); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; if (this.L) m.layers.enable(this.L); this.scene.add(m); l.mesh = m; } this.update(0); }
+  add(name, path, v, off = 0, pal = 0, { side = 0, bob = 0, s = 1, bank = 0, flap = 0, flip = false } = {}) { let l = this.g.get(name); if (!l) this.g.set(name, l = []); l.push({ path, v, off, pal, side, bob, s, bank, flap, F: flip ? -1 : 1, seg: 0, seed: l.length * 7.3 }); }
+  finish() { for (const [n, l] of this.g) { const ty = this.cat.types[this.cat.id[n]], g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index); const A = new Float32Array(l.length * 4); l.forEach((o, k) => { A[k * 4] = o.pal; A[k * 4 + 1] = k; A[k * 4 + 3] = 0.6; }); g.setAttribute('aInst', new THREE.InstancedBufferAttribute(A, 4)); const m = new THREE.InstancedMesh(g, ty.mat, l.length); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; if (this.L) m.layers.enable(this.L); this.scene.add(m); l.mesh = m; } this.update(0); }
   update(dt) {
     this.t += dt; for (const l of this.g.values()) { const A = l.mesh.instanceMatrix.array; l.forEach((o, k) => {
       const { P, S, L } = o.path; let q = (o.off + o.v * this.t) % L; if (q < 0) q += L; let i = o.seg; if (S[i] > q) i = 0; while (i < S.length - 2 && S[i + 1] < q) i++; o.seg = i; const a = P[i], b = P[i + 1], t = (q - S[i]) / (S[i + 1] - S[i] || 1); let dx = b[0] - a[0], dz = b[2] - a[2]; const n = P[Math.min(P.length - 1, i + 2)] , pr = o.path.closed && i + 2 >= P.length ? P[1] : n; const e = t * t * 0.5; let ex = pr[0] - b[0], ez = pr[2] - b[2]; const l1 = Math.hypot(dx, dz) || 1, l2 = Math.hypot(ex, ez) || 1; dx = dx / l1 * (1 - e) + ex / l2 * e; dz = dz / l1 * (1 - e) + ez / l2 * e; const l3 = Math.hypot(dx, dz) || 1, sg = o.v < 0 ? -1 : 1, c = dx / l3 * sg, s = dz / l3 * sg, bo = o.bob ? Math.sin(this.t * 0.9 + o.seed) * o.bob : 0, r = o.bob ? Math.sin(this.t * 0.7 + o.seed * 2) * 0.03 : o.bank, j = k * 16, K = o.s, fy = o.flap ? Math.sin(this.t * o.flap + o.seed) : 1;
-      A[j] = c * K; A[j + 1] = 0; A[j + 2] = s * K; A[j + 4] = s * r * K; A[j + 5] = K * fy; A[j + 6] = -c * r * K; A[j + 8] = -s * K; A[j + 9] = r * K; A[j + 10] = c * K; A[j + 12] = a[0] + (b[0] - a[0]) * t - s * o.side; A[j + 13] = a[1] + (b[1] - a[1]) * t + bo; A[j + 14] = a[2] + (b[2] - a[2]) * t + c * o.side; A[j + 15] = 1; }); l.mesh.instanceMatrix.needsUpdate = true; }
+      const f = K * o.F; A[j] = c * f; A[j + 1] = 0; A[j + 2] = s * f; A[j + 4] = s * r * f; A[j + 5] = K * fy; A[j + 6] = -c * r * f; A[j + 8] = -s * f; A[j + 9] = r * K; A[j + 10] = c * f; A[j + 12] = a[0] + (b[0] - a[0]) * t - s * o.side; A[j + 13] = a[1] + (b[1] - a[1]) * t + bo; A[j + 14] = a[2] + (b[2] - a[2]) * t + c * o.side; A[j + 15] = 1; }); l.mesh.instanceMatrix.needsUpdate = true; }
   }
 }

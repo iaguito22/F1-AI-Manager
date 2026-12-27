@@ -95,3 +95,31 @@ export function breakwater(a, b, w = 8, y = 3.2, seed = 5) { const G = new Geo()
 export function pontoon(L = 80, w = 3) { const G = new Geo(); G.use(M('#b99a72', { l: 'wood', r: 0.85 })).cbox(0, 0.35, 0, L, 0.25, w); G.use(con).cbox(0, -0.3, 0, L, 0.65, w - 0.3, 'FBLR'); for (let x = -L / 2 + 4; x < L / 2; x += 14) { G.use(st).cyl(x, -5, w / 2 + 0.2, 0.2, 3.4, 0.2, 8); G.use(wh).cbox(x + 5, 0.6, -w * 0.32, 0.3, 1.1, 0.3); G.use(glow).cbox(x + 5, 1.7, -w * 0.32, 0.26, 0.16, 0.26); } return G; }
 // fuente monumental
 export function fountain() { const G = new Geo(); G.use(stone).lathe(0, 0, [[7.4, 0], [7.4, 0.7], [6.9, 0.8], [6.8, 0.35]], 28); const w = M('#7fb3c4', { r: 0.04 }); G.use(w).cyl(0, 0, 0, 6.9, 0.55, 6.9, 28); G.use(stone).lathe(0, 0, [[1.2, 0.3], [0.7, 0.9], [0.5, 2.2], [2.6, 3.0], [2.8, 3.2], [2.5, 3.2]], 16).lathe(0, 0, [[0.4, 3], [0.3, 4.2], [1.3, 4.7], [1.4, 4.85], [0.4, 4.85], [0.2, 5.8], [0.01, 6]], 12); G.use(w).cyl(0, 3.1, 0, 2.5, 3.14, 2.5, 14); for (let k = 0; k < 12; k++) { const a = k * 0.5236; let p = null; for (let j = 0; j <= 6; j++) { const t = j / 6, q = [Math.cos(a) * (2.7 + t * 2.6), 3.2 + t * 0.8 - t * t * 3.4, Math.sin(a) * (2.7 + t * 2.6)]; if (p) G.use(M('#dfeef2', { r: 0.1 })).bar(p, q, 0.05, 4, 0.07); p = q; } } return G; }
+
+const patina = M('#5f9a8b', { r: 0.55 }), gold = M('#e0b040', { r: 0.25, m: 0.9 }), caliza = M('#e6dcc4', { l: 'ashlar', r: 0.9 });
+// Torre del Alba: faro viejo de sillería, octogonal, en tres cuerpos con balconadas y linterna de cobre
+export function torreAlba(H = 46) {
+  const G = new Geo(), N = 8, P = (r, k, y) => [Math.cos((k + 0.5) * 0.7854) * r, y, Math.sin((k + 0.5) * 0.7854) * r];
+  const body = (r0, r1, y0, y1, m = caliza) => { G.use(m); for (let k = 0; k < N; k++) G.quad(P(r0, k + 1, y0), P(r0, k, y0), P(r1, k, y1), P(r1, k + 1, y1)); };
+  const ring = (r, y, h, m = stone) => { body(r - 0.35, r, y, y + h * 0.5, m); body(r, r, y + h * 0.5, y + h, m); G.use(m).poly(Array.from({ length: N }, (_, k) => P(r, N - k, y + h)), [0, 1, 0]); };
+  for (let k = 0; k < 4; k++) G.use(M('#cfc6b2', { l: 'granite', r: 0.85 })).cyl(0, k * 0.32 - (k ? 0 : 1.5), 0, 12 - k * 0.9, (k + 1) * 0.32, 12 - k * 0.9, 32);
+  const y0 = 1.28, S = [[6.4, 5.7, y0, y0 + H * 0.46], [4.7, 4.3, y0 + H * 0.46 + 1.2, y0 + H * 0.74], [3.2, 3.0, y0 + H * 0.74 + 1, y0 + H * 0.86]];
+  S.forEach(([a, b, u, v], q) => {
+    body(a, b, u, v); G.use(stone); for (let k = 0; k < N; k++) G.bar(P(a, k, u), P(b, k, v), 0.42 - q * 0.08, 6); ring(b + 1.5 - q * 0.25, v, 1.1 - q * 0.1);
+    G.use(M('#f1ede2', { r: 0.7 })); const R = b + 1.25 - q * 0.25, yy = v + 1.05 - q * 0.1; for (let k = 0; k < N; k++) { const A = P(R, k, yy + 1), B = P(R, k + 1, yy + 1); G.bar(A, B, 0.1, 5); for (let j = 0; j < 7; j++) { const t = j / 7, x = A[0] + (B[0] - A[0]) * t, z = A[2] + (B[2] - A[2]) * t; G.bar([x, yy, z], [x, yy + 1, z], 0.055, 4); } }
+    for (let k = 0; k < N; k++) for (let j = 0; j < 3 - q; j++) { const ang = k * 0.7854 + 0.7854, t = (j + 0.5) / (3 - q), r = (a + (b - a) * t) * 0.924, yw = u + (v - u) * t; G.at(Math.cos(ang) * r, yw, Math.sin(ang) * r, Math.PI / 2 - ang); G.use(stone).box(-0.75, -1.35, -0.05, 0.75, 1.55, 0.16, 'FLRUD'); G.use(M('#0c1216', { r: 0.06 })).box(-0.45, -1.1, 0, 0.45, 1.25, 0.18, 'F'); G.reset(); }
+  });
+  const t = y0 + H * 0.86 + 1; G.use(M('#101a20', { r: 0.05 })).cyl(0, t, 0, 2.1, t + 3.4, 2.1, 12, false); G.use(M('#fff3cf', { k: 'glow' })).cyl(0, t + 0.8, 0, 0.7, t + 2.4, 0.7, 10); G.use(patina); for (let k = 0; k < 12; k++) { const a = k * 0.5236; G.bar([Math.cos(a) * 2.15, t, Math.sin(a) * 2.15], [Math.cos(a) * 2.15, t + 3.4, Math.sin(a) * 2.15], 0.1, 4); }
+  G.lathe(0, 0, [[2.6, t + 3.4], [2.6, t + 3.8], [2.3, t + 4.6], [1.5, t + 5.6], [0.5, t + 6.2], [0.25, t + 6.8]], 16); G.use(gold).lathe(0, 0, [[0.02, t + 6.7], [0.5, t + 7.1], [0.5, t + 7.4], [0.06, t + 7.9], [0.03, t + 10]], 10);
+  G.use(M('#4b3a2c', { l: 'wood' })).box(-1, y0, 5.85, 1, y0 + 3, 5.98, 'F'); return G;
+}
+// auditorio «La Concha»: dos valvas acanaladas de hormigón blanco apoyadas en un zócalo de vidrio (mira a +z)
+export function concha(R = 46) {
+  const G = new Geo(), nac = M('#f4f1ea', { l: 'smooth', r: 0.38 }), base = M('#d8d2c4', { l: 'granite', r: 0.8 }), nT = 88, nU = 12, ribs = 11;
+  const P = (sd, k, u) => { const th = (k / nT - 0.5) * 2.86, rr = R * (0.94 + 0.06 * Math.abs(Math.cos(th * ribs / 2.86 * Math.PI))) * (1 - 0.1 * (1 - Math.cos(th))), g = Math.abs(Math.sin((k / nT) * Math.PI * ribs)), b = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 0.85); return [Math.sin(th) * rr * u, 6.4 + Math.max(0, Math.cos(th) + 0.12) * rr * u * 0.86, sd * (b * (sd > 0 ? 17 : 21) + 1.6 * u + g * 1.7 * u * (1.15 - u)) - 7 * u * u]; };
+  for (const sd of [1, -1]) { const L = []; for (let j = 0; j <= nU; j++) { const q = []; for (let k = 0; k <= nT; k++) q.push(P(sd, k, 0.04 + 0.96 * j / nU)); L.push(sd > 0 ? q : q.slice().reverse()); } G.use(nac).loft(L, { closed: false, crease: 32, mats: () => nac }); G.loft(L.map((q) => q.slice().reverse()), { closed: false, crease: 32, mats: () => nac }); }
+  G.use(nac); for (let k = 0; k < nT; k++) { const a = P(1, k, 1), b = P(1, k + 1, 1); G.bar(a, b, 0.45, 5); }
+  G.use(base).cbox(0, -4, 0, R * 2.15, 5, 62).cbox(0, 1, 0, R * 2.02, 0.35, 57); for (let k = 0; k < 5; k++) G.cbox(0, -0.2 + k * 0.24 - 0.9, 31 + (5 - k) * 0.6, R * 1.3, 0.9, 0.6);
+  G.use(M('#ffffff', { k: 'glass' })).cbox(0, 1.35, 2, R * 1.72, 5.6, 42, 'FBLR'); G.use(M('#e9e5da', { l: 'smooth', r: 0.6 })).cbox(0, 6.9, 2, R * 1.84, 0.7, 47); G.use(wh); for (let x = -R * 0.86; x <= R * 0.87; x += R * 0.1075) for (const z of [-19.2, 23.2]) G.bar([x, 1.3, z], [x, 6.9, z], 0.2, 6);
+  return G;
+}

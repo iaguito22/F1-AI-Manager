@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { surfaces } from './surf.js';
 
-export const REFL = 3;                                 // capa de cámara de lo que se refleja en el agua
+export const REFL = 5;                                 // capa de cámara de lo que se refleja en el agua
 export const reflects = (o) => { o.traverse((m) => m.layers.enable(REFL)); return o; };
 
 // normales de oleaje que casan en los bordes: suma de ondas de frecuencia entera (rizo en xy, altura en z, cresta en w)
@@ -33,7 +33,7 @@ export class Water {
     const C = (c) => ({ value: new THREE.Color(c) }), u = this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]);
     Object.assign(u, { tW: { value: waves() }, tD: { value: dt }, uBox: { value: new THREE.Vector4(...(box || [0, 0, 1, 1])) }, uT: { value: 0 }, uAmp: { value: amp }, uChop: { value: chop }, uShore: { value: shore }, uDeep: C(deep), uMid: C(mid), uShal: C(shallow), uSun: { value: (sun || new THREE.Vector3(0.4, 0.7, 0.3)).clone().normalize() }, uSunC: C(sunCol), uSk0: C(sky[0]), uSk1: C(sky[1]), uClar: { value: clar }, tR: { value: null }, uRM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uC: { value: new THREE.Vector2() }, uLum: { value: lum } });
     const mat = this.mat = new THREE.ShaderMaterial({
-      uniforms: u, fog: true, defines: ground ? { HAS_D: 1 } : {},
+      uniforms: u, fog: true, transparent: true, defines: ground ? { HAS_D: 1 } : {},
       vertexShader: `uniform float uT, uAmp; uniform vec2 uC; uniform mat4 uRM; uniform sampler2D tW; varying vec3 vW; varying vec4 vR; varying float vH;
         #include <common>
         #include <fog_pars_vertex>
@@ -53,7 +53,7 @@ export class Water {
           float nv = max(dot(N, V), 0.02), F = 0.02 + 0.98 * pow(1.0 - nv, 5.0); F = min(F, 0.82);
           float dep = 40.0;
           #ifdef HAS_D
-            vec2 du = (q - uBox.xy) / (uBox.zw - uBox.xy); if (du.x > 0.0 && du.y > 0.0 && du.x < 1.0 && du.y < 1.0) { dep = texture2D(tD, du).r; }
+            vec2 du = (q - uBox.xy) / (uBox.zw - uBox.xy); if (du.x > 0.0 && du.y > 0.0 && du.x < 1.0 && du.y < 1.0) { dep = texture2D(tD, du).r + vH; }
           #endif
           vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 sky = mix(atmColor(R), uSk1 * lm, pow(clamp(R.y, 0.0, 1.0), 0.5)) , rf = sky;
           if (uRef > 0.5) { vec2 ru = vR.xy / vR.w + s * vec2(0.075, 0.16) * clamp(28.0 / dist + 0.25, 0.25, 1.0); rf = mix(sky, texture2D(tR, clamp(ru, 0.003, 0.997)).rgb, 0.93); }
@@ -64,12 +64,16 @@ export class Water {
           vec3 Hv = normalize(uSun + V); float nh = max(dot(N, Hv), 0.0), gl = pow(nh, 520.0) * 9.0 + pow(nh, 90.0) * 0.35; col += uSunC * gl * step(0.0, uSun.y) * uLum * sol;
           #ifdef HAS_D
           // espuma: orlas que avanzan hacia la orilla y restos deshilachados
-          float fn = a.b * 0.55 + b.b * 0.45, sh = 1.0 - smoothstep(0.0, 1.6, dep), run = 0.5 + 0.5 * sin(dep * 4.6 - uT * 0.9 + (e.b + c.b) * 9.0);
-          float fo = smoothstep(0.52, 0.7, fn + sh * 0.42 - 0.12) * sh * (0.45 + 0.75 * run) + smoothstep(0.30, 0.02, dep) * 0.75 * smoothstep(0.3, 0.55, fn);
+          float fn = a.b * 0.55 + b.b * 0.45, sh = 1.0 - smoothstep(0.0, 1.15, dep), run = 0.5 + 0.5 * sin(dep * 7.0 + uT * 0.8 + (e.b + c.b) * 9.0);
+          float fo = smoothstep(0.6, 0.78, fn + sh * 0.36 - 0.1 + 0.1 * run) * sh * (0.25 + 0.85 * run) + smoothstep(0.16, 0.04, dep) * 0.7 * smoothstep(0.42, 0.6, fn);
           col = mix(col, vec3(0.74, 0.78, 0.8) * lm, clamp(fo * uShore, 0.0, 0.92));
           #endif
           float cr = smoothstep(0.80, 0.95, b.b * 0.5 + c.b * 0.35 + a.b * 0.15 + (uAmp - 0.25) * 0.12) * smoothstep(0.12, 0.5, uAmp); col = mix(col, vec3(0.76) * lm, cr * 0.7);
-          gl_FragColor = vec4(col, 1.0);
+          float al = 1.0;
+          #ifdef HAS_D
+          al = max(smoothstep(-0.02, 0.5, dep), clamp(fo * uShore, 0.0, 0.9) * step(0.0, dep));
+          #endif
+          gl_FragColor = vec4(col, al);
           #include <fog_fragment>
         }`,
     });

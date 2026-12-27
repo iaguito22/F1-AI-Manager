@@ -28,7 +28,7 @@ export function buildFx(scene, T, sim, visuals, world) {
   const smkS0 = new Float32Array(MAX_SMOKE);
   const smkSMax = new Float32Array(MAX_SMOKE);
   const smkA0 = new Float32Array(MAX_SMOKE);
-  let smkLive = 0;
+  let smkLive = 0, smkWasLive = false;
 
   const smkGeo = new THREE.BufferGeometry();
   smkGeo.setAttribute('position', new THREE.BufferAttribute(smkPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -108,7 +108,7 @@ export function buildFx(scene, T, sim, visuals, world) {
   const spkLife = new Float32Array(MAX_SPARKS);
   const spkMaxLife = new Float32Array(MAX_SPARKS);
   const spkGroundY = new Float32Array(MAX_SPARKS);
-  let spkLive = 0;
+  let spkLive = 0, spkWasLive = false;
 
   const isNight = !!(T?.meta?.night || world?.night);
   const trackN = T.N || 1000;
@@ -316,7 +316,9 @@ export function buildFx(scene, T, sim, visuals, world) {
   debrisMesh.castShadow = true;
   debrisMesh.receiveShadow = false;
   debrisMesh.frustumCulled = false;
+  debrisMesh.visible = false;
   scene.add(debrisMesh);
+  const ONE_SCALE = new THREE.Vector3(1, 1, 1);
 
   const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < MAX_DEBRIS; i++) {
@@ -340,6 +342,7 @@ export function buildFx(scene, T, sim, visuals, world) {
   let debrisNextIdx = 0;
 
   function spawnDebrisPiece(x, y, z, vx, vy, vz, color, groundY) {
+    debrisMesh.visible = true;
     const idx = debrisNextIdx;
     debrisNextIdx = (debrisNextIdx + 1) % MAX_DEBRIS;
 
@@ -431,6 +434,7 @@ export function buildFx(scene, T, sim, visuals, world) {
   tecInstancedMesh.castShadow = true;
   tecInstancedMesh.receiveShadow = true;
   tecInstancedMesh.frustumCulled = false;
+  tecInstancedMesh.visible = false;
   scene.add(tecInstancedMesh);
 
   for (let i = 0; i < MAX_TECPRO_HITS; i++) {
@@ -457,6 +461,7 @@ export function buildFx(scene, T, sim, visuals, world) {
     const pushDist = 0.35 + Math.min(1.8, (sev || 5) * 0.08);
 
     for (let k = 0; k < numBlocks; k++) {
+      tecInstancedMesh.visible = true;
       const idx = tecHitIdx;
       tecHitIdx = (tecHitIdx + 1) % MAX_TECPRO_HITS;
 
@@ -559,9 +564,16 @@ export function buildFx(scene, T, sim, visuals, world) {
     return x - Math.floor(x);
   }
 
+  let lastGrvLen = -1, lastGrvT = -999;
   function updateGravel() {
-    let ptCount = 0;
     const gravelList = sim.gravel || [];
+    if (gravelList.length === 0) {
+      if (lastGrvLen !== 0) { lastGrvLen = 0; grvGeo.setDrawRange(0, 0); gravelMesh.visible = false; }
+      return;
+    }
+    if (gravelList.length === lastGrvLen && Math.abs(sim.t - lastGrvT) < 0.75) return;
+    lastGrvLen = gravelList.length; lastGrvT = sim.t;
+    let ptCount = 0;
 
     for (let gi = 0; gi < gravelList.length; gi++) {
       const g = gravelList[gi];
@@ -601,6 +613,7 @@ export function buildFx(scene, T, sim, visuals, world) {
     }
 
     grvGeo.setDrawRange(0, ptCount);
+    gravelMesh.visible = ptCount > 0;
     if (ptCount > 0) {
       grvGeo.attributes.position.needsUpdate = true;
       grvGeo.attributes.aColor.needsUpdate = true;
@@ -753,7 +766,7 @@ export function buildFx(scene, T, sim, visuals, world) {
     }
     const simDt = dt * speedMult;
 
-    const vH = document.getElementById('view')?.clientHeight || window.innerHeight || 800;
+    const vH = window.innerHeight || 800;
     const uScaleVal = vH * 0.866;
     smkUniforms.uScale.value = uScaleVal;
     spkUniforms.uScale.value = uScaleVal;
@@ -984,10 +997,14 @@ export function buildFx(scene, T, sim, visuals, world) {
     }
 
     smkGeo.setDrawRange(0, smkLive);
-    smkGeo.attributes.position.needsUpdate = true;
-    smkGeo.attributes.aSize.needsUpdate = true;
-    smkGeo.attributes.aAlpha.needsUpdate = true;
-    smkGeo.attributes.aShade.needsUpdate = true;
+    smokeMesh.visible = smkLive > 0;
+    if (smkLive > 0 || smkWasLive) {
+      smkWasLive = smkLive > 0;
+      smkGeo.attributes.position.needsUpdate = true;
+      smkGeo.attributes.aSize.needsUpdate = true;
+      smkGeo.attributes.aAlpha.needsUpdate = true;
+      smkGeo.attributes.aShade.needsUpdate = true;
+    }
 
     // -----------------------------------------------------------------------
     // C. Actualización de chispas
@@ -1040,18 +1057,23 @@ export function buildFx(scene, T, sim, visuals, world) {
     }
 
     spkGeo.setDrawRange(0, spkLive);
-    spkGeo.attributes.position.needsUpdate = true;
-    spkGeo.attributes.aAlpha.needsUpdate = true;
-    spkGeo.attributes.aColor.needsUpdate = true;
-    spkGeo.attributes.aSize.needsUpdate = true;
+    sparksMesh.visible = spkLive > 0;
+    if (spkLive > 0 || spkWasLive) {
+      spkWasLive = spkLive > 0;
+      spkGeo.attributes.position.needsUpdate = true;
+      spkGeo.attributes.aAlpha.needsUpdate = true;
+      spkGeo.attributes.aColor.needsUpdate = true;
+      spkGeo.attributes.aSize.needsUpdate = true;
+    }
 
     // -----------------------------------------------------------------------
     // D. Física de trozos de fibra de carbono (Debris)
     // -----------------------------------------------------------------------
-    let debrisDirty = false;
-    for (let i = 0; i < MAX_DEBRIS; i++) {
+    let debrisDirty = false, anyDebris = false;
+    if (debrisMesh.visible) for (let i = 0; i < MAX_DEBRIS; i++) {
       const p = debrisPieces[i];
       if (!p.active) continue;
+      anyDebris = true;
 
       p.life += simDt;
       if (p.life >= 60.0) {
@@ -1099,7 +1121,7 @@ export function buildFx(scene, T, sim, visuals, world) {
         tmpEuler.set(p.rx, p.ry, p.rz, 'YXZ');
         tmpQ.setFromEuler(tmpEuler);
         tmpV.set(p.x, p.y, p.z);
-        tmpM.compose(tmpV, tmpQ, new THREE.Vector3(1, 1, 1));
+        tmpM.compose(tmpV, tmpQ, ONE_SCALE);
         debrisMesh.setMatrixAt(i, tmpM);
         debrisDirty = true;
       }
@@ -1108,6 +1130,7 @@ export function buildFx(scene, T, sim, visuals, world) {
     if (debrisDirty) {
       debrisMesh.instanceMatrix.needsUpdate = true;
     }
+    if (!anyDebris && debrisMesh.visible) debrisMesh.visible = false;
 
     // -----------------------------------------------------------------------
     // E. Manchas de grava en pista
