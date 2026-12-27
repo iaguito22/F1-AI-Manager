@@ -1,6 +1,6 @@
 // Simulador del equipo (mánager). En modo consistente el piloto no prueba nada en pista (vueltas iguales para comparar
 // reglajes), así que esas vueltas no le sirven para aprender. Al volver al garaje las recupera aquí: él solo, sin tráfico,
-// con su mismo cerebro (lo que aprende se queda), en una simulación aparte que avanza unos milisegundos por fotograma.
+// con su mismo cerebro (lo que aprende se queda), en una simulación aparte que avanza por bloques de pasos.
 // Así acaba el día con las mismas vueltas de aprendizaje que si no hubiera usado el modo consistente.
 import { Sim } from './sim.js';
 import { COMPOUNDS } from './teams.js';
@@ -19,10 +19,10 @@ export class TeamSim {
     g.on((e) => { if (e.type === 'lap' && e.car === me) this.done++; });
   }
   get finished() { return this.done >= this.target || this.g.session.done || (this.g.t > 20 && this.me.state === 'garage'); }
-  // avanza hasta ms milisegundos (o hasta acabar si ms es Infinity)
-  run(ms) {
-    const t0 = performance.now();
-    while (!this.finished && performance.now() - t0 < ms) for (let k = 0; k < 30; k++) this.g.step();
+  // El muro pide tres bloques por fotograma o Infinity al aplicar ya. El resultado
+  // de cada bloque depende de la semilla y el número de pasos, nunca del reloj.
+  run(blocks) {
+    for (let n = 0; n < blocks * 60 && !this.finished; n++) this.g.step();
     return this.finished;
   }
 }

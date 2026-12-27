@@ -78,7 +78,8 @@ const live = (o) => !o.out && o.state !== 'garage' && !o.parked;
 export class Sim {
   constructor(T, opts = {}) {
     this.T = T;
-    this.rng = mulberry(opts.seed ?? (Date.now() & 0xffffff));
+    this.seed = (opts.seed ?? 7) >>> 0;
+    this.rng = mulberry(this.seed);
     if (!opts.noShuffle) shuffleWeekend(this.rng); // coches y aprendizaje repartidos al azar este fin de semana (el simulador del mánager no)
     this.raceLaps = opts.raceLaps ?? 20;
     this.weekend = opts.weekend ?? 1;

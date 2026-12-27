@@ -21,6 +21,11 @@ leer a cada paso. No escribir en ellos desde dibujo, cámaras, efectos o HUD.
 La primera entrega da estimaciones a partir del modelo de un punto para conectar el dibujo.
 La geometría de todos los circuitos se consume sin modificarla.
 
+Cambios compartidos mínimos en `main.js`. El arranque elige semilla (o acepta
+`?seed=7`, con prioridad para la sala multijugador). El dibujo recuerda el acumulado
+de correcciones laterales en el objeto visual y deja de escribir en el coche.
+En Node, `new Sim(T)` sin semilla equivale a `seed: 7`.
+
 ## Qué buscamos
 
 Objetivos de diseño para las **medianas** de carreras de 10 vueltas tras una hora de
