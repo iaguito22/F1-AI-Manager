@@ -1,5 +1,6 @@
 // Dos recortes de una sola vista trasera. El asfalto se muestrea en las mismas
 // coordenadas que la simulación. No se repiten ni las cascadas ni el postprocesado.
+import { PRECARGA } from '../render/precarga.js';
 import * as THREE from 'three';
 import { driverUV } from './livery.js';
 
@@ -144,6 +145,7 @@ export function installMirrors(render, director, visuals, pool, quality) {
   scene.add(sky.dome.clone());
   const updateRoad=ribbon(scene,director.T,sky.profile.night);
   const glass=mirrorGlass(target.texture);
+  PRECARGA.push(()=>[glass]);
   const shared=new Map();
   const cars=visuals.map(v=>{
     const key=v.levels[2].front.geometry;

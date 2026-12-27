@@ -12,6 +12,7 @@ import { Storm } from './storm.js';
 import { NightCars } from './nightcars.js';
 import { tunnelInfo } from './tunnel.js';
 import { setAnisotropy, surfacesReady } from './materials.js';
+import { PRECARGA } from './precarga.js';
 import { CarShadows, PROXY_LAYER } from './static.js';
 export { bakeStatic } from './static.js';
 export { surface, surf, SURF, surfacesReady } from './materials.js';
@@ -52,6 +53,8 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       if (blobs.add(root, lo)) { const L = sun.lights[1].shadow.camera.layers; L.disable(CAR_LAYER); L.enable(PROXY_LAYER); }
       root.traverse((o) => { if (!o.isMesh) return; o.layers.set(CAR_LAYER); const m = o.material; if (Q.ssr && m.userData?.carPaint?.close) m.defines = { ...m.defines, CAR_BEADS: '' }; });   // (gotas en la pintura: chunks.js)
       R.cars.push(root);
+      // las matrices del coche ya las pone al día carPool.update() antes de dibujar: con matricesOk no se repite el recorrido (100 nodos por coche)
+      const up = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { if (!R.matricesOk) up.call(this, force); };
     },
     resize() { renderer.getDrawingBufferSize(sz); post.setSize(sz.x, sz.y); },
     render(dt, focus) {
@@ -66,8 +69,17 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
       SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && (ATM[16] > 0 || ATM[20] < -0.01) ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
       SHOT.uShot.value = post.hasPrev ? 1 : 0; SHOT.tShot.value = post.hasPrev ? post.col.texture : null;
-      if (!R._skip) { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
+      // matrices: una vez por fotograma (three las rehace en cada pintada, también en la del espejo del agua)
+      if (!R._skip) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; }
+      if (!R._skip) try { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } finally { scene.matrixWorldAutoUpdate = true; } R.matricesOk = false; pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
       post.run(camera, dt, R.cars, cut);
+    },
+    // los pasos del posprocesado que no salen en el primer fotograma (desenfoque, bruma, haces, partículas, calima, enfoque): sin dibujar la escena
+    warmPost(f = null) {
+      const s = post.soft, d = post.dof, k = [air[2], air[3], s?.haze, d && { on: d.on, heat: d.heat, air: d.air, focus: d.focus }];
+      R._skip = post.precarga = true; air[2] = 1e-3; air[3] = 1; if (s) s.haze = 1e-3; if (d) { d.on = true; d.heat = d.air = 1; d.focus = 0.6; }
+      try { R.render(1 / 60, f); R.render(1 / 60, f); } finally {
+        R._skip = post.precarga = false; [air[2], air[3]] = k; if (s) s.haze = k[2]; if (d) Object.assign(d, k[3]); post.hasPrev = false; post.lumNew = true; post.carPrev.clear(); post.carPrev0 = null; }
     },
     // compila todo en paralelo (compileAsync / KHR_parallel_shader_compile) contra el destino de verdad
     async warm() {
@@ -76,6 +88,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       await Promise.all([surfacesReady(), sky.rainReady]); m('surfacesReady');
       R.resize(); m('resize');
       if (!R.nc && (P.night || tunnelInfo())) { R.nc = new NightCars(scene, R.cars); R.onBefore.push((cam) => R.nc.update(cam)); }
+      const muestras = PRECARGA.splice(0).flatMap((f) => f()); for (const o of muestras) { o.visible = true; scene.add(o); }
       const seen = new Set(), POOL_MASK = (1 << 31) >>> 0;
       scene.traverse((o) => {
         if (o.layers.mask === POOL_MASK) return;
@@ -85,6 +98,8 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
       else renderer.compile(scene, camera); m('compile');
       R.render(1 / 60, null); m('firstRender');
+      for (const o of muestras) { scene.remove(o); o.dispose?.(); o.visible = o.isInstancedMesh === true; }
+      R.warmPost(); m('post');
       wp.programs = renderer.info.programs?.length;
       wp.textures = seen.size;
       window.__warmProf = wp;

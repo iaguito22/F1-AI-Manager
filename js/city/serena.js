@@ -42,8 +42,15 @@ export function serena(T) {
   // distancia con signo (dentro > 0): rejilla de 8 m con valor exacto junto a la orilla
   const n = fino.length, C = 32, cub = new Map(), seg = (i, x, z) => { const a = fino[i], b = fino[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)); return (x - a[0] - ex * t) ** 2 + (z - a[1] - ez * t) ** 2; };
   for (let i = 0; i < n; i++) { const a = fino[i], b = fino[(i + 1) % n]; if (Math.max(Math.abs(a[0]), Math.abs(b[0])) > 3400) continue; const m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 16); for (let j = 0; j <= m; j++) { const k = Math.floor((a[0] + (b[0] - a[0]) * j / m) / C) * 100003 + Math.floor((a[1] + (b[1] - a[1]) * j / m) / C); let l = cub.get(k); if (!l) cub.set(k, l = []); if (l[l.length - 1] !== i) l.push(i); } }
-  const dentro = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const a = fino[i], b = fino[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-  const bruto = (x, z, st = 1) => { let m = 1e18; for (let i = 0; i < n; i += st) { const a = fino[i], d = (a[0] - x) ** 2 + (a[1] - z) ** 2; if (d < m) m = d; } return m; };
+  // (fuera de la rejilla se pregunta 200.000 veces: tramos por franjas de z, y los puntos en grupos de 24 con su caja. Mismo resultado)
+  const FZ = 64, z0 = Math.min(...fino.map((p) => p[1])), franja = [], cajas = [];
+  for (let i = 0, j = n - 1; i < n; j = i++) { const a = Math.floor((Math.min(fino[i][1], fino[j][1]) - z0) / FZ), b = Math.floor((Math.max(fino[i][1], fino[j][1]) - z0) / FZ); for (let k = a; k <= b; k++) (franja[k] ||= []).push(i); }
+  for (let i = 0; i < n; i += 24) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; const m = Math.min(n, i + 24); for (let k = i; k < m; k++) { const [x, z] = fino[k]; a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } cajas.push([a, b, c, d, i, m]); }
+  const dentro = (x, z) => { let c = false; for (const i of franja[Math.floor((z - z0) / FZ)] || []) { const a = fino[i], b = fino[i ? i - 1 : n - 1]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const bruto = (x, z, st = 1) => { let m = 1e18; if (st === 1) {
+    let c0 = null, m0 = 1e18; const caja = (c) => { const u = Math.max(c[0] - x, 0, x - c[2]), w = Math.max(c[1] - z, 0, z - c[3]); return u * u + w * w; }, mira = (c) => { for (let i = c[4]; i < c[5]; i++) { const a = fino[i], d = (a[0] - x) ** 2 + (a[1] - z) ** 2; if (d < m) m = d; } };
+    for (const c of cajas) { const d = caja(c); if (d < m0) { m0 = d; c0 = c; } } mira(c0); for (const c of cajas) if (c !== c0 && caja(c) < m) mira(c); return m; }
+    for (let i = 0; i < n; i += st) { const a = fino[i], d = (a[0] - x) ** 2 + (a[1] - z) ** 2; if (d < m) m = d; } return m; };
   const X0 = -2900, Z0 = -2300, G = 8, NX = 840, NZ = 720, D = new Float32Array(NX * NZ), K = 8, nx = NX / K + 2, nz = NZ / K + 2, B = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) B[j * nx + i] = Math.sqrt(bruto(X0 + i * G * K, Z0 + j * G * K, 4));
   const exacto = (x, z, R = 3) => { const cx = Math.floor(x / C), cz = Math.floor(z / C); let m = 1e18; for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const l = cub.get((cx + a) * 100003 + cz + b); if (l) for (const i of l) { const d = seg(i, x, z); if (d < m) m = d; } } return Math.sqrt(m); };

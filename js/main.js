@@ -89,6 +89,7 @@ async function main(choice) {
 
   // precarga en la GPU: todo (geometrías, texturas, shaders, las dos versiones de cada coche) se sube ahora, en la
   // pantalla de carga; si no, cada plano nuevo que descubría otra zona del circuito daba un tirón de 50-180 ms
+  const safety = new SafetyCar(scene, T), ghost = new Ghost(scene, T, sim, director, visuals);   // (antes de la precarga, para que entren en ella)
   msg('Cargando en la tarjeta gráfica…'); await frame(); lmark('frame4');
   {
     const culled = [], hidden = [], hiddenPool = [], POOL_MASK = (1 << 31) >>> 0;
@@ -98,7 +99,11 @@ async function main(choice) {
       if (!o.visible) { hidden.push(o); o.visible = true; }
     });
     camera.position.set(0, 300, 0); camera.lookAt(0, 0, 0);
-    await R3.warm(); lmark('warm');
+    await R3.warm();
+    {   // y los retrovisores, que solo se pintan con cámara a bordo
+      const f = director.focus, c = sim.cars[0]; director.focus = Object.create(c, { state: { value: 'track' }, out: { value: false } }); director.actualType = 'cockpit';
+      R3.warmPost(visuals[0].root.position); director.focus = f; director.actualType = undefined;
+    } lmark('warm');
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
     for (const o of hiddenPool) o.visible = true;
@@ -171,7 +176,7 @@ async function main(choice) {
   });
 
   // --- colocación de los coches cada frame
-  const P = [0, 0, 0], P2 = [0, 0, 0], safety = new SafetyCar(scene, T);
+  const P = [0, 0, 0], P2 = [0, 0, 0];
   let simLead = 0;
   const camWorld = new THREE.Vector3();
   function dress(car, V, dt, steer) {
@@ -218,8 +223,9 @@ async function main(choice) {
     updateCar(V.visSteer);
   }
 
-  const title = new StoryTitle(app, sim, director), ghost = new Ghost(scene, T, sim, director, visuals);
+  const title = new StoryTitle(app, sim, director);
   const photo = app.photo = new Photo(app, { sim, director, replay, camera, renderer, render: R3, place });
+  R3.warmPost();   // (el enfoque de la cámara nace con el modo foto)
   // vuelve a pasar unos segundos grabados sin dibujarlos: así un instante congelado, o un ángulo nuevo, tiene ya su humo y su agua
   app.roll = (src, a, b) => {
     fx.fresh(); SHOW.now.roll = true; const h = 1 / 25;
@@ -275,7 +281,7 @@ async function main(choice) {
     photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
     // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
     if (camera.userData.cut !== lastCut) { lastCut = camera.userData.cut; for (const car of sim.cars) dress(car, visuals[car.i], 0, car.state === 'garage' || car.out ? 0 : visuals[car.i].visSteer || 0); }
-    carPool.update();
+    R3.matricesOk = false; carPool.update(); R3.matricesOk = true;   // (hasta que se dibuje: ver addCar en render/index.js)
     weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
     fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);

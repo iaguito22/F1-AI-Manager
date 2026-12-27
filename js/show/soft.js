@@ -189,7 +189,7 @@ export function buildSoft(post, scene, quality) {
     clear() { for (let i = 0; i < used; i++) A[i * STRIDE + 3] = -1e6; if (used) { buf.clearUpdateRanges(); buf.needsUpdate = true; } used = head = 0; from = -1; wrote = 0; lastBorn = -1e6; busy = 0; api.haze = 0; },
     // la llama el posprocesado con la escena ya resuelta en P.col
     draw(P, camera) {
-      const on = busy > 0, hz = api.haze > 1e-5; if (!on && !hz) return;
+      const on = busy > 0 || P.precarga, hz = api.haze > 1e-5; if (!on && !hz) return;
       const r = P.r;
       if (from >= 0) {
         if (wrote >= N) buf.clearUpdateRanges();
@@ -198,7 +198,7 @@ export function buildSoft(post, scene, quality) {
         buf.needsUpdate = true; from = -1; wrote = 0;
       }
       if (!rt || rt.width !== P.z.width || rt.height !== P.z.height) { rt?.dispose(); rt = new THREE.WebGLRenderTarget(P.z.width, P.z.height, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); }
-      g.instanceCount = used;
+      g.instanceCount = P.precarga ? Math.max(1, used) : used;
       U.tZ.value = P.z.texture; U.uPx.value.set(1 / rt.width, 1 / rt.height);
       U.uSunV.value.set(ATM[8], ATM[9], ATM[10]).transformDirection(camera.matrixWorldInverse); U.uUpV.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
       if (on) {

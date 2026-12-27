@@ -1,6 +1,7 @@
 // Edificios de la ciudad: huella poligonal + estilo + paleta. Cada fachada se dibuja de lejos como un plano con los módulos
 // horneados (color, normal, oclusión, cristal) y de cerca con los módulos de verdad, instanciados. Las cubiertas son fijas.
 import * as THREE from 'three';
+import { PRECARGA } from '../render/precarga.js';
 import { Geo, M, KIND } from './geo.js';
 import { surfaces, cityMaterial, paletteTexture } from './surf.js';
 import { MODS, STYLES } from './modules.js';
@@ -77,7 +78,15 @@ const CASC = 6;                                        // capas 6, 7 y 8: lo que
 export class DynSet {
   constructor(scene, types, { near = 110, layer = 0, shadow = 112, far = true } = {}) {   // far: también da sombra en la cascada lejana
     this.scene = scene; this.types = types; this.near = near; this.chunks = []; this.on = new Set(); this.layer = layer; this.sh = shadow; this.far = far; this.fx = this.fz = this.nx = this.nz = this.hx = this.hz = 0;
-    this.mesh = types.map(() => null); this.dirty = false; this.onChange = null; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere();
+    PRECARGA.push(() => this.muestras()); this.mesh = types.map(() => null); this.dirty = false; this.onChange = null; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere();
+  }
+  // una pieza de cada material (y de su sombra) para la precarga: las mallas de verdad se crean al acercarse
+  muestras() {
+    const vistos = new Set(), out = []; for (const ty of this.types) {
+      const k = ty.mat.uuid + (ty.depth?.uuid || '') + (ty.shadow === false); if (vistos.has(k)) continue; vistos.add(k); const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index); g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+      const m = new THREE.InstancedMesh(g, ty.mat, 1); m.receiveShadow = true; out.push(m);
+      if (ty.shadow !== false) { const w = new THREE.InstancedMesh(g, ty.mat, 1); w.castShadow = true; w.layers.set(2); if (ty.depth) w.customDepthMaterial = ty.depth; out.push(w); }
+    } for (const m of out) { m.setMatrixAt(0, new THREE.Matrix4()); m.frustumCulled = false; } return out;
   }
   // items: Map tipo -> Float32Array de 20 números por pieza (matriz + aInst), o función que lo devuelve (perezosa)
   add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0 }; this.chunks.push(c); return c; }
