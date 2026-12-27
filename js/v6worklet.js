@@ -3,7 +3,7 @@ import { makeV6 } from './engineDSP.js';
 class V6 extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
-      { name: 'rpm', defaultValue: 5000, minValue: 1000, maxValue: 16000, automationRate: 'k-rate' },
+      { name: 'rpm', defaultValue: 5000, minValue: 1000, maxValue: 24000, automationRate: 'k-rate' },
       { name: 'load', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
       { name: 'cut', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
     ];

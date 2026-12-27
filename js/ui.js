@@ -5,6 +5,7 @@ import { SESSIONS, isFP } from './sim.js';
 import { CAM_TYPES, CAM_LABEL } from './director.js';
 import { degSlope, buildLine } from './brain.js';
 import { theoLap } from './theo.js';
+import { forecast, rainWord } from './wall/intel.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -58,14 +59,21 @@ export class UI {
   buildControls() {
     const c = $('controls');
     const camBtns = CAM_TYPES.map((t) => `<button data-cam="${t}">${CAM_LABEL[t]}</button>`).join('');
+    const pauseIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>';
     c.innerHTML = `
-      <div class="grp"><button id="bAuto" class="on" title="Realización automática (A)">Auto</button><button id="bAutoD" title="Automática pegada al piloto elegido: solo cambia de plano (P)">Auto piloto</button>${camBtns}</div>
-      <div class="grp"><button id="bPrev" title="Piloto anterior ([)">‹</button><span class="lbl" id="focusLbl">—</span><button id="bNext" title="Piloto siguiente (])">›</button></div>
-      <div class="spacer"></div>
-      <div class="grp" id="speeds"><button id="bReplay" title="Repetición de los últimos 12 s del piloto enfocado (R)">Repetir</button>${[0, 1, 2, 4, 8, 16, 32].map((s) => `<button data-speed="${s}">${s === 0 ? 'II' : s + '×'}</button>`).join('')}</div>
- <div class="grp"><button id="bSound" title="Sonido de motor (M)">Sonido</button><button id="bSkip" title="Simular el resto de la sesión a máxima velocidad">Saltar</button><button id="bLearn" class="red" title="Qué han aprendido los pilotos (L)">IA · Aprendizaje</button></div>`;
+      <div class="grp" id="speeds"><button data-speed="0" class="ic" title="Pausa (Espacio)" aria-label="Pausa">${pauseIcon}</button>${[1, 2, 4, 8, 16].map((s) => `<button data-speed="${s}" class="${s >= 8 ? 'opt' : ''}">${s}×</button>`).join('')}<button id="bTV" class="tv" title="Ritmo de tele: despacio cuando pasa algo, rápido cuando no">TV</button></div>
+      <div class="grp"><button id="bCam" title="Cámaras (1–9, A)" aria-haspopup="true">Cámara</button><button id="bLearn" title="Qué están aprendiendo las IA (L)">IA</button><button id="bSkip" class="opt" title="Simular el resto de la sesión">Saltar</button><button id="bMenu" class="ic" title="Menú (Esc)" aria-label="Menú">☰</button></div>
+      <div id="camMenu" class="hidden">
+        <button id="bAuto" class="wide on" title="(A)">Realización automática</button><button id="bAutoD" class="wide" title="(P)">Automática en el piloto elegido</button>${camBtns}
+        <div class="nav"><button id="bPrev" title="Piloto anterior ([)">‹</button><span id="focusLbl">—</span><button id="bNext" title="Piloto siguiente (])">›</button></div>
+        <button id="bSound" class="wide" title="(M)">Sonido</button><button id="bReplay" class="wide" title="(R)">Repetir los últimos 12 s</button></div>`;
     c.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.dir.setType(b.dataset.cam)));
-    c.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => this.app.reqSpeed(+b.dataset.speed)));
+    c.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => { this.setTV(false); this.app.reqSpeed(+b.dataset.speed); }));
+    const menu = $('camMenu');
+    $('bCam').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); };
+    window.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && e.target.id !== 'bCam') menu.classList.add('hidden'); });
+    $('bTV').onclick = () => this.setTV(!this.tv);
+    $('bMenu').onclick = () => this.pauseMenu();
     $('bAuto').onclick = () => this.dir.setAuto(!(this.dir.auto && !this.dir.lockFocus));
     $('bAutoD').onclick = () => this.dir.setAutoDriver(!this.dir.lockFocus);
     $('qlive').onclick = (e) => { const q = e.target.closest('.ql'); if (q) this.dir.setFocus(this.sim.cars[+q.dataset.i]); };
@@ -74,12 +82,17 @@ export class UI {
     $('bSound').onclick = () => { this.app.audio.toggle(); this.syncButtons(); };
     $('bLearn').onclick = () => this.showLearning();
     $('bReplay').onclick = () => { if (this.app.mp) return; const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); };
+    // ritmo de tele: encendido de serie salvo que se haya apagado (no hay en multijugador: el ritmo se vota)
+    let tv = '1'; try { tv = localStorage.getItem('ngp-tv') ?? '1'; } catch { /* sin almacenamiento */ }
+    this.tv = tv === '1' && this.app.choice?.mode !== 'mp'; this.tvT = 0;
+    if (this.app.choice?.mode === 'mp') $('bTV').classList.add('hidden');
+    $('bTV').classList.toggle('on', this.tv);
     // vertical: pestañas bajo la imagen (Muro solo en mánager) y un botón de menú, que en el móvil no hay Esc
     if (!$('ptabs')) {
       const t = document.createElement('div'); t.id = 'ptabs';
-      t.innerHTML = [['wall', 'Muro'], ['times', 'Tiempos'], ['car', 'Piloto'], ['map', 'Mapa']].map(([k, l]) => `<button data-pt="${k}">${l}<em></em></button>`).join('') + '<button data-pt="menu" title="Menú" style="flex:0 0 46px">☰</button>';
+      t.innerHTML = [['wall', 'Muro'], ['times', 'Tiempos'], ['car', 'Piloto'], ['map', 'Mapa']].map(([k, l]) => `<button data-pt="${k}">${l}</button>`).join('');
       $('hud').appendChild(t);
-      t.onclick = (e) => { const k = e.target.closest('button')?.dataset.pt; if (k === 'menu') this.pauseMenu(); else if (k) this.setTab(k, true); };
+      t.onclick = (e) => { const k = e.target.closest('button')?.dataset.pt; if (k) this.setTab(k, true); };
       requestAnimationFrame(() => this.setTab(null));
     }
     window.addEventListener('keydown', (e) => {
@@ -91,8 +104,8 @@ export class UI {
       else if (k === '[' || k === 'arrowleft') this.cycle(-1);
       else if (k === ']' || k === 'arrowright') this.cycle(1);
       else if (k === ' ') { e.preventDefault(); this.app.reqSpeed(this.app.speed === 0 ? this.app.lastSpeed || 1 : 0); }
-      else if (k === '+' || k === '=') this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2)));
-      else if (k === '-') this.app.reqSpeed(Math.max(1, this.app.speed / 2));
+      else if (k === '+' || k === '=') { this.setTV(false); this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2))); }
+      else if (k === '-') { this.setTV(false); this.app.reqSpeed(Math.max(1, this.app.speed / 2)); }
       else if (k === 'l') this.showLearning();
       else if (k === 'r' && !this.app.mp) { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
       else if (k === 'm') { this.app.audio.toggle(); this.syncButtons(); }
@@ -104,8 +117,7 @@ export class UI {
   setTab(k, save = false) {
     const mgr = document.body.classList.contains('mgr'), key = 'ngp-ptab-' + (mgr ? 'mgr' : 'watch');
     if (!k) { try { k = localStorage.getItem(key); } catch { k = null; } }
-    if (!k || (k === 'wall' && !mgr)) k = mgr ? 'wall' : 'times';
-    if (k === 'times' && matchMedia('(min-width: 700px)').matches) k = mgr ? 'wall' : 'car';   // (en ancho los tiempos están siempre)
+    if (!k || (k === 'wall' && !mgr) || (k === 'car' && mgr)) k = mgr ? 'wall' : 'times';
     document.body.dataset.pt = k;
     for (const b of document.querySelectorAll('#ptabs [data-pt]')) b.classList.toggle('on', b.dataset.pt === k);
     if (save) try { localStorage.setItem(key, k); } catch { /* sin almacenamiento */ }
@@ -118,12 +130,12 @@ export class UI {
   syncButtons() {
     $('bAuto').classList.toggle('on', this.dir.auto && !this.dir.lockFocus);
     $('bAutoD').classList.toggle('on', !!this.dir.lockFocus);
-    $('bSound').classList.toggle('on', !!this.app.audio?.on); $('bSound').textContent = this.app.audio?.on ? 'Sonido ON' : 'Sonido OFF';
+    $('bSound').textContent = this.app.audio?.on ? 'Sonido: sí' : 'Sonido: no';
+    $('bCam').textContent = this.dir.auto && !this.dir.lockFocus ? 'Cámara TV' : CAM_LABEL[this.dir.type];
     document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === this.dir.type));
     document.body.dataset.cam = this.dir.type;   // (la T-cam tiene el volante abajo, donde van las tarjetas de sectores)
     document.querySelectorAll('[data-speed]').forEach((b) => b.classList.toggle('on', +b.dataset.speed === this.app.speed));
     const f = this.dir.focus; $('focusLbl').textContent = f ? f.code : '—';
-    $('camLabel').textContent = `${CAM_LABEL[this.dir.type]} · ${f ? f.drv.last : ''}${this.dir.lockFocus ? ' · auto piloto' : this.dir.auto ? ' · auto' : ''}`;
   }
 
   // ---------------------------------------------------------- orden
@@ -143,8 +155,8 @@ export class UI {
     const sim = this.sim, ss = sim.session; if (!ss) return;
     const race = ss.id === 'RACE';
     const order = this.order();
-    $('sessName').textContent = race ? `Vuelta ${Math.max(1, Math.min(sim.raceLaps, (order[0]?.lap ?? 0) + 1))}/${sim.raceLaps}` : ss.short === 'FP' ? 'Libres 1' : ss.short === 'FP2' ? 'Libres 2' : ss.short;
-    $('sessSub').textContent = race ? (this.mode === 'interval' ? 'Intervalo' : 'Líder') : isFP(ss.short) ? 'Entrenamientos' : 'Clasificación';
+    $('sessName').textContent = race ? 'Carrera' : ss.short === 'FP' ? 'Libres 1' : ss.short === 'FP2' ? 'Libres 2' : ss.short;
+    $('sessSub').textContent = race ? (this.mode === 'interval' ? 'Intervalo' : 'Al líder') : isFP(ss.short) ? 'Entrenamientos' : 'Clasificación';
     const cut = SESSIONS[ss.id]?.cut;
     const best = order.find((c) => isFinite(c.best))?.best;
     let html = '';
@@ -175,6 +187,7 @@ export class UI {
       // última vuelta: morada si es la más rápida de la sesión, verde si es su mejor
       const llCls = car.lastLap > 0 && sim.fastest?.car === car && Math.abs(sim.fastest.t - car.lastLap) < 1e-6 ? 'purple' : car.lastLap > 0 && Math.abs(car.best - car.lastLap) < 1e-6 ? 'pb' : '';
       if (car === this.dir.focus) cls += ' focus';
+      if (this.app.manager?.cars.includes(car)) cls += ' mine';
       if (car.finished && !car.retired) cls += ' fin';
       const up = race && car.gridPos && car.pos < car.gridPos && !car.retired ? '<span class="up">▲</span>' : '';
       // (sin tiempo en libres o clasificación no tiene posición: antes se numeraban todos en el orden de la lista)
@@ -195,11 +208,13 @@ export class UI {
     // tiempo: lluvia y agua en pista
     const wx = sim.wx, wxEl = $('wx');
     if (wx && wxEl) {
-      const on = wx.rain > 0.03 || wx.wet > 0.05 || wx.target > 0.05;
-      wxEl.classList.toggle('hidden', !on);
-      if (on) {
-        const lbl = wx.rain > 0.55 ? 'Lluvia fuerte' : wx.rain > 0.2 ? 'Lluvia' : wx.rain > 0.03 ? 'Llovizna' : wx.wet > 0.05 ? 'Secándose' : 'Nubes';
-        wxEl.innerHTML = `<span class="ic">${wx.rain > 0.03 ? '☂' : '☁'}</span><span class="l">${lbl}</span><span class="w" title="Agua en la trazada">${Math.round(wx.line * 100)}%</span>${wx.noDRS ? '<span class="d">Sin DRS</span>' : ''}`;
+      const F = forecast(sim), wet = wx.rain > 0.03 || wx.wet > 0.05 || wx.target > 0.05;
+      const soon = F && (F.kind === 'rain' || F.kind === 'more') && F.mins <= 10;
+      wxEl.classList.toggle('hidden', !wet && !soon);
+      if (wet || soon) {
+        const lbl = wx.rain > 0.55 ? 'Lluvia fuerte' : wx.rain > 0.2 ? 'Lluvia' : wx.rain > 0.03 ? 'Llovizna' : wx.wet > 0.05 ? 'Secándose' : 'Radar';
+        const html = `<span class="ic">${wx.rain > 0.03 ? '☂' : '☁'}</span><span class="l">${lbl}</span>${wet ? `<span class="w" title="Agua en la trazada">${Math.round(wx.line * 100)} %</span>` : ''}${F && F.kind !== 'less' ? `<span class="f">${F.kind === 'stop' ? 'escampa' : `lluvia ${rainWord(F.rain)}`} <b>~${F.mins} min · ${F.prob} %</b></span>` : ''}${wx.noDRS ? '<span class="d">Sin DRS</span>' : ''}`;
+        if (wxEl.innerHTML !== html) wxEl.innerHTML = html;
       }
     }
   }
@@ -329,7 +344,7 @@ export class UI {
     const c = e.car;
     switch (e.type) {
       case 'overtake': if (e.how === 'pista' && (e.pos <= 12 || c === this.dir.focus)) this.note('green', 'Adelantamiento', `<b>${c.code}</b> pasa a <b>${e.other.code}</b>${e.plan && e.plan !== 'inside' ? ' ' + PLAN[e.plan] : ''}${e.corner ? ' en ' + e.corner : ''} · P${e.pos}`); break;
-      case 'pitdone': this.note('blue', 'Parada', `<b>${c.code}</b> ${e.time.toFixed(1)} s · ${COMPOUNDS[e.c].name.toLowerCase()}`); break;
+      case 'pitdone': this.note('blue', 'Parada', `<b>${c.code}</b> ${e.time.toFixed(1).replace('.', ',')} s · ${COMPOUNDS[e.c].name.toLowerCase()}`); break;
       case 'fastest': this.note('purple', race ? 'Vuelta rápida' : 'Mejor tiempo', `<b>${c.code}</b> ${fmtLap(e.time)}`); break;
       case 'mistake': if (e.kind !== 'wide' || c === this.dir.focus) this.note('yellow', e.kind === 'spin' ? 'Trompo' : e.kind === 'off' ? 'Fuera de pista' : 'Se abre', `<b>${c.code}</b>${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'retire': this.note('red', 'Abandono', `<b>${c.code}</b> · ${e.why}`, 8000); break;
@@ -346,7 +361,7 @@ export class UI {
         break;
       }
       case 'lap': if (!race && c === this.dir.focus && this.dir.auto) this.lapPop(c, e); break;
-      case 'session': $('feed').innerHTML = ''; this.note('green', 'Sesión', SESSIONS[e.id].label); break;
+      case 'session': $('feed').innerHTML = ''; if (!this.app.manager) this.note('green', 'Sesión', SESSIONS[e.id].label); break;
     }
   }
   // tiempo de vuelta del coche que se está viendo (libres/clasificación): posición y diferencia
@@ -367,7 +382,8 @@ export class UI {
 
   lights() {
     const sim = this.sim, el = $('lights');
-    const on = sim.session?.id === 'RACE' && (sim.session.phase === 'lights' || sim.session.phase === 'grid');
+    // (con el mánager esperando para dar la salida no hay semáforo tapando la parrilla)
+    const on = sim.session?.id === 'RACE' && (sim.session.phase === 'lights' || (sim.session.phase === 'grid' && !sim.gridHold));
     el.classList.toggle('hidden', !on);
     if (on) el.innerHTML = [0, 1, 2, 3, 4].map((k) => `<div class="pod ${k < sim.lights ? 'on' : ''}"><i></i><i></i><i></i><i></i></div>`).join('');
   }
@@ -417,7 +433,45 @@ export class UI {
   }
 
   // ---------------------------------------------------------- bucle
+  setTV(on) {
+    if (this.app.choice?.mode === 'mp') return;
+    this.tv = on; this.tvT = 0; this.tvWant = null;
+    $('bTV')?.classList.toggle('on', on);
+    try { localStorage.setItem('ngp-tv', on ? '1' : '0'); } catch { /* sin almacenamiento */ }
+    this.syncButtons();
+  }
+  // ritmo de tele: 1× en la salida, en las paradas, con peleas cercanas o decisiones abiertas y al final; si no, más rápido
+  tvSpeed() {
+    const sim = this.sim, ss = sim.session, M = this.app.manager; if (!ss || ss.done) return 1;
+    // una decisión recién llegada frena unos segundos; luego la carrera sigue aunque la tarjeta siga ahí
+    const open = !!M?.alerts.some((a) => a.tone !== 'start' && performance.now() - a.born < (a.urgent ? 12000 : 7000));
+    if (ss.id !== 'RACE') return open ? 1 : M && M.cars.some((c) => c.state !== 'garage' && c.lapKind === 'push') ? 4 : 8;
+    if (ss.phase === 'grid' || ss.phase === 'lights') return 1;
+    if (sim.t - (sim.raceStart ?? 0) < 45 || open) return 1;
+    const lead = sim.raceOrder?.[0];
+    if (lead && sim.raceLaps - lead.lap <= 1) return 1;
+    const mine = M ? M.cars : [this.dir.focus];
+    let speed = 4;
+    for (const c of mine) {
+      if (!c || c.retired || c.finished) continue;
+      if (c.inPit || c.mgr?.stopNow) return 1;
+      const o = sim.raceOrder || [], i = o.indexOf(c), ah = o[i - 1], bh = o[i + 1];
+      if ((ah && !ah.retired && sim.gapTo(c, ah) < 0.7) || (bh && !bh.retired && sim.gapTo(bh, c) < 0.7)) speed = 2;
+    }
+    return sim.flag === 'VSC' ? 2 : speed;
+  }
+  tvTick(dt) {
+    if (!this.tv || this.app.speed === 0 || this.app.skipping || this.app.replay?.active || document.querySelector('.modal')) return;
+    const want = this.tvSpeed();
+    // frenar es inmediato; acelerar, solo tras unos segundos tranquilos
+    if (want < this.app.speed) { this.app.setSpeed(want); this.tvT = 0; return; }
+    if (want === this.app.speed) { this.tvT = 0; return; }
+    this.tvT += dt;
+    if (this.tvT > 2.5) { this.app.setSpeed(want); this.tvT = 0; }
+  }
+
   update(dt) {
+    this.tvTick(dt);
     this.acc += dt; this.accCard += dt;
     if (this.acc > 0.25) { this.acc = 0; this.tower(); this.battle(); this.lights(); this.map(); this.syncButtons(); this.nextBar(); }
     if (this.accCard > 0.08) { this.accCard = 0; this.card(); this.tele(); this.qualiLive(); }
@@ -450,6 +504,7 @@ export class UI {
         <div class="ph"><span class="kicker">Pausa</span><b>${esc(this.T.meta.name)}</b><span>${what}</span></div>
         <button class="btn big" id="pGo">Seguir</button>
         <div class="prow"><button id="pReplay">Repetición</button><button id="pLearn">IA · Aprendizaje</button><button id="pSound">${this.app.audio?.on ? 'Silenciar' : 'Activar sonido'}</button></div>
+        <div class="prow"><button id="pSkip">Saltar la sesión</button><button id="pHud">Ocultar la interfaz</button></div>
         ${this.app.manager ? `<button class="ptog" id="pAl">Parar la sesión con cada aviso <b>${this.app.manager.pauseOnAlert ? 'Sí' : 'No'}</b></button>` : ''}
         <p class="keys"><b>A</b> auto · <b>1–8</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
         <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : 'Reiniciar fin de semana'}</button>
@@ -463,7 +518,9 @@ export class UI {
     m.querySelector('#pLearn').onclick = () => this.showLearning();
     m.querySelector('#pSound').onclick = (e) => { this.app.audio.toggle(); this.syncButtons(); e.target.textContent = this.app.audio.on ? 'Silenciar' : 'Activar sonido'; };
     m.querySelector('#pRestart').onclick = () => this.app.restart();
-    const pa = m.querySelector('#pAl'); if (pa) pa.onclick = () => { const M = this.app.manager; M.pauseOnAlert = !M.pauseOnAlert; M.renderAlerts(); pa.querySelector('b').textContent = M.pauseOnAlert ? 'Sí' : 'No'; };
+    m.querySelector('#pSkip').onclick = () => { this.closeModal(); this.app.skip(); };
+    m.querySelector('#pHud').onclick = () => { this.closeModal(); $('hud').classList.add('hidden'); };
+    const pa = m.querySelector('#pAl'); if (pa) pa.onclick = () => { const M = this.app.manager; M.pauseOnAlert = !M.pauseOnAlert; pa.querySelector('b').textContent = M.pauseOnAlert ? 'Sí' : 'No'; };
   }
   modal(html) {
     this.closeModal();

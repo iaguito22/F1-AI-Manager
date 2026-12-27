@@ -65,7 +65,7 @@ async function main(choice) {
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv, quality); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
   const carPool = createCarPool(scene, visuals); lmark('carPool');
   const fx = buildFx(scene, T, sim, visuals, world); lmark('buildFx');
 
@@ -157,12 +157,8 @@ async function main(choice) {
     const root = V.root;
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
-    if (V.detailed && eff > 110) { V.detailed = false; V.hi.visible = false; V.lo.visible = true; }
-    else if (!V.detailed && eff < 85) { V.detailed = true; V.hi.visible = true; V.lo.visible = false; }
-    const mid = V.mid ? eff > 26 : eff > 32;
-    if (mid !== V.mid) { V.mid = mid; for (const o of V.midHide) o.visible = !mid; }
-    // el volante dentro del cockpit solo se ve en planos muy cercanos (onboard / chase cercano)
-    if (V.swheel) V.swheel.visible = V.detailed && eff < 14;
+    const updateCar = steer => V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
+      camera: director.focus === car ? director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag === 'VSC' });
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -172,7 +168,7 @@ async function main(choice) {
       const i = T.idx(s);
       root.position.set(P[0], P[1] + 0.02, P[2]);
       root.rotation.set(0, Math.atan2(T.lx[i], T.lz[i]), 0, 'YXZ');
-      V.body.rotation.set(0, 0, 0); V.teleport = true;
+      updateCar(0); V.teleport = true;
       return;
     }
     // interpolación: se dibuja donde estará tras el tiempo aún no simulado (evita saltos de 0/2 pasos por fotograma)
@@ -196,18 +192,7 @@ async function main(choice) {
     const bank = Math.abs(dv) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
     root.position.set(P[0], P[1], P[2]);
     root.rotation.set(-Math.atan(grade), trackYaw + V.visYaw + car.slide, -bank, 'YXZ');
-    V.body.rotation.set(car.pitch, 0, car.roll * 0.6);
-    // ruedas
-    // giro de rueda: por encima de ~1/4 de vuelta por fotograma se ve estroboscópico -> se limita
-    const spin = Math.min((car.v * dt) / 0.36, 0.9);
-    for (const w of V.wheels) { w.spin.rotation.x += spin; if (w.front) w.steer.rotation.y = THREE.MathUtils.clamp(V.visSteer * 0.5, -0.38, 0.38); }
-    // volante: unas 6 veces el ángulo de las ruedas (hasta ~130°), con el contravolante de las derrapadas
-    if (V.swheel && V.swheel.visible) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
-    V.flap.rotation.x += ((car.drs ? -0.55 : 0) - V.flap.rotation.x) * Math.min(1, dt * 12);
-    // luz trasera: parpadea en el pit lane, con VSC o despacio; con pista mojada, encendida siempre
-    const blink = (car.inPit || sim.flag === 'VSC' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;
-    V.rain.material.emissiveIntensity = blink ? 3 : (sim.wx?.wet ?? 0) > 0.15 ? 2.2 : 0;
-    V.setCompound(car.tyre.c, car.v > 22);
+    updateCar(V.visSteer);
   }
 
   // --- bucle

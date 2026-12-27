@@ -513,8 +513,8 @@ export function buildCoast(ctx) {
   const parts = [buildSea(ctx)];
   // ---- suelo: en lo empinado, caliza en estratos proyectada en triplanar (sin estirarse en los cortados); el resto, igual
   {
-    const m = world.mat.terrain, rt = rockTex();
-    m.onBeforeCompile = (sh) => {
+    const m = world.mat.terrain, rt = rockTex(), base = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { base.call(m, sh, r);   // (surface() pone ahí su uniform uSurf)
       sh.uniforms.uRock = { value: rt };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -527,7 +527,7 @@ export function buildCoast(ctx) {
               vec3 p = vWP / vec3(15.0, 11.0, 15.0);
               vec3 rc = texture2D(uRock, p.zy).rgb * w.x + texture2D(uRock, p.xz).rgb * w.y + texture2D(uRock, p.xy).rgb * w.z;
               rc *= 0.92 + 0.16 * texture2D(uRock, p.xz * 0.13 + 0.37).r;          // manchas grandes
-              diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * rc * 1.12, rk);
+              diffuseColor.rgb = mix(diffuseColor.rgb, rc * 1.12, rk);
             }
           }`);
     };

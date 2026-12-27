@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
   if (p.endsWith('/')) p += 'index.html';
   // solo lo que necesita el juego: nada de .git, tools, etc. (con el túnel esto se ve desde Internet)
-  if (!/^\/(index\.html|favicon\.ico|js\/[\w.-]+\.(?:js|css)|vendor\/[\w./-]+)$/.test(p) || p.includes('..')) { res.writeHead(404); res.end(); return; }
+  if (!/^\/(index\.html|favicon\.ico|js\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css)|vendor\/[\w./-]+)$/.test(p) || p.includes('..')) { res.writeHead(404); res.end(); return; }
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
