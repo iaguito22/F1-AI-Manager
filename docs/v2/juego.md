@@ -41,6 +41,17 @@ En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huell
   despiste: a falta de dos vueltas el ingeniero lo mete en boxes; cancelarlo es cosa del jugador. Sin esta regla no
   parar nunca ganaba (el blando aguanta carreras cortas enteras). La IA siempre planifica dos compuestos.
 
+## Coche de seguridad, batería y tiempo de agua
+
+- La física trae coche de seguridad, amarillas, VSC y batería con planes propios. El muro responde con dos decisiones:
+  **«Parar ahora cuesta la mitad»** al salir la bandera y **«Relanzamiento»** cuando el coche de seguridad entra (a por
+  ellos / sin riesgos; dura hasta completar la primera vuelta en verde, `car.mgr.restart`).
+- La radio cuenta los planes de batería del piloto atascado (`energy`: «guardo y le ataco en dos vueltas») y la
+  realización avisa de los pinchazos. Así se entiende por qué no adelanta todavía.
+- Cambiar de gomas de agua: «Hora de intermedios», «Demasiada agua» y «Se seca».
+- El titular tras cada carrera (temporada) y el resumen de lo aprendido (mejora real de la vuelta teórica) explican el
+  resultado sin tener que leer tablas.
+
 ## Cambios en archivos de otros hilos
 
 - `js/replay.js` (Espectáculo): la repetición automática pregunta `app.replayOk?.(P)` para no tapar una decisión abierta.
