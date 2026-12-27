@@ -529,6 +529,12 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     }
   };
   for (const o of furniture) world.addOccluder(...o);
+  // tejados y media grada alta, a tramos: el cálculo por la distancia al eje falla donde la pista vuelve sobre sí misma
+  for (const st of stands) for (let u = 6; u < st.len + 6; u += 12) {
+    const s = T.wrap(st.s0 + Math.min(u, st.len - 6)), B = world.barrier(s, st.side) + 6, i = T.idx(s), D = st.depth - 1, yaw = Math.atan2(-T.tz[i], T.tx[i]);
+    if (st.roof) { const p = pos(s, st.side * (B + (D - 3) / 2), st.roof); world.addOccluder(p[0], p[2], 6.4, (D + 5.4) / 2, yaw, p[1] + 0.3, p[1] + 1.5); }
+    const q = pos(s, st.side * (B + D * 0.75), 0), top = (st.roof || st.h) - (st.roof ? 5.2 : 0); world.addOccluder(q[0], q[2], 6.4, D / 4, yaw, q[1], q[1] + top);
+  }
   // todo lo alto y estrecho que haya en la escena cerca de la pista (postes, palmeras, torres, mástiles…) tapa también:
   // así ninguna pieza de decorado queda fuera por olvido (una cámara de pista enfocaba un poste)
   world.autoOccluders = (root) => {

@@ -175,6 +175,8 @@ export class RaceStories {
       if (ph === 'attack' && !onb && age < L[2]) return;
       if (this.lead !== S.b) { this.lead = S.b; if (onb) return this.next(S, ph); }      // ha pasado: verlo desde fuera
     }
+    // últimos metros: un solo plano con el ganador y, a 340 m, la cámara de la línea
+    if (this.sprint(S)) { if (d.reason !== 'sprint') this.next(S, ph); return; }
     if ((S.kind === 'leader' && S.finish || S.kind === 'line') && !d.wantLine) return this.next(S, ph);
     if (S.kind === 'flag' || S.kind === 'safety' && S.out) return;
     // relanzamiento: el grupo entero de frente; al tirar el líder, a bordo de quien le persigue; y la primera frenada desde fuera
@@ -186,6 +188,7 @@ export class RaceStories {
     const tense = S.kind === 'duel' ? clamp(S.v / 16, 0, 1) : 0.2, want = L[1] * (1.25 - 0.45 * tense) * this.jit;
     if (age > want) this.next(S, ph);
   }
+  sprint(S) { if (S.kind !== 'leader' || !S.finish) return false; const m = this.T.ahead(S.a.s, 0); return m > (this.d.reason === 'sprint' ? 340 : 520); }
   // elige entre los planos posibles según el peso y lo que se acaba de ver
   pick(W) {
     const h = this.hist, last = h[h.length - 1], prev = h[h.length - 2], boards = h.slice(-2).filter((x) => BOARD.has(x)).length;
@@ -213,7 +216,7 @@ export class RaceStories {
       case 'restart': { const k = this.stage; if (k === 0) { this.shoot('heli', a, 'restart'); d.pack = true; return; } if (k === 1) return this.shoot('tcam', b || a, 'restart'); return this.shoot(k === 2 ? 'track' : 'aerial', a, 'restart', { s: br.s }); }
       case 'rejoin': return this.shoot(this.pick({ aerial: 3, tcam: 3, track: 1.5 }), a, 'pit');
       case 'gamble': return this.shoot(this.pick({ tcam: 3, track: 3, heli: 2, kerb: 1.5 }), a, 'lap', aim);
-      case 'leader': if (S.finish) { d.wantLine = true; return this.shoot('track', a, 'meta', null, true); } return this.shoot(this.pick({ track: 3, tcam: 2, aerial: 2.4, heli: 1.8, kerb: 1.4, nose: 0.7, wide: 0.6, rear: behind ? 1 : 0 }), a, '', aim);
+      case 'leader': if (this.sprint(S)) return this.shoot(this.pick({ heli: 3, tcam: 2, aerial: 1 }), a, 'sprint'); if (S.finish) { d.wantLine = true; return this.shoot('track', a, 'meta', null, true); } return this.shoot(this.pick({ track: 3, tcam: 2, aerial: 2.4, heli: 1.8, kerb: 1.4, nose: 0.7, wide: 0.6, rear: behind ? 1 : 0 }), a, '', aim);
       case 'line': case 'flag': return this.shoot('track', a, 'meta', null, true);
       default: return this.shoot(this.pick({ track: 3.4, tcam: 1.8, aerial: 2, heli: 1.8, kerb: 1.6, wide: 1.1, nose: 0.6, cockpit: 0.6, rear: behind ? 0.8 : 0, chase: 0.4 }), a, '', aim);
     }

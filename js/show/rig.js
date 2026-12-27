@@ -559,7 +559,7 @@ export class CameraRig {
     const dist = cam.position.distanceTo(this.pos);
     let width = (low ? 8.7 : 10.7) + Math.max(0, dist - 56) * .023;
     if (c.inPit) width *= .87;
-    if (station.tag === 'linea') width = 12.5 + Math.min(15, dist * .055);
+    if (station.tag === 'linea') width = 12 + Math.min(10, dist * .035);
     else if (d.wantLine) width *= 1.14;
     return this.compose(width, low ? .25 : .45, low ? .026 : .055, true);
   }

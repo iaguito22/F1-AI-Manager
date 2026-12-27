@@ -134,7 +134,7 @@ export class Replay {
       case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
       case 'crash': L = [S('track', -3.4, 2.4, 1, 0.55), S('heli', -1.6, 2.4, 0.6, 0.28), S('tcam', -2.4, 1, 0.8, 0.4)]; break;
       case 'start': L = [S('heli', -3.6, 1.6, 1, 1), S('tcam', -1.2, 3.6, 1, 1, m.mid || m.car), S('track', 3, 7.5, 1, 0.8)]; break;
-      case 'finish': L = [S('track', -5, 1.2, 1, 0.45), S('heli', -1.5, 3, 0.8, 0.5)]; break;
+      case 'finish': L = [S('track', -3.9, 1.2, 1, 0.45), S('heli', -1.5, 3, 0.8, 0.5)]; break;
       default: L = [S('track', -8, -3, 1, 1), S('heli', -4, 3, 0.7, 0.45)];
     }
     if (short) L = L.slice(0, m.kind === 'start' ? 2 : m.v >= 7 ? 2 : 1).map((x, i) => (i ? x : { ...x, r1: Math.min(x.r1, 0.5) }));
@@ -178,7 +178,7 @@ export class Replay {
   }
   nextSeg() {
     const L = this.list, was = L[this.i]; this.i++; const g = this.seg = L[this.i]; if (!g) { this.i--; this.seg = L[this.i]; this.stop(); return; }
-    const go = () => { const D = this.dir; D.holdCam = g.type === 'track' ? this.tower(g) : null; this.t = g.t0; D.clockT = this.t; D.fight = g.other ? { a: g.car, b: g.other, key: -1, t0: 0, v: 9 } : null; D.wantLine = g.m.kind === 'finish'; D.pack = g.m.kind === 'start'; D.aim = { s: this.value(g.car, 's', g.key, g.src || this.ring) }; D.focus = g.car; D.type = g.type; D.first = true; D.trackCam = null; for (const v of D.vis) v.teleport = true; D.changed(); this.car = g.car; { const R = g.src || this.ring; if (this.app.roll) this.app.roll(R, Math.max(this.oldest(R), g.t0 - 1.6), g.t0); else this.app.fx?.fresh?.(); } this.drawBar(); SHOW.emit('cut', { type: g.type, car: g.car, replay: true }); };
+    const go = () => { const D = this.dir; D.holdCam = g.type === 'track' && g.m.kind !== 'finish' ? this.tower(g) : null; this.t = g.t0; D.clockT = this.t; D.fight = g.other ? { a: g.car, b: g.other, key: -1, t0: 0, v: 9 } : null; D.wantLine = g.m.kind === 'finish'; D.pack = g.m.kind === 'start'; D.aim = { s: this.value(g.car, 's', g.key, g.src || this.ring) }; D.focus = g.car; D.type = g.type; D.first = true; D.trackCam = null; for (const v of D.vis) v.teleport = true; D.changed(); this.car = g.car; { const R = g.src || this.ring; if (this.app.roll) this.app.roll(R, Math.max(this.oldest(R), g.t0 - 1.6), g.t0); else this.app.fx?.fresh?.(); } this.drawBar(); SHOW.emit('cut', { type: g.type, car: g.car, replay: true }); };
     if (was && was.m !== g.m && this.isReel) this.wipe('', go); else go();
   }
   stop() { if (!this.active || this.wiping) { if (this.active) this.endSoon = true; return; } this.wipe(this.isReel ? 'FINAL' : 'EN DIRECTO', () => this.end()); }
