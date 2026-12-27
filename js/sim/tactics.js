@@ -88,6 +88,7 @@ export class Tactics {
       car.atk.o = car.target;
     } else if (!(car.atk && zNow === car.atk.z)) car.atk = null;
     car.exitBoost = 0; car.brakeEarly = 1; car.followGap = 0;
+    if (race) this.mindGames(car, onStraight, toCorner, brakeDist);
     const plan = car.atk?.type;
     if (car.atk && race) {
       const ac = T.corners[car.atk.z], az = T.zones[car.atk.z];
@@ -114,7 +115,8 @@ export class Tactics {
         }
       }
     }
-    if (T.zoneOf[i] >= 0 && toCorner > 400) car.defMoved = false;
+    if (T.zoneOf[i] >= 0 && toCorner > 400) { car.defMoved = false; car.cover = 0; }
+    if (car.mode === 'defend' && !car.cover && toCorner < 380 && toCorner > brakeDist) this.readAttack(car, inside);
 
     // --- elección de carril
     const hwC = Math.min(T.hwAt(car.s), T.hwAt(car.s + 25)), lim = hwC - CAR_HALF - 0.15;
@@ -136,7 +138,8 @@ export class Tactics {
     for (let dc = -lim; dc <= lim + 1e-6; dc += 0.5) {
       let c = wlx * (dc - lineP) * (dc - lineP) + 0.03 * (dc - curAbs) * (dc - curAbs);
       if (Math.abs(dc) > hwC - 1.6) c += 1.2 * (Math.abs(dc) - (hwC - 1.6));
-      if (car.mode === 'attack' && car.target && !car.alt) {
+      if (car.feint && this.t < car.feint.t1) c -= 0.5 * car.feint.side * dc;      // amago: se enseña por el otro lado
+      else if (car.mode === 'attack' && car.target && !car.alt) {
         const k = (1 + car.drv.craft) / hwC;
         const tgtSide = Math.sign(car.target.d - car.d) || 1;
         if ((plan === 'inside' || !plan) && toCorner < 320 && toCorner > 0) c -= 0.35 * inside * dc * k;
@@ -186,7 +189,7 @@ export class Tactics {
         } else if (rel < 0 && rel > -45) {
           if (car.mode === 'defend' && o === car.attacker && !car.defMoved && toCorner < 380 && toCorner > brakeDist) {
             // un solo movimiento: tapar el interior antes de la frenada
-            if (Math.abs(dc - inside * 3.5) < 1.2 && dc * inside > 0) c -= 1.4 * car.drv.craft;
+            if (car.cover > 0 && Math.abs(dc - inside * 3.5) < 1.2 && dc * inside > 0) c -= 1.5;
           }
           if (car.mode === 'yield' && o === yieldTo && g < 3) c += 3;
         }
@@ -210,6 +213,7 @@ export class Tactics {
 
     this.rightOfWay(car, near, i, nc, toCorner, brakeDist, fight, race && !vsc);
     this.energy(car, near, onStraight, toCorner);
+    if (race) this.nameMove(car, zNow, onStraight);
     if (car.mode === 'attack' && car.target && !car.otTry) {
       car.otTry = { o: car.target, zone: car.atk?.z ?? nc.id, plan: car.atk?.type || 'inside', t: this.t, gap: T.rel(car.s, car.target.s) };
     }
@@ -238,6 +242,40 @@ export class Tactics {
     }
     if (give) { car.giveWay = give.o; car.giveT = this.t; if (car.atk && car.atk.o === give.o) car.atk = null; }
     else if (old && this.t - car.giveT > 0.6) car.giveWay = null;
+  }
+
+  // El que ataca puede amagar por un lado y tirarse por el otro; y si le cierran la puerta, cambia de idea
+  mindGames(car, onStraight, toCorner, brakeDist) {
+    const A = car.atk, o = car.target;
+    if (!A || car.mode !== 'attack' || !o || !onStraight) { if (car.feint && this.t > car.feint.t1) car.feint = null; return; }
+    const rel = this.T.rel(car.s, o.s), D = car.drv, inside = this.T.corners[A.z].dir;
+    if (!A.mind && this.t - car.feintT > 45 && rel < 16 && toCorner < brakeDist + 240 && toCorner > brakeDist + 70) {
+      A.mind = true; car.feintT = this.t;
+      if (this.rng() < 1.5 * (D.craft - 0.62)) {
+        const side = A.type === 'inside' ? -inside : inside;
+        car.feint = { side, t1: this.t + 0.7 + 0.4 * this.rng(), o };
+        this.emit({ type: 'feint', car, other: o, corner: this.T.corners[A.z].name });
+      }
+    }
+    if (!A.sw && A.type === 'inside' && o.defMoved && o.cover > 0 && toCorner < brakeDist + 160) {
+      A.sw = true;
+      if (this.rng() < D.craft) { A.type = this.T.corners[A.z].radius > 60 ? 'outside' : 'cutback'; if (car.alt && car.alt.z === A.z) this.clearAlt(car); }
+    }
+  }
+  // El que defiende lee por dónde viene: los buenos cierran el interior aunque les amaguen
+  readAttack(car, inside) {
+    const a = car.attacker, f = a?.feint, D = car.drv;
+    let p = 0.25 + 0.65 * D.craft;
+    if (f && this.t < f.t1 + 0.5) p += f.side === inside ? 0.3 : -0.75 * (1.15 - D.craft) - 0.15;
+    car.cover = this.rng() < p ? 1 : -1;
+  }
+  // lo que está haciendo, para el muro, la radio y la cámara
+  nameMove(car, zNow, onStraight) {
+    const A = car.atk;
+    const m = car.giveWay ? 'cede' : car.feint && this.t < car.feint.t1 ? 'amago' : car.mode === 'attack' && A
+      ? (onStraight && car.passOut ? 'rebufo' : { inside: 'interior', outside: 'exterior', cutback: 'cruce', exit: 'salida' }[A.type])
+      : car.mode === 'defend' ? (car.cover > 0 && zNow < 0 ? 'cierra' : 'defiende') : car.duelT > 0.3 && zNow >= 0 ? 'aguanta' : car.ersPlan === 'guarda' ? 'guarda' : null;
+    if (m !== car.move) { car.move = m; car.moveT = this.t; }
   }
 
   // metros libres por delante de un coche (hasta el siguiente que lleva delante)
