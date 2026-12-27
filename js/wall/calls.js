@@ -4,7 +4,7 @@
 import { COMPOUNDS } from '../teams.js';
 import { rejoin, forecast, tyreLaps, rainWord, pitLoss } from './intel.js';
 import { owesCompound } from '../sim/timing.js';
-import { CROSS, slickFor, waterLoss, waterNext, lapLoss } from '../sim/goma.js';
+import { CROSS, slickFor, waterLoss, waterNext, lapLoss, pitCost } from '../sim/goma.js';
 import { RUBBER } from '../physics/tyres.js';
 
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
@@ -39,7 +39,7 @@ export class Calls {
       for (const m of M.cars) {
         if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap <= 1) continue;
         const R = rejoin(sim, m);
-        this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+        this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de ${Math.round(pitCost(sim.T))}${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
           [this.stop(m, null, 'Box ahora', R ? `sale P${R.pos}` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag !== 'GREEN' && !m.inPit });
       }
       return;

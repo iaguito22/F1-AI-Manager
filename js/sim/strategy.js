@@ -1,7 +1,7 @@
 // Estrategia y decisiones de parada.
 import { COMPOUNDS } from '../teams.js';
 import { gauss, degSlope } from '../brain.js';
-import { PIT, WARM, stintTable, slickFor, siteWear, wearPerLap, lapLoss } from './goma.js';
+import { pitCost, WARM, stintTable, slickFor, siteWear, wearPerLap, lapLoss } from './goma.js';
 
 export class Strategy {
   // lo que cuesta una tanda con cada compuesto: lo que sabe el equipo, algo corregido por la caída que ha medido el piloto
@@ -13,7 +13,7 @@ export class Strategy {
   // Estrategia: combina degradación que ha medido el piloto con la previa del equipo
   chooseStrategy(car) {
     const laps = this.raceLaps, r = this.rng;
-    const tab = this.stintTables(car), pitLoss = PIT;
+    const tab = this.stintTables(car), pitLoss = pitCost(this.T);
     const cands = [];
     const HARD = { S: 0, M: 1, H: 2 };
     const add = (stints) => {
@@ -73,7 +73,7 @@ export class Strategy {
       for (const b of 'SMH') {
         if (!legal([a, b])) continue;
         for (let p = car.lap + Math.max(3, Math.round(left * 0.3)); p <= laps - Math.max(3, Math.round(left * 0.3)); p++) {
-          const t = cost(a, p - car.lap) + cost(b, laps - p) + PIT;
+          const t = cost(a, p - car.lap) + cost(b, laps - p) + pitCost(this.T);
           if (!best || t < best.t) best = { t, st: [{ c: a, from: car.lap, to: p }, { c: b, from: p, to: laps }] };
         }
       }
@@ -130,7 +130,7 @@ export class Strategy {
     if (this.mgrHand(car)) return this.mgrPit(car);
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
-    if (car.tyre.wear > 0.72 && lapsLeft > 1 && this.freshGain(car, lapsLeft) > PIT) want = true;
+    if (car.tyre.wear > 0.72 && lapsLeft > 1 && this.freshGain(car, lapsLeft) > pitCost(T)) want = true;
     if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
     // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)

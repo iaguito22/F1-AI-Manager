@@ -1,10 +1,9 @@
 // Lo que el muro sabe (con margen de error) antes de decidir: dónde saldría tras parar, cuánto aguanta la goma y qué
 // dice el radar. Solo lee la simulación; no toca nada ni consume su azar.
 
-import { CLIFF } from '../physics/tyres.js';
+import { CLIFF, pitCost } from '../sim/goma.js';
 
-export const PIT_LOSS = 22;                                  // segundos que cuesta pasar por boxes, a ojo
-export const pitLoss = (sim) => (sim.flag !== 'GREEN' ? PIT_LOSS * 0.5 : PIT_LOSS);
+export const pitLoss = (sim) => (sim.flag !== 'GREEN' ? 0.5 : 1) * pitCost(sim.T);
 
 // si parase ahora: posición prevista y con quién saldría
 export function rejoin(sim, car) {

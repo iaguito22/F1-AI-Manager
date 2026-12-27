@@ -26,7 +26,7 @@ export const CHALLENGES = [
   },
   {
     id: 'gomas', title: 'Con las gomas en las últimas', team: 'aur', track: 'night', laps: 8, seed: 90,
-    text: 'VER ya ha parado y lidera con blandos muy gastados y el pelotón detrás. Otra parada cuesta casi treinta segundos. ¿Aguantas, cuidas o entras?',
+    text: 'VER ya ha parado y lidera con blandos muy gastados y el pelotón detrás. Otra parada cuesta casi cuarenta segundos. ¿Aguantas, cuidas o entras?',
     grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.66], HAD: ['M', 0.1] }, usado: { VER: 'M' },
     metric: 'driver', driver: 'VER', stars: [6, 3, 1], goal: ['VER entre los 6 primeros', 'VER en el podio', 'VER gana'],
   },

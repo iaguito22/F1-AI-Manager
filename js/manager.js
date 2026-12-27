@@ -7,7 +7,7 @@
 import { COMPOUNDS } from './teams.js';
 import { MGR, idealTyre, isFP } from './sim.js';
 import { WEAR_LAPS } from './sim/const.js';
-import { CROSS, WARM, lapLoss, siteWear, waterNext, wearPerLap } from './sim/goma.js';
+import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from './sim/goma.js';
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
@@ -51,7 +51,6 @@ const condOf = (l) => (waterOf(l) < 0.2 ? 'dry' : 'wet');
 const rightTyre = (l) => { const w = waterOf(l); return w < 0.2 ? !COMPOUNDS[l.c].wet : l.c === 'I' ? w < 0.85 : l.c === 'W' ? w > 0.65 : false; };
 const usable = (l) => l.ok && rightTyre(l);
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-const PIT_LOSS = 22;
 export const FOCUS_N = { frenada: 'la frenada', paso: 'el paso por curva', gas: 'el gas a la salida', trazada: 'la trazada' };
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
@@ -440,7 +439,7 @@ export class Manager {
     st.forEach((s, k) => {
       let w = k === 0 ? w0 : 0;
       for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) { const r = R[s.c][l]; t += lapLoss(this.sim.T, s.c, w + r / 2, R.wat[l]); w += r; }
-      if (k > 0) t += PIT_LOSS + WARM[s.c];
+      if (k > 0) t += pitCost(this.sim.T) + WARM[s.c];
     });
     return t;
   }

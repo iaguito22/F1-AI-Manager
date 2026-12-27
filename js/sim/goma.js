@@ -5,15 +5,16 @@ import { MGR, WEAR_LAPS, CROSS, wetGrip } from './const.js';
 import { wearGrip, CLIFF } from '../physics/tyres.js';
 
 export { CLIFF };
-export const PIT = 23;                                // parada en verde, con el tráfico con que se vuelve
 export const WARM = { S: 0.4, M: 0.8, H: 1.6, I: 0.6, W: 0.6 };   // calentar la goma en la vuelta de salida
 const SEC = 45;                                       // s por vuelta que costaría perder todo el agarre (medido)
-// de cada circuito (tools/gomas.mjs planes): cuánto gasta y lo que pierden medio y duro nuevos frente al blando
+// de cada circuito (tools/gomas.mjs planes): cuánto gasta y lo que pierden medio y duro nuevos frente al blando.
+// pit: segundos que cuesta una parada en verde, medidos en la simulación (entrada, box, salida y goma fría)
 const SITE = {
-  gp: { k: 1.05, M: 0.5, H: 0.85 }, mount: { k: 1.1, M: 0.35, H: 0.75 }, forest: { k: 0.98, M: 1, H: 1.4 },
-  urban: { k: 1.12, S: 1.12, M: 0.1, H: 0.5 }, night: { k: 0.9, M: 0.75, H: 1.1 }, coast: { k: 1.03, M: 0.45, H: 1 },
+  gp: { pit: 34, k: 1.05, M: 0.5, H: 0.85 }, mount: { pit: 37, k: 1.1, M: 0.35, H: 0.75 }, forest: { pit: 33, k: 0.98, M: 1, H: 1.4 },
+  urban: { pit: 35, k: 1.12, S: 1.12, M: 0.1, H: 0.5 }, night: { pit: 39, k: 0.9, M: 0.75, H: 1.1 }, coast: { pit: 33, k: 1.03, M: 0.45, H: 1 },
 };
 const site = (T) => SITE[T?.meta?.id] || SITE.gp;
+export const pitCost = (T) => site(T).pit;
 
 export const siteWear = (T, c) => MGR.WEAR_K * site(T).k * (c === 'S' ? site(T).S || 1 : 1);
 // desgaste por vuelta de carrera; con agua: lisos menos, y las de agua mucho más al quedarse sin ella
