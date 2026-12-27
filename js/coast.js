@@ -527,7 +527,7 @@ export function buildCoast(ctx) {
               vec3 p = vWP / vec3(15.0, 11.0, 15.0);
               vec3 rc = texture2D(uRock, p.zy).rgb * w.x + texture2D(uRock, p.xz).rgb * w.y + texture2D(uRock, p.xy).rgb * w.z;
               rc *= 0.92 + 0.16 * texture2D(uRock, p.xz * 0.13 + 0.37).r;          // manchas grandes
-              diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * rc * 1.12, rk);
+              diffuseColor.rgb = mix(diffuseColor.rgb, rc * 1.12, rk);
             }
           }`);
     };

@@ -12,6 +12,7 @@ import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
 import { buildPit } from './world/pit.js';
+import { buildBlades } from './world/blades.js';
 import { buildFurniture, drawScreen } from './world/furniture.js';
 
 const HW = HALF_W;
@@ -470,6 +471,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
 
   // ---------- pórtico, puente, comisarios, pantallas, carteles, torres de cámara y máquinas de rescate
   const furniture = buildFurniture({ T, scene, world, pos, quality, night, HW, stands, groundY: (x, z) => groundY(x, z) });
+
+  const blades = buildBlades({ T, scene, world, quality, night, urban, nearest });
+  render.onBefore.push(blades.update);
 
   // (cielo, sol, niebla y entorno: js/render; main.js los deja en world.sunDir y world.render)
   const shadowGeo = new THREE.PlaneGeometry(2.4, 6.2);

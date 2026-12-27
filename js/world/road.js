@@ -7,7 +7,7 @@ import { SSR } from '../render/chunks.js';
 
 // carácter del asfalto de cada circuito: tono (lineal), edad 0..1 (grietas selladas y parches), polvo de los bordes
 export const ROAD = {
-  gp: { tone: [0.098, 0.098, 0.101], age: 0.35, dust: [0.27, 0.235, 0.165], grass: [0.082, 0.112, 0.034], stone: [0.42, 0.37, 0.28] },
+  gp: { tone: [0.098, 0.098, 0.101], age: 0.35, dust: [0.27, 0.235, 0.165], grass: [0.078, 0.122, 0.031], stone: [0.42, 0.37, 0.28] },
   urban: { tone: [0.086, 0.087, 0.091], age: 0.75, dust: [0.22, 0.21, 0.19], grass: [0.08, 0.108, 0.036], stone: [0.4, 0.38, 0.34] },
   coast: { tone: [0.135, 0.132, 0.127], age: 0.5, dust: [0.4, 0.34, 0.23], grass: [0.15, 0.14, 0.06], stone: [0.5, 0.43, 0.31] },
   mount: { tone: [0.095, 0.095, 0.1], age: 0.6, dust: [0.22, 0.2, 0.16], grass: [0.07, 0.098, 0.034], stone: [0.34, 0.33, 0.31] },
@@ -102,7 +102,7 @@ if ( rLw > 0.001 ) {
   float low = rN1 * 0.5 + sfNoise( rP * 0.085 + 77.0 ) * 0.35 + rN2 * 0.18 + 0.16 * smoothstep( 3.5, 0.3, rE ) + 0.05 * exp( - pow( abs( rLo ) - 0.8, 2.0 ) * 5.0 );
   float th = mix( 1.05, 0.6, smoothstep( 0.1, 1.0, rLw ) ); rPud = smoothstep( th, th + 0.07, low ) * uR0.w;
   float film = smoothstep( 0.0, 0.5, rLw + 0.25 * ( rN2 - 0.5 ) * step( rLw, 0.95 ) );
-  rAlb *= 1.0 - ( 0.5 * film + 0.12 * rPud ) * uR1.x; rRough = mix( rRough, mix( 0.36, 0.17, rLw ) + 0.12 * ( 1.0 - uR1.y ), film ); rRough = mix( rRough, 0.03, rPud );
+  rAlb *= 1.0 - ( 0.5 * film + 0.12 * rPud ) * uR1.x; rRough = mix( rRough, mix( 0.36, 0.17, rLw ) + 0.5 * ( 1.0 - uR1.y ), film ); rRough = mix( rRough, 0.03, rPud );
   rBump = mix( rBump, rBump * 0.45, film ) * ( 1.0 - 0.97 * rPud ); rG *= 1.0 - 0.9 * rPud;
   if ( uAtm[4].z > 0.02 && rDist < 45.0 ) { vec2 g = rings( rP, uAtm[4].w ) * uAtm[4].z * ( 1.0 - smoothstep( 25.0, 45.0, rDist ) ); rG += g * mix( 0.05, 0.2, rPud ) * film; }
   // primeras gotas: manchas oscuras sueltas hasta que se juntan
@@ -116,8 +116,8 @@ if ( rLw > 0.001 ) {
 const ASPHALT_RAGGED = `if ( uR1.z > 0.5 && vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n` + ASPHALT;
 const KINDS = {
   track:   { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [1.0,  1.0,  1.0, 1.0], r1: [1.0,  1.0, 0, 0] },
-  verge:   { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [0.35, 0.22, 0.0, 1.0], r1: [1.0,  0.8, 1, 0] },
-  painted: { tex: 'asfalto',  body: ASPHALT + PAINTED, grp: 'painted', ssr: true, r0: [0.25, 0.3,  0.0, 1.0], r1: [0.8,  0.9, 0, 0] },
+  verge:   { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [0.35, 0.22, 0.0, 1.0], r1: [1.0,  0.95, 1, 0] },
+  painted: { tex: 'asfalto',  body: ASPHALT + PAINTED, grp: 'painted', ssr: true, r0: [0.25, 0.3,  0.0, 1.0], r1: [0.8,  0.97, 0, 0] },
   pit:     { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [0.7,  0.0,  0.6, 0.8], r1: [1.0,  1.0, 0, 0] },
   line:    { tex: 'asfalto',  body: PAINT,          grp: 'line',    ssr: true,  r0: [0.0,  0.0,  1.0, 0.7], r1: [0.35, 1.0, 0, 0] },
   kerb:    { tex: 'hormigon', body: KERB,           grp: 'kerb',    ssr: true,  r0: [0.0,  0.0,  0.0, 0.0], r1: [0.4,  1.0, 0, 0] },

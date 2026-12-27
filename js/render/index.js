@@ -31,7 +31,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
   const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(), prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color(), pv = new THREE.Matrix4(), pp = new THREE.Matrix4();
   camera.layers.enable(CAR_LAYER); const blobs = new CarShadows(scene);
   const R = {
-    renderer, Q, scene, sky, sun, post, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1,
+    renderer, Q, scene, sky, sun, post, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1, onBefore: [],   // onBefore: f(cámara, foco, corte) justo antes de dibujar
     // tiempo: nublado, lluvia ahora, agua en el suelo y en la trazada (0..1). weather.js lo llama en cada fotograma
     setWeather(dt, { cloud = 0, rain = 0, wet = 0, line = 0 }) {
       sky.update(dt, cloud, rain, wet);
@@ -52,7 +52,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       ATM[21] = R.tunnel; scene.environmentIntensity = R.tunnel;
       // corte de plano: sin desenfoque ni exposición arrastrada
       const cut = R.wasCut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93; prev.copy(camera.position); prevQ.copy(camera.quaternion);
-      camera.updateMatrixWorld(); blobs.update(); updateFloods(camera); sun.update(camera, focus);
+      camera.updateMatrixWorld(); for (const f of R.onBefore) f(camera, focus, cut); blobs.update(); updateFloods(camera); sun.update(camera, focus);
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
       SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && ATM[16] > 0 ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
       SHOT.uShot.value = post.hasPrev ? 1 : 0; SHOT.tShot.value = post.hasPrev ? post.col.texture : null;
