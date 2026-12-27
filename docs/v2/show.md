@@ -47,10 +47,29 @@ Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nac
 - `js/render/post.js` (Luz): dos llamadas tras la oclusión (`soft.draw`, `dof.draw`), la profundidad a media resolución se calcula también si hay partículas, y la caja de coche del desenfoque llega a 3,9 m (el alerón delantero salía barrido).
 - `js/render/index.js` (Luz): un corte del realizador (`camera.userData.cut`) también invalida el fotograma anterior.
 - `js/weather.js` (Luz): apagado el spray antiguo.
+- `js/world.js` y `js/world/stands.js`: los tejados de las gradas cuentan como obstáculo para las cámaras.
+- `tools/e2e.mjs`: pulsa el botón «Dar la salida» que esté visible (el plan de carrera de la parrilla tapa el de la barra).
 - `js/city/dressAlba.js` (Ciudades): las copas de los árboles cuentan como obstáculo para las cámaras.
 - `js/nature/forestry.js` e `index.js` (Naturaleza): `world.treeBlocked(a, b)`, si un árbol tapa la línea entre dos puntos.
 - `js/main.js`: detalle del coche y reserva de coches después de mover la cámara; repetición sin tocar la simulación; modo foto, rótulo y fantasma.
 - `js/ui.js` e `index.html` (Juego): botón y tecla de foto, ritmo de tele guiado por la historia, repetición también en multijugador, barra inferior en una fila entre 1100 y 1760 px, estilos nuevos.
+
+## Estado (27-12-2026)
+
+FPS tras juntar `v2` (física, ciudades, coches, coche de seguridad), RTX 3050 portátil, 1600×900, calidad alta, 22 coches, gp seco:
+
+| Plano | FPS | p95 (ms) |
+|---|---|---|
+| Pista | 100 | 19,7 |
+| Helicóptero | 122 | 15,8 |
+| Cámara T | 138 | 10,4 |
+| Exterior | 138 | 9,8 |
+
+Una sola pasada, con la máquina compartida: entre pasadas iguales ha llegado a haber el doble de diferencia. El coste de los efectos se mide mejor con `tools/fxcost.mjs`, que alterna encendido y apagado: 0,6 ms o menos por fotograma, medido antes de esta fusión.
+
+Comprobado: `tools/e2e.mjs` en modo ver (60 de 60) y mánager (75 de 75); una carrera de tres vueltas en cada circuito con el director automático, repeticiones de accidente en gp y urban, coche de seguridad en gp y forest, y la meta en gp, urban y night.
+
+Sin medir tras la fusión: FPS en mojado, en urban, en calidad baja y la comparación con `v2`. Sin comprobar: repeticiones en multijugador.
 
 ## Referencias
 
