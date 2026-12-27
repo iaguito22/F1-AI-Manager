@@ -84,8 +84,8 @@ export function broadleaf(o, lod, seed) {
 }
 // árbol seco: tronco y ramas peladas
 export function deadTree(o, lod, seed) {
-  const g = new Geo(), r = rng(seed), H = o.H, tr = path(V(0, -0.5, 0), V((r() - 0.5) * 0.15, 1, (r() - 0.5) * 0.15), H, lod ? 3 : 7, 0, 0.06, r); g.tube(tr, H * 0.017, 0.035, lod ? 5 : 8, o.bark, 2, 0.95, 0);
-  for (let k = 0, n = lod ? 14 : 46; k < n; k++) { const f = 0.18 + 0.8 * (k / n), i = Math.min(tr.length - 2, Math.floor(f * (tr.length - 1))), p = tr[i].clone().lerp(tr[i + 1], f * (tr.length - 1) - i), a = k * 2.4 + r(), L = (1 - f * 0.8) * o.R * (0.4 + r() * 0.8); const b = path(p, V(Math.cos(a), 0.05 - 0.4 * (1 - f) + r() * 0.2, Math.sin(a)), L, 3, 0.04, 0.25, r); g.tube(b, 0.035, 0.008, 3, o.bark, 1, 0.9, 0.1); if (!lod) { const s = path(b[1], V(Math.cos(a + 0.8), 0.1, Math.sin(a + 0.8)), L * 0.45, 2, 0.05, 0.3, r); g.tube(s, 0.016, 0.005, 3, o.bark, 1, 0.9, 0.2); } }
+  const g = new Geo(), r = rng(seed), H = o.H, tr = path(V(0, -0.5, 0), V((r() - 0.5) * 0.15, 1, (r() - 0.5) * 0.15), H, lod ? 4 : 8, 0, 0.16, r); g.tube(tr, H * 0.018, 0.06, lod ? 5 : 8, o.bark, 2, 0.95, 0);
+  for (let k = 0, n = lod ? 24 : 46; k < n; k++) { const f = 0.18 + 0.8 * (k / n), i = Math.min(tr.length - 2, Math.floor(f * (tr.length - 1))), p = tr[i].clone().lerp(tr[i + 1], f * (tr.length - 1) - i), a = k * 2.4 + r(), L = (1 - f * 0.75) * o.R * (0.5 + r() * 1.1); const b = path(p, V(Math.cos(a), 0.05 - 0.4 * (1 - f) + r() * 0.2, Math.sin(a)), L, 3, 0.04, 0.25, r); g.tube(b, lod ? 0.075 : 0.055, 0.012, 3, o.bark, 1, 0.9, 0.1); if (!lod) { const s = path(b[1], V(Math.cos(a + 0.8), 0.1, Math.sin(a + 0.8)), L * 0.45, 2, 0.05, 0.3, r); g.tube(s, 0.016, 0.005, 3, o.bark, 1, 0.9, 0.2); } }
   return g.build();
 }
 // mata de hierba, flores o helecho: tarjetas cruzadas con la base oscura
@@ -184,7 +184,7 @@ export function impostorMaterial(B, sunDir, uLod) {
       int k = int(aQ.x + 0.5); vec3 dm = uDim[k] * aP.w; iC = aP.xyz + vec3(0.0, dm.z, 0.0); vec3 d = ${depth ? 'uSunD' : 'cameraPosition - iC'}; float dist = length(d); d /= dist; iD = d;
       float el = asin(clamp(d.y, -1.0, 1.0)) + (fract(aQ.w * 5.7) - 0.5) * 0.12, e = el < 0.21 ? 0.0 : el < 0.68 ? 1.0 : 2.0, az = atan(d.z, d.x) + aQ.y; az = fract(az / 6.283185) * 8.0; float a0 = floor(az); vMix = smoothstep(0.25, 0.75, az - a0); float a1 = mod(a0 + 1.0, 8.0); a0 = mod(a0, 8.0);
       iR = normalize(vec3(d.z, 0.0, -d.x)); iU = cross(d, iR); vec2 q = uv; vec2 p = q * 2.0 - 1.0; vA = vec2((e * 8.0 + a0 + q.x) / ${B.cols}.0, (float(k) + q.y) / ${B.rows}.0); vB = vec2((e * 8.0 + a1 + q.x) / ${B.cols}.0, vA.y);
-      vHt = q.y; vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp((dist * uLod.z - uLod.x) / (uLod.y - uLod.x) * 2.0, 0.0, 1.0)'};
+      vHt = q.y; vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp(((dist * uLod.z - uLod.x) / (uLod.y - uLod.x) - 0.75 * aQ.w) * 8.0, 0.0, 1.0)'};
       iC += (iR * p.x * dm.x + iU * p.y * dm.y) * step(0.001, vFade); iC.xz += uWind.xy * uWind.z * 0.02 * q.y * q.y * dm.z * (0.6 + 0.4 * sin(uTime * 1.3 + aQ.w * 6.28)); }`;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {

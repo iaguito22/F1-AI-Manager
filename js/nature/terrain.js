@@ -94,8 +94,13 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     }
   }
   // altura de la malla tal como se dibuja (mismos triángulos)
+  const farG = new Map(), farY = (x, z) => {   // lo mismo en los anillos del fondo (los pueblos de fuera se apoyan en estos triángulos)
+    const b = farG.get(Math.floor((x - c[0]) / 1280) * 4096 + Math.floor((z - c[1]) / 1280)); if (!b) return fit.H(x, z);
+    const { q, st, h } = b, u = Math.min(q - 1e-4, Math.max(0, (x - b.x) / st)), w = Math.min(q - 1e-4, Math.max(0, (z - b.z) / st)), i = Math.floor(u), j = Math.floor(w), a = u - i, e = w - j, k = j * (q + 1) + i, p = h[k], r = h[k + 1], s = h[k + q + 1], v = h[k + q + 2];
+    if ((i + j) & 1) return a + e <= 1 ? p + (r - p) * a + (s - p) * e : v + (s - v) * (1 - a) + (r - v) * (1 - e); return e >= a ? p + (s - p) * e + (v - s) * a : p + (r - p) * a + (v - r) * e;
+  };
   const meshY = (x, z) => {
-    const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return fit.H(x, z);
+    const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return farY(x, z);
     const u = Math.min(Q - 1e-4, Math.max(0, (x - t.x) / t.st)), w = Math.min(Q - 1e-4, Math.max(0, (z - t.z) / t.st)), i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, k = j * (Q + 1) + i, h = t.h, p = h[k], r = h[k + 1], s = h[k + Q + 1], v = h[k + Q + 2];
     if ((i + j) & 1) return a + b <= 1 ? p + (r - p) * a + (s - p) * b : v + (s - v) * (1 - a) + (r - v) * (1 - b);
     return b >= a ? p + (s - p) * b + (v - s) * a : p + (r - p) * a + (v - r) * b;
@@ -103,7 +108,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
   // montañas del fondo: anillos concéntricos alrededor del cuadrado de cerca, más finos los primeros
   {
     const F = relief.far, ring = [], pos = [], nor = [], ix = [], put = (x, z, drop) => { const y = fit.H(x, z), e = 60; pos.push(x, y - drop, z); const gx = (fit.H(x + e, z) - fit.H(x - e, z)) / (2 * e), gz = (fit.H(x, z + e) - fit.H(x, z - e)) / (2 * e), l = 1 / Math.hypot(gx, 1, gz); nor.push(-gx * l, l, -gz * l); return pos.length / 3 - 1; };
-    const FH = Math.floor((F.half - 40) / 1280) * 1280, box = (tx, tz, size, q) => { const st = size / q, a = pos.length / 3; for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) put(tx + i * st, tz + j * st, 0); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = a + j * (q + 1) + i; if ((i + j) & 1) ix.push(p, p + q + 1, p + 1, p + 1, p + q + 1, p + q + 2); else ix.push(p, p + q + 1, p + q + 2, p, p + q + 2, p + 1); }
+    const FH = Math.floor((F.half - 40) / 1280) * 1280, box = (tx, tz, size, q) => { const st = size / q, a = pos.length / 3; for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) put(tx + i * st, tz + j * st, 0); { const h = new Float32Array((q + 1) * (q + 1)); for (let k = 0; k < h.length; k++) h[k] = pos[(a + k) * 3 + 1]; farG.set(Math.round((tx - c[0]) / 1280) * 4096 + Math.round((tz - c[1]) / 1280), { x: tx, z: tz, q, st, h }); } for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = a + j * (q + 1) + i; if ((i + j) & 1) ix.push(p, p + q + 1, p + 1, p + 1, p + q + 1, p + q + 2); else ix.push(p, p + q + 1, p + q + 2, p, p + q + 2, p + 1); }
       const sk = (f) => { let prev = null; for (let k = 0; k <= q; k++) { const [i, j] = f(k), t = a + j * (q + 1) + i, b = put(tx + i * st, tz + j * st, st * 0.9); if (prev) ix.push(prev[0], t, prev[1], t, b, prev[1]); prev = [t, b]; } }; sk((k) => [k, 0]); sk((k) => [q - k, q]); sk((k) => [0, q - k]); sk((k) => [q, k]); };
     const flush = () => { if (!ix.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(ix.slice()); const m = new THREE.Mesh(g, matFar); m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m); pos.length = nor.length = ix.length = 0; };
     const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }

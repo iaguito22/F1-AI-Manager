@@ -33,14 +33,17 @@ Relieve nuevo: tocar `tools/nature/designs.mjs` y `node tools/nature/terrain.mjs
 Repasar: `node tools/nature/tour.mjs track=mount step=400 out=shots/x` (vuelta entera, TV y a bordo) y
 `node tools/nature/perf.mjs track=mount cam=tcam` (qué cuesta cada parte).
 
+Que no haya nada dentro de la pista: `node tools/nature/tour.mjs track=forest "eval=$(cat tools/nature/audit.js)" views="0:0:20>50:0:0"` → `trees: 0, out: {}`. Repetirlo al mover lugares.
+
 ## Cambios en archivos de otros
 
 - `js/main.js`: `loadNature` en paralelo con lo demás, antes de `buildWorld`, y `nature?.update(…)` en cada fotograma.
 - `js/world.js`: recibe `nature`; con ella no dibuja su terreno. `world.renderer`, `world.nature`.
 - `server.js`: sirve subcarpetas de `js/` y `assets/`.
 - `tools/shot.mjs`: `log=1` enseña los `console.info`.
+- `js/world/blades.js`: el color de la brizna se limita a 0..1 (con MSAA se extrapolaba y salían píxeles negros).
 
 ## Peticiones
 
 - **Director / publicación**: `tools/build-artifact.mjs` junta solo el JS; ahora el juego necesita también `assets/`.
-- **Luz**: las casetas de comisarios de `world.js` son cajas blancas; piden textura y algo de volumen.
+- **Luz**: la grava de las escapatorias empieza y acaba en una línea recta de lado a lado (`byType` en `world.js`); pide un borde mordido como el del arcén. Las ondas se ven muy marcadas con el sol bajo de Monte Alto.
