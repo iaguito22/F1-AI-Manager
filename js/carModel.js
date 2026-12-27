@@ -209,9 +209,18 @@ function cockpitBody() {
     const cx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, cy = (p.getY(a) + p.getY(b) + p.getY(c)) / 3, cz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
     (cy > 0.38 && rr(cx, cz) < 0.93 ? inn : out).push(a, b, c);
   }
-  geo.setIndex(out.concat(inn)); geo.clearGroups(); geo.addGroup(0, out.length, 0); geo.addGroup(out.length, inn.length, 1);
+  geo.setIndex(out.concat(inn));
   geo.computeVertexNormals();
-  return geo;
+  const mkPart = (arr) => {
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', geo.attributes.position);
+    ng.setAttribute('normal', geo.attributes.normal);
+    ng.setAttribute('uv', geo.attributes.uv);
+    ng.setIndex(arr);
+    ng.computeBoundingSphere();
+    return ng;
+  };
+  return [mkPart(out), mkPart(inn)];
 }
 
 // El borde interior se mete dentro del chasis (x = 0.12) para que el pontón nazca del cuerpo y no quede una raja entre los dos
@@ -299,7 +308,9 @@ export function buildCar(team, drv) {
 
   // --- 1. CHASIS Y CARROCERÍA PRINCIPAL
   // (con el hueco del cockpit de verdad: el volante y los hombros del piloto quedan dentro, no atravesando la carrocería)
-  add(hi, g('body', cockpitBody), [M.paint, M.black]);
+  const [bodyOutG, bodyInG] = g('bodyParts', cockpitBody);
+  add(hi, bodyOutG, M.paint);
+  add(hi, bodyInG, M.black);
   add(hi, g('podL', () => loft(sidepodStations(1), 28)), M.paint);
   add(hi, g('podR', () => loft(sidepodStations(-1), 28)), M.paint);
 
@@ -614,8 +625,24 @@ export function createCarPool(scene, visuals, layer = 1) {
     }
     return null;
   };
+  // Empaquetado en DataArrayTexture (WebGL2 sampler2DArray) para materiales texturizados por coche/equipo
+  // (libreas 1024², cascos 256×128, tapacubos 512², dorsales 128²): 100% misma nitidez, sin sangrado de mipmaps, -120 draw calls
+  const arrayKey = (m) => {
+    const tx = m.map;
+    if (!tx || !tx.image || !(tx.image instanceof HTMLCanvasElement)) return null;
+    if (m.normalMap || m.roughnessMap || m.metalnessMap || m.emissiveMap || m.alphaMap) return null;
+    const tp = m.isMeshPhysicalMaterial ? 'Ph' : m.isMeshStandardMaterial ? 'St' : m.isMeshBasicMaterial ? 'Ba' : null;
+    if (!tp) return null;
+    const w = tx.image.width, h = tx.image.height;
+    const cc = m.isMeshPhysicalMaterial ? `|${Math.round(m.clearcoat * 10)}|${Math.round(m.clearcoatRoughness * 20)}` : '';
+    const r = m.roughness != null ? Math.round(m.roughness * 20) : 0;
+    const me = m.metalness != null ? Math.round(m.metalness * 20) : 0;
+    const env = m.envMapIntensity != null ? Math.round(m.envMapIntensity * 10) : 0;
+    return `A|${tp}|${w}x${h}|${r}|${me}|${m.side}|${env}|${m.transparent ? 1 : 0}|${m.depthWrite ? 1 : 0}${cc}`;
+  };
+  const arrGroups = new Map();   // arrayKey -> { baseMat, w, h, texList: [], texIdx: Map, mat: null }
   const plainMats = new Map();
-  const buckets = new Map();   // key -> { geo, mat, castShadow, receiveShadow, colored, entries: [] }
+  const buckets = new Map();   // key -> { geo, mat, castShadow, receiveShadow, colored, arrKey, entries: [] }
   const dynTyreEntries = [];   // flancos (side/sideIn) que cambian de compuesto/velocidad dinámicamente
   const dynLoWheelEntries = []; // ruedas lo que cambian de compuesto
 
@@ -641,7 +668,8 @@ export function createCarPool(scene, visuals, layer = 1) {
         return;
       }
       const pk = plainKey(m.material);
-      let mat = m.material, colored = false, mk = m.material.uuid;
+      const ak = pk ? null : arrayKey(m.material);
+      let mat = m.material, colored = false, mk = m.material.uuid, layerIdx = -1;
       if (pk) {
         colored = true;
         mk = pk;
@@ -651,18 +679,75 @@ export function createCarPool(scene, visuals, layer = 1) {
           mat.color.setHex(0xffffff);
           plainMats.set(pk, mat);
         }
+      } else if (ak) {
+        mk = ak;
+        let ag = arrGroups.get(ak);
+        if (!ag) arrGroups.set(ak, ag = { baseMat: m.material, w: m.material.map.image.width, h: m.material.map.image.height, texList: [], texIdx: new Map(), mat: null });
+        const tx = m.material.map;
+        layerIdx = ag.texIdx.get(tx.uuid);
+        if (layerIdx === undefined) {
+          layerIdx = ag.texList.length;
+          ag.texIdx.set(tx.uuid, layerIdx);
+          ag.texList.push(tx);
+        }
       }
       const key = `${m.geometry.uuid}|${mk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, b = { geo: m.geometry, mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored, entries: [] });
-      b.entries.push({ m, root, color: colored ? m.material.color.clone() : null });
+      if (!b) buckets.set(key, b = { geo: m.geometry, mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored, arrKey: ak, entries: [] });
+      b.entries.push({ m, root, color: colored ? m.material.color.clone() : null, layer: layerIdx });
     });
+  }
+
+  // Construye un DataArrayTexture por cada grupo texturizado que tenga al menos 2 capas
+  for (const [ak, ag] of arrGroups.entries()) {
+    if (ag.texList.length < 2) continue;
+    const { w, h, texList } = ag, depth = texList.length, stride = w * h * 4;
+    const data = new Uint8Array(stride * depth);
+    for (let i = 0; i < depth; i++) {
+      const cv = texList[i].image;
+      data.set(cv.getContext('2d').getImageData(0, 0, w, h).data, i * stride);
+    }
+    const arr = new THREE.DataArrayTexture(data, w, h, depth);
+    arr.colorSpace = texList[0].colorSpace || THREE.SRGBColorSpace;
+    arr.format = THREE.RGBAFormat;
+    arr.type = THREE.UnsignedByteType;
+    arr.generateMipmaps = true;
+    arr.minFilter = THREE.LinearMipmapLinearFilter;
+    arr.magFilter = THREE.LinearFilter;
+    arr.wrapS = arr.wrapT = THREE.ClampToEdgeWrapping;
+    arr.anisotropy = texList[0].anisotropy || 4;
+    arr.needsUpdate = true;
+
+    const mat = ag.baseMat.clone();
+    mat.map = null;
+    const cacheTag = 'car-arr-' + (mat.isMeshPhysicalMaterial ? 'phys' : mat.isMeshBasicMaterial ? 'basic' : 'std');
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.tArr = { value: arr };
+      sh.vertexShader = 'attribute float aLayer; varying float vLayer; varying vec2 vArrUv;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = aLayer; vArrUv = uv;');
+      sh.fragmentShader = 'uniform sampler2DArray tArr; varying float vLayer; varying vec2 vArrUv;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( tArr, vec3( vArrUv.x, 1.0 - vArrUv.y, vLayer ) );');
+    };
+    mat.customProgramCacheKey = () => cacheTag;
+    ag.mat = mat;
   }
 
   const staticPools = [];
   for (const b of buckets.values()) {
-    if (b.entries.length < 2) continue;   // único (p.ej. librea/casco/número): se queda como malla normal
-    const im = new THREE.InstancedMesh(b.geo, b.mat, b.entries.length);
+    if (b.entries.length < 2) continue;
+    let mat = b.mat, geo = b.geo, aLayer = null;
+    if (b.arrKey) {
+      const ag = arrGroups.get(b.arrKey);
+      if (!ag?.mat) continue;
+      mat = ag.mat;
+      geo = new THREE.BufferGeometry();
+      for (const k in b.geo.attributes) geo.setAttribute(k, b.geo.attributes[k]);
+      if (b.geo.index) geo.setIndex(b.geo.index);
+      aLayer = new THREE.InstancedBufferAttribute(new Float32Array(b.entries.length), 1);
+      aLayer.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aLayer', aLayer);
+    }
+    const im = new THREE.InstancedMesh(geo, mat, b.entries.length);
     im.castShadow = b.castShadow;
     im.receiveShadow = b.receiveShadow;
     im.frustumCulled = false;
@@ -677,7 +762,7 @@ export function createCarPool(scene, visuals, layer = 1) {
     im.userData.dynamic = true;
     scene.add(im);
     for (const e of b.entries) e.m.layers.set(31);   // oculta la malla original al render sin tocar .visible
-    staticPools.push({ im, colored: b.colored, entries: b.entries });
+    staticPools.push({ im, colored: b.colored, aLayer, entries: b.entries });
   }
 
   // Pools dinámicos por compuesto para los 176 flancos de rueda (side + sideIn) y las 22 ruedas lo
@@ -713,13 +798,14 @@ export function createCarPool(scene, visuals, layer = 1) {
     update() {
       for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
       for (let p = 0; p < staticPools.length; p++) {
-        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored;
+        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored, aLayer = pool.aLayer;
         let n = 0;
         for (let i = 0; i < entries.length; i++) {
           const e = entries[i];
           if (!isVisChain(e.m, e.root)) continue;
           im.setMatrixAt(n, e.m.matrixWorld);
           if (colored) im.setColorAt(n, e.color);
+          if (aLayer) aLayer.setX(n, e.layer);
           n++;
         }
         im.count = n;
@@ -727,6 +813,7 @@ export function createCarPool(scene, visuals, layer = 1) {
         if (n > 0) {
           im.instanceMatrix.needsUpdate = true;
           if (colored) im.instanceColor.needsUpdate = true;
+          if (aLayer) aLayer.needsUpdate = true;
         }
       }
       if (dynTyreEntries.length) {

@@ -297,7 +297,7 @@ export function tecpro() {
 
 export function fence() {
   return once('fence', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 128, 128); g.strokeStyle = 'rgba(210,215,220,0.9)'; g.lineWidth = 2;
     for (let i = -128; i < 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke(); }
     return tex(c, true);
@@ -390,7 +390,7 @@ export function numberTex(num, fg = '#ffffff', bg = null) {
 // Librea: u alrededor de la sección (0 = abajo), v a lo largo (0 = morro)
 export function livery(team, num) {
   return once('liv' + team.id + num, () => {
-    const W = 1024, H = 1024, c = canvas(W, H), g = c.getContext('2d');
+    const W = 1024, H = 1024, c = canvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
     // Base c1
     g.fillStyle = team.c1; g.fillRect(0, 0, W, H);
 
@@ -586,7 +586,7 @@ export function tyreSide(color, blur = false) {
 
 export function wheelCover(teamColor) {
   return once('cover' + teamColor, () => {
-    const c = canvas(512, 512), g = c.getContext('2d');
+    const c = canvas(512, 512), g = c.getContext('2d', { willReadFrequently: true });
     // Fondo de carbono mate
     g.fillStyle = '#16171a'; g.beginPath(); g.arc(256, 256, 256, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#222429'; g.beginPath(); g.arc(256, 256, 230, 0, Math.PI * 2); g.fill();
@@ -633,7 +633,7 @@ export function wheelCover(teamColor) {
 
 export function carbon() {
   return once('carbon', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#141518'; g.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 8) {
       for (let x = 0; x < 128; x += 8) {
@@ -650,7 +650,7 @@ export function carbon() {
 
 export function helmet(color, accent) {
   return once('helm' + color + accent, () => {
-    const c = canvas(256, 128), g = c.getContext('2d');
+    const c = canvas(256, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = color; g.fillRect(0, 0, 256, 128);
     // Franjas de diseño de casco moderno
     g.fillStyle = accent;
@@ -683,7 +683,7 @@ export function screenTex(text, bg = '#0b0b0f', fg = '#ffffff') {
 
 export function roofTex() {
   return once('roof', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#d7dadd'; g.fillRect(0, 0, 128, 128);
     g.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = 0; x < 128; x += 8) g.fillRect(x, 0, 2, 128);
     return tex(c);
@@ -751,7 +751,7 @@ export function litFacade(seed = 1) {
 // destello redondo para los focos (sprites aditivos)
 export function glow() {
   return once('glow', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,250,235,0.85)'); gr.addColorStop(0.4, 'rgba(255,235,200,0.18)'); gr.addColorStop(1, 'rgba(255,230,190,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -762,7 +762,7 @@ export function glow() {
 // rayado diagonal blanco (zona cebreada entre la pista y el carril de boxes)
 export function hatch() {
   return once('hatch', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 128, 128); g.strokeStyle = 'rgba(245,245,245,0.95)'; g.lineWidth = 26;
     for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 128 - 10, -10); g.lineTo(k * 128 + 138, 138); g.stroke(); }
     return tex(c);
