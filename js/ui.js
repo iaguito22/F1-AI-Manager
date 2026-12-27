@@ -354,6 +354,7 @@ export class UI {
       case 'limits': if (!race) this.note('yellow', 'Tiempo borrado', `<b>${c.code}</b> · límites de pista${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'knockout': this.note('red', 'Eliminado', `<b>${c.code}</b> fuera en ${sim.session.id}`, 7000); break;
       case 'flag': this.note(e.flag === 'GREEN' ? 'green' : 'yellow', e.flag === 'GREEN' ? 'Pista libre' : e.flag === 'SC' ? 'Coche de seguridad' : 'VSC', e.flag === 'GREEN' ? 'Bandera verde' : e.flag === 'SC' ? 'Prohibido adelantar' : 'Coche de seguridad virtual'); break;
+      case 'puncture': this.note('red', 'Pinchazo', `<b>${c.code}</b> con una rueda en el suelo`, 8000); break;
       case 'scEnding': this.note('yellow', 'Relanzamiento', `El coche de seguridad entra en esta vuelta. Manda <b>${c.code}</b>`); break;
       case 'vscEnding': this.note('yellow', 'VSC terminando', 'Bandera verde en unos segundos'); break;
       case 'chequered': this.note('green', 'Bandera', race && c ? `<b>${c.code}</b> gana el Gran Premio` : 'Fin de la sesión', 8000); break;

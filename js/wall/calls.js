@@ -42,6 +42,18 @@ export class Calls {
       }
       return;
     }
+    // el coche de seguridad se va: cómo quieres la vuelta del relanzamiento (con todos pegados es donde más se gana y se pierde)
+    if (e.type === 'scEnding' && race) {
+      for (const m of M.cars) {
+        if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap < 1) continue;
+        const { ah, bh } = M.around(m);
+        this.card(m, 'restart' + m.lap, 'Relanzamiento', `El coche de seguridad entra. ${m.code} reanuda P${M.posOf(m)}${ah ? `, detrás de ${ah.code}` : ', en cabeza'}${bh && !bh.retired ? ` y con ${bh.code} pegado` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+          [{ l: 'A por ellos', s: 'motor, goma y riesgo', op: ['restart', m.i, 'attack'], reply: 'Relanzamiento a fondo. Aprovecha el rebufo.', kind: 'go' },
+            { l: 'Sin riesgos', s: 'no perder lo ganado', op: ['restart', m.i, 'safe'], reply: 'Sin líos en el relanzamiento.', kind: 'calm' },
+            { l: 'Como él vea', s: 'sin órdenes' }], { urgent: true, ttl: 20, tone: 'vsc', valid: () => sim.flag === 'SC' && !m.inPit });
+      }
+      return;
+    }
     if (e.type === 'weather' && (e.what === 'rainStart' || e.what === 'rainMore')) {
       const W = sim.wx;
       for (const m of M.cars) {

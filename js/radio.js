@@ -96,6 +96,10 @@ export class Radio {
     }
     const eng = c.drv.first;
     switch (e.type) {
+      // cómo reparte la batería quien va atascado: se cuenta para que se entienda por qué no ataca todavía
+      case 'energy':
+        if (race && e.other && this.once(c, 'energy' + e.plan, 60)) this.say(c, [['d', e.plan === 'guarda' ? `No paso a ${e.other.code} así. Guardo batería y le ataco en un par de vueltas.` : `Batería llena. Voy a por ${e.other.code}.`]], 1);
+        break;
       case 'puncture':
         this.say(c, [['d', 'Pinchazo, tengo una rueda en el suelo.'], ['e', this.mgr(c) ? 'Recibido. Tráelo despacio.' : 'Recibido. Tráelo despacio y a boxes.']], 3); break;
       case 'debris':

@@ -227,6 +227,7 @@ export class Manager {
       case 'trust': M.trust = Math.max(0.1, Math.min(1, M.trust + (+x || 0))); break;
       case 'stint': if (this.race()) this.stretch(car, +x || 0); break;
       case 'start': if (this.race()) { M.startMode = x; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); } else if (x === 'clean') this.setLever(car, 'fight', 'calm'); } break;
+      case 'restart': if (this.race()) { M.restart = car.lap + 2; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); this.setLever(car, 'ers', 'boost'); } else this.setLever(car, 'fight', 'calm'); } break;
       case 'all': this.lever(car, 'pace', 'push', true); this.lever(car, 'ers', 'boost', true); this.lever(car, 'fight', 'hard', true); break;
       case 'bring': this.lever(car, 'pace', 'save', true); this.lever(car, 'ers', 'charge', true); this.lever(car, 'fight', 'calm', true); break;
       case 'next': Object.assign(M.next, x); break;
@@ -487,7 +488,7 @@ export class Manager {
     if (e.type === 'session' && !isFP(e.id)) for (const m of this.cars) this.applySim(m);
     if (e.type === 'session') {
       this.alerts = []; this.ord = { hold: false, yield: null }; sim.gridReady = new Set();
-      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, lapSeen: -9 }); }
+      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, restart: null, lapSeen: -9 }); }
       if (e.id === 'RACE') {
         sim.gridHold = true;
         for (const m of this.cars) m.mgr.plan0Wear = m.tyre.wear;
@@ -526,6 +527,8 @@ export class Manager {
       if (M.pend && (car.lap >= M.pend.lap || car.inPit || car.retired)) { const p = M.pend; M.pend = null; if (!car.retired && !car.finished) { this.setLever(car, p.k, p.v); this.say(car, [['d', 'Vale. Ahora sí.']], 1); } }
       // la salida ordenada dura una vuelta
       if (M.startMode && car.lap >= 1) { M.startMode = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); }
+      // lo pedido para el relanzamiento dura hasta completar la primera vuelta en verde
+      if (M.restart != null && car.lap >= M.restart) { M.restart = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); this.setLever(car, 'ers', 'normal'); }
       if (car.lap !== M.lapSeen) { M.lapSeen = car.lap; this.ownWill(car); }
     }
   }
