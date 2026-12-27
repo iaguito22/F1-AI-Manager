@@ -549,7 +549,8 @@ export class UI {
       const list = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><b>${n}</b> ${NAMES[k]}</li>`).join('');
       // lo que de verdad ha ganado: la vuelta teórica (sin tráfico, gasolina ni gomas) del principio al final de la sesión
       const H = (this.theoHist.get(c) || []).filter((h) => h.s === id && !h.wet), d = H.length > 1 ? H[H.length - 1].t - H[0].t : 0;
-      const gain = Math.abs(d) < 0.02 ? '' : `<p>Su vuelta ideal de hoy es <em class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2).replace('.', ',')} s</em> ${d < 0 ? 'más rápida' : 'más lenta'} que al empezar (${H[0].pct.toFixed(1).replace('.', ',')} % → ${H[H.length - 1].pct.toFixed(1).replace('.', ',')} % del óptimo).</p>`;
+      const p = (x) => x.toFixed(1).replace('.', ','), pct = d && p(H[0].pct) !== p(H[H.length - 1].pct) ? ` (${p(H[0].pct)} % → ${p(H[H.length - 1].pct)} % del óptimo)` : '';
+      const gain = Math.abs(d) < 0.02 ? '' : `<p>Su vuelta ideal es ahora <em class="${d < 0 ? 'good' : 'bad'}">${Math.abs(d).toFixed(2).replace('.', ',')} s ${d < 0 ? 'más rápida' : 'más lenta'}</em> que al empezar la sesión${pct}.</p>`;
       return `<section style="--team:${c.team.c1}"><h4>${c.code} <small>${mine.length ? `${mine.length} ${mine.length === 1 ? 'cosa aprendida' : 'cosas aprendidas'}` : 'sin avances esta vez'}</small></h4>
         ${list ? `<ul>${list}</ul>` : ''}${gain}</section>`;
     }).join('');
