@@ -256,7 +256,7 @@ async function main(choice) {
     lastFrame = performance.now();
     // límite elegido: se salta el fotograma si aún no toca (el margen absorbe el baile del reloj de la pantalla)
     const cap = app.skipping ? 0 : prefs().cap; if (cap) { if (now < due - 2) return; due = Math.max(due + 1000 / cap, now - 1000 / cap); }
-    try { if (tick(now) !== false) fps.frame(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
+    try { tick(now); if (!app.skipping || skipFrame === 0) fps.frame(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -288,7 +288,7 @@ async function main(choice) {
     if (!app.skipping && !replay.active && !photo.on) replay.record(); else if ((replay.active || photo.on) && app.mp) replay.record();   // (en red la carrera sigue por debajo)
     const replaying = photo.update(dt) || replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
-    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return false; }
+    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
     safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
