@@ -68,27 +68,38 @@ export function buildForest(nat, ctx, renderer) {
   const CC = 48, cells = new Map(); for (let k = 0; k < M; k++) { const q = Math.floor(X[k] / CC) * 100003 + Math.floor(Z[k] / CC); let l = cells.get(q); if (!l) cells.set(q, l = { cx: (Math.floor(X[k] / CC) + 0.5) * CC, cz: (Math.floor(Z[k] / CC) + 0.5) * CC, y0: 1e9, y1: -1e9, l: [] }); l.l.push(k); l.y0 = Math.min(l.y0, Yy[k]); l.y1 = Math.max(l.y1, Yy[k] + 28); }
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 34 : 0, D0b = hi ? 41 : 0.1;
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
-  const extra = []; let on = true, lastKey = '';
+  // Las dos cascadas cercanas solo dibujan los árboles que caben en su caja: con teleobjetivo se ven miles que no dan sombra en ella.
+  const extra = [], far = [], up = new THREE.Vector3(), A1 = new THREE.Vector3(), A2 = new THREE.Vector3(), Q1 = new THREE.Vector3(), Q2 = new THREE.Vector3(), LB = 92 + 14; let split = true, on = true, lastKey = '';
+  const inBox = (q, dx, dy, dz, lim) => { dx -= q.x; dy -= q.y; dz -= q.z; return Math.abs(dx * A1.x + dy * A1.y + dz * A1.z) < lim && Math.abs(dx * A2.x + dy * A2.y + dz * A2.z) < lim; };
+  const casts = (k) => { const x = X[k], y = Yy[k] + 9 * S[k], z = Z[k], lim = LB + 15 * S[k]; return inBox(Q1, x, y, z, lim) || inBox(Q2, x, y, z, lim); };
+  const see = (m, k, fade) => { if (casts(k)) put(m, m.userData.vis++, k, fade); else { far.push(m, k, fade); m.userData.far++; } };
   const update = (cam, focus, zoom) => {
     uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
     const ce = cam.matrixWorldInverse.elements, fx = focus ? focus.x : cx, fz = focus ? focus.z : cz;
     const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * 24)},${Math.round(ce[6] * 24)},${Math.round(ce[10] * 24)},${Math.round(fx / 2)},${Math.round(fz / 2)},${zoom.toFixed(1)}`;
     if (key === lastKey) return; lastKey = key;
-    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0; extra.length = 0;
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = m.userData.far = m.userData.ex = 0; extra.length = far.length = 0; split = true;
+    // (las dos posiciones posibles de la cascada de 92 m, ver render/light.js; la de 20 m cae dentro)
+    up.copy(world.sunDir).normalize(); A1.set(up.z, 0, -up.x).normalize(); A2.crossVectors(up, A1); Q1.set(cx - ce[2] * 66, cy - ce[6] * 66, cz - ce[10] * 66); if (focus) Q2.set(fx - ce[2] * 25, focus.y - ce[6] * 25, fz - ce[10] * 25); else Q2.copy(Q1);
     const SR = 95, q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC), sx = world.sunDir.x, sz = world.sunDir.z;
     const visit = (l, shadowOnly) => {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; const vis = !shadowOnly && fr.intersectsSphere(sph), sd = Math.min(Math.hypot(l.cx - fx - sx * 40, l.cz - fz - sz * 40), Math.hypot(l.cx - cx, l.cz - cz) + 20) < SR; if (!vis && !sd) return;
       for (const k of l.l) {
         if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); let seen = false; if (vis && d < R1) { sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; seen = fr.intersectsSphere(sph); }
-        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
-        const g0 = (de - D0) / (D0b - D0) - 0.75 * Se[k]; if (g0 < 0.25) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, clamp(2 - 8 * g0, 0.01, 1)); if (g0 < 0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp(1 - 8 * g0, 0.01, 0.99) - 1); continue; } }
-        const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
+        if (!seen) { if (sd && casts(k)) { extra.push(k); sets[K[k]][1].userData.ex++; if (shadowOnly || d >= R1) split = false; } continue; } const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
+        const g0 = (de - D0) / (D0b - D0) - 0.75 * Se[k]; if (g0 < 0.25) { const m = s[0]; if (m.userData.vis + m.userData.far < CAP[0]) { see(m, k, clamp(2 - 8 * g0, 0.01, 1)); if (g0 < 0) continue; const m1 = s[1]; if (m1.userData.vis + m1.userData.far < CAP[1]) see(m1, k, clamp(1 - 8 * g0, 0.01, 0.99) - 1); continue; } }
+        const m = s[1]; if (m.userData.vis + m.userData.far < CAP[1]) see(m, k, f1);
       }
     };
     for (let i = ic - q0; i <= ic + q0; i++) for (let j = jc - q0; j <= jc + q0; j++) { const l = cells.get(i * 100003 + j); if (l && Math.hypot(l.cx - cx, l.cz - cz) < R1 + CC) visit(l, false); }
     if (Math.hypot(fx - cx, fz - cz) > R1) { const a = Math.floor(fx / CC), b = Math.floor(fz / CC); for (let i = a - 3; i <= a + 3; i++) for (let j = b - 3; j <= b + 3; j++) { const l = cells.get(i * 100003 + j); if (l) visit(l, true); } }
-    for (const s of sets) for (const m of s) m.userData.all = m.userData.vis; for (const k of extra) { const m = sets[K[k]][1]; if (m.userData.all < CAP[1]) put(m, m.userData.all++, k, 1); }
-    for (const s of sets) for (const m of s) { m.count = m.userData.vis; const a = m.userData.all; if (a) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, a * 16); m.instanceMatrix.needsUpdate = true; const t = m.geometry.attributes.aI; t.clearUpdateRanges(); t.addUpdateRange(0, a * 4); t.needsUpdate = true; } m.visible = a > 0; }
+    // orden: [cerca, solo sombra, lejos] si hay más lejanos que de solo sombra (la escena dibuja también esos pocos, fuera de cuadro);
+    // si no, [cerca, lejos, solo sombra] y la sombra los lleva todos
+    for (const s of sets) s.forEach((m, L) => { const u = m.userData; u.mix = split && u.far > u.ex && u.vis + u.far + u.ex <= CAP[L]; u.all = u.vis + (u.mix ? u.ex : u.far); u.a = u.mix ? u.vis + u.ex : u.vis; u.b = u.mix ? u.vis : u.vis + u.far; });
+    for (let i = 0; i < far.length; i += 3) put(far[i], far[i].userData.a++, far[i + 1], far[i + 2]);
+    for (const k of extra) { const m = sets[K[k]][1], u = m.userData; if (u.b < CAP[1]) { put(m, u.b++, k, 1); if (!u.mix) u.all++; } }
+    for (const s of sets) for (const m of s) { const u = m.userData; u.vis = u.mix ? u.vis + u.ex + u.far : u.vis + u.far; }
+    for (const s of sets) for (const m of s) { m.count = m.userData.vis; const a = Math.max(m.userData.all, m.userData.vis); if (a) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, a * 16); m.instanceMatrix.needsUpdate = true; const t = m.geometry.attributes.aI; t.clearUpdateRanges(); t.addUpdateRange(0, a * 4); t.needsUpdate = true; } m.visible = a > 0; }
   };
   // las cámaras de TV tienen que ver la pista: se talan los árboles que se cruzan
   const remove = (k) => { if (!S[k]) return; S[k] = 0; const at = wb[k].attributes.aP; at.array[where[k] * 4 + 3] = 0; at.needsUpdate = true; };
