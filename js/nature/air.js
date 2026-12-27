@@ -31,11 +31,11 @@ function leafMat(key, head, body, uni) {
   m.customProgramCacheKey = () => 'nat-hoja-' + key; return m;
 }
 /** Hojas que caen despacio en una caja que sigue a la cámara. */
-export function fallingLeaves(nat, n = 520) {
+export function fallingLeaves(nat, n = 300) {
   const N = nat.hi ? n : 160, g = inst(N), a = new Float32Array(N * 4), r = rng(8); for (let k = 0; k < N * 4; k++) a[k] = r(); g.setAttribute('aL', new THREE.InstancedBufferAttribute(a, 4)); const u = { uTime: SHARED.uTime, uWind: SHARED.uWind, uC: { value: new THREE.Vector3() }, uD: { value: 1 } };
-  const m = leafMat('cae', 'attribute vec4 aL; uniform float uTime, uD; uniform vec4 uWind; uniform vec3 uC;', `vec3 bx = vec3(70.0, 24.0, 70.0), q = aL.xyz * bx; q.y -= uTime * (0.7 + aL.w * 0.7); q.xz += uWind.xy * uTime * 1.3 + vec2(sin(uTime * 1.1 + aL.w * 40.0), cos(uTime * 0.9 + aL.x * 40.0)) * 0.7; vec3 b0 = uC - bx * 0.5; q = b0 + mod(q - b0, bx);
-    mat3 sp = spin(aL.yzx - 0.5, uTime * (1.5 + aL.x * 3.0) + aL.y * 20.0); vec3 objectNormal = sp * normal; float e = max(abs(q.x - uC.x), abs(q.z - uC.z)) / 35.0; vec3 lfP = q + sp * position * (0.055 + 0.05 * aL.w) * step(aL.z, uD) * smoothstep(1.0, 0.8, e); vLf = leafCol(fract(aL.w * 7.3)) * (0.8 + 0.5 * aL.x);`, u);
-  const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.userData.noOcclude = true; me.receiveShadow = true; nat.group.add(me); let dens = 0; nat.updates.push((dt, cam) => { u.uC.value.copy(cam.position); let d = 0; if (nat.densAt) for (const [x, z] of [[0, 0], [25, 0], [-25, 0], [0, 25], [0, -25], [45, 45], [-45, -45]]) d = Math.max(d, nat.densAt(cam.position.x + x, cam.position.z + z)); dens += (clamp(d * 1.2) - dens) * Math.min(1, dt * 1.5); u.uD.value = dens; me.visible = dens > 0.03; });
+  const m = leafMat('cae', 'attribute vec4 aL; uniform float uTime, uD; uniform vec4 uWind; uniform vec3 uC;', `vec3 bx = vec3(46.0, 18.0, 46.0), q = aL.xyz * bx; q.y -= uTime * (0.7 + aL.w * 0.7); q.xz += uWind.xy * uTime * 1.3 + vec2(sin(uTime * 1.1 + aL.w * 40.0), cos(uTime * 0.9 + aL.x * 40.0)) * 0.7; vec3 b0 = uC - bx * 0.5; q = b0 + mod(q - b0, bx);
+    mat3 sp = spin(aL.yzx - 0.5, uTime * (1.5 + aL.x * 3.0) + aL.y * 20.0); vec3 objectNormal = sp * normal; float e = max(abs(q.x - uC.x), abs(q.z - uC.z)) / 23.0; vec3 lfP = q + sp * position * (0.055 + 0.05 * aL.w) * step(aL.z, uD) * smoothstep(1.0, 0.8, e); vLf = leafCol(fract(aL.w * 7.3)) * (0.8 + 0.5 * aL.x);`, u);
+  const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.userData.noOcclude = true; me.receiveShadow = true; nat.group.add(me); let dens = 0; nat.updates.push((dt, cam) => { u.uC.value.copy(cam.position); let d = 0; if (nat.densAt) for (const [x, z] of [[0, 0], [25, 0], [-25, 0], [0, 25], [0, -25], [45, 45], [-45, -45]]) d = Math.max(d, nat.densAt(cam.position.x + x, cam.position.z + z)); dens += (clamp((d - 0.3) * 1.6) - dens) * Math.min(1, dt * 1.5); u.uD.value = dens; me.visible = dens > 0.03; });
 }
 /** Hojarasca quieta en los bordes de la pista y la que levantan los coches. */
 export function kickedLeaves(nat, ctx) {

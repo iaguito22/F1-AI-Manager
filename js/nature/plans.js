@@ -58,7 +58,7 @@ export const PLANS = {
       dens: 3.2, tufts: [{ leaf: 'grassA', w: 0.95, h: 0.42 }, { leaf: 'grassB', w: 1.0, h: 0.72 }, { leaf: 'grassDry', w: 1.0, h: 0.66 }, { leaf: 'fernDry', w: 1.1, h: 0.7, flat: 0.25, n: 3 }],
       mix: (o) => { const op = 1 - Math.min(1, o.d * 1.5), k = op * (0.72 + 0.5 * o.n) + 0.05; return [k * (1 - o.dry * 0.6) * 0.95, k * (0.08 + 0.14 * o.dry), k * (0.06 + o.dry * 0.34), (1 - op) * 0.035 * (o.n > 0 ? 1 : 0.2) + 0.004]; },
       bushes: [{ leaf: ['bush'], bark: 'barkBeech' }, { leaf: ['beechR', 'maple'], bark: 'barkBeech', H: 2.4, R: 1.5, cards: 40, card: 1.0 }], ferns: ['fernDry', 'fern'],
-      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.008 + 0.09 * o.talus + 0.05 * (o.sl > 0.4) + (o.n > 0.3 ? 0.025 : 0), rs: 0.9 + o.talus * 0.6, mata: 0.015 + 0.10 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.42 : 0.05), tronco: f * 0.03, tocon: f * 0.024 }; },
+      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.008 + 0.09 * o.talus + 0.05 * (o.sl > 0.4) + (o.n > 0.3 ? 0.025 : 0), rs: 0.9 + o.talus * 0.6, mata: 0.002 + 0.11 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.42 : 0.05), tronco: f * 0.03, tocon: f * 0.024 }; },
     },
   },
 };
