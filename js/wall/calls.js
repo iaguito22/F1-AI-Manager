@@ -89,7 +89,7 @@ export class Calls {
     const M = this.M;
     for (const c of M.cars) {
       if (!this.once(c, 'salida')) continue;
-      this.card(c, 'salida', 'La salida', `${c.drv.first} sale P${c.gridPos} con ${nm(c.tyre.c)}. ¿Cómo lo quieres en las primeras curvas?`, [
+      this.card(c, 'salida', 'La salida', `${c.drv.first} sale P${c.gridPos} con el ${nm(c.tyre.c)}. ¿Cómo lo quieres en las primeras curvas?`, [
         { l: 'A saco', s: 'gana sitios, más riesgo', op: ['start', c.i, 'attack'], reply: 'Salida a por todas.', kind: 'go' },
         { l: 'Limpia', s: 'sin toques', op: ['start', c.i, 'clean'], reply: 'Cabeza fría hasta la segunda vuelta.', kind: 'calm' },
         { l: 'Como él vea', s: 'sin órdenes' }], { urgent: true, ttl: 1e5, tone: 'start', valid: () => M.onGrid() });
@@ -108,7 +108,7 @@ export class Calls {
     // parada del plan: la tarjeta (no entra si no se pide)
     if (toStop != null && toStop <= 1 && !m.stopNow && left > 0 && this.once(c, 'due' + c.stint + '-' + st.to)) {
       const nx = sts[c.stint + 1].c;
-      return this.card(c, 'due' + c.stint, 'Toca parar', `El plan pide ${nm(nx)} en esta vuelta. Goma al ${pct(c.tyre.wear)} %${R ? `. Si entra, ${salida}` : ''}.`,
+      return this.card(c, 'due' + c.stint, 'Toca parar', `El plan pide el ${nm(nx)} en esta vuelta. Goma al ${pct(c.tyre.wear)} %${R ? `. Si entra, ${salida}` : ''}.`,
         [this.stop(c, null, 'Box ya', salida), { l: 'Alargar 2', s: 'vueltas más fuera', op: ['stint', c.i, 2], reply: 'Alargamos. Gestiona la goma.', kind: 'calm' }, { l: 'Seguir', s: 'te avisamos', reply: 'Nos quedamos fuera.' }],
         { urgent: true, ttl: 22, tone: 'pit', valid: () => !c.inPit && !m.stopNow });
     }
@@ -122,7 +122,7 @@ export class Calls {
     if (slick && W.line > 0.3 && left > 1 && this.free(c)) return this.card(c, 'wet' + c.lap, 'Sin agarre', 'Con lisos sobre agua se pierde muchísimo por vuelta.', [this.stop(c, W.line > 0.75 ? 'W' : 'I', W.line > 0.75 ? 'Lluvia' : 'Intermedios', 'box ya'), { l: 'Aguantar', s: 'una vuelta más', reply: 'Aguanta una vuelta más.' }], { urgent: true, tone: 'rain', voice: [['d', pick(['No hay agarre, es una pista de hielo.', '¡No puedo con los lisos!'])]], valid: () => !c.inPit });
     if (!slick && W.line < 0.14 && W.target < 0.1 && left > 2 && this.once(c, 'dry' + c.stint)) {
       const d = left < sim.raceLaps * 0.42 ? 'S' : 'M';
-      return this.card(c, 'dry' + c.stint, 'Se seca', 'La trazada se seca: las gomas de agua se deshacen en pocas vueltas.', [this.stop(c, d, COMPOUNDS[d].name, 'box ya'), this.stop(c, 'H', 'HARD', 'box ya'), { l: 'Aguantar', s: 'en la de agua' }], { urgent: true, tone: 'rain', voice: [['d', 'La trazada está seca.']], valid: () => !c.inPit });
+      return this.card(c, 'dry' + c.stint, 'Se seca', 'La trazada se seca: las gomas de agua se deshacen en pocas vueltas.', [this.stop(c, d, COMPOUNDS[d].name, 'box ya'), this.stop(c, 'H', COMPOUNDS.H.name, 'box ya'), { l: 'Aguantar', s: 'en la de agua' }], { urgent: true, tone: 'rain', voice: [['d', 'La trazada está seca.']], valid: () => !c.inPit });
     }
     // radar: viene agua (puede que sí, puede que no)
     const F = forecast(sim);

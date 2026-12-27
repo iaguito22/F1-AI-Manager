@@ -124,7 +124,7 @@ export class Dock {
       if (c.inPit) return `<div class="action"><button class="box on" disabled><b>En boxes</b></button></div>`;
       const sts = c.strategy.stints, st = sts[c.stint], due = c.stint < sts.length - 1 && c.lap + 1 >= st.to, comp = this.nextComp(c);
       const R = rejoin(sim, c), wet = (sim.wx?.line ?? 0) > 0.08 || (sim.wx?.target ?? 0) > 0.1;
-      const chips = ['S', 'M', 'H', ...(wet || COMPOUNDS[c.tyre.c].wet ? ['I', 'W'] : [])].map((x) => `<button class="ch ${x === comp ? 'on' : ''}" style="--tc:${COMPOUNDS[x].color}" data-comp="${x}" data-i="${c.i}" title="Poner ${COMPOUNDS[x].name.toLowerCase()} en la próxima parada">${x}</button>`).join('');
+      const chips = ['S', 'M', 'H', ...(wet || COMPOUNDS[c.tyre.c].wet ? ['I', 'W'] : [])].map((x) => `<button class="ch ${x === comp ? 'on' : ''}" style="--tc:${COMPOUNDS[x].color}" data-comp="${x}" data-i="${c.i}" title="Poner el ${COMPOUNDS[x].name.toLowerCase()} en la próxima parada">${x}</button>`).join('');
       const sub = m.stopNow ? 'pulsa para cancelar' : R ? `saldría P${R.pos}${R.traffic ? ' · tráfico' : R.ahead ? ` · ${R.ahead.car.code} a ${nf(R.ahead.gap)}` : ''}` : '';
       return `<div class="action"><button data-a="stopc" data-i="${c.i}" class="box ${m.stopNow ? 'on' : due ? 'due' : ''}"><b>${m.stopNow ? 'Entra esta vuelta' : 'Box, box'} ${tyre(comp)}</b><small>${sub}</small></button><div class="chips">${chips}</div></div>`;
     }

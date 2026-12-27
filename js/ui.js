@@ -344,7 +344,7 @@ export class UI {
     const c = e.car;
     switch (e.type) {
       case 'overtake': if (e.how === 'pista' && (e.pos <= 12 || c === this.dir.focus)) this.note('green', 'Adelantamiento', `<b>${c.code}</b> pasa a <b>${e.other.code}</b>${e.plan && e.plan !== 'inside' ? ' ' + PLAN[e.plan] : ''}${e.corner ? ' en ' + e.corner : ''} · P${e.pos}`); break;
-      case 'pitdone': this.note('blue', 'Parada', `<b>${c.code}</b> ${e.time.toFixed(1)} s · ${COMPOUNDS[e.c].name.toLowerCase()}`); break;
+      case 'pitdone': this.note('blue', 'Parada', `<b>${c.code}</b> ${e.time.toFixed(1).replace('.', ',')} s · ${COMPOUNDS[e.c].name.toLowerCase()}`); break;
       case 'fastest': this.note('purple', race ? 'Vuelta rápida' : 'Mejor tiempo', `<b>${c.code}</b> ${fmtLap(e.time)}`); break;
       case 'mistake': if (e.kind !== 'wide' || c === this.dir.focus) this.note('yellow', e.kind === 'spin' ? 'Trompo' : e.kind === 'off' ? 'Fuera de pista' : 'Se abre', `<b>${c.code}</b>${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'retire': this.note('red', 'Abandono', `<b>${c.code}</b> · ${e.why}`, 8000); break;

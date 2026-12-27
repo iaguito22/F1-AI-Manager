@@ -208,7 +208,7 @@ export class Manager {
   release() {
     this.toggleGarage(false);
     for (const c of this.cars) c.mgr.plan0 = c.strategy.stints.map((x) => ({ ...x }));
-    for (const c of this.cars) this.note(c, `Sale con ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
+    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
   }
 
   // respuestas de los avisos: operaciones con nombre (no funciones) para poder mandarlas por la red
@@ -301,7 +301,7 @@ export class Manager {
       this.sim.mgrStopNow(car, TYRES.includes(comp) ? comp : undefined); car.pitReq = true;
       const nx = sts[car.stint + 1]?.c || car.tyre.c;
       this.note(car, `Para en esta vuelta (${COMPOUNDS[nx].name.toLowerCase()})`);
-      this.say(car, [['e', `Box, box. Ponemos ${COMPOUNDS[nx].name.toLowerCase()}.`], ['d', 'Copiado.']], 3);
+      this.say(car, [['e', `Box, box. Ponemos el ${COMPOUNDS[nx].name.toLowerCase()}.`], ['d', 'Copiado.']], 3);
     }
   }
   // libres / clasificación: salir a pista con la goma, el juego y el programa elegidos en el garaje
@@ -472,7 +472,7 @@ export class Manager {
     if (this.pauseOnAlert && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
     this.render();
   }
-  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
+  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
   around(c) { const o = this.sim.raceOrder || [], k = o.indexOf(c); return { ah: k > 0 ? o[k - 1] : null, bh: k >= 0 && k < o.length - 1 ? o[k + 1] : null }; }
 
   onEvent(e) {
