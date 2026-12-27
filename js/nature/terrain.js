@@ -75,7 +75,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const d = st * 1.6, sk = W * W; for (let k = 0; k < W; k++) { put(sk + k, k, 0, d); put(sk + W + k, k, Q, d); put(sk + 2 * W + k, 0, k, d); put(sk + 3 * W + k, Q, k, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('trk', new THREE.BufferAttribute(trk, 4, true)); g.setIndex(idx[0]);
     const cy = (lo + hiY) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + size / 2, cy, tz + size / 2), Math.hypot(size / 2, size / 2, (hiY - lo) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, lo, tz), new THREE.Vector3(tx + size, hiY, tz + size));
-    const m = new THREE.Mesh(g, matNear); m.receiveShadow = true; m.castShadow = size <= 320; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
+    const m = new THREE.Mesh(g, matNear); m.receiveShadow = true; m.castShadow = size <= 320 && (hiY - lo) > 12; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
     const h2 = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h2[j * W + i] = hh[(j + 1) * E + i + 1];
     const t = { m, x: tx, z: tz, size, st, h: h2, lod: 0, cx: tx + size / 2, cz: tz + size / 2, cy }; tiles.push(t);
     for (let a = 0; a < size / 160; a++) for (let b = 0; b < size / 160; b++) look.set(((tx - x0) / 160 + a) * 4096 + (tz - z0) / 160 + b, t);

@@ -21,8 +21,8 @@ const SCENES = { mount: MOUNT, forest: FOREST, gp: GP };
 export async function loadNature(id, quality = 'high') {
   const plan = PLANS[id]; if (!plan) return null; const hi = quality !== 'low', size = hi ? 1024 : 512;
   const lf = plan.leaves, lsz = hi ? 512 : 256;
-  const [kit, relief, tA, tN, tFA, tFN] = await Promise.all([kitTextures(hi),loadRelief(id), loadArray(plan.layers.map((l) => `tex/${l.tex}_a.jpg`), { size, aniso: hi ? 8 : 2 }), loadArray(plan.layers.map((l) => `tex/${l.tex}_n.jpg`), { srgb: false, size, aniso: hi ? 4 : 1 }),
-    loadArray(lf.map((l) => `leaf/${l}_a.jpg`), { size: lsz, aniso: 4 }), loadArray(lf.map((l) => `leaf/${l}_n.jpg`), { srgb: false, size: lsz, aniso: 4 })]);
+  const [kit, relief, tA, tN, tFA, tFN] = await Promise.all([kitTextures(hi),loadRelief(id), loadArray(plan.layers.map((l) => `tex/${l.tex}_a.jpg`), { size, aniso: hi ? 4 : 2 }), loadArray(plan.layers.map((l) => `tex/${l.tex}_n.jpg`), { srgb: false, size, aniso: hi ? 2 : 1 }),
+    loadArray(lf.map((l) => `leaf/${l}_a.jpg`), { size: lsz, aniso: 2 }), loadArray(lf.map((l) => `leaf/${l}_n.jpg`), { srgb: false, size: lsz, aniso: 2 })]);
   const n = relief.near.n, c1 = dataTex(new Uint8Array(n * n * 4), n), c2 = dataTex(new Uint8Array(n * n * 4), n), nf = relief.far.n, f1 = dataTex(new Uint8Array(nf * nf * 4), nf), f2 = dataTex(new Uint8Array(nf * nf * 4), nf);
   const rect = (g) => { const w = g.n * g.cell; return new THREE.Vector4(relief.c[0] - g.half - g.cell / 2, relief.c[1] - g.half - g.cell / 2, 1 / w, 1 / w); };
   const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt, fields: plan.fields };

@@ -46,7 +46,7 @@ export function buildForest(nat, ctx, renderer) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = c[0] - half + 30 + (i + 0.1 + 0.8 * r()) * sp0, z = c[1] - half + 30 + (j + 0.1 + 0.8 * r()) * sp0, q = r(), d = dAt(x, z); if (d <= 0) continue; const thin = P.farThin ? 1 - P.farThin * sstep(1200, 2400, Math.hypot(x - c[0], z - c[1])) : 1; if (q > d * thin * (F.max ?? 0.95)) continue;
     const k = Math.round((z - c[1] + half) / cell) * n + Math.round((x - c[0] + half) / cell), y = Y(x, z), e = E[k], w = F.mix(x, z, y, d, { e, flow: g.flow[k], n: noise2(x / 140, z / 140, 21), r }); let t = 0; for (const s in w) t += w[s]; if (t <= 0) continue; let u = r() * t, nm = null; for (const s in w) { u -= w[s]; if (u <= 0) { nm = s; break; } } if (!nm) continue;
-    if (e < 9 && kinds[byName[nm][0]].R > 3.2 && r() < 0.7) continue; if (ctx.occ.some((o) => Math.hypot(o.x - x, o.z - z) < o.r) || nat.waterY && y < nat.waterY(x, z) + 0.6) continue;
+    if (e < 9 && kinds[byName[nm][0]].R > 3.2 && r() < 0.7) continue; if ((ctx.occFree ? !ctx.occFree(x, z, 0) : ctx.occ.some((o) => Math.hypot(o.x - x, o.z - z) < o.r)) || nat.waterY && y < nat.waterY(x, z) + 0.6) continue;
     const vs = byName[nm], ed = d < 0.5 ? 0.84 : 1, ht = clamp(1 - sstep(F.treeline - 160, F.treeline + 40, y) * 0.55, 0.3, 1); px.push(x); py.push(y); pz.push(z); ps.push((0.72 + 0.5 * Math.pow(r(), 0.8)) * ed * ht); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); mix[nm] = (mix[nm] || 0) + 1;
   }
   for (const t of nat.extraTrees || []) { const vs = byName[t[2]]; if (!vs) continue; px.push(t[0]); py.push(Y(t[0], t[1])); pz.push(t[1]); ps.push(t[3] || 1); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); }
@@ -54,7 +54,7 @@ export function buildForest(nat, ctx, renderer) {
   for (let k = 0; k < M; k++) { Yy[k] -= 0.12; C[k] = Math.cos(Ro[k]); Sn[k] = Math.sin(Ro[k]); Sh[k] = clamp((nat.shadeY(X[k], Z[k]) - Yy[k]) / S[k], -8, 60); }
   // --- impostores por bloques
   const { tFA, tFN } = nat.leaf, uLod = { value: new THREE.Vector3(hi ? 105 : 60, hi ? 128 : 76, 1) }, B = bakeImpostors(renderer, kinds.map((k) => k.g0), tFA, tFN, hi), im = impostorMaterial(B, world.sunDir, uLod), group = new THREE.Group(); group.name = 'bosque'; scene.add(group);
-  const CH = 320, blocks = new Map(); for (let k = 0; k < M; k++) { const b = Math.floor((X[k] - c[0]) / CH) * 1000 + Math.floor((Z[k] - c[1]) / CH); let l = blocks.get(b); if (!l) blocks.set(b, l = []); l.push(k); }
+  const CH = 640, blocks = new Map(); for (let k = 0; k < M; k++) { const b = Math.floor((X[k] - c[0]) / CH) * 1000 + Math.floor((Z[k] - c[1]) / CH); let l = blocks.get(b); if (!l) blocks.set(b, l = []); l.push(k); }
   const where = new Int32Array(M), wb = new Array(M), quad = new THREE.PlaneGeometry(1, 1), imps = [];
   for (const l of blocks.values()) {
     const gg = new THREE.InstancedBufferGeometry(); gg.index = quad.index; gg.setAttribute('position', quad.attributes.position); gg.setAttribute('normal', quad.attributes.normal); gg.setAttribute('uv', quad.attributes.uv); const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), bb = new THREE.Box3(), v = new THREE.Vector3();
@@ -68,10 +68,14 @@ export function buildForest(nat, ctx, renderer) {
   const CC = 48, cells = new Map(); for (let k = 0; k < M; k++) { const q = Math.floor(X[k] / CC) * 100003 + Math.floor(Z[k] / CC); let l = cells.get(q); if (!l) cells.set(q, l = { cx: (Math.floor(X[k] / CC) + 0.5) * CC, cz: (Math.floor(Z[k] / CC) + 0.5) * CC, y0: 1e9, y1: -1e9, l: [] }); l.l.push(k); l.y0 = Math.min(l.y0, Yy[k]); l.y1 = Math.max(l.y1, Yy[k] + 28); }
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 34 : 0, D0b = hi ? 41 : 0.1;
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
-  const extra = []; let on = true;
+  const extra = []; let on = true, lastKey = '';
   const update = (cam, focus, zoom) => {
-    uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0; extra.length = 0;
-    const SR = 95, fx = focus ? focus.x : cx, fz = focus ? focus.z : cz, q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC), sx = world.sunDir.x, sz = world.sunDir.z;
+    uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
+    const ce = cam.matrixWorldInverse.elements, fx = focus ? focus.x : cx, fz = focus ? focus.z : cz;
+    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * 24)},${Math.round(ce[6] * 24)},${Math.round(ce[10] * 24)},${Math.round(fx / 2)},${Math.round(fz / 2)},${zoom.toFixed(1)}`;
+    if (key === lastKey) return; lastKey = key;
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0; extra.length = 0;
+    const SR = 95, q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC), sx = world.sunDir.x, sz = world.sunDir.z;
     const visit = (l, shadowOnly) => {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; const vis = !shadowOnly && fr.intersectsSphere(sph), sd = Math.min(Math.hypot(l.cx - fx - sx * 40, l.cz - fz - sz * 40), Math.hypot(l.cx - cx, l.cz - cz) + 20) < SR; if (!vis && !sd) return;
       for (const k of l.l) {
