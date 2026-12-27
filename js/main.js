@@ -12,6 +12,7 @@ import * as TX from './textures.js';
 import { EngineAudio } from './audio.js';
 import { Radio } from './radio.js';
 import { Manager } from './manager.js';
+import { SafetyCar } from './safetycar.js';
 import { Replay } from './replay.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
@@ -154,7 +155,7 @@ async function main(choice) {
   });
 
   // --- colocación de los coches cada frame
-  const P = [0, 0, 0], P2 = [0, 0, 0];
+  const P = [0, 0, 0], P2 = [0, 0, 0], safety = new SafetyCar(scene, T);
   let simLead = 0;
   const camWorld = new THREE.Vector3();
   function place(car, V, dt, realDt) {
@@ -162,7 +163,7 @@ async function main(choice) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
     const updateCar = steer => V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
-      camera: director.focus === car ? director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag === 'VSC' });
+      camera: director.focus === car ? director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -242,6 +243,7 @@ async function main(choice) {
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
+    safety.update(dt * (app.speed || 0), sim, simLead, replaying);
     carPool.update();
     director.update(dt);
     weatherFx.update(dt, sim, director.type, visuals);

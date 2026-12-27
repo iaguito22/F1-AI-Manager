@@ -13,17 +13,17 @@ export class Sessions {
     if (isFP(id) && this.fpDur) this.session.dur = this.fpDur;   // libres más cortas (opción de la portada)
     this.gravel = []; this.barrierHits = [];
     this.autoMgr = false;   // «Saltar»: los equipos del mánager los lleva la IA hasta el final de la sesión (ver mgrHand)
-    this.t = 0; this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false; this.initWeather(id); this.fastest = null; this.sessionBestSec = null; this.zoneBest = null; this.bestCP = null;
+    this.t = 0; this.restartT = -99; this.resetControl(); this.initWeather(id); this.fastest = null; this.sessionBestSec = null; this.zoneBest = null; this.bestCP = null;
     const isRace = id === 'RACE';
     const active = this.activeCars(id);
     for (const car of this.cars) {
       car.best = Infinity; car.bestSec = [Infinity, Infinity, Infinity]; car.laps = []; car.lastLap = 0;
-      car.cpt = []; car.hist = []; car.finished = false; car.stops = 0; car.passedBy = null; car.giveWay = null; car.duelT = 0; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
+      car.cpt = []; car.hist = []; car.finished = false; car.stops = 0; car.passedBy = null; car.wary.fill(0); car.failP = null; car.giveWay = null; car.duelT = 0; car.feint = null; car.feintT = -99; car.cover = 0; car.move = null; car.attacker = null; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
       car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
       car.wetEst = this.wx.wet; car.wxC = null; car.wxPit = false; car.wxBias = null; this.pickKB(car);
       car.sector = 0; car.sectorStart = this.t; car.curSectors = [0, 0, 0]; car.prevSectors = []; car.secCol = []; car.prevSecCol = []; car.delta = null; car.deltaOwn = null; car.bestCP = null;   // (antes arrastraba los sectores de la sesión anterior: S1 negativo)
-      car.ers = 1; car.lapW0 = 0;
-      car.stats = { ot: 0, lost: 0 }; car.runLaps = 0; car.pitReq = false; car.devTarget = 0; car.retired = false; car.otTry = null; car.parked = false; car.parkSide = 0;
+      car.ers = 1; car.ersMode = 'normal'; car.ersWhy = ''; car.ersPlan = null; car.stuckT = 0; car.stuckO = null; car.pressT = 0; car.stress = 0; car.nerve = 1; car.lastContact = -9; car.lapW0 = 0;
+      car.stats = { ot: 0, lost: 0 }; car.runLaps = 0; car.pitReq = false; car.devTarget = 0; car.retired = false; car.otTry = null; car.parked = false; car.lift = false; car.parkSide = 0;
       car.out = !active.includes(car);
       if (isRace) {
         // la parrilla la marca el orden de clasificación
@@ -121,7 +121,7 @@ export class Sessions {
       if (car.retired) {
         // en libres/clasificación la grúa lo devuelve al garaje
         if (this.t - car.retiredT > 25) {
-          car.retired = false; car.parked = false; car.parkSide = 0; this.enterGarage(car);
+          car.retired = false; car.parked = false; car.lift = false; car.parkSide = 0; this.enterGarage(car);
           if (!isFP(ss.id) && car.plan) car.plan.idx = 99;
         }
         continue;
@@ -198,7 +198,12 @@ export class Sessions {
         for (const car of this.cars) {
           if (car.out) continue;
           car.state = 'track'; car.react = Math.max(0.12, 0.2 + gauss(this.rng) * 0.05 + (0.9 - car.drv.cons) * 0.15);
-          car.launch = Math.min(1.05, 0.93 + this.rng() * 0.08 + car.drv.cons * 0.04); car.lapStart = this.t; car.sectorStart = this.t;
+          car.launch = Math.min(1.05, 0.93 + this.rng() * 0.08 + car.drv.cons * 0.04);
+          // a uno o dos se les va la mano con el embrague y pierden varios puestos; otros la clavan
+          const luck = this.rng();
+          if (luck < 0.05 + 0.25 * (1 - car.drv.cons)) { car.launch = 0.5 + 0.25 * this.rng(); car.react += 0.1 + 0.25 * this.rng(); this.emit({ type: 'launch', car, bad: true }); }
+          else if (luck > 1.06 - 0.16 * car.drv.craft) { car.launch = 1.06; car.react = Math.max(0.11, car.react - 0.06); this.emit({ type: 'launch', car, bad: false }); }
+          car.lapStart = this.t; car.sectorStart = this.t;
         }
         this.emit({ type: 'start' });
       }
