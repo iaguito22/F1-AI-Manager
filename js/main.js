@@ -14,6 +14,10 @@ import { Radio } from './radio.js';
 import { Manager } from './manager.js';
 import { SafetyCar } from './safetycar.js';
 import { Replay } from './replay.js';
+import { Photo } from './show/photo.js';
+import { SHOW } from './show/signals.js';
+import { StoryTitle } from './show/graphics.js';
+import { Ghost } from './show/ghost.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
@@ -71,7 +75,7 @@ async function main(choice) {
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
   const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv, quality); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
   const carPool = createCarPool(scene, visuals); lmark('carPool');
-  const fx = buildFx(scene, T, sim, visuals, world); lmark('buildFx');
+  const fx = buildFx(scene, T, sim, visuals, world, quality); lmark('buildFx');
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals); lmark('director');
   scenery.addCameraTowers(director.trackCams); lmark('camTowers');
@@ -132,7 +136,7 @@ async function main(choice) {
       startSession(nx);
     },
   };
-  const ui = new UI(app);
+  const ui = app.ui = new UI(app);
   const radio = app.radio = new Radio(sim, director, app);
   const replay = app.replay = new Replay(app, sim, director);
   app.fx = fx;
@@ -150,7 +154,9 @@ async function main(choice) {
     scenery.city?.event?.(e, sim);   // (fuegos de Al Noor al ganar)
     if (e.type === 'sessionEnd') {
       app.skipping = false; document.getElementById('skipBar')?.remove();
-      setTimeout(() => ui.results(e.id, e.cls), app.speed > 4 ? 300 : 2500);
+      // tras la carrera, resumen con los mejores momentos (se puede saltar) y luego la clasificación
+      const show = () => ui.results(e.id, e.cls), fast = app.speed > 4;
+      setTimeout(() => { if (e.id !== 'RACE' || fast || !replay.auto || !replay.reel(show)) show(); }, fast ? 300 : 3500);
     }
   });
 
@@ -158,12 +164,14 @@ async function main(choice) {
   const P = [0, 0, 0], P2 = [0, 0, 0], safety = new SafetyCar(scene, T);
   let simLead = 0;
   const camWorld = new THREE.Vector3();
-  function place(car, V, dt, realDt) {
-    const root = V.root;
+  function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
-    const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
-    const updateCar = steer => V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
-      camera: director.focus === car ? director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
+    const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
+    V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
+      camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
+  }
+  function place(car, V, dt, realDt) {
+    const root = V.root, updateCar = (steer) => dress(car, V, dt, steer);
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -200,16 +208,25 @@ async function main(choice) {
     updateCar(V.visSteer);
   }
 
+  const title = new StoryTitle(app, sim, director), ghost = new Ghost(scene, T, sim, director, visuals);
+  const photo = app.photo = new Photo(app, { sim, director, replay, camera, renderer, render: R3, place });
+  // vuelve a pasar unos segundos grabados sin dibujarlos: así un instante congelado, o un ángulo nuevo, tiene ya su humo y su agua
+  app.roll = (src, a, b) => {
+    fx.fresh(); SHOW.now.roll = true; const h = 1 / 25;
+    try { for (let t = a; t <= b; t += h) { replay.apply(t, src); for (const car of sim.cars) place(car, visuals[car.i], h, h); fx.update(h, camera, false, false); replay.restore(); } } finally { SHOW.now.roll = false; replay.restore(); }
+    for (const v of visuals) v.teleport = true;
+  };
+
   // --- bucle
   const fit = () => { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   window.addEventListener('resize', fit); window.addEventListener('portrait', fit);
   let last = performance.now(), acc = 0, skipFrame = 0;
   const focusPos = new THREE.Vector3();
-  let lastFrame = performance.now();
+  let lastFrame = performance.now(), lastCut = null;
   function loop(now) {
     requestAnimationFrame(loop);
     lastFrame = performance.now();
-    try { tick(now); } catch (e) { console.error(e); }
+    try { tick(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -230,7 +247,7 @@ async function main(choice) {
       const ss = sim.session;
       const prog = ss.id === 'RACE' ? (sim.raceOrder?.[0]?.lap ?? 0) / sim.raceLaps : sim.t / (ss.dur + 60);
       const bar = document.querySelector('#skipBar i'); if (bar) bar.style.width = `${Math.min(100, prog * 100)}%`;
-    } else if (replay.active) {
+    } else if (replay.active || photo.on) {
       acc = 0;                                             // repetición: la carrera se congela
     } else if (sim.session && !sim.session.done) {
       acc += dt * app.speed;
@@ -238,27 +255,31 @@ async function main(choice) {
       while (acc >= DT && n < maxSteps) { app.stepOnce(); acc -= DT; n++; }
       if (n >= maxSteps) acc = 0;
     }
-    if (!app.skipping) replay.record();
-    const replaying = replay.update(dt);
+    if (!app.skipping && !replay.active && !photo.on) replay.record(); else if ((replay.active || photo.on) && app.mp) replay.record();   // (en red la carrera sigue por debajo)
+    const replaying = photo.update(dt) || replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
-    if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
-    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
-    safety.update(dt * (app.speed || 0), sim, simLead, replaying);
-    carPool.update();
+    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
+    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
+    safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
-    weatherFx.update(dt, sim, director.type, visuals);
-    fx.update(dt);
+    photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
+    // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
+    if (camera.userData.cut !== lastCut) { lastCut = camera.userData.cut; for (const car of sim.cars) dress(car, visuals[car.i], 0, car.state === 'garage' || car.out ? 0 : visuals[car.i].visSteer || 0); }
+    carPool.update();
+    weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
+    fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
     nature?.update(dt, camera, focusPos, sim);
-    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
+    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; if (photo.on) R3.post.exposure *= photo.k; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
     radio.update(dt, app.skipping ? 99 : app.speed);
     app.manager?.update(dt);
     ui.update(dt);
     R3.render(dt, focusPos);
+    photo.after(() => { photo.frame(dt, visuals); R3.render(dt, focusPos); });
   }
 
   // --- empieza

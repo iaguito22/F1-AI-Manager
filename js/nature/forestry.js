@@ -80,8 +80,8 @@ export function buildForest(nat, ctx, renderer) {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; const vis = !shadowOnly && fr.intersectsSphere(sph), sd = Math.min(Math.hypot(l.cx - fx - sx * 40, l.cz - fz - sz * 40), Math.hypot(l.cx - cx, l.cz - cz) + 20) < SR; if (!vis && !sd) return;
       for (const k of l.l) {
         if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); let seen = false; if (vis && d < R1) { sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; seen = fr.intersectsSphere(sph); }
-        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = de > uLod.value.x ? 1 - (de - uLod.value.x) / (uLod.value.y - uLod.value.x) : 1;   // (trama complementaria a la del impostor)
-        if (de < D0b) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, de < D0 ? 1 : clamp((D0b - de) / (D0b - D0), 0.01, 1)); if (de < D0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp((D0b - de) / (D0b - D0), 0.01, 0.99) - 1); continue; } }
+        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
+        const g0 = (de - D0) / (D0b - D0) - 0.75 * Se[k]; if (g0 < 0.25) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, clamp(2 - 8 * g0, 0.01, 1)); if (g0 < 0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp(1 - 8 * g0, 0.01, 0.99) - 1); continue; } }
         const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
       }
     };
@@ -95,8 +95,16 @@ export function buildForest(nat, ctx, renderer) {
   const clearLine = (a, b, w) => {
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), seen = new Set(); let cut = 0; for (let t = 0; t <= L; t += CC * 0.45) { const x = a.x + dx * t / L, z = a.z + dz * t / L, i = Math.floor(x / CC), j = Math.floor(z / CC); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const id = (i + p) * 100003 + j + q; if (seen.has(id)) continue; seen.add(id); const l = cells.get(id); if (!l) continue; for (const k of l.l) { if (!S[k]) continue; const u = clamp(((X[k] - a.x) * dx + (Z[k] - a.z) * dz) / (L * L)), ex = X[k] - a.x - dx * u, ez = Z[k] - a.z - dz * u, kd = kinds[K[k]]; if (Math.hypot(ex, ez) < kd.R * S[k] * 0.9 + w && Yy[k] + kd.H * S[k] > a.y + (b.y - a.y) * u - 1.5) { remove(k); cut++; } } } } return cut;
   };
+  // ¿tapa alguna copa la línea de a a b? (dron y helicóptero de la realización)
+  const hides = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = Math.sqrt(L2) || 1, seen = new Set();
+    for (let t = 0; t <= L; t += CC * 0.4) for (const [ox, oz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const q = Math.floor((a.x + dx * t / L + ox) / CC) * 100003 + Math.floor((a.z + dz * t / L + oz) / CC); if (seen.has(q)) continue; seen.add(q);
+      for (const k of cells.get(q)?.l || []) { if (!S[k]) continue; const ex = X[k] - a.x, ez = Z[k] - a.z, u = Math.max(0, (ex * dx + ez * dz) / L2); if (u > 0.97) continue; const kd = kinds[K[k]], R = kd.R * S[k] + 0.9, px = ex - dx * u, pz = ez - dz * u; if (px * px + pz * pz > R * R) continue;
+        const h = (a.y + dy * u - Yy[k]) / (kd.H * S[k]); if (h > 0.12 && h < 1 && Math.hypot(px, pz) < R * Math.min(1, 1.25 - h)) return true; } }
+    return false;
+  };
   const clearDisc = (x, z, rad) => { for (let i = Math.floor((x - rad) / CC); i <= Math.floor((x + rad) / CC); i++) for (let j = Math.floor((z - rad) / CC); j <= Math.floor((z + rad) / CC); j++) for (const k of cells.get(i * 100003 + j)?.l || []) if (Math.hypot(X[k] - x, Z[k] - z) < rad) remove(k); };
   const near = (x, z, rad, f) => { for (let i = Math.floor((x - rad) / CC); i <= Math.floor((x + rad) / CC); i++) for (let j = Math.floor((z - rad) / CC); j <= Math.floor((z + rad) / CC); j++) for (const k of cells.get(i * 100003 + j)?.l || []) if (S[k] && Math.hypot(X[k] - x, Z[k] - z) < rad) f(X[k], Yy[k], Z[k], S[k], kinds[K[k]]); };
   console.info('bosque', M, 'árboles', JSON.stringify(mix), 'modelos', kinds.map((k) => k.name + ' ' + k.g0.index.count / 3 + '/' + k.g1.index.count / 3).join(', '));
-  return { update, clearLine, clearDisc, near, group, count: M, kinds, sets, imps, uLod };
+  return { update, hides, clearLine, clearDisc, near, group, count: M, kinds, sets, imps, uLod };
 }

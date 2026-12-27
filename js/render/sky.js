@@ -2,6 +2,7 @@
 // cubierto y el entorno se vuelve a calcular a escalones, así reflejos, luz y fondo cuentan siempre lo mismo.
 import * as THREE from 'three';
 import { ATM } from './chunks.js';
+import { BOLT } from './storm.js';
 import { PROFILES, RAIN_SKY } from './profiles.js';
 
 const BASE = new URL('../../assets/sky/', import.meta.url).href;
@@ -27,7 +28,7 @@ void main() { vDir = position; vec4 p = projectionMatrix * vec4( mat3( viewMatri
   gl_Position = p; }`;
 const FS = `varying vec3 vDir;
 uniform sampler2D uA, uB; uniform vec4 uPA, uPB; uniform vec3 uTB, uSunC, uGround; uniform float uCloud, uEnv, uNight;
-uniform vec4 uAtm[6];
+uniform vec4 uAtm[6]; uniform vec4 uBolt; uniform float uBow;
 float sh2( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float sn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sh2( i ), sh2( i + vec2( 1.0, 0.0 ) ), f.x ), mix( sh2( i + vec2( 0.0, 1.0 ) ), sh2( i + 1.0 ), f.x ), f.y ); }
 vec4 cub( float v ) { vec4 n = vec4( 1.0, 2.0, 3.0, 4.0 ) - v, s = n * n * n; float x = s.x, y = s.y - 4.0 * s.x, z = s.z - 4.0 * s.y + 6.0 * s.x; return vec4( x, y, z, 6.0 - x - y - z ) / 6.0; }
@@ -43,16 +44,26 @@ vec3 sky( sampler2D t, vec4 P, vec3 d ) {
 void main() {
   vec3 d = normalize( vDir ), c = vec3( 0.0 ); float cs = dot( d, uAtm[2].xyz );
   if ( uCloud < 0.999 ) c = sky( uA, uPA, d );
+  if ( uNight > 0.5 && uEnv < 0.5 ) {   // noche: fuera el gris de la exposición larga; azul profundo arriba, estrellas y Vía Láctea limpias, y el resplandor de la ciudad
+    float y = max( d.y, 0.0 ), ci = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) );
+    c = max( vec3( 0.0 ), c - vec3( 0.0112, 0.0105, 0.0108 ) ) * vec3( 1.5, 1.6, 1.85 ) * smoothstep( 0.06, 0.4, y ) + mix( vec3( 0.0095, 0.0145, 0.028 ), vec3( 0.0022, 0.0038, 0.0095 ), sqrt( y ) )
+      + vec3( 0.052, 0.03, 0.015 ) * exp( - y * 7.0 ) * ( 0.25 + 0.75 * ci * ci );
+  }
   if ( uCloud < 0.999 && uEnv < 0.5 && uNight < 0.5 ) c += uSunC * smoothstep( 0.99994, 0.99998, cs ) * ( 1.0 - uCloud );
   if ( uCloud > 0.001 ) c = mix( c, sky( uB, uPB, d ) * uTB, smoothstep( 0.0, 1.0, uCloud ) );
   if ( uCloud > 0.05 && uEnv < 0.5 && d.y > -0.05 ) {   // nubes bajas que corren y chubascos descolgándose a lo lejos
     vec2 q = d.xz / ( abs( d.y ) + 0.16 ) + uAtm[3].zw * 0.0016; float n = sn( q * 0.9 ) * 0.5 + sn( q * 2.1 + 4.0 ) * 0.3 + sn( q * 4.7 + 9.0 ) * 0.2; n = smoothstep( 0.2, 0.85, n ); c *= mix( 1.0, 0.5 + 0.95 * n, uCloud );
     float az = atan( d.z, d.x ), sh = sn( vec2( az * 9.0 + uAtm[4].w * 0.004, d.y * 1.5 ) ) * 0.65 + sn( vec2( az * 31.0, d.y * 3.0 + 7.0 ) ) * 0.35; c *= 1.0 - 0.42 * uCloud * uAtm[4].z * smoothstep( 0.5, 0.72, sh ) * smoothstep( 0.42, 0.06, d.y );
   }
+  if ( uBolt.w > 0.0 && uEnv < 0.5 ) {   // relámpago: las nubes se encienden por dentro alrededor de donde cae
+    float g = max( 0.0, dot( d, uBolt.xyz ) ), tx = dot( c, vec3( 0.33 ) ); tx = 0.35 + 1.1 * smoothstep( 0.2, 1.4, tx / ( tx + ( uNight > 0.5 ? 0.02 : 0.45 ) ) * 1.6 ); c += uBolt.w * vec3( 0.72, 0.8, 1.0 ) * ( uNight > 0.5 ? 0.55 : 1.5 ) * tx * ( 0.09 + 0.45 * pow( g, 7.0 ) + 0.9 * pow( g, 60.0 ) ); }
   if ( uEnv < 0.5 && uNight < 0.5 ) c *= 1.32;   // el fondo, un punto más claro que la luz que da: como lo ve una cámara de televisión
   float a = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) ); vec3 fogC = mix( uAtm[1].rgb, uAtm[0].rgb, a * a * a );
   float hz = clamp( ( uAtm[0].w / max( 1e-6, uAtm[2].w ) ) / max( d.y, 0.012 ) + 9000.0 * uAtm[1].w * exp( - d.y * 14.0 ), 0.0, 12.0 );   // bruma acumulada mirando al horizonte
-  c = mix( fogC, c, exp( - hz ) );
+  c = mix( fogC * ( 1.0 + uBolt.w * ( uNight > 0.5 ? 1.6 : 0.5 ) ), c, exp( - hz ) );
+  if ( uBow > 0.01 && uEnv < 0.5 ) {   // arcoíris: 42 grados alrededor de la sombra de la cabeza; dentro, el cielo clarea; por fuera, el segundo arco, al revés y flojo
+    float g = degrees( acos( clamp( - cs, -1.0, 1.0 ) ) ); vec3 t = vec3( 42.2, 41.4, 40.6 ), e = ( g - t ) / vec3( 0.55, 0.5, 0.6 ), e2 = ( g - vec3( 50.6, 51.9, 53.2 ) ) / vec3( 0.95, 0.9, 1.05 );
+    float k = uBow * ( 0.55 + 0.45 * sn( d.xz * 3.0 + uAtm[4].w * 0.01 ) ) * smoothstep( -0.02, 0.03, d.y ), Y = dot( c, vec3( 0.33 ) ); c += ( exp( - e * e ) * vec3( 0.34, 0.25, 0.36 ) + exp( - e2 * e2 ) * vec3( 0.08, 0.06, 0.09 ) + 0.06 * smoothstep( 41.5, 38.0, g ) ) * k * ( 0.35 + Y * 0.65 ); }
   if ( uEnv > 0.5 ) c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 0.72 );   // (la sombra pura del cielo sale demasiado azul en pantalla)
   if ( uEnv > 0.5 ) c = mix( c, uGround, smoothstep( 0.0, -0.06, d.y ) );
   gl_FragColor = vec4( c, 1.0 );
@@ -71,7 +82,7 @@ export async function createSky(id, renderer, scene, Q) {
   // lluvia: el cielo cubierto se ajusta para que llegue al suelo una parte de la luz de antes, con el tono del momento
   const clearE = lum(sunE) * sunDir.y + lum(skyE), rainK = (P.night ? 0.06 : 0.33 * clearE) / lum(v3(B.info.skyE));
   const tint = P.night ? new THREE.Vector3(1.05, 0.95, 0.9) : id === 'mount' ? new THREE.Vector3(0.98, 0.95, 1.04) : new THREE.Vector3(0.88, 0.99, 1.13);
-  const U = { uA: { value: A.tex }, uB: { value: B.tex }, uAtm: { value: ATM }, uTB: { value: tint }, uCloud: { value: 0 }, uEnv: { value: 0 }, uNight: { value: P.night ? 1 : 0 },
+  const U = { uA: { value: A.tex }, uB: { value: B.tex }, uAtm: { value: ATM }, uTB: { value: tint }, uCloud: { value: 0 }, uBolt: BOLT, uBow: { value: 0 }, uEnv: { value: 0 }, uNight: { value: P.night ? 1 : 0 },
     uPA: { value: new THREE.Vector4(azOf(A.info.sun) - azW, A.info.k, A.info.cap, P.k) }, uPB: { value: new THREE.Vector4(1.3, B.info.k, B.info.cap, rainK) },
     uSunC: { value: sunE.clone().multiplyScalar(P.el < 15 ? 14 : 30) }, uGround: { value: new THREE.Vector3() } };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, depthWrite: false, fog: false });
@@ -101,7 +112,8 @@ export async function createSky(id, renderer, scene, Q) {
   };
   // cloud 0..1: cuánto se ha cubierto; haze y rain: aire más denso cuando llueve
   S.update = (dt, cloud, rain, wet) => {
-    S.cloud = U.uCloud.value = cloud; S.envT += dt;
+    S.cloud = U.uCloud.value = cloud; U.uBow.value = P.night || P.el > 40 ? 0 : Math.min(1, wet * 1.6) * Math.min(1, Math.max(0, (1 - cloud) * 1.5 - 0.25));   // (sale el sol con todo aún mojado)
+    S.envT += dt;
     f0.copy(fogA[0]).lerp(fogB, cloud); f1.copy(fogA[1]).lerp(fogB, cloud);
     ATM[0] = f0.x; ATM[1] = f0.y; ATM[2] = f0.z; ATM[3] = P.haze[0] + cloud * 1.2e-4 + rain * rain * (P.night ? 1.0e-3 : 1.25e-3) + rain * 2e-4 + wet * 1.5e-4;
     ATM[4] = f1.x; ATM[5] = f1.y; ATM[6] = f1.z; ATM[7] = P.haze[2] * (1 + 0.6 * cloud);

@@ -39,9 +39,9 @@ export function buildCover(nat, ctx) {
   const kOf = (x, z) => { const i = Math.round((x - c[0] + half) / cell), j = Math.round((z - c[1] + half) / cell); return i < 1 || j < 1 || i > n - 2 || j > n - 2 ? -1 : j * n + i; };
   const eAt = (x, z) => { const u = (x - c[0] + half) / cell, w = (z - c[1] + half) / cell, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i > n - 2 || j > n - 2) return 90; const a = u - i, b = w - j, k = j * n + i, E = nat.edge; return (E[k] * (1 - a) + E[k + 1] * a) * (1 - b) + (E[k + n] * (1 - a) + E[k + n + 1] * a) * b; };
   const slope = (x, z) => Math.hypot(Y(x + 1.5, z) - Y(x - 1.5, z), Y(x, z + 1.5) - Y(x, z - 1.5)) / 3; nat.edgeAt = eAt;
-  const R1 = hi ? C.R ?? 62 : 30, R2 = hi ? 170 : 90, cov = (R) => floraMaterial(nat.leaf.tFA, nat.leaf.tFN, { cover: R, zoom: nat.uZoom }), m1 = cov(R1), m2 = cov(R2);
+  const R1 = hi ? (C.R ?? 62) * 1.35 : 30, R2 = hi ? 170 : 90, cov = (R) => floraMaterial(nat.leaf.tFA, nat.leaf.tFN, { cover: R, zoom: nat.uZoom }), m1 = cov(R1), m2 = cov(R2);
   // --- hierba y flores
-  const G1 = C.tufts.map((t, k) => ({ geo: tuft(L(t.leaf), t.w, t.h, t.n || 3, 40 + k, t.flat || 0), mat: m1, cap: hi ? 16000 : 2500 })), dens = (hi ? 1 : 0.45) * (C.dens ?? 1.5), wet = P.water ? P.water.lake + 0.4 : -1e9, blocked = nat.blocked || (() => false);
+  const G1 = C.tufts.map((t, k) => ({ geo: tuft(L(t.leaf), t.w, t.h, t.n || 3, 40 + k, t.flat || 0), mat: m1, cap: hi ? 24000 : 2500 })), dens = (hi ? 1 : 0.45) * (C.dens ?? 1.5), wet = P.water ? P.water.lake + 0.4 : -1e9, blocked = nat.blocked || (() => false);
   const grass = new Scatter(group, 12, R1, G1, (x0, z0, S, r, put) => {
     const N = Math.round(S * S * dens); for (let q = 0; q < N; q++) {
       const x = x0 + r() * S, z = z0 + r() * S, k = kOf(x, z); if (k < 0) continue; const e = eAt(x, z); if (e < 0.9 || blocked(x, z)) continue; const y = Y(x, z); if (y < wet || g.ice[k] > 20 || y > P.snow[0] - 40) continue; const sl = slope(x, z); if (sl > 0.75 || g.talus[k] > 90) continue; const d = nat.densAt(x, z), sh = clamp(nat.shadeY(x, z) - y, -8, 60), wear = nat.wear ? nat.wear[k] : 0; if (wear > 0.3 && r() < wear * 1.3) continue; if (nat.farmAt && nat.farmAt(x, z)) continue;

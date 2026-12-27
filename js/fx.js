@@ -1,1142 +1,328 @@
-// Efectos visuales de la física: humo de bloqueo (delanteras) y derrape/trompo (traseras),
-// daños en alerones y suspensión, trozos de fibra de carbono (debris), impacto y desplazamiento
-// de barreras TecPro, chispas y manchas de grava en pista.
+// Efectos de pista: lee la física (car.w y los campos de siempre) y reparte entre los sistemas de js/show:
+//   soft.js  humo, polvo, vapor y agua levantada      bits.js   chispas, piedras, terrones y hojas
+//   marks.js huellas de goma y vapor de aleta         aquí      daños del coche, piezas rotas, barreras movidas y grava en pista
+// Nada de esto escribe en la simulación.
 import * as THREE from 'three';
 import { HALF_W } from './track.js';
 import * as TX from './textures.js';
+import { ATM } from './render/index.js';
+import { buildSoft, PUFF, WISP, DROPS } from './show/soft.js';
+import { buildBits } from './show/bits.js';
+import { buildMarks } from './show/marks.js';
+import { buildMarbles } from './show/marbles.js';
+import { surface, SURFACE, clamp } from './show/tyres.js';
+import { SHOW } from './show/signals.js';
 
-export function buildFx(scene, T, sim, visuals, world) {
-  const tmpV = new THREE.Vector3();
-  const tmpQ = new THREE.Quaternion();
-  const tmpM = new THREE.Matrix4();
-  const tmpEuler = new THREE.Euler();
-  const tmpW = new THREE.Vector3();
+const rnd = Math.random, spread = (a) => (rnd() - 0.5) * 2 * a;
+const WX = [0.8, -0.8, 0.78, -0.78], WZ = [1.8, 1.8, -1.8, -1.8], WW = [0.15, 0.15, 0.19, 0.19];
+
+export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
+  const R3 = world.render, soft = buildSoft(R3.post, scene, quality), bits = buildBits(scene, quality), marks = buildMarks(scene, soft, quality), marbles = buildMarbles(scene, T, sim, quality);
+  const LOW = quality === 'low', night = !!world.night, autumn = !!T.meta?.autumn;
+  const DETAIL = { low: 0.4, medium: 0.7, high: 1, ultra: 1.35 }[quality] || 1;
+  const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), tmpE = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
+  const F = new THREE.Vector3(), L = new THREE.Vector3(), W = new THREE.Vector3(), cam = new THREE.Vector3();
   const P = [0, 0, 0], P2 = [0, 0, 0];
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  // =========================================================================
-  // 1. SISTEMA DE HUMO (Bloqueo delantero + Derrape/Trompo trasero)
-  // =========================================================================
-  const MAX_SMOKE = 3500;
-  const smkPos = new Float32Array(MAX_SMOKE * 3);
-  const smkSize = new Float32Array(MAX_SMOKE);
-  const smkAlpha = new Float32Array(MAX_SMOKE);
-  const smkShade = new Float32Array(MAX_SMOKE);
+  // compresiones y crestas del trazado: ahí es donde el fondo toca siempre en el mismo sitio, vuelta tras vuelta
+  const N = T.N, d2y = new Float32Array(N);
+  { const sp = Math.max(2, Math.round(3.5 / T.ds)), q = (sp * T.ds) ** 2; for (let i = 0; i < N; i++) d2y[i] = (T.y[(i + sp) % N] - 2 * T.y[i] + T.y[(i - sp + N) % N]) / q; }
+  const bump = (s) => Math.sin(s * 0.033 + 1.4) * Math.cos(s * 0.077 + 0.8) + 0.45 * Math.sin(s * 0.163);
 
-  const smkVel = new Float32Array(MAX_SMOKE * 3);
-  const smkLife = new Float32Array(MAX_SMOKE);
-  const smkMaxLife = new Float32Array(MAX_SMOKE);
-  const smkS0 = new Float32Array(MAX_SMOKE);
-  const smkSMax = new Float32Array(MAX_SMOKE);
-  const smkA0 = new Float32Array(MAX_SMOKE);
-  let smkLive = 0, smkWasLive = false;
+  const state = sim.cars.map((c, i) => ({ acc: {}, scrape: 0, cool: i * 0.13, mist: 0, ls: 0, lockT: 0 }));
+  // cuántas tocan en este fotograma para un ritmo por segundo (sin perder los restos)
+  const due = (st, k, n) => { const v = (st.acc[k] || 0) + n, c = Math.floor(v); st.acc[k] = v - c; return Math.min(c, 24); };
 
-  const smkGeo = new THREE.BufferGeometry();
-  smkGeo.setAttribute('position', new THREE.BufferAttribute(smkPos, 3).setUsage(THREE.DynamicDrawUsage));
-  smkGeo.setAttribute('aSize', new THREE.BufferAttribute(smkSize, 1).setUsage(THREE.DynamicDrawUsage));
-  smkGeo.setAttribute('aAlpha', new THREE.BufferAttribute(smkAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-  smkGeo.setAttribute('aShade', new THREE.BufferAttribute(smkShade, 1).setUsage(THREE.DynamicDrawUsage));
-  smkGeo.setDrawRange(0, 0);
-
-  const smkUniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    uScale: { value: 450.0 },
-  };
-
-  const smkMat = new THREE.ShaderMaterial({
-    uniforms: smkUniforms,
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-    vertexShader: `
-      uniform float uScale;
-      attribute float aSize;
-      attribute float aAlpha;
-      attribute float aShade;
-      varying float vAlpha;
-      varying float vShade;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        vAlpha = aAlpha;
-        vShade = aShade;
-        gl_PointSize = clamp(aSize * uScale / max(0.4, -mvPosition.z), 1.0, 380.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
+  // ---------------------------------------------------------------- piezas rotas: planchas de carbono y trozos de alerón
+  const MAXD = 160, plate = (() => {
+    const g = new THREE.BufferGeometry(), o = [[-1, -0.5], [-0.3, -1], [0.7, -0.75], [1, 0.1], [0.35, 0.9], [-0.55, 0.65]], p = [];
+    const y = (x, z) => 0.10 * x * x - 0.05 * z, v = (i, h) => [o[i % 6][0], y(...o[i % 6]) + h, o[i % 6][1]];
+    for (let i = 1; i < 5; i++) { p.push(...v(0, 0.05), ...v(i + 1, 0.05), ...v(i, 0.05)); p.push(...v(0, -0.05), ...v(i, -0.05), ...v(i + 1, -0.05)); }
+    for (let i = 0; i < 6; i++) p.push(...v(i, 0.05), ...v(i + 1, -0.05), ...v(i, -0.05), ...v(i, 0.05), ...v(i + 1, 0.05), ...v(i + 1, -0.05));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+  })();
+  const dMesh = new THREE.InstancedMesh(plate, new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.15 }), MAXD);
+  dMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dMesh.castShadow = true; dMesh.receiveShadow = true; dMesh.frustumCulled = false; scene.add(dMesh);
+  const pieces = Array.from({ length: MAXD }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, rest: false, g: 0 }));
+  for (let i = 0; i < MAXD; i++) { dMesh.setMatrixAt(i, zero); dMesh.setColorAt(i, new THREE.Color(0x181818)); }
+  let dNext = 0; const cC = new THREE.Color(0x101113), cT = new THREE.Color();
+  function piece(x, y, z, vx, vy, vz, sx, sy, sz, color, gy) {
+    const q = pieces[dNext]; q.on = true; q.rest = false; q.life = 0; q.g = gy; q.p.set(x, y, z); q.v.set(vx, vy, vz); q.s.set(sx, sy, sz); q.r.set(rnd() * 6.3, rnd() * 6.3, rnd() * 6.3); q.w.set(spread(14), spread(9), spread(14));
+    dMesh.setColorAt(dNext, color); dMesh.instanceColor.needsUpdate = true; dNext = (dNext + 1) % MAXD;
+  }
+  function breakUp(car, part, sev, broken) {
+    const V = visuals[car?.i]; if (!V) return;
+    const o = V.root.position; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); L.set(1, 0, 0).applyQuaternion(V.root.quaternion);
+    const [f, l, u] = part === 'fw' ? [2.8, 0, 0.18] : part === 'rw' ? [-2.4, 0, 0.8] : [1.6, 0.85, 0.35], x = o.x + F.x * f + L.x * l, y = o.y + u, z = o.z + F.z * f + L.z * l;
+    cT.set(car.team?.c1 ?? 0x282828); const v = car.v || 20, n = broken ? 14 + Math.floor(rnd() * 8) : 5 + Math.floor((sev || 0.2) * 9);
+    for (let i = 0; i < n; i++) { const k = v * (0.25 + rnd() * 0.5), s = 0.04 + rnd() * rnd() * 0.16; piece(x + spread(0.5), y + rnd() * 0.2, z + spread(0.5), F.x * k + spread(4.5), 1.5 + rnd() * 6, F.z * k + spread(4.5), s * (0.6 + rnd()), 0.05 + s * 0.3, s * (0.8 + rnd() * 1.4), rnd() < 0.4 ? cT : cC, o.y); }
+    // el plano entero del alerón sale volando
+    if (broken && part !== 'susp') for (let i = 0; i < 2; i++) piece(x + L.x * spread(0.5), y + 0.2, z + L.z * spread(0.5), F.x * v * 0.45 + spread(4), 4 + rnd() * 5, F.z * v * 0.45 + spread(4), 0.62, 0.22, 0.13, i ? cC : cT, o.y);
+    // polvo de carbono
+    for (let i = 0; i < (broken ? 16 : 6); i++) soft.emit(x + spread(0.4), y + rnd() * 0.3, z + spread(0.4), F.x * v * 0.3 + spread(3), 0.5 + rnd() * 2, F.z * v * 0.3 + spread(3), 0.7 + rnd() * 0.9, 0.12, 0.8 + rnd() * 0.8, 0.35, 2.5, 0, 0.05, 0.05, 0.055, PUFF + Math.floor(rnd() * 8));
+  }
+  function movePieces(dt) {
+    let dirty = false;
+    for (let i = 0; i < MAXD; i++) {
+      const q = pieces[i]; if (!q.on) continue; q.life += dt;
+      if (q.life > 75) { q.on = false; dMesh.setMatrixAt(i, zero); dirty = true; continue; }
+      if (q.rest) continue;
+      const air = Math.exp(-dt * 0.9); q.v.x *= air; q.v.z *= air; q.v.y -= 9.81 * dt; q.p.addScaledVector(q.v, dt); q.r.addScaledVector(q.w, dt);
+      if (q.p.y < q.g + 0.02) {
+        q.p.y = q.g + 0.02; const hv = Math.hypot(q.v.x, q.v.z);
+        if (hv > 9 && rnd() < 0.5) bits.spark(q.p.x, q.p.y + 0.02, q.p.z, q.v.x * 0.7 + spread(1.5), 0.6 + rnd() * 1.5, q.v.z * 0.7 + spread(1.5), 0.2 + rnd() * 0.25, 0.006, q.g);
+        q.v.y = Math.abs(q.v.y) > 0.7 ? -q.v.y * 0.34 : 0; q.v.x *= 0.72; q.v.z *= 0.72; q.w.multiplyScalar(0.55);
+        if (hv < 0.6 && q.v.y === 0) { q.rest = true; q.r.x = 0; q.r.z = 0; }
       }
-    `,
-    fragmentShader: `
-      varying float vAlpha;
-      varying float vShade;
-      #include <fog_pars_fragment>
-      void main() {
-        vec2 coord = gl_PointCoord - vec2(0.5);
-        float d = dot(coord, coord) * 4.0;
-        if (d > 1.0) discard;
-        float falloff = (1.0 - d) * (1.0 - d);
-        gl_FragColor = vec4(vec3(vShade), vAlpha * falloff);
-        #include <fog_fragment>
-      }
-    `,
-  });
-
-  const smokeMesh = new THREE.Points(smkGeo, smkMat);
-  smokeMesh.frustumCulled = false;
-  smokeMesh.renderOrder = 3;
-  scene.add(smokeMesh);
-
-  function emitSmoke(x, y, z, vx, vy, vz, life, s0, sMax, a0, shade) {
-    if (smkLive >= MAX_SMOKE) return;
-    const k = smkLive++;
-    smkPos[k * 3] = x; smkPos[k * 3 + 1] = y; smkPos[k * 3 + 2] = z;
-    smkVel[k * 3] = vx; smkVel[k * 3 + 1] = vy; smkVel[k * 3 + 2] = vz;
-    smkLife[k] = 0; smkMaxLife[k] = life;
-    smkS0[k] = s0; smkSMax[k] = sMax;
-    smkA0[k] = a0; smkShade[k] = shade;
-    smkSize[k] = s0; smkAlpha[k] = a0;
+      tmpQ.setFromEuler(tmpE.set(q.r.x, q.r.y, q.r.z)); dMesh.setMatrixAt(i, tmpM.compose(q.p, tmpQ, q.s)); dirty = true;
+    }
+    if (dirty) dMesh.instanceMatrix.needsUpdate = true;
   }
 
-  // =========================================================================
-  // 2. SISTEMA DE CHISPAS (Impactos y Patines de titanio / Skid blocks)
-  // =========================================================================
-  const MAX_SPARKS = 4500;
-  const spkPos = new Float32Array(MAX_SPARKS * 3);
-  const spkCol = new Float32Array(MAX_SPARKS * 3);
-  const spkSize = new Float32Array(MAX_SPARKS);
-  const spkAlpha = new Float32Array(MAX_SPARKS);
+  // ---------------------------------------------------------------- barreras TecPro desplazadas
+  const MAXB = 80, tec = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.95, 1.4), world.mat?.tecpro || new THREE.MeshStandardMaterial({ map: TX.tecpro(), roughness: 0.7 }), MAXB);
+  tec.castShadow = tec.receiveShadow = true; tec.frustumCulled = false; scene.add(tec); for (let i = 0; i < MAXB; i++) tec.setMatrixAt(i, zero);
+  let tNext = 0;
+  function barrier(e) {
+    const { s, side, sev = 5 } = e, wall = side * T.wallIn(s, side);
+    // solo hay TecPro que mover donde se dibuja (escapatorias de grava o asfalto); en lo demás es muro
+    const softWall = T.soft(s, side) && Math.abs(T.wall(s, side) - T.barrier(s, side)) < 0.01;
+    T.pos(s, wall, P); T.pos(s + 2, wall, P2);
+    const yaw = Math.atan2(P2[0] - P[0], P2[2] - P[2]), nx = -Math.cos(yaw) * side, nz = Math.sin(yaw) * side, tx = Math.sin(yaw), tz = Math.cos(yaw), v = e.car?.v || 20;
+    const hit = Math.min(1, sev / 14);
+    if (!softWall) for (let i = 0; i < 30 + 70 * hit; i++) bits.spark(P[0] + spread(0.8) * tx, P[1] + 0.15 + rnd() * 0.5, P[2] + spread(0.8) * tz, tx * v * (0.2 + rnd() * 0.7) - nx * rnd() * 5, 0.5 + rnd() * 5, tz * v * (0.2 + rnd() * 0.7) - nz * rnd() * 5, 0.35 + rnd() * 0.7, 0.007 + rnd() * 0.006, P[1]);
+    // nube de polvo de hormigón o de las lonas
+    for (let i = 0; i < 10 + 26 * hit; i++) soft.emit(P[0] + spread(1.2) * tx, P[1] + 0.2 + rnd() * 0.7, P[2] + spread(1.2) * tz, tx * v * 0.25 * rnd() - nx * rnd() * 4, 0.6 + rnd() * 2.4, tz * v * 0.25 * rnd() - nz * rnd() * 4, 1.2 + rnd() * 2, 0.3, 1.6 + rnd() * 1.8, 0.35, 1.8, 0, 0.42, 0.4, 0.37, PUFF + Math.floor(rnd() * 8));
+    if (softWall) {
+      const n = Math.min(5, 2 + Math.floor(sev / 5)), push = 0.35 + Math.min(1.8, sev * 0.08);
+      for (let k = 0; k < n; k++) {
+        T.pos(s + (k - (n - 1) / 2) * 1.35, wall, P); const f = push * (0.8 + rnd() * 0.4);
+        tmpQ.setFromEuler(tmpE.set(spread(0.18), yaw + spread(0.3), spread(0.18), 'YXZ')); tec.setMatrixAt(tNext, tmpM.compose(tmpV.set(P[0] + nx * f + spread(0.15), P[1] + 0.48 + rnd() * 0.12, P[2] + nz * f + spread(0.15)), tmpQ, ONE)); tNext = (tNext + 1) % MAXB;
+      }
+      tmpE.order = 'XYZ'; tec.instanceMatrix.needsUpdate = true;
+    }
+    SHOW.emit('hit', { car: e.car, wall: true, soft: softWall, k: hit, x: P[0], y: P[1], z: P[2] });
+  }
 
-  const spkVel = new Float32Array(MAX_SPARKS * 3);
-  const spkLife = new Float32Array(MAX_SPARKS);
-  const spkMaxLife = new Float32Array(MAX_SPARKS);
-  const spkGroundY = new Float32Array(MAX_SPARKS);
-  let spkLive = 0, spkWasLive = false;
+  // ---------------------------------------------------------------- grava arrastrada a la pista (sim.gravel): piedras de verdad, quietas
+  const MAXG = LOW ? 900 : 2600, gr = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), MAXG);
+  gr.frustumCulled = false; gr.receiveShadow = true; gr.count = 0; scene.add(gr);
+  const pal = [0x9a8f7c, 0x7a7063, 0xb0a48e, 0x625a50, 0xc2b69e].map((c) => new THREE.Color(c)), hash = (x) => { const v = Math.sin(x) * 43758.5453; return v - Math.floor(v); };
+  let gKey = '', gT = 0;
+  function gravel(dt) {
+    gT -= dt; if (gT > 0) return; gT = 0.5;
+    const list = sim.gravel || [], key = list.map((g) => `${g.s.toFixed(0)}:${Math.max(0, g.amt - (sim.t - g.t) / 300).toFixed(1)}`).join(); if (key === gKey) return; gKey = key;
+    let n = 0;
+    for (const g of list) {
+      const amt = g.amt - (sim.t - g.t) / 300; if (amt <= 0) continue;
+      const base = Number.isFinite(g.d) ? g.d : HALF_W - 2, seed = Math.floor(g.s * 10), cnt = Math.min(220, Math.floor(g.len * 5 * amt));
+      for (let k = 0; k < cnt && n < MAXG; k++) {
+        const a = hash(seed + k * 13.7), b = hash(seed + k * 29.3), c = hash(seed + k * 7.1), z = 0.010 + c * c * 0.028;
+        T.pos(g.s + a * g.len, base + (b + hash(seed + k * 3.3) - 1) * (g.w || 3.5), P);
+        gr.setMatrixAt(n, tmpM.compose(tmpV.set(P[0], P[1] + z * 0.4, P[2]), tmpQ.setFromEuler(tmpE.set(a * 6, b * 6, c * 6)), W.set(z * 1.3, z * 0.8, z))); gr.setColorAt(n, pal[Math.floor(c * 4.99)]); n++;
+      }
+    }
+    gr.count = n; if (n) { gr.instanceMatrix.needsUpdate = true; gr.instanceColor.needsUpdate = true; }
+  }
 
-  const isNight = !!(T?.meta?.night || world?.night);
-  const trackN = T.N || 1000;
-  const trackDs = T.ds || 1.0;
-
-  // Curvatura vertical (compresiones / valles y crestas / cambios de rasante)
-  const trackD2y = new Float32Array(trackN);
-  const span = Math.max(2, Math.round(3.5 / trackDs));
-  const spanDistSq = (span * trackDs) ** 2;
-  if (T.y && T.y.length >= trackN) {
-    for (let i = 0; i < trackN; i++) {
-      const iPrev = (i - span + trackN) % trackN;
-      const iNext = (i + span) % trackN;
-      trackD2y[i] = (T.y[iNext] - 2 * T.y[i] + T.y[iPrev]) / spanDistSq;
+  // ---------------------------------------------------------------- agua levantada
+  // Tres capas: láminas que salen de lado de las ruedas (cortas y con gotas), la cola que tiran ruedas traseras y difusor
+  // (sube hasta 3-5 m) y la niebla que se queda colgada sobre la pista varios segundos, que es la que ciega al de detrás.
+  // Va con el cuadrado de la velocidad: a 100 km/h moja, a 300 es un muro.
+  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
+  const WHITE = [0.80, 0.83, 0.86];
+  function spray(car, st, o, lod, near, dt) {
+    const w = car.inPit ? (sim.wx?.wet || 0) * 0.5 : water(car), v = car.v; if (w < 0.03 || v < 5) return;
+    const q = clamp((v - 4) / 66), depth = Math.sqrt(clamp(w * 1.6)), force = depth * Math.pow(q, 1.6); if (force < 0.004) return;
+    const [r, g, b] = WHITE, big = 1 + (1 - lod) * 0.7, vx = F.x * v, vz = F.z * v, k = depth * (0.25 + 0.75 * q) * lod * DETAIL * v;   // por metro recorrido: la estela no se corta al ir deprisa
+    const dense = 0.35 + 0.65 * depth;
+    // láminas laterales de las cuatro ruedas
+    for (let i = 0; i < 4; i++) {
+      const sd = i % 2 ? -1 : 1, rear = i > 1, y = o.y + 0.06; W.set(o.x + L.x * WX[i] + F.x * (WZ[i] - 0.2), y, o.z + L.z * WX[i] + F.z * (WZ[i] - 0.2));
+      for (let n = due(st, 'l' + i, k * (rear ? 1.5 : 1.2) * dt); n > 0; n--) {
+        const out = sd * (0.6 + rnd() * 4.2) * (0.35 + 0.65 * q), f = 0.34 + rnd() * 0.36;
+        soft.emit(W.x + L.x * sd * 0.12, y + rnd() * 0.2, W.z + L.z * sd * 0.12, vx * f + L.x * out, (0.7 + rnd() * 2.8) * (0.35 + 0.65 * q), vz * f + L.z * out,
+          0.3 + rnd() * 0.4, 0.16 + rnd() * 0.12, (0.7 + rnd() * 0.7) * big, 0.34 * dense * (0.4 + 0.6 * q), 2.2, -4, r, g, b, WISP + Math.floor(rnd() * 4));
+      }
+      if (near > 0) for (let n = due(st, 'd' + i, near * force * DETAIL * (rear ? 70 : 55) * dt); n > 0; n--) {
+        const out = sd * rnd() * 6.5, f = 0.2 + rnd() * 0.55;
+        soft.emit(W.x, y + 0.04, W.z, vx * f + L.x * out, 0.8 + rnd() * rnd() * 7 * q, vz * f + L.z * out, 0.3 + rnd() * 0.5, 0.10 + rnd() * 0.12, 0.34 + rnd() * 0.4, 0.62, 0.9, -9, r * 1.15, g * 1.15, b * 1.15, DROPS + Math.floor(rnd() * 4), 0.022, 0.2);
+      }
+    }
+    // cola: sale de detrás de las traseras y del difusor, sube y se abre
+    for (let n = due(st, 'c', k * 2.6 * dt); n > 0; n--) {
+      const c = rnd(), sd = c < 0.36 ? 1 : c < 0.72 ? -1 : 0, lat = sd ? sd * 0.78 + spread(0.2) : spread(0.5), f = 0.22 + rnd() * 0.36, up = (sd ? 2 : 2.6) + rnd() * 5;
+      soft.emit(o.x - F.x * 2.2 + L.x * lat, o.y + 0.15 + rnd() * 0.4, o.z - F.z * 2.2 + L.z * lat, vx * f + spread(1.6), up * (0.2 + 0.8 * q), vz * f + spread(1.6),
+        0.8 + rnd() * 1.1, 0.42 + rnd() * 0.25, (1.5 + rnd() * 1.4) * big, 0.30 * dense * (0.35 + 0.65 * q), 1.7, -1.8, r, g, b, rnd() < 0.5 ? WISP + Math.floor(rnd() * 4) : PUFF + Math.floor(rnd() * 8));
+    }
+    // niebla que se queda: bocanadas enormes y tenues que se funden unas con otras
+    st.mist += v * dt; const gap = (1.7 + 4 * (1 - lod)) / DETAIL; if (st.mist > gap * 8) st.mist = gap * 8;
+    while (st.mist > gap) {
+      st.mist -= gap;
+      soft.emit(o.x - F.x * (3 + rnd() * 3) + L.x * spread(1), o.y + 0.5 + rnd() * 1.2, o.z - F.z * (3 + rnd() * 3) + L.z * spread(1), vx * (0.08 + rnd() * 0.16) + spread(1.2), 0.5 + rnd() * 2 * q, vz * (0.08 + rnd() * 0.16) + spread(1.2),
+        (2.2 + rnd() * 2.8) * (0.5 + 0.5 * q), 1.3 * big, (3.4 + rnd() * 2.4) * Math.sqrt(big), 0.17 * Math.min(1, force * 1.4) * dense, 1.0, -0.08, r, g, b, PUFF + Math.floor(rnd() * 8));
     }
   }
-
-  // Estado de ráfagas intermitentes por coche (hasta 24 coches)
-  const carSpk = Array.from({ length: 24 }, () => ({
-    burstTimer: 0,
-    cooldown: 0,
-    burstDuration: 0,
-    intensity: 0,
-  }));
-
-  const spkGeo = new THREE.BufferGeometry();
-  spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3).setUsage(THREE.DynamicDrawUsage));
-  spkGeo.setAttribute('aColor', new THREE.BufferAttribute(spkCol, 3).setUsage(THREE.DynamicDrawUsage));
-  spkGeo.setAttribute('aSize', new THREE.BufferAttribute(spkSize, 1).setUsage(THREE.DynamicDrawUsage));
-  spkGeo.setAttribute('aAlpha', new THREE.BufferAttribute(spkAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-  spkGeo.setDrawRange(0, 0);
-
-  const spkUniforms = { uScale: { value: 450.0 } };
-  const spkMat = new THREE.ShaderMaterial({
-    uniforms: spkUniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-      uniform float uScale;
-      attribute vec3 aColor;
-      attribute float aSize;
-      attribute float aAlpha;
-      varying vec3 vColor;
-      varying float vAlpha;
-      void main() {
-        vColor = aColor;
-        vAlpha = aAlpha;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * uScale / max(0.3, -mvPosition.z), 1.0, 140.0);
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      varying float vAlpha;
-      void main() {
-        vec2 coord = gl_PointCoord - vec2(0.5);
-        float d = dot(coord, coord) * 4.0;
-        if (d > 1.0) discard;
-        float falloff = (1.0 - d);
-        gl_FragColor = vec4(vColor, vAlpha * falloff);
-      }
-    `,
-  });
-
-  const sparksMesh = new THREE.Points(spkGeo, spkMat);
-  sparksMesh.frustumCulled = false;
-  sparksMesh.renderOrder = 6;
-  scene.add(sparksMesh);
-
-  const tmpSpkLocal = new THREE.Vector3();
-  const tmpSpkWld = new THREE.Vector3();
-  const tmpFwd = new THREE.Vector3();
-  const tmpRt = new THREE.Vector3();
-  const tmpUp = new THREE.Vector3();
-
-  function emitSparks(x, y, z, baseVx, baseVy, baseVz, count = 25, speed = 14) {
-    for (let c = 0; c < count; c++) {
-      if (spkLive >= MAX_SPARKS) return;
-      const k = spkLive++;
-      spkPos[k * 3] = x + (Math.random() - 0.5) * 0.2;
-      spkPos[k * 3 + 1] = y + (Math.random() - 0.5) * 0.2;
-      spkPos[k * 3 + 2] = z + (Math.random() - 0.5) * 0.2;
-
-      const spd = speed * (0.5 + Math.random() * 0.9);
-      const theta = Math.random() * Math.PI * 2;
-      const phi = (Math.random() - 0.2) * Math.PI * 0.5;
-      spkVel[k * 3] = baseVx * 0.3 + Math.cos(theta) * Math.cos(phi) * spd;
-      spkVel[k * 3 + 1] = Math.max(1.5, baseVy * 0.3 + Math.sin(phi) * spd + 2.0);
-      spkVel[k * 3 + 2] = baseVz * 0.3 + Math.sin(theta) * Math.cos(phi) * spd;
-
-      spkLife[k] = 0;
-      spkMaxLife[k] = 0.25 + Math.random() * 0.35;
-      spkGroundY[k] = y - 0.3;
-
-      const isWhite = Math.random() < 0.25;
-      spkCol[k * 3] = 1.0;
-      spkCol[k * 3 + 1] = isWhite ? 0.95 : 0.45 + Math.random() * 0.4;
-      spkCol[k * 3 + 2] = isWhite ? 0.8 : 0.05 + Math.random() * 0.15;
-      spkSize[k] = 0.08 + Math.random() * 0.08;
-      spkAlpha[k] = 1.0;
+  // lo que ve una cámara metida en la estela: bruma continua según los coches que lleva delante
+  let haze = 0;
+  function hazeAt(focus, onboard, dt, cut) {
+    let h = 0;
+    if (sim.wx && sim.wx.wet > 0.03) for (const c of sim.cars) {
+      if (c.out || c.state === 'garage' || c.v < 15) continue; const p = visuals[c.i].root.position, dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, dz); if (dist > 230) continue;
+      F.set(0, 0, 1).applyQuaternion(visuals[c.i].root.quaternion);
+      const along = dx * F.x + dz * F.z, side = Math.abs(dx * F.z - dz * F.x); if (along < 1 || (onboard && c === focus)) continue;     // solo ciega el que va por delante
+      const v = clamp((c.v - 10) / 70); h += water(c) * v * v * Math.exp(-along / 75) * Math.exp(-((side / 6) ** 2)) * Math.exp(-(Math.max(0, cam.y - p.y - 2) / 2.5));
     }
+    const goal = Math.min(0.055, h * 0.032); haze = cut ? goal : haze + (goal - haze) * (1 - Math.exp(-dt * 2.5)); soft.haze = haze; SHOW.now.spray = clamp(haze / 0.04);
   }
 
-  function emitSkidSparks(car, rootPos, rootQuat, count, intensity, nightMode) {
-    tmpFwd.set(0, 0, 1).applyQuaternion(rootQuat);
-    tmpRt.set(1, 0, 0).applyQuaternion(rootQuat);
-    tmpUp.set(0, 1, 0).applyQuaternion(rootQuat);
-
-    const carV = car.v || 70;
-    const groundY = rootPos.y;
-
-    for (let c = 0; c < count; c++) {
-      if (spkLive >= MAX_SPARKS) return;
-      const k = spkLive++;
-
-      // Coordenadas locales del coche: centro del suelo (x ≈ 0, z entre +0.8 y -1.2, y ≈ 0.02)
-      // Patines delantero (+0.7), central (-0.2) y trasero (-1.0)
-      const skidChoice = Math.random();
-      const lz = skidChoice < 0.35
-        ? 0.45 + Math.random() * 0.35
-        : (skidChoice < 0.70
-            ? -0.40 + Math.random() * 0.50
-            : -1.20 + Math.random() * 0.45);
-      const lx = (Math.random() - 0.5) * (skidChoice < 0.35 ? 0.14 : 0.26);
-      const ly = 0.015 + Math.random() * 0.015;
-
-      tmpSpkLocal.set(lx, ly, lz);
-      tmpSpkWld.copy(tmpSpkLocal).applyQuaternion(rootQuat).add(rootPos);
-
-      spkPos[k * 3] = tmpSpkWld.x;
-      spkPos[k * 3 + 1] = tmpSpkWld.y;
-      spkPos[k * 3 + 2] = tmpSpkWld.z;
-
-      // Expulsión hacia atrás respecto al coche en coordenadas mundo
-      const vFwd = carV * (0.08 + Math.random() * 0.24);
-      const vLat = (Math.random() - 0.5) * (2.2 + Math.random() * 3.6);
-      const vUp = 0.25 + Math.random() * 1.8;
-
-      spkVel[k * 3] = tmpFwd.x * vFwd + tmpRt.x * vLat + tmpUp.x * vUp;
-      spkVel[k * 3 + 1] = tmpFwd.y * vFwd + tmpRt.y * vLat + tmpUp.y * vUp;
-      spkVel[k * 3 + 2] = tmpFwd.z * vFwd + tmpRt.z * vLat + tmpUp.z * vUp;
-
-      spkLife[k] = 0;
-      spkMaxLife[k] = 0.20 + Math.random() * 0.30; // se apaga en 0.2-0.5 s
-      spkGroundY[k] = groundY;
-
-      // Chorro de chispas naranja-blanco
-      const rType = Math.random();
-      if (nightMode) {
-        // De noche brillan más (aditivas)
-        if (rType < 0.38) {
-          spkCol[k * 3] = 1.95;
-          spkCol[k * 3 + 1] = 1.85;
-          spkCol[k * 3 + 2] = 1.45;
-          spkSize[k] = 0.042 + Math.random() * 0.025;
-        } else if (rType < 0.82) {
-          spkCol[k * 3] = 1.95;
-          spkCol[k * 3 + 1] = 0.85 + Math.random() * 0.35;
-          spkCol[k * 3 + 2] = 0.12 + Math.random() * 0.10;
-          spkSize[k] = 0.038 + Math.random() * 0.021;
-        } else {
-          spkCol[k * 3] = 1.65;
-          spkCol[k * 3 + 1] = 0.45 + Math.random() * 0.20;
-          spkCol[k * 3 + 2] = 0.04 + Math.random() * 0.06;
-          spkSize[k] = 0.032 + Math.random() * 0.017;
+  // ---------------------------------------------------------------- gomas: humo, polvo, huellas
+  const SM = [0.62, 0.63, 0.66];
+  let again = false;   // repitiendo: las huellas ya están en el suelo
+  function tyres(car, st, V, o, lod, near, dt) {
+    const wet = sim.wx?.wet || 0, dry = 1 - clamp(wet * 2.2), v = car.v, spin = car.mistake?.type === 'spin', w4 = car.w;
+    let smoke = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = w4?.[i], rear = i > 1, surf = surface(T, car, i), load = clamp((w?.load ?? 2500) / 2600, 0, 1.4);
+      W.set(o.x + L.x * WX[i] + F.x * WZ[i], o.y + 0.03, o.z + L.z * WX[i] + F.z * WZ[i]);
+      const lock = Math.max(w?.lock ?? 0, rear ? 0 : car.lock || 0), slip = Math.max(0, w?.slip ?? 0), ang = Math.abs(w?.ang ?? car.beta ?? 0), sl = Math.abs(car.slide || 0);
+      // cuánto se arrastra la goma por el suelo, 0..1
+      const drag = spin ? clamp(v / 9) : Math.max(clamp((lock - 0.1) * 1.3), rear ? clamp((slip - 0.09) * 5) : 0, clamp((Math.max(ang, sl) - (rear ? 0.10 : 0.16)) * 4.5)) * clamp(v / 6 + slip * 4);
+      if (surf === SURFACE.road || surf === SURFACE.kerb || surf === SURFACE.runoff) {
+        if (!again) marks.wheel(car.i * 4 + i, W.x, W.y - 0.016, W.z, F.x, F.z, WW[i], drag * load * dry * (surf === SURFACE.kerb ? 0.5 : 0.8), 0);
+        if (drag > 0.06 && dry > 0.05) {
+          smoke = Math.max(smoke, drag * dry);
+          const heat = drag * dry * Math.min(1.5, 0.35 + v / 22);
+          for (let n = due(st, 's' + i, heat * lod * DETAIL * (spin ? 46 : 34) * dt); n > 0; n--) {
+            const f = 0.10 + rnd() * 0.22, sd = i % 2 ? -1 : 1;
+            soft.emit(W.x + spread(0.16) - F.x * 0.25, W.y + 0.06 + rnd() * 0.1, W.z + spread(0.16) - F.z * 0.25, F.x * v * f + spread(1) + L.x * sd * 0.8, 0.5 + rnd() * 1.5, F.z * v * f + spread(1) + L.z * sd * 0.8,
+              1.0 + rnd() * (1.5 + 1.6 * drag), 0.13 + 0.08 * drag, 1.0 + rnd() * 1.4 + 1.3 * drag, (0.12 + 0.24 * drag) * (0.6 + 0.6 * rnd()), 1.5, 0.35, SM[0], SM[1], SM[2], PUFF + Math.floor(rnd() * 8));
+          }
         }
-        spkAlpha[k] = 1.0;
-      } else {
-        // De día: tonos vivos naranja-blanco
-        if (rType < 0.35) {
-          spkCol[k * 3] = 1.0;
-          spkCol[k * 3 + 1] = 0.98;
-          spkCol[k * 3 + 2] = 0.88;
-          spkSize[k] = 0.035 + Math.random() * 0.021;
-        } else if (rType < 0.80) {
-          spkCol[k * 3] = 1.0;
-          spkCol[k * 3 + 1] = 0.62 + Math.random() * 0.28;
-          spkCol[k * 3 + 2] = 0.08 + Math.random() * 0.10;
-          spkSize[k] = 0.032 + Math.random() * 0.017;
-        } else {
-          spkCol[k * 3] = 1.0;
-          spkCol[k * 3 + 1] = 0.38 + Math.random() * 0.18;
-          spkCol[k * 3 + 2] = 0.03 + Math.random() * 0.04;
-          spkSize[k] = 0.028 + Math.random() * 0.014;
+        // vapor al patinar en mojado
+        if (drag > 0.15 && wet > 0.12) for (let n = due(st, 'v' + i, drag * lod * 14 * dt); n > 0; n--) soft.emit(W.x, W.y + 0.1, W.z, F.x * v * 0.2 + spread(1), 0.6 + rnd(), F.z * v * 0.2 + spread(1), 0.8 + rnd(), 0.2, 1.2, 0.16, 1.6, 0.4, 0.8, 0.8, 0.82, PUFF + Math.floor(rnd() * 8));
+        // polvo y virutas al pisar lo sucio, fuera de la trazada
+        const off = Math.abs(car.dev || 0);
+        if (dry > 0.3 && v > 38 && (off > 3.2 || surf === SURFACE.runoff)) for (let n = due(st, 'p' + i, lod * dry * clamp((off - 2.5) / 4) * v * 0.05 * dt * (surf === SURFACE.runoff ? 3 : 1)); n > 0; n--) soft.emit(W.x, W.y + 0.05, W.z, F.x * v * 0.3 + spread(0.8), 0.3 + rnd() * 0.8, F.z * v * 0.3 + spread(0.8), 0.9 + rnd() * 1.2, 0.15, 1.3 + rnd(), 0.09, 1.7, 0.1, 0.42, 0.37, 0.31, PUFF + Math.floor(rnd() * 8));
+        if (near > 0 && dry > 0.3 && v > 30 && off > 3) for (let n = due(st, 'm' + i, near * v * 0.06 * dt); n > 0; n--) bits.stone(W.x + spread(0.2), W.y + 0.04, W.z + spread(0.2), F.x * v * 0.35 + spread(2.5), 0.8 + rnd() * 2.4, F.z * v * 0.35 + spread(2.5), 1.6, 0.008 + rnd() * 0.012, o.y, 1.2, 0.3, 9.81, 0, 0.02, 0.02, 0.021);
+      } else if (v > 2) {
+        const gravelS = surf === SURFACE.gravel, k = clamp(v / 32) * (0.45 + 0.55 * clamp(ang * 5 + lock + slip * 4 + (spin ? 1 : 0))), mud = clamp(wet * 1.6);
+        if (!again) marks.wheel(car.i * 4 + i, W.x, W.y - 0.012, W.z, F.x, F.z, WW[i] * 1.15, 0.35 + 0.5 * k, gravelS ? 2 : 1);
+        for (let n = due(st, 'g' + i, k * lod * DETAIL * (gravelS ? 42 : 20) * dt * (1 - 0.8 * mud)); n > 0; n--) {
+          const f = 0.12 + rnd() * 0.3, [r, g, b] = gravelS ? [0.56, 0.48, 0.37] : [0.34, 0.27, 0.18];
+          soft.emit(W.x + spread(0.25), W.y + 0.08, W.z + spread(0.25), F.x * v * f + spread(1.8), 0.7 + rnd() * 2.6 * k, F.z * v * f + spread(1.8), 1.3 + rnd() * 2.6, 0.25, 1.4 + rnd() * 2.2 * (0.5 + k), (gravelS ? 0.42 : 0.24) * (0.5 + 0.5 * k), 1.5, -0.05, r, g, b, PUFF + Math.floor(rnd() * 8));
         }
-        spkAlpha[k] = 0.95;
+        const thr = Math.max(near, lod * 0.35);
+        for (let n = due(st, 't' + i, k * thr * DETAIL * (gravelS ? 95 : 30) * dt); n > 0; n--) {
+          const f = 0.15 + rnd() * 0.65, dark = 0.6 + rnd() * 0.7, col = gravelS ? [0.46 * dark, 0.40 * dark, 0.31 * dark] : rnd() < 0.5 && !mud ? [0.07 * dark, 0.13 * dark, 0.03 * dark] : [0.10 * dark, 0.066 * dark, 0.04 * dark];
+          bits.stone(W.x + spread(0.22), W.y + 0.05, W.z + spread(0.22), F.x * v * f + spread(3), 1 + rnd() * 6.5 * k, F.z * v * f + spread(3), 2.2 + rnd() * 5, gravelS ? 0.010 + rnd() * rnd() * 0.034 : 0.015 + rnd() * rnd() * 0.05, o.y - 0.01, 0.55, gravelS ? 0.38 : 0.12, 9.81, 0, ...col);
+        }
       }
     }
+    if (smoke > 0.35 && st.lockT <= 0) { st.lockT = 1.2; SHOW.emit('smoke', { car, k: smoke, x: o.x, y: o.y, z: o.z }); }
   }
 
-  // =========================================================================
-  // 3. TROZOS DE FIBRA DE CARBONO (Debris: e.type === 'debris')
-  // =========================================================================
-  const MAX_DEBRIS = 150;
-  const debrisPrismGeo = new THREE.BoxGeometry(0.18, 0.035, 0.28);
-  const debrisMat = new THREE.MeshStandardMaterial({
-    roughness: 0.45,
-    metalness: 0.3,
-  });
-
-  const debrisMesh = new THREE.InstancedMesh(debrisPrismGeo, debrisMat, MAX_DEBRIS);
-  debrisMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  debrisMesh.castShadow = true;
-  debrisMesh.receiveShadow = false;
-  debrisMesh.frustumCulled = false;
-  debrisMesh.visible = false;
-  scene.add(debrisMesh);
-  const ONE_SCALE = new THREE.Vector3(1, 1, 1);
-
-  const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < MAX_DEBRIS; i++) {
-    debrisMesh.setMatrixAt(i, zeroMatrix);
-    debrisMesh.setColorAt(i, new THREE.Color(0x181818));
-  }
-  debrisMesh.instanceMatrix.needsUpdate = true;
-  if (debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
-
-  const debrisPieces = Array.from({ length: MAX_DEBRIS }, () => ({
-    active: false,
-    x: 0, y: 0, z: 0,
-    vx: 0, vy: 0, vz: 0,
-    rx: 0, ry: 0, rz: 0,
-    vrx: 0, vry: 0, vrz: 0,
-    life: 0,
-    groundY: 0,
-    onGround: false,
-    color: new THREE.Color(0x181818),
-  }));
-  let debrisNextIdx = 0;
-
-  function spawnDebrisPiece(x, y, z, vx, vy, vz, color, groundY) {
-    debrisMesh.visible = true;
-    const idx = debrisNextIdx;
-    debrisNextIdx = (debrisNextIdx + 1) % MAX_DEBRIS;
-
-    const p = debrisPieces[idx];
-    p.active = true;
-    p.x = x; p.y = y; p.z = z;
-    p.vx = vx; p.vy = vy; p.vz = vz;
-    p.rx = Math.random() * Math.PI * 2;
-    p.ry = Math.random() * Math.PI * 2;
-    p.rz = Math.random() * Math.PI * 2;
-    p.vrx = (Math.random() - 0.5) * 16;
-    p.vry = (Math.random() - 0.5) * 16;
-    p.vrz = (Math.random() - 0.5) * 16;
-    p.life = 0;
-    p.groundY = groundY;
-    p.onGround = false;
-    p.color.copy(color);
-
-    debrisMesh.setColorAt(idx, p.color);
-    if (debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
-  }
-
-  function spawnDebrisExplosion(car, part, sev, broken, s, d) {
-    const V = visuals[car?.i];
-    let carX = 0, carY = 0, carZ = 0;
-    let fwdX = 0, fwdZ = 1, rightX = 1, rightZ = 0;
-    let groundY = 0;
-
-    if (V && V.root) {
-      carX = V.root.position.x;
-      carY = V.root.position.y;
-      carZ = V.root.position.z;
-      tmpV.set(0, 0, 1).applyQuaternion(V.root.quaternion);
-      fwdX = tmpV.x; fwdZ = tmpV.z;
-      tmpV.set(1, 0, 0).applyQuaternion(V.root.quaternion);
-      rightX = tmpV.x; rightZ = tmpV.z;
-      groundY = carY;
-    } else {
-      T.pos(s || 0, d || 0, P);
-      carX = P[0]; carY = P[1]; carZ = P[2];
-      groundY = carY;
+  // ---------------------------------------------------------------- fondo contra el suelo
+  function floor(car, st, V, o, lod, dt) {
+    const v = car.v; if (v < 55 || car.inPit) { st.scrape = 0; return; }
+    const i = T.idx(car.s), wet = sim.wx?.wet || 0, dry = Math.max(0.05, 1 - wet * 1.1);
+    const comp = v * v * d2y[i], kerb = Math.max(0, Math.abs(car.d) - T.hwAt(car.s) + 1.4), susp = Math.max(0, ((car.w?.[2]?.susp ?? 0) + (car.w?.[3]?.susp ?? 0)) * 0.5 - 0.03) * 40;
+    // aplastado por la carga + compresión del terreno + bache de ese metro de pista + morro clavado al frenar + depósito
+    const sq = clamp((v - 66) / 22), hit = sq * (0.35 + 0.9 * Math.max(0, bump(car.s) - 0.35)) + clamp((comp - 1.2) * 0.28, 0, 1.4) + clamp(kerb * 0.5) * clamp((v - 45) / 30) + susp + clamp(-car.pitch * 26, 0, 0.5) * sq + (car.fuel || 0) * 0.0022 * sq;
+    st.cool -= dt;
+    if (st.scrape <= 0 && st.cool <= 0 && hit > 0.62 && rnd() < dt * 7) { st.scrape = 0.12 + rnd() * 0.42; st.pow = Math.min(1.8, hit); st.cool = 0.5 + rnd() * 1.6; if (lod > 0.25) SHOW.emit('sparks', { car, k: st.pow, x: o.x, y: o.y, z: o.z }); }
+    if (st.scrape <= 0) return; st.scrape -= dt;
+    const gy = o.y + 0.005;
+    for (let n = due(st, 'k', (240 + 420 * st.pow) * Math.max(0.2, lod) * DETAIL * dry * dt); n > 0; n--) {
+      const z = rnd() < 0.3 ? 0.4 + rnd() * 0.3 : -1.3 + rnd() * 0.5, x = spread(0.17), f = 0.30 + rnd() * 0.55, fan = spread(1.6 + 2.6 * rnd());
+      bits.spark(o.x + F.x * z + L.x * x, o.y + 0.03, o.z + F.z * z + L.z * x, F.x * v * f + L.x * fan, 0.2 + rnd() * rnd() * 4.2, F.z * v * f + L.z * fan, 0.18 + rnd() * rnd() * 0.75, 0.0035 + rnd() * 0.0045, gy);
     }
+    if (rnd() < dt * 14 * lod) soft.emit(o.x - F.x * 1.5, o.y + 0.08, o.z - F.z * 1.5, F.x * v * 0.3, 0.5, F.z * v * 0.3, 0.6 + rnd() * 0.5, 0.15, 0.9, 0.10, 2, 0.2, 0.5, 0.48, 0.46, PUFF + Math.floor(rnd() * 8));
+  }
 
-    let offFwd = 0, offRight = 0, offUp = 0.25;
-    if (part === 'fw') { offFwd = 2.4; offUp = 0.2; }
-    else if (part === 'rw') { offFwd = -2.1; offUp = 0.7; }
-    else if (part === 'susp') { offFwd = 1.6; offRight = 0.85; offUp = 0.35; }
-
-    const spawnX = carX + fwdX * offFwd + rightX * offRight;
-    const spawnY = carY + offUp;
-    const spawnZ = carZ + fwdZ * offFwd + rightZ * offRight;
-
-    const count = broken ? 10 + Math.floor(Math.random() * 8) : 4 + Math.floor((sev || 0.2) * 8);
-    const carV = car?.v ?? 20;
-
-    const colCarbon = new THREE.Color(0x181818);
-    const colTeam = new THREE.Color(car?.team?.c1 ?? 0x282828);
-
-    for (let i = 0; i < count; i++) {
-      const isTeamColor = Math.random() < 0.45;
-      const pieceCol = isTeamColor ? colTeam : colCarbon;
-
-      const fwdSpeed = carV * (0.2 + Math.random() * 0.3);
-      const vx = fwdX * fwdSpeed + (Math.random() - 0.5) * 7.0;
-      const vy = 2.5 + Math.random() * 5.5;
-      const vz = fwdZ * fwdSpeed + (Math.random() - 0.5) * 7.0;
-
-      spawnDebrisPiece(
-        spawnX + (Math.random() - 0.5) * 0.4,
-        spawnY + (Math.random() - 0.5) * 0.2,
-        spawnZ + (Math.random() - 0.5) * 0.4,
-        vx, vy, vz, pieceCol, groundY
-      );
+  // hojas del bosque: las levanta el que pasa
+  function litter(car, o, lod, near, st, dt) {
+    if (!autumn || car.v < 25 || lod < 0.3 || (sim.wx?.wet || 0) > 0.5) return;
+    for (let n = due(st, 'h', Math.max(near, 0.3) * car.v * 0.075 * dt); n > 0; n--) {
+      const sd = rnd() < 0.5 ? -1 : 1, d = sd * (3 + rnd() * 7), c = rnd(), col = c < 0.35 ? [0.42, 0.17, 0.03] : c < 0.7 ? [0.50, 0.30, 0.05] : [0.24, 0.11, 0.04];
+      if (Math.abs(car.d + d) < T.hwAt(car.s) - 1.5 && rnd() < 0.8) continue;
+      T.pos(car.s - 2 - rnd() * 6, car.d + d, P); bits.leaf(P[0], P[1] + 0.05, P[2], F.x * car.v * (0.12 + rnd() * 0.2) + L.x * sd * rnd() * 2, 1.5 + rnd() * 3.2, F.z * car.v * (0.12 + rnd() * 0.2) + L.z * sd * rnd() * 2, 5 + rnd() * 6, 0.035 + rnd() * 0.03, P[1] + 0.01, 1.4, 0, 1.9, 0.5, ...col);
     }
   }
 
-  // =========================================================================
-  // 4. BARRERAS TECPRO DEFORMADAS / DESPLAZADAS (e.type === 'barrier')
-  // =========================================================================
-  const MAX_TECPRO_HITS = 80;
-  const tecGeo = new THREE.BoxGeometry(1.2, 0.95, 1.4);
-  const tecMat = world.mat?.tecpro || new THREE.MeshStandardMaterial({
-    map: TX.tecpro(),
-    roughness: 0.7,
-  });
-
-  const tecInstancedMesh = new THREE.InstancedMesh(tecGeo, tecMat, MAX_TECPRO_HITS);
-  tecInstancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  tecInstancedMesh.castShadow = true;
-  tecInstancedMesh.receiveShadow = true;
-  tecInstancedMesh.frustumCulled = false;
-  tecInstancedMesh.visible = false;
-  scene.add(tecInstancedMesh);
-
-  for (let i = 0; i < MAX_TECPRO_HITS; i++) {
-    tecInstancedMesh.setMatrixAt(i, zeroMatrix);
-  }
-  tecInstancedMesh.instanceMatrix.needsUpdate = true;
-
-  let tecHitIdx = 0;
-
-  function handleBarrierHit(s, d, side, sev, car) {
-    // donde golpea: el muro del pit (recta de meta) o la barrera; solo hay tecpro que mover donde se dibuja (escapatorias
-    // de grava o asfalto: tipo 1-2; con hierba es muro de hormigón). Antes salían bloques sueltos en cualquier muro
-    const wallD = side * T.wallIn(s, side);
-    const tecpro = T.soft(s, side) && Math.abs(T.wall(s, side) - T.barrier(s, side)) < 0.01;
-    T.pos(s, wallD, P);
-    T.pos(s + 2, wallD, P2);
-    if (!tecpro) { emitSparks(P[0], P[1] + 0.5, P[2], P2[0] - P[0], 5, P2[2] - P[2], 40, 18); return; }
-
-    const trackYaw = Math.atan2(P2[0] - P[0], P2[2] - P[2]);
-    const normX = -Math.cos(trackYaw) * side;
-    const normZ = Math.sin(trackYaw) * side;
-
-    const numBlocks = Math.min(4, 2 + Math.floor((sev || 5) / 6));
-    const pushDist = 0.35 + Math.min(1.8, (sev || 5) * 0.08);
-
-    for (let k = 0; k < numBlocks; k++) {
-      tecInstancedMesh.visible = true;
-      const idx = tecHitIdx;
-      tecHitIdx = (tecHitIdx + 1) % MAX_TECPRO_HITS;
-
-      const ds = (k - (numBlocks - 1) / 2) * 1.35;
-      T.pos(s + ds, wallD, P);
-
-      const bx = P[0] + normX * (pushDist * (0.8 + Math.random() * 0.4)) + (Math.random() - 0.5) * 0.3;
-      const bz = P[2] + normZ * (pushDist * (0.8 + Math.random() * 0.4)) + (Math.random() - 0.5) * 0.3;
-      const by = P[1] + 0.48 + Math.random() * 0.15;
-
-      const euler = new THREE.Euler(
-        (Math.random() - 0.5) * 0.35,
-        trackYaw + (Math.random() - 0.5) * 0.6,
-        (Math.random() - 0.5) * 0.35,
-        'YXZ'
-      );
-      tmpQ.setFromEuler(euler);
-      tmpV.set(bx, by, bz);
-      tmpM.compose(tmpV, tmpQ, new THREE.Vector3(1, 1, 1));
-      tecInstancedMesh.setMatrixAt(idx, tmpM);
-    }
-    tecInstancedMesh.instanceMatrix.needsUpdate = true;
-
-    emitSparks(P[0], P[1] + 0.5, P[2], P2[0] - P[0], 5, P2[2] - P[2], 40, 18);
-  }
-
-  // =========================================================================
-  // 5. GRAVA EN PISTA (e.type === 'gravel')
-  // =========================================================================
-  const MAX_GRAVEL_PTS = 2500;
-  const grvPos = new Float32Array(MAX_GRAVEL_PTS * 3);
-  const grvCol = new Float32Array(MAX_GRAVEL_PTS * 3);
-  const grvSize = new Float32Array(MAX_GRAVEL_PTS);
-  const grvAlpha = new Float32Array(MAX_GRAVEL_PTS);
-
-  const grvGeo = new THREE.BufferGeometry();
-  grvGeo.setAttribute('position', new THREE.BufferAttribute(grvPos, 3).setUsage(THREE.DynamicDrawUsage));
-  grvGeo.setAttribute('aColor', new THREE.BufferAttribute(grvCol, 3).setUsage(THREE.DynamicDrawUsage));
-  grvGeo.setAttribute('aSize', new THREE.BufferAttribute(grvSize, 1).setUsage(THREE.DynamicDrawUsage));
-  grvGeo.setAttribute('aAlpha', new THREE.BufferAttribute(grvAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-  grvGeo.setDrawRange(0, 0);
-
-  const grvUniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-    uScale: { value: 450.0 },
-  };
-
-  const grvMat = new THREE.ShaderMaterial({
-    uniforms: grvUniforms,
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-    vertexShader: `
-      uniform float uScale;
-      attribute vec3 aColor;
-      attribute float aSize;
-      attribute float aAlpha;
-      varying vec3 vColor;
-      varying float vAlpha;
-      #include <fog_pars_vertex>
-      void main() {
-        vColor = aColor;
-        vAlpha = aAlpha;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * uScale / max(0.4, -mvPosition.z), 1.0, 45.0);
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      varying float vAlpha;
-      #include <fog_pars_fragment>
-      void main() {
-        vec2 coord = gl_PointCoord - vec2(0.5);
-        float d = dot(coord, coord) * 4.0;
-        if (d > 1.0) discard;
-        float falloff = (1.0 - d * 0.3);
-        gl_FragColor = vec4(vColor, vAlpha * falloff);
-        #include <fog_fragment>
-      }
-    `,
-  });
-
-  const gravelMesh = new THREE.Points(grvGeo, grvMat);
-  gravelMesh.frustumCulled = false;
-  gravelMesh.renderOrder = 2;
-  scene.add(gravelMesh);
-
-  const GRAVEL_PALETTE = [
-    [0.48, 0.44, 0.38],
-    [0.34, 0.31, 0.28],
-    [0.58, 0.53, 0.46],
-    [0.26, 0.24, 0.22],
-    [0.65, 0.60, 0.52],
-  ];
-
-  function pseudoRnd(seed) {
-    const x = Math.sin(seed) * 10000;
-    return x - Math.floor(x);
-  }
-
-  let lastGrvLen = -1, lastGrvT = -999;
-  function updateGravel() {
-    const gravelList = sim.gravel || [];
-    if (gravelList.length === 0) {
-      if (lastGrvLen !== 0) { lastGrvLen = 0; grvGeo.setDrawRange(0, 0); gravelMesh.visible = false; }
-      return;
-    }
-    if (gravelList.length === lastGrvLen && Math.abs(sim.t - lastGrvT) < 0.75) return;
-    lastGrvLen = gravelList.length; lastGrvT = sim.t;
-    let ptCount = 0;
-
-    for (let gi = 0; gi < gravelList.length; gi++) {
-      const g = gravelList[gi];
-      const curAmt = g.amt - (sim.t - g.t) / 300;
-      if (curAmt <= 0) continue;
-
-      const numPts = Math.min(80, Math.floor(g.len * 2.2));
-      const seedBase = Math.floor(g.s * 10) + gi * 1000;
-      const baseD = Number.isFinite(g.d) ? g.d : (g.car ? (g.car.d >= 0 ? 1 : -1) * ((T?.hwAt ? T.hwAt(g.s ?? g.car.s) : HALF_W) - 2) : 0);
-      const patchW = Number.isFinite(g.w) ? g.w : 3.5;
-
-      for (let k = 0; k < numPts; k++) {
-        if (ptCount >= MAX_GRAVEL_PTS) break;
-
-        const r1 = pseudoRnd(seedBase + k * 13.7);
-        const r2 = pseudoRnd(seedBase + k * 29.3);
-        const r3 = pseudoRnd(seedBase + k * 7.1);
-
-        const sPos = g.s + r1 * g.len;
-        const dPos = baseD + (r2 - 0.5) * patchW;
-
-        T.pos(sPos, dPos, P);
-
-        const idx = ptCount++;
-        grvPos[idx * 3] = P[0];
-        grvPos[idx * 3 + 1] = P[1] + 0.022;
-        grvPos[idx * 3 + 2] = P[2];
-
-        const pal = GRAVEL_PALETTE[Math.floor(r3 * GRAVEL_PALETTE.length) % GRAVEL_PALETTE.length];
-        grvCol[idx * 3] = pal[0];
-        grvCol[idx * 3 + 1] = pal[1];
-        grvCol[idx * 3 + 2] = pal[2];
-
-        grvSize[idx] = 0.12 + r3 * 0.14;
-        grvAlpha[idx] = Math.max(0, Math.min(1, curAmt * (0.65 + r3 * 0.35)));
-      }
-    }
-
-    grvGeo.setDrawRange(0, ptCount);
-    gravelMesh.visible = ptCount > 0;
-    if (ptCount > 0) {
-      grvGeo.attributes.position.needsUpdate = true;
-      grvGeo.attributes.aColor.needsUpdate = true;
-      grvGeo.attributes.aSize.needsUpdate = true;
-      grvGeo.attributes.aAlpha.needsUpdate = true;
-    }
-  }
-
-  // =========================================================================
-  // 6. EVENTOS DE LA SIMULACIÓN (sim.on)
-  // =========================================================================
-  function clearSmoke() {
-    for (let i = 0; i < smkLive; i++) {
-      smkAlpha[i] = 0;
-      smkSize[i] = 0;
-    }
-    smkLive = 0;
-    smkGeo.setDrawRange(0, 0);
-    smkGeo.attributes.position.needsUpdate = true;
-    smkGeo.attributes.aSize.needsUpdate = true;
-    smkGeo.attributes.aAlpha.needsUpdate = true;
-    smkGeo.attributes.aShade.needsUpdate = true;
-  }
-
-  function clearSparks() {
-    for (let i = 0; i < spkLive; i++) {
-      spkAlpha[i] = 0;
-      spkSize[i] = 0;
-    }
-    spkLive = 0;
-    spkGeo.setDrawRange(0, 0);
-    spkGeo.attributes.position.needsUpdate = true;
-    spkGeo.attributes.aColor.needsUpdate = true;
-    spkGeo.attributes.aSize.needsUpdate = true;
-    spkGeo.attributes.aAlpha.needsUpdate = true;
-  }
-
-  function resetCarSparks() {
-    for (let i = 0; i < carSpk.length; i++) {
-      carSpk[i].burstTimer = 0;
-      carSpk[i].cooldown = 0;
-      carSpk[i].burstDuration = 0;
-      carSpk[i].intensity = 0;
-      carSpk[i].cycle = 0;
-    }
-  }
-
-  function resetSessionFx() {
-    for (let i = 0; i < MAX_DEBRIS; i++) {
-      debrisPieces[i].active = false;
-      debrisMesh.setMatrixAt(i, zeroMatrix);
-    }
-    debrisMesh.instanceMatrix.needsUpdate = true;
-    debrisNextIdx = 0;
-
-    for (let i = 0; i < MAX_TECPRO_HITS; i++) {
-      tecInstancedMesh.setMatrixAt(i, zeroMatrix);
-    }
-    tecInstancedMesh.instanceMatrix.needsUpdate = true;
-    tecHitIdx = 0;
-
-    clearSmoke();
-    clearSparks();
-    grvGeo.setDrawRange(0, 0);
-    grvGeo.attributes.position.needsUpdate = true;
-    grvGeo.attributes.aAlpha.needsUpdate = true;
-
-    resetCarSparks();
-
-    for (const car of sim.cars) {
-      const V = visuals[car.i];
-      if (!V) continue;
-      if (V.fw) { V.fw.rotation.set(0, 0, 0); V.fw.position.set(0, 0, 2.62); }
-      if (V.rw) { V.rw.rotation.set(0, 0, 0); V.rw.position.set(0, 0, -2.25); }
-      if (V.fwLo) V.fwLo.visible = !V.detailed;
-      if (V.rwLo) V.rwLo.visible = !V.detailed;
-      if (V.wheels && V.wheels[1] && V.wheels[1].steer) {
-        V.wheels[1].steer.rotation.z = 0;
-        V.wheels[1].steer.rotation.x = 0;
-      }
-      if (V.loWheels && V.loWheels[1]) {
-        V.loWheels[1].rotation.z = 0;
-      }
-    }
-  }
-
-  // (la repetición vuelve a lanzar los trozos y las chispas de lo grabado: replayEvent)
+  // ---------------------------------------------------------------- sucesos
   const live = () => sim.session && !sim.session.done && !window.__app?.skipping;
   function onEvent(e, replaying) {
     if (!e) return;
-    if (e.type === 'session' || e.type === 'sessionEnd') {
-      if (!replaying) resetSessionFx();
-    } else if (e.type === 'debris') {
-      if (replaying || live()) {
-        spawnDebrisExplosion(e.car, e.part, e.sev, e.broken, e.s, e.d);
-      }
-    } else if (e.type === 'barrier') {
-      if (!replaying && live()) {
-        handleBarrierHit(e.s, e.d, e.side, e.sev, e.car);
-      }
-    } else if (e.type === 'contact' && (e.sev || 0) > (e.wall ? 6 : 4)) {
-      if (replaying || live()) {
-        // contra el muro, en el coche; entre dos coches, en el punto medio
-        const V = visuals[e.car?.i], O = e.other ? visuals[e.other.i] : null;
-        if (V && V.root) {
-          const p = V.root.position, q = O?.root?.position;
-          const x = q ? (p.x + q.x) / 2 : p.x, z = q ? (p.z + q.z) / 2 : p.z, y = (q ? (p.y + q.y) / 2 : p.y) + 0.4;
-          emitSparks(x, y, z, 0, 4, 0, e.wall ? 30 : 18, 16);
-        }
-      }
+    if (e.type === 'session' || e.type === 'sessionEnd') { if (!replaying) reset(e.type === 'session'); return; }
+    if (!replaying && !live()) return;
+    if (e.type === 'debris') { breakUp(e.car, e.part, e.sev, e.broken); SHOW.emit('debris', { car: e.car, k: e.sev, broken: !!e.broken }); }
+    else if (e.type === 'barrier') barrier(e);
+    else if (e.type === 'contact' && !e.wall && (e.sev || 0) > 2) {
+      const V = visuals[e.car?.i], O = visuals[e.other?.i]; if (!V) return; const p = V.root.position, q = O?.root.position || p, k = clamp(e.sev / 14), x = (p.x + q.x) / 2, y = p.y, z = (p.z + q.z) / 2, v = e.car.v;
+      F.set(0, 0, 1).applyQuaternion(V.root.quaternion);
+      if (e.sev > 4) for (let i = 0; i < 14 + 50 * k; i++) bits.spark(x + spread(0.3), y + 0.2 + rnd() * 0.3, z + spread(0.3), F.x * v * (0.4 + rnd() * 0.5) + spread(5), 0.5 + rnd() * 4, F.z * v * (0.4 + rnd() * 0.5) + spread(5), 0.25 + rnd() * 0.5, 0.005 + rnd() * 0.005, y);
+      for (let i = 0; i < 4 + 12 * k; i++) soft.emit(x + spread(0.3), y + 0.3, z + spread(0.3), F.x * v * 0.4 + spread(2), 0.5 + rnd(), F.z * v * 0.4 + spread(2), 0.6 + rnd() * 0.7, 0.15, 0.9, 0.22, 2, 0.2, 0.5, 0.5, 0.52, PUFF + Math.floor(rnd() * 8));
+      SHOW.emit('hit', { car: e.car, other: e.other, wall: false, k, x, y, z });
     }
   }
   sim.on((e) => onEvent(e, false));
-
-  // =========================================================================
-  // 7. ACTUALIZACIÓN POR FRAME
-  // =========================================================================
-  const wheelLocalPos = [
-    new THREE.Vector3(0.8, 0.04, 1.8),   // FL
-    new THREE.Vector3(-0.8, 0.04, 1.8),  // FR
-    new THREE.Vector3(0.78, 0.04, -1.8), // RL
-    new THREE.Vector3(-0.78, 0.04, -1.8),// RR
-  ];
-
-  let lastReplayActive = false;
-
-  function update(dt) {
-    if (dt <= 0) return;
-
-    const isReplay = !!window.__app?.replay?.active;
-    if (isReplay !== lastReplayActive) {
-      lastReplayActive = isReplay;
-      clearSmoke();
-      clearSparks();
-      resetCarSparks();
-    }
-
-    const isSkipping = !!window.__app?.skipping;
-    if (isSkipping) {
-      if (smkLive > 0) clearSmoke();
-      if (spkLive > 0) clearSparks();
-      return;
-    }
-
-    let speedMult = 1;
-    if (isReplay) {
-      speedMult = window.__app?.replay?.rate || 1;
-    } else if (sim.session && !sim.session.done) {
-      speedMult = window.__app?.speed ?? 1;
-    }
-    const simDt = dt * speedMult;
-
-    const vH = window.innerHeight || 800;
-    const uScaleVal = vH * 0.866;
-    smkUniforms.uScale.value = uScaleVal;
-    spkUniforms.uScale.value = uScaleVal;
-    grvUniforms.uScale.value = uScaleVal;
-
-    const wet = sim.wx?.wet ?? 0;
-    const wetFactor = Math.max(0.08, 1.0 - wet * 0.85); // en mojado muchas menos
-
-    // -----------------------------------------------------------------------
-    // A. Emisión de humo, chispas de patines y daños en coches
-    // -----------------------------------------------------------------------
-    for (let ci = 0; ci < sim.cars.length; ci++) {
-      const car = sim.cars[ci];
-      const V = visuals[car.i];
-      if (!V) continue;
-
-      // 1. Daños en el modelo 3D (alerones y suspensión)
-      const parts = car.parts || { fw: 0, rw: 0, susp: 0 };
-      
-      // Alerón delantero
-      if (V.fw) {
-        if (parts.fw >= 0.5) {
-          V.fw.rotation.set(0.09, 0.24, -0.19);
-          V.fw.position.set(0.08, -0.06, 2.56);
-          if (V.fwLo) V.fwLo.visible = false;
-        } else {
-          V.fw.rotation.set(0, 0, 0);
-          V.fw.position.set(0, 0, 2.62);
-          if (V.fwLo) V.fwLo.visible = !V.detailed;
-        }
-      }
-
-      // Alerón trasero
-      if (V.rw) {
-        if (parts.rw >= 0.5) {
-          V.rw.rotation.set(-0.16, 0.19, 0.25);
-          V.rw.position.set(0.07, -0.05, -2.21);
-          if (V.rwLo) V.rwLo.visible = false;
-        } else {
-          V.rw.rotation.set(0, 0, 0);
-          V.rw.position.set(0, 0, -2.25);
-          if (V.rwLo) V.rwLo.visible = !V.detailed;
-        }
-      }
-
-      // Suspensión (rueda delantera derecha torcida)
-      if (V.wheels && V.wheels[1] && V.wheels[1].steer) {
-        if (parts.susp >= 0.5) {
-          V.wheels[1].steer.rotation.z = 0.38;
-          V.wheels[1].steer.rotation.x = 0.12;
-          if (V.loWheels && V.loWheels[1]) V.loWheels[1].rotation.z = 0.38;
-        } else {
-          V.wheels[1].steer.rotation.z = 0;
-          V.wheels[1].steer.rotation.x = 0;
-          if (V.loWheels && V.loWheels[1]) V.loWheels[1].rotation.z = 0;
-        }
-      }
-
-      const st = carSpk[ci] || (carSpk[ci] = { burstTimer: 0, cooldown: 0, burstDuration: 0, intensity: 0, cycle: ci * 0.37 });
-      if (st.cooldown > 0) st.cooldown -= simDt;
-      if (st.burstTimer > 0) st.burstTimer -= simDt;
-
-      const canEmit = !car.out && !car.retired && !car.parked && !car.finished && !car.inPit &&
-                      car.state === 'track' && (!sim.session || !sim.session.done) && simDt > 0;
-
-      if (!canEmit) {
-        st.burstTimer = 0;
-        continue;
-      }
-
-      const root = V.root;
-      const rootPos = root.position;
-      const rootQuat = root.quaternion;
-
-      // 2. Humo de bloqueo de ruedas delanteras (car.lock)
-      const lock = car.lock || 0;
-      if (lock > 0.03 && car.v > 2) {
-        const rate = lock * Math.min(2.0, car.v / 15) * 26 * simDt;
-        let count = Math.min(20, Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0));
-
-        tmpV.set(0, 0, 1).applyQuaternion(rootQuat);
-        const fwdX = tmpV.x, fwdZ = tmpV.z;
-        const vFwd = car.v * 0.14;
-
-        while (count-- > 0) {
-          for (let wi = 0; wi < 2; wi++) {
-            tmpW.copy(wheelLocalPos[wi]).applyQuaternion(rootQuat).add(rootPos);
-
-            const vx = fwdX * vFwd + (Math.random() - 0.5) * 0.8;
-            const vy = 0.35 + Math.random() * 0.6;
-            const vz = fwdZ * vFwd + (Math.random() - 0.5) * 0.8;
-
-            const life = 0.85 + Math.random() * 0.45;
-            const s0 = 0.35 + lock * 0.25;
-            const sMax = 0.9 + lock * 0.6;
-            const a0 = 0.16 + lock * 0.22;
-            const shade = 0.88 + Math.random() * 0.1;
-
-            emitSmoke(tmpW.x, tmpW.y, tmpW.z, vx, vy, vz, life, s0, sMax, a0, shade);
-          }
-        }
-      }
-
-      // 3. Humo de derrape / trompo en ruedas traseras (car.beta / mistake.spin)
-      const absBeta = Math.abs(car.beta || 0);
-      const isSpin = car.mistake && car.mistake.type === 'spin';
-      if ((absBeta > 0.12 || isSpin) && car.v > 2) {
-        const intensity = isSpin ? 1.0 : Math.min(1.0, (absBeta - 0.12) / 0.22);
-        const rate = intensity * Math.min(2.0, car.v / 14) * 60 * simDt;
-        let count = Math.min(30, Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0));
-
-        tmpV.set(0, 0, 1).applyQuaternion(rootQuat);
-        const fwdX = tmpV.x, fwdZ = tmpV.z;
-        const vFwd = car.v * 0.1;
-
-        while (count-- > 0) {
-          for (let wi = 2; wi < 4; wi++) {
-            tmpW.copy(wheelLocalPos[wi]).applyQuaternion(rootQuat).add(rootPos);
-
-            const vx = fwdX * vFwd + (Math.random() - 0.5) * 1.2;
-            const vy = 0.4 + Math.random() * 0.7;
-            const vz = fwdZ * vFwd + (Math.random() - 0.5) * 1.2;
-
-            const life = 0.9 + Math.random() * 0.5;
-            const s0 = 0.4;
-            const sMax = 1.3 + intensity * 0.7;
-            const a0 = 0.25 + intensity * 0.3;
-            const shade = 0.89 + Math.random() * 0.08;
-
-            emitSmoke(tmpW.x, tmpW.y, tmpW.z, vx, vy, vz, life, s0, sMax, a0, shade);
-          }
-        }
-      }
-
-      // 4. Chispas de los patines (skid blocks de titanio)
-      if (car.v > 60) {
-        // Factores de roce de patines:
-        const v = car.v;
-        const vExcess = Math.max(0, v - 68.0);
-        const aeroDownforce = (v / 75.0) ** 2 * (vExcess / 11.5);
-
-        const sIdx = T.idx ? T.idx(car.s) : Math.floor(((car.s % T.L + T.L) % T.L) / trackDs);
-        const d2yVal = trackD2y[sIdx] || 0;
-        const vertAcc = v * v * d2yVal;
-        let compFactor = 0;
-        if (vertAcc > 0.55) {
-          compFactor = Math.min(3.8, vertAcc * 0.70);
-        } else if (d2yVal < -0.0008) {
-          compFactor = Math.min(2.2, Math.abs(d2yVal) * v * 16.0);
-        }
-
-        const absD = Math.abs(car.d || 0);
-        let kerbFactor = 0;
-        const isCorner = Math.abs(T.k ? T.k[sIdx] : 0) > 0.0025 || (T.zoneOf && T.zoneOf[sIdx] >= 0);
-        if (absD > 7.6 && (isCorner || absD > 8.4) && v > 62) {
-          kerbFactor = Math.min(3.6, (absD - 7.4) * 1.75 * (v / 65.0));
-        }
-
-        const sVal = car.s || 0;
-        const bumpWave = Math.sin(sVal * 0.33 + 1.4) * Math.cos(sVal * 0.77 + 0.8) + 0.45 * Math.sin(sVal * 1.63);
-        const bumpFactor = (bumpWave > 0.40 && v > 70) ? (bumpWave - 0.40) * 2.5 : 0;
-
-        const pitchFactor = car.pitch < -0.006 ? Math.min(1.8, Math.abs(car.pitch) * 75.0) : 0;
-
-        const fuel = car.fuel ?? 50;
-        const fuelFactor = 1.0 + Math.max(0, (100 - fuel) / 100) * 0.55;
-
-        const scrapeScore = (aeroDownforce * (0.34 + compFactor + bumpFactor + pitchFactor) + kerbFactor * (v / 56.0)) * fuelFactor * wetFactor;
-
-        st.cycle = (st.cycle ?? ci * 0.37) + simDt;
-        const fast = v > 75 && wetFactor > 0.3;
-        if (!fast) st.cycle = Math.min(st.cycle, 1.5);
-        if (fast && st.cycle >= 2.0) { st.cycle = 0; st.burstTimer = 0.5; st.intensity = Math.min(3.5, Math.max(1, scrapeScore)); }
-        else if (compFactor > 1.5 && st.burstTimer <= 0 && st.cooldown <= 0 && v > 62) { st.burstTimer = 0.3; st.cooldown = 1.5; st.intensity = Math.min(3.5, Math.max(1, scrapeScore)); }
-
-        if (st.burstTimer > 0) {
-          const rate = (170 + st.intensity * 200) * simDt;
-          let count = Math.min(40, Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0));
-          if (count > 0) {
-            emitSkidSparks(car, rootPos, rootQuat, count, st.intensity, isNight);
-          }
-        }
-      }
-    }
-
-    // -----------------------------------------------------------------------
-    // B. Actualización de partículas de humo
-    // -----------------------------------------------------------------------
-    for (let i = 0; i < smkLive; i++) {
-      smkLife[i] += simDt;
-      if (smkLife[i] >= smkMaxLife[i]) {
-        const last = --smkLive;
-        if (i < last) {
-          smkPos[i * 3] = smkPos[last * 3];
-          smkPos[i * 3 + 1] = smkPos[last * 3 + 1];
-          smkPos[i * 3 + 2] = smkPos[last * 3 + 2];
-          smkVel[i * 3] = smkVel[last * 3];
-          smkVel[i * 3 + 1] = smkVel[last * 3 + 1];
-          smkVel[i * 3 + 2] = smkVel[last * 3 + 2];
-          smkLife[i] = smkLife[last];
-          smkMaxLife[i] = smkMaxLife[last];
-          smkS0[i] = smkS0[last];
-          smkSMax[i] = smkSMax[last];
-          smkA0[i] = smkA0[last];
-          smkShade[i] = smkShade[last];
-          smkSize[i] = smkSize[last];
-          smkAlpha[i] = smkAlpha[last];
-        }
-        smkAlpha[last] = 0;
-        smkSize[last] = 0;
-        i--;
-        continue;
-      }
-
-      const t = Math.min(1.0, Math.max(0.0, smkLife[i] / smkMaxLife[i]));
-      smkPos[i * 3] += smkVel[i * 3] * simDt;
-      smkPos[i * 3 + 1] += smkVel[i * 3 + 1] * simDt;
-      smkPos[i * 3 + 2] += smkVel[i * 3 + 2] * simDt;
-
-      const drag = Math.pow(0.96, simDt * 60);
-      smkVel[i * 3] *= drag;
-      smkVel[i * 3 + 1] += 0.25 * simDt;
-      smkVel[i * 3 + 2] *= drag;
-
-      const expand = t * (2.0 - t);
-      smkSize[i] = smkS0[i] + (smkSMax[i] - smkS0[i]) * expand;
-      smkAlpha[i] = Math.max(0, smkA0[i] * (1.0 - t * t));
-    }
-
-    smkGeo.setDrawRange(0, smkLive);
-    smokeMesh.visible = smkLive > 0;
-    if (smkLive > 0 || smkWasLive) {
-      smkWasLive = smkLive > 0;
-      smkGeo.attributes.position.needsUpdate = true;
-      smkGeo.attributes.aSize.needsUpdate = true;
-      smkGeo.attributes.aAlpha.needsUpdate = true;
-      smkGeo.attributes.aShade.needsUpdate = true;
-    }
-
-    // -----------------------------------------------------------------------
-    // C. Actualización de chispas
-    // -----------------------------------------------------------------------
-    for (let i = 0; i < spkLive; i++) {
-      spkLife[i] += simDt;
-      if (spkLife[i] >= spkMaxLife[i]) {
-        const last = --spkLive;
-        if (i < last) {
-          spkPos[i * 3] = spkPos[last * 3];
-          spkPos[i * 3 + 1] = spkPos[last * 3 + 1];
-          spkPos[i * 3 + 2] = spkPos[last * 3 + 2];
-          spkVel[i * 3] = spkVel[last * 3];
-          spkVel[i * 3 + 1] = spkVel[last * 3 + 1];
-          spkVel[i * 3 + 2] = spkVel[last * 3 + 2];
-          spkCol[i * 3] = spkCol[last * 3];
-          spkCol[i * 3 + 1] = spkCol[last * 3 + 1];
-          spkCol[i * 3 + 2] = spkCol[last * 3 + 2];
-          spkLife[i] = spkLife[last];
-          spkMaxLife[i] = spkMaxLife[last];
-          spkGroundY[i] = spkGroundY[last];
-          spkSize[i] = spkSize[last];
-          spkAlpha[i] = spkAlpha[last];
-        }
-        spkAlpha[last] = 0;
-        spkSize[last] = 0;
-        i--;
-        continue;
-      }
-
-      const t = Math.min(1.0, Math.max(0.0, spkLife[i] / spkMaxLife[i]));
-      spkVel[i * 3 + 1] -= 22.0 * simDt;
-
-      const drag = Math.pow(0.95, simDt * 60);
-      spkVel[i * 3] *= drag;
-      spkVel[i * 3 + 2] *= drag;
-
-      spkPos[i * 3] += spkVel[i * 3] * simDt;
-      spkPos[i * 3 + 1] += spkVel[i * 3 + 1] * simDt;
-      spkPos[i * 3 + 2] += spkVel[i * 3 + 2] * simDt;
-
-      if (spkPos[i * 3 + 1] <= spkGroundY[i] + 0.02) {
-        spkPos[i * 3 + 1] = spkGroundY[i] + 0.02;
-        spkVel[i * 3 + 1] = -spkVel[i * 3 + 1] * 0.42;
-        spkVel[i * 3] *= 0.74;
-        spkVel[i * 3 + 2] *= 0.74;
-      }
-
-      spkAlpha[i] = Math.max(0, 1.0 - t * t);
-    }
-
-    spkGeo.setDrawRange(0, spkLive);
-    sparksMesh.visible = spkLive > 0;
-    if (spkLive > 0 || spkWasLive) {
-      spkWasLive = spkLive > 0;
-      spkGeo.attributes.position.needsUpdate = true;
-      spkGeo.attributes.aAlpha.needsUpdate = true;
-      spkGeo.attributes.aColor.needsUpdate = true;
-      spkGeo.attributes.aSize.needsUpdate = true;
-    }
-
-    // -----------------------------------------------------------------------
-    // D. Física de trozos de fibra de carbono (Debris)
-    // -----------------------------------------------------------------------
-    let debrisDirty = false, anyDebris = false;
-    if (debrisMesh.visible) for (let i = 0; i < MAX_DEBRIS; i++) {
-      const p = debrisPieces[i];
-      if (!p.active) continue;
-      anyDebris = true;
-
-      p.life += simDt;
-      if (p.life >= 60.0) {
-        p.active = false;
-        debrisMesh.setMatrixAt(i, zeroMatrix);
-        debrisDirty = true;
-        continue;
-      }
-
-      if (!p.onGround) {
-        p.vy -= 14.0 * simDt;
-        p.x += p.vx * simDt;
-        p.y += p.vy * simDt;
-        p.z += p.vz * simDt;
-
-        p.rx += p.vrx * simDt;
-        p.ry += p.vry * simDt;
-        p.rz += p.vrz * simDt;
-
-        p.vx *= Math.pow(0.98, simDt * 60);
-        p.vz *= Math.pow(0.98, simDt * 60);
-
-        if (p.y <= p.groundY + 0.018) {
-          p.y = p.groundY + 0.018;
-          if (Math.abs(p.vy) > 0.8) {
-            p.vy = -p.vy * 0.36;
-            p.vx *= 0.65;
-            p.vz *= 0.65;
-            p.vrx *= 0.5;
-            p.vry *= 0.5;
-            p.vrz *= 0.5;
-          } else {
-            p.vy = 0;
-            p.vx = 0;
-            p.vz = 0;
-            p.vrx = 0;
-            p.vry = 0;
-            p.vrz = 0;
-            p.rx = 0;
-            p.rz = 0;
-            p.onGround = true;
-          }
-        }
-
-        tmpEuler.set(p.rx, p.ry, p.rz, 'YXZ');
-        tmpQ.setFromEuler(tmpEuler);
-        tmpV.set(p.x, p.y, p.z);
-        tmpM.compose(tmpV, tmpQ, ONE_SCALE);
-        debrisMesh.setMatrixAt(i, tmpM);
-        debrisDirty = true;
-      }
-    }
-
-    if (debrisDirty) {
-      debrisMesh.instanceMatrix.needsUpdate = true;
-    }
-    if (!anyDebris && debrisMesh.visible) debrisMesh.visible = false;
-
-    // -----------------------------------------------------------------------
-    // E. Manchas de grava en pista
-    // -----------------------------------------------------------------------
-    updateGravel();
+  function clearAir() { soft.clear(); bits.clear(); marks.lift(); haze = 0; for (const s of state) { s.acc = {}; s.scrape = 0; s.mist = 0; } }
+  function reset(all = true) {
+    for (let i = 0; i < MAXD; i++) { pieces[i].on = false; dMesh.setMatrixAt(i, zero); } dMesh.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < MAXB; i++) tec.setMatrixAt(i, zero); tec.instanceMatrix.needsUpdate = true;
+    clearAir(); if (all) marks.clear(); gKey = '';
   }
 
-  return { update, reset: resetSessionFx, replayEvent: (e) => onEvent(e, true) };
+  // luz para las nubes: la del sol y el cielo del render; de noche, los focos
+  const light = R3.sun?.light, U = soft.U;
+  function lighting(camera) {
+    const tun = ATM[21];
+    if (light) U.uSun.value.set(light.color.r, light.color.g, light.color.b).multiplyScalar(light.intensity * 0.32 * (tun < 1 ? tun * tun : 1));
+    U.uAmb.value.set((ATM[0] + ATM[4]) / 2, (ATM[1] + ATM[5]) / 2, (ATM[2] + ATM[6]) / 2).multiplyScalar(1.22); if (night) U.uAmb.value.addScalar(0.34); U.uAmb.value.multiplyScalar(tun);
+    U.uGnd.value.copy(U.uAmb.value).multiplyScalar(0.42).addScaledVector(U.uSun.value, 0.12);
+    // luces traseras más cercanas: tiñen de rojo su propia estela
+    const list = [];
+    for (const car of sim.cars) { const V = visuals[car.i], e = V.rain?.material?.emissiveIntensity || 0; if (e < 0.5 || car.out || car.state === 'garage') continue; const d = V.root.position.distanceToSquared(camera.position); if (d < 40000) list.push([d, V, e]); }
+    list.sort((a, b) => a[0] - b[0]);
+    soft.setLights(list.slice(0, 8).map(([, V, e]) => {
+      V.body.localToWorld(tmpV.set(0, 0.3, -2.5)); const x = tmpV.x, y = tmpV.y, z = tmpV.z; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); tmpV.sub(camera.position).normalize();
+      const f = clamp(0.06 + 1.5 * tmpV.dot(F), 0.04, 1); e *= f;      // la lámpara mira hacia atrás: de frente la tapa el propio coche
+      return { x, y, z, k: 0.07, r: 0.095 * e, g: 0.004 * e, b: 0.002 * e, e };
+    }));
+  }
+
+  let wasReplay = false, vapT = 0;
+  function update(dt, camera, onboard = false, cut = false) {
+    if (dt <= 0 || !camera) return;
+    const app = window.__app, isReplay = !!app?.replay?.active || SHOW.now.photo;
+    again = isReplay;
+    if (isReplay !== wasReplay) { wasReplay = isReplay; clearAir(); }
+    if (app?.skipping) { if (soft.alive) clearAir(); return; }
+    const mult = SHOW.now.roll ? 1 : SHOW.now.photo ? 0 : isReplay ? app.replay.rate || 1 : sim.session && !sim.session.done ? app?.speed ?? 1 : 1;
+    const simDt = Math.min(0.25, dt * mult), burst = mult > 8 ? 0 : 1;
+    cam.copy(camera.position); const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577;
+    const vap = [];
+    soft.update(simDt);
+    for (const car of sim.cars) {
+      const V = visuals[car.i]; if (!V) continue;
+      const st = state[car.i]; st.lockT -= simDt;
+      if (simDt <= 0 || !burst || car.out || car.state === 'garage' || car.parked) continue;
+      const o = V.root.position, eff = o.distanceTo(cam) * zoom; if (eff > 420) { st.scrape = 0; continue; }
+      const lod = clamp(1.25 - eff / 230, 0.12, 1), near = clamp(1.4 - eff / 38);
+      F.set(0, 0, 1).applyQuaternion(V.root.quaternion); L.set(1, 0, 0).applyQuaternion(V.root.quaternion);
+      spray(car, st, o, lod, near, simDt); tyres(car, st, V, o, lod, near, simDt); floor(car, st, V, o, lod, simDt); litter(car, o, lod, near, st, simDt);
+      // vapor de aleta: mucha carga en curva rápida; con humedad se ve casi siempre
+      const lat = Math.abs(car.alat || 0) / 45, hum = (sim.wx?.wet || 0) * 0.5 + (autumn ? 0.15 : 0), k = clamp((clamp((car.v - 48) / 25) * (0.25 + lat) - 0.55 + hum) * 1.8);
+      if (eff < 60) vap.push({ i: car.i, root: V.root, k, eff });
+    }
+    vap.sort((a, b) => a.eff - b.eff); marks.vapour(simDt, vap, 0.5, 0.93, -2.55);
+    hazeAt(window.__dir?.focus, onboard, dt, cut || isReplay !== wasReplay); lighting(camera);
+    const fc = window.__dir?.focus; if (fc) marbles.update(fc, onboard ? 1 : cam.y - visuals[fc.i].root.position.y, sim.raceOrder?.[0]?.lap ?? (sim.t / 500));
+    movePieces(simDt); gravel(dt); marks.flush();
+    const cv = R3.renderer.domElement; bits.update(simDt, cv.width, cv.height);
+  }
+  // cambio de ángulo en una repetición: se vuelve atrás en el tiempo, fuera lo que quedaba en el aire
+  return { update, reset, fresh: clearAir, replayEvent: (e) => onEvent(e, true), soft, bits, marks };
 }

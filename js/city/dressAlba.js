@@ -18,7 +18,9 @@ export function dressAlba(ctx, C) {
   const { T, world, scene } = ctx, { L, trk, low, quay, occ } = C, r = rng(777), cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), pick = (l) => l[Math.floor(r() * l.length)];
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
-  const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
+  // copa (desde, hasta, radio): tapa a las cámaras de TV
+  const CROWN = { palma: [7.4, 10.6, 2.6], palmera: [4.8, 7.6, 2.8], platano: [4, 10.5, 2.6], tilo: [3.4, 9.6, 2], jacaranda: [5, 8.6, 2.7], olivo: [2.3, 4.9, 1.7], pino: [9, 11.6, 3.6], alamo: [2.6, 13, 1.1], cipres: [1, 9, 0.9] };
+  const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()), C = CROWN[k]; if (C && T.nearest(x, z, 4).d < 110) world.addOccluder(x, z, C[2] * s, C[2] * s, 0, y + C[0] * sy, y + C[1] * sy); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
   const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a);
   const stat = cityMaterial('static'), put = (g, x = 0, y = 0, z = 0, yaw = 0, o = {}) => [].concat(g).map((G) => {
     if (!G.done && !G.a.length) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4);

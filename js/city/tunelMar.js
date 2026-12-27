@@ -2,21 +2,21 @@
 import * as THREE from 'three';
 import { between } from '../track.js';
 import { Geo, M } from './geo.js';
-import { cityMaterial } from './surf.js';
 import { REFL } from './water.js';
+import { bakeTunnel } from '../render/tunnel.js';
 import { MAR, GALERIA } from './serena.js';
 
 export const RH = 7.2, TECHO = 9.4;                    // gálibo que usan las cámaras y altura del suelo de encima
 const caliza = () => M('#eadfc6', { l: 'ashlar', r: 0.88 }), clara = () => M('#f3ecdc', { l: 'smooth', r: 0.8 }), zocalo = () => M('#cfc0a2', { l: 'rustic', r: 0.95 });
 
 export function tunelMar(ctx, { stat }) {
-  const { T, world, scene } = ctx, [t0, t1] = T.meta.tunnel, len = T.ahead(t0, t1), low = ctx.quality === 'low', dentro = cityMaterial('static'), mallas = [];
+  const { T, world, scene } = ctx, [t0, t1] = T.meta.tunnel, len = T.ahead(t0, t1), low = ctx.quality === 'low', dentro = stat, mallas = [];
   const B = (s, sd) => world.barrier(T.wrap(s), sd) + 0.05, P = (s, d, h) => { const i = T.idx(T.wrap(s)), p = T.pos(T.wrap(s), d); return [p[0], T.y[i] + h, p[2]]; };
   const add = (G, mat, { sombra = false, refl = false } = {}) => { if (!G.v) return null; const m = new THREE.Mesh(G.build(), mat); m.castShadow = sombra; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.matrixAutoUpdate = false; if (refl) m.layers.enable(REFL); scene.add(m); mallas.push(m); return m; };
   // cara orientada hacia un punto
   const cara = (G, a, b, c, d, q) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1]) + n[2] * (q[2] - a[2]) > 0) G.quad(a, b, c, d); else G.quad(d, c, b, a); };
   const SE = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.625), HS = 4.6, VR = 3.05,   // bóveda rebajada: medio óvalo de exponente 3,2 (deja sitio a las cámaras del techo)
-     nA = low ? 8 : 16, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#f3e9e0', { l: 'plaster', r: 0.92 }), bov = M('#e6e2ec', { l: 'plaster', r: 0.92 }), nervio = M('#d0cbd2', { l: 'ashlar', r: 0.9 });
+     nA = low ? 8 : 16, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#f3e9e0', { l: 'plaster', r: 0.92 }), bov = M('#ece6da', { l: 'plaster', r: 0.92 }), nervio = M('#d8cdb6', { l: 'ashlar', r: 0.9 });
   const perfil = (s) => { const bl = B(s, 1), br = B(s, -1), q = []; for (let k = 0; k <= nA; k++) { const a = Math.PI * k / nA, c = SE(Math.cos(a)); q.push([c >= 0 ? c * bl : c * br, HS + VR * SE(Math.sin(a))]); } return q; };   // de izquierda (+) a derecha (−)
   const enGal = (s) => s >= GALERIA[0] && s < Math.min(GALERIA[1], t1) - 3;
   const VANO = 6.4, PILA = 1.5, arco = (f) => 2.55 + 1.55 * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));   // f: 0..1 a lo ancho del hueco
@@ -85,7 +85,7 @@ export function tunelMar(ctx, { stat }) {
   const alto = (d) => HS + VR * Math.pow(1 - Math.pow(Math.abs(d) / 9, 3.2), 1 / 3.2);
   for (let s = t0 + 3; s < t1 - 2; s += 4.5) for (const d of [-2.9, 2.9]) { La.push([P(s, d, alto(d) - 0.24), yw(s)]); Lc.push([P(s, d, alto(d) - 0.17), yw(s)]); }
   for (let s = t0 + 54; s < t1 - 20; s += 72) for (const d of [-1.3, 1.3]) Ve.push([P(s, d, 6.72), yw(s)]); for (let s = t0 + 40; s < t1 - 20; s += 60) Sa.push([P(s, -B(s, -1) + 0.1, 3.5), yw(s)]);
-  inst(new THREE.BoxGeometry(0.42, 0.06, 2.7), new THREE.MeshStandardMaterial({ color: 0xfff4e2, emissive: 0xffe6bf, emissiveIntensity: 7 }), La); inst(new THREE.BoxGeometry(0.62, 0.14, 2.95), new THREE.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.6 }), Lc);
+  inst(new THREE.BoxGeometry(0.42, 0.06, 2.7), new THREE.MeshStandardMaterial({ color: 0xfff4e2, emissive: 0xffefd8, emissiveIntensity: 8 }), La); inst(new THREE.BoxGeometry(0.62, 0.14, 2.95), new THREE.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.6 }), Lc);
   { const g = new THREE.LatheGeometry([[0.3, -1.55], [0.4, -1.75], [0.43, -1.7], [0.43, -0.62], [0.47, -0.6], [0.47, 0.6], [0.43, 0.62], [0.43, 1.7], [0.4, 1.75], [0.3, 1.55]].map(([a, b]) => new THREE.Vector2(a, b)), 14); g.rotateX(Math.PI / 2); inst(g, new THREE.MeshStandardMaterial({ color: 0x5e6467, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }), Ve); }
   inst(new THREE.BoxGeometry(0.12, 0.42, 0.95), new THREE.MeshStandardMaterial({ color: 0x1f8f50, emissive: 0x18b860, emissiveIntensity: 1.6 }), Sa);
 
@@ -97,12 +97,13 @@ export function tunelMar(ctx, { stat }) {
     if (d > 0 && s > g0 && s < g1) { if (d > b + D) return false; const f = ((s - g0) % VANO - PILA / 2) / (VANO - PILA); if (f > 0 && f < 1 && h > 1.05 && h < arco(f)) return false; return h < TECHO; }
     return h < TECHO + 0.2 || y < world.meshY(x, z);
   };
-  world.tunnel = { t0, t1, RH }; let k0 = 0, e0 = 1;
+  world.tunnel = { t0, t1, RH }; bakeTunnel(T, { t0, t1, RH: alto(2.9), row: 2.9, step: 4.5, lamp: [2.7, 0.42], phase: 3, half: B((t0 + t1) / 2, 1) });   // luz de dentro: js/render/tunnel.js
+  let k0 = 0, e0 = 1;
   return {
     publico, mallas,
     update(dt, cam) {   // dentro no llega el sol; el ojo se adapta en medio segundo
       if (!cam) return; const p = cam.position, q = world.nearest(p.x, p.z, 2); let en = 0; if (q.i >= 0) { const s = q.i * T.ds, d = (p.x - T.x[q.i]) * T.lx[q.i] + (p.z - T.z[q.i]) * T.lz[q.i]; if (T.inTunnel(s) && Math.abs(d) < world.barrier(s, d >= 0 ? 1 : -1) + 0.3 && p.y < T.y[q.i] + RH + 0.5) en = s > g0 && s < g1 ? 0.62 : 1; }
-      k0 += (en - k0) * Math.min(1, dt * 12); const eT = 1 + 1.7 * en; e0 += (eT - e0) * Math.min(1, dt * (eT > e0 ? 1.6 : 1.1)); world.tunnelK = k0; world.tunnelDim = 1 - 0.72 * k0; world.exposureK = e0; dentro.color.setScalar(0.34 + 0.66 * k0);
+      k0 += (en - k0) * Math.min(1, dt * 12); const eT = 1 + 0.5 * en; e0 += (eT - e0) * Math.min(1, dt * (eT > e0 ? 1.6 : 1.1)); world.tunnelK = k0; world.exposureK = e0;
     },
   };
 }

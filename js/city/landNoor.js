@@ -108,7 +108,8 @@ function puesto() { const G = new Geo(), t = M('#ffffff', { s: 'wall', r: 0.95 }
 // piezas de Al Noor en el catálogo común
 export function piezasNoor(cat) {
   const { id, types } = cat, mat = types[id.bench].mat, add = (n, g) => { if (id[n] != null) return; id[n] = types.length; types.push({ geo: g.build(), mat, name: n }); }; if (id.farol != null) return cat;
-  Object.entries({ farol, espiral, barjeel, jaima, pabellon, hoguera, puesto, pilon, dhow, luces: lucesLejos }).forEach(([n, f]) => add(n, f())); add('dhow0', dhow(false)); add('focos', focos()); for (const k of [0, 1, 2]) add('camello' + k, camello(k));
+  Object.entries({ farol, espiral, barjeel, jaima, pabellon, hoguera, puesto, pilon, dhow, luces: lucesLejos }).forEach(([n, f]) => add(n, f())); add('dhow0', dhow(false)); add('focos', focos()); types[id.focos].shadow = false;   // (la torre es la que alumbra)
+  for (const k of [0, 1, 2]) add('camello' + k, camello(k));
   // yates con los salones encendidos y una línea de luz en la borda
   for (const L of [34, 48, 62]) { const G = superyacht(L), B = L * 0.175, y = L * 0.052 + 0.1; for (let k = 0; k < G.v; k++) if (G.c[k * 4] + G.c[k * 4 + 1] + G.c[k * 4 + 2] < 190 && G.m[k * 4 + 2] < 20) G.m[k * 4 + 1] = 8; for (const s of [-1, 1]) G.use(led('#6fd0ff', 0)).bar([-L * 0.44, y * 0.55, s * B * 0.47], [L * 0.16, y * 0.62, s * B * 0.5], 0.05, 3); G.use(M('#ffd9a0', { k: 'glow' })); for (let k = 0; k < 6; k++) G.cbox(-L * 0.4 + k * L * 0.05, y + 2.3, 0, 0.3, 0.08, B * 0.5); add('yate' + L + 'N', G); }
   for (const [k, L, y] of [['turismo', 4.5, 0.66], ['compacto', 3.9, 0.64], ['suv', 4.6, 0.82]]) add(k + 'N', faros(car(k), L, 0.5, y)); return cat;
