@@ -62,9 +62,10 @@ export class CameraRig {
     let kind = d.type;
     if (kind !== 'free') {
       if (car.state === 'garage' || car.out) kind = 'garage';
-      else if (car.inPit && car.pitPhase === 'stop' && !isBoard(kind)) kind = 'pit';
+      // la cámara del box ya está puesta cuando el coche llega: se ve entrar y clavarse, sin otro corte al pararse
+      else if (car.inPit && !isBoard(kind) && (car.pitPhase === 'stop' || car.pitPhase === 'in' && T.rel(car.s, T.pit.boxes[Math.max(0, TEAMS.indexOf(car.team))].s) < 36 && (d.first || this.index !== car.i || this.kind === 'pit' || this.age > 1.4))) kind = 'pit';
       else if (kind === 'heli' && race && (car.state === 'grid' || launch < (d.auto ? 0 : 3.1))) kind = 'grid';
-      else if (kind === 'track' && race && !d.holdCam && (car.state === 'grid' || launch >= 0 && launch < 1.75)) kind = 'front';
+      else if (kind === 'track' && race && !d.holdCam && (car.state === 'grid' || launch >= 0 && launch < (d.auto && d.reason === 'lights' ? 4.1 : 1.75))) kind = 'front';
       else if (kind === 'heli' && race && !d.lockFocus && (d.pack || launch < 10 && d.clockT == null)) kind = 'pack';
       else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
     }
@@ -470,18 +471,18 @@ export class CameraRig {
     if (low) return this.fixed(true, preferred);
     const bin = Math.floor(T.wrap(c.s) / d.BIN) % d.NB;
     const list = c.inPit ? d.trackCams : this.cache.get(bin) || [];
-    const toLine = T.ahead(c.s, 0), finish = d.wantLine && (toLine < 245 || toLine > T.L - 18);
+    const toLine = T.ahead(c.s, 0), finish = d.wantLine && (toLine < 345 || toLine > T.L - 18);
     let best = null, top = -Infinity;
     for (const cam of list) {
       if (cam === avoid || (cam.tag === 'boxes') !== !!c.inPit) continue;
       const a = T.rel(c.s, cam.s);
-      if (a < -8 || a > (d.aim ? 330 : 248)) continue;
+      if (a < -8 || a > (finish ? 370 : d.aim ? 330 : 248)) continue;
       const remain = c.inPit ? a + 15 : Math.min(a + .75 * Math.max(20, c.v), d.covLeft(cam, c.s));
       if (!finish && remain < Math.max(20, c.v * .83)) continue;
       const aim = d.aim && !c.inPit ? T.ahead(c.s, d.aim.s) : 0, at = aim > 0 && aim < 420 ? T.rel(d.aim.s, cam.s) : null;
       const plan = at != null && d.covers(cam, d.aim.s) ? 130 - 1.1 * Math.abs(at - 40) : 0;       // que vea la frenada, un poco más allá
       const score = plan + Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
-        - (!finish && !c.inPit && remain < 2.2 * Math.max(20, c.v) ? 70 : 0)      // un plano de un segundo no es un plano
+        - (!finish && !c.inPit && remain < 2.2 * Math.max(20, c.v) ? 170 : 0)      // un plano de un segundo no es un plano
         + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
         + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
       if (score <= top || !this.visible(cam, .73 * c.v) || !this.visible(cam, .2 * c.v)) continue;
@@ -497,7 +498,7 @@ export class CameraRig {
     if (d.holdCam && !low) { if (station !== d.holdCam) { station = d.trackCam = d.holdCam; station.pit = !!c.inPit; this.lastSide = station.side; this.safeMode = false; } }
     else if (station) {
       const a = T.rel(c.s, station.s);
-      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : d.wantLine && c.finished ? 1.35 : .75)) || a > 270 ||
+      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : d.wantLine ? 1.35 : .75)) || a > (d.wantLine ? 390 : 270) ||
         (c.inPit !== !!station.pit) || (this.check <= 0 && !this.visible(station, c.v * .16, low));
       if (this.check <= 0) this.check = .11;
       if (lost) {

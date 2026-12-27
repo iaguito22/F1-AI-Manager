@@ -70,7 +70,7 @@ export class RaceStories {
     for (const e of d.events) if (now < e.until && e.w >= 6 && !e.pit) out.push({ kind: 'incident', id: 'i' + e.car.i + '-' + Math.round(e.until), a: e.car, v: e.w + (e.big ? 6 : 0) + 3 * posW(e.car.pos) + this.mine(e.car), big: e.big });
     // llegadas: los tres primeros y, si nada mejor, los que van entrando
     for (const c of sim.cars) if (c.finished && now - c.finishT < (c.finishPos === 1 ? 6 : 3)) out.push({ kind: 'flag', id: 'f' + c.i, a: c, v: c.finishPos === 1 ? 45 : c.finishPos <= 3 ? 26 : 4 });
-    else if (!c.finished && this.running(c) && !c.inPit && sim.session.phase === 'flag') { const tl = T.ahead(c.s, 0); if (tl < 420) out.push({ kind: 'line', id: 'f' + c.i, a: c, v: 8 + 16 * posW(c.pos) }); }
+    else if (!c.finished && this.running(c) && !c.inPit && sim.session.phase === 'flag') { const tl = T.ahead(c.s, 0); if (tl < 335 && (tl > 130 || this.story?.id === 'f' + c.i)) out.push({ kind: 'line', id: 'f' + c.i, a: c, v: 8 + 16 * posW(c.pos) }); }
     // lo ya contado pierde interés un rato (mismo tren de coches una y otra vez)
     for (const s of out) { const t = this.told.get(s.id); if (t != null && s !== this.story && this.story?.id !== s.id && !['flag', 'line', 'incident'].includes(s.kind)) s.v -= Math.max(0, 5 - (now - t) / 14) * (s.kind === 'duel' ? 0.6 : 1); }
     if (d.lockFocus) return out.filter((s) => s.a === d.focus || s.b === d.focus);
