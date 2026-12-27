@@ -1,5 +1,5 @@
 /* Ventanas: garaje, pausa, resultados, aprendizaje, repetición, foto y multijugador. */
-#garage { position: absolute; zoom: var(--z); left: 50%; top: calc(var(--toph, 34px) + 16px); transform: translateX(-50%); width: min(1040px, calc(var(--vw) - 16px)); max-height: calc(var(--vh) - var(--toph, 34px) - 24px); overflow-y: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-lg); scrollbar-width: thin; user-select: none; z-index: 8; }
+#garage { position: absolute; zoom: var(--z); left: 50%; top: calc(var(--toph, 34px) + 16px); transform: translateX(-50%); width: min(1040px, calc(var(--vw) - 16px)); max-height: calc(var(--vh) - var(--toph, 34px) - var(--dockh) - 32px); overflow-y: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-lg); scrollbar-width: thin; user-select: none; z-index: 8; }
 #garage .gh { position: sticky; top: 0; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; min-height: 46px; background: var(--sheet); border-bottom: 1px solid var(--line); z-index: 2; }
 #garage .gh > b { font-size: 16px; font-weight: 700; }
 .gt, .gd, .rtabs { display: flex; gap: 2px; }

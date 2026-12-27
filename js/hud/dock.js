@@ -12,7 +12,7 @@ const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 export const tyre = (c) => `<span class="ty" style="--tc:${COMPOUNDS[c].color}" title="${COMPOUNDS[c].name}">${c}</span>`;
 const LEVERS = [
-  ['pace', 'Ritmo', [['save', 'Cuidar', '1,3 s más lento por vuelta y gasta la mitad de goma'], ['normal', 'Normal', 'Ritmo normal'], ['push', 'Atacar', '0,6 s más rápido por vuelta y gasta casi el triple de goma']]],
+  ['pace', 'Ritmo', [['save', 'Cuidar', '0,9 s más lento por vuelta y un 40 % menos de desgaste'], ['normal', 'Normal', 'Ritmo normal'], ['push', 'Atacar', '0,6 s más rápido por vuelta y un 30 % más de desgaste']]],
   ['ers', 'Motor', [['charge', 'Recargar', '0,6 s más lento por vuelta; recarga la batería'], ['normal', 'Normal', 'Batería estable'], ['boost', 'Ataque', '0,6 s más rápido por vuelta; vacía la batería en dos vueltas']]],
   ['fight', 'Pelea', [['calm', 'Prudente', 'No arriesga ni defiende'], ['normal', 'Normal', 'Según su carácter'], ['hard', 'Agresivo', 'Ataca y defiende más, con más riesgo de toque']]],
 ];

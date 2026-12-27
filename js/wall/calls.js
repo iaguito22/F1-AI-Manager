@@ -171,7 +171,7 @@ export class Calls {
     if (c.tyre.wear > 0.62 && left > 2 && !(toStop != null && toStop <= 2) && !m.stopNow && this.once(c, 'deg' + c.stint)) {
       const wl = M.wpl(c, c.tyre.c);
       return this.card(c, 'deg' + c.stint, 'Gomas', `Goma al ${pct(c.tyre.wear)} %: ~${Math.round(tyreLaps(c, wl))} vueltas antes de que caiga el agarre (quedan ${left}).`,
-        [this.stop(c, null, 'Box ya', salida), this.set(c, 'pace', 'save', 'Cuidar', '+1,3 s/v, media goma', 'Gestiona: levanta y deja correr.'), { l: 'Aguantar', s: 'a ver', reply: 'Aguanta, lo necesitamos.' }],
+        [this.stop(c, null, 'Box ya', salida), this.set(c, 'pace', 'save', 'Cuidar', '+0,9 s/v, 40 % menos goma', 'Gestiona: levanta y deja correr.'), { l: 'Aguantar', s: 'a ver', reply: 'Aguanta, lo necesitamos.' }],
         { tone: 'tyre', ttl: 20, voice: [['d', pick(['Las gomas se acaban.', 'Pierdo mucho detrás.'])]], valid: () => !c.inPit });
     }
     // el compañero, más rápido, detrás
