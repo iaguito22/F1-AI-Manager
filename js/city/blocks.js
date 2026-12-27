@@ -48,7 +48,7 @@ export function bakeModules(renderer) {
     p.needsUpdate = n.needsUpdate = true; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3); geos.push(geo);
   });
   renderer.setRenderTarget(keep.t); renderer.setClearColor(keep.c, keep.a); renderer.autoClear = keep.ac; renderer.shadowMap.enabled = keep.sh; rt.dispose(); rh.dispose(); mat.dispose();
-  const tex = D.map((d) => { const t = new THREE.DataArrayTexture(d, R, R, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; });
+  const tex = D.map((d) => { const t = new THREE.DataArrayTexture(d, R, R, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; });
   const rule = new Uint8Array(16 * 32); styleOf.forEach((s, k) => rule.set(s.rule, k * 16));
   const rt2 = new THREE.DataTexture(rule, 16, 32, THREE.RedIntegerFormat, THREE.UnsignedByteType); rt2.internalFormat = 'R8UI'; rt2.magFilter = rt2.minFilter = THREE.NearestFilter; rt2.unpackAlignment = 1; rt2.needsUpdate = true;
   const u = surfaces().u; u.uM0.value = tex[0]; u.uM1.value = tex[1]; u.uM2.value = tex[2]; u.uRule.value = rt2;
@@ -71,6 +71,7 @@ function ambient(H, out, m, md) {
   }
 }
 
+const CASC = 6;                                        // capas 6, 7 y 8: lo que solo ve la cámara de sombra de cada cascada
 // ---------------------------------------------------------------- conjunto de instancias que se rellena según la cámara
 // Trozos (edificios, tramos de calle) con esfera y alcance; cada tipo de pieza es una sola malla instanciada.
 export class DynSet {
@@ -81,10 +82,10 @@ export class DynSet {
   // items: Map tipo -> Float32Array de 20 números por pieza (matriz + aInst), o función que lo devuelve (perezosa)
   add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0 }; this.chunks.push(c); return c; }
   // centros de las cascadas de sombra fina y media (js/render/light.js)
-  focus(sun) { const a = sun.lights[0].target.position, b = sun.lights[1].target.position; this.hx = a.x; this.hz = a.z; this.nx = b.x; this.nz = b.z; }
+  focus(sun) { if (!this.sun) { this.sun = sun; sun.lights.forEach((l, i) => l.shadow.camera.layers.enable(CASC + i)); } const a = sun.lights[0].target.position, b = sun.lights[1].target.position; this.hx = a.x; this.hz = a.z; this.nx = b.x; this.nz = b.z; }
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 38;
+    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 22;
     for (const c of this.chunks) {
       const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = this.on.has(c);
       let want = false;
@@ -101,18 +102,22 @@ export class DynSet {
     for (const c of A0) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) ns[t] += a.length / 20; }
     for (const c of L) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) n[t] += a.length / 20; }
     this.types.forEach((ty, t) => {
-      let m = this.mesh[t]; if (!n[t]) { if (m) m.count = 0; return; }
+      let m = this.mesh[t]; if (!n[t]) { if (m) { m.visible = false; for (const w of m.userData.tw) w.visible = false; } return; }
       if (!m || m.userData.cap < n[t]) {
-        const cap = Math.max(128, Math.ceil(n[t] * 1.8) + 64); if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
+        const cap = Math.max(96, Math.ceil(n[t] * 1.6) + 32); if (m) { this.scene.remove(m, ...m.userData.tw); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
-        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true }; m.frustumCulled = false; m.raycast = () => {};
-        m.castShadow = ty.shadow !== false; m.receiveShadow = true; if (ty.depth) m.customDepthMaterial = ty.depth; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
-        m.onBeforeShadow = (_r, _o, _c, sc) => { const u = m.userData; u.n = m.count; m.count = sc.right < 40 ? u.n0 : sc.right < 150 ? u.ns : this.far ? u.n : 0; }; m.onAfterShadow = () => { m.count = m.userData.n; };
+        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true, tw: [] }; m.frustumCulled = false; m.raycast = () => {};
+        m.receiveShadow = true; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
+        // la sombra la dan gemelas con los mismos datos, una por cascada: si en ella no cae ninguna pieza, no cuesta nada
+        if (ty.shadow !== false) for (let i = 0; i < (this.far ? 3 : 2); i++) {
+          const w = new THREE.InstancedMesh(g, ty.mat, cap); w.instanceMatrix = m.instanceMatrix; w.castShadow = true; w.frustumCulled = false; w.raycast = () => {}; w.layers.set(CASC + i); w.userData = { noOcclude: true, dynamic: true, city: true };
+          if (ty.depth) w.customDepthMaterial = ty.depth; m.userData.tw.push(w); this.scene.add(w);
+        }
       }
       let o = 0; const A = m.instanceMatrix.array, B = m.geometry.attributes.aInst.array;
       for (const c of L) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20) { for (let j = 0; j < 16; j++) A[o * 16 + j] = a[k + j]; B[o * 4] = a[k + 16]; B[o * 4 + 1] = a[k + 17]; B[o * 4 + 2] = a[k + 18]; B[o * 4 + 3] = a[k + 19]; o++; } }
-      m.count = o; m.userData.ns = ns[t]; m.userData.n0 = n0[t]; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
+      m.count = o; m.visible = true; m.userData.tw.forEach((w, i) => { w.count = [n0[t], ns[t], o][i]; w.visible = w.count > 0; }); m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
       const at = m.geometry.attributes.aInst; at.clearUpdateRanges(); at.addUpdateRange(0, o * 4); at.needsUpdate = true;
     });
     this.onChange?.();
@@ -126,15 +131,15 @@ export const packItems = (map) => { const o = new Map(); for (const [t, l] of ma
 const FLAGS = 128;
 export class City {
   constructor(scene, renderer, { near = 95, cell = 620, night = 0 } = {}) {
-    this.scene = scene; this.cell = cell; this.n = 0; this.flats = new Map(); this.roofs = new Map(); this.night = night; this.tris = 0;
+    this.scene = scene; this.cell = cell; this.n = 0; this.flats = new Map(); this.roofs = new Map(); this.finos = new Map(); this.det = []; this.night = night; this.tris = 0;
     const b = bakeModules(renderer); this.modMat = cityMaterial('inst', { module: true });
-    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat, shadow: false })), { near, far: false });
+    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat })), { near, far: false });
     this.flag = new THREE.DataTexture(new Uint8Array(FLAGS * FLAGS), FLAGS, FLAGS, THREE.RedFormat, THREE.UnsignedByteType); this.flag.magFilter = this.flag.minFilter = THREE.NearestFilter; this.flag.unpackAlignment = 1; this.flag.needsUpdate = true;
     surfaces().u.uFlag.value = this.flag; paletteTexture();
     this.dyn.onChange = () => { const d = this.flag.image.data; d.fill(0); for (const c of this.dyn.on) d[c.bid] = 255; this.flag.needsUpdate = true; };
     this.nextId = 1;
   }
-  chunk(map, x, z, mk) { const k = Math.floor(x / this.cell) * 10007 + Math.floor(z / this.cell); let c = map.get(k); if (!c) map.set(k, c = mk()); return c; }
+  chunk(map, x, z, mk, cell = this.cell) { const k = Math.floor(x / cell) * 10007 + Math.floor(z / cell); let c = map.get(k); if (!c) map.set(k, c = mk()); return c; }
   // Edificio. poly: [[x, z]…] en sentido que deja el interior a la izquierda visto desde arriba con z hacia abajo (se corrige solo).
   // edges[k]: 1 fachada, 0 medianera vista, −1 no se dibuja. near: distancia a la que puede salir en detalle (0: nunca)
   add({ poly, y, floors, style = 'viejo', pal = 0, seed = 1, edges = null, roof = 'flat', near = 1, lit = 0.3, ground = true, side = 'ciega', roofPal = null, detail = true }) {
@@ -169,7 +174,7 @@ export class City {
   }
   // cubierta: azotea con pretil e instalaciones, o tejado a cuatro aguas con alero y chimeneas; cornisa del estilo
   roof({ poly, y, base, style, pal, seed, kind, cx, cz, lit, edges, detail }) {
-    const G = this.chunk(this.roofs, cx, cz, () => { const g = new Geo(); g.pal(0); return g; }), n = poly.length, r = (k) => (hu(k, 77, seed) % 1000) / 1000; G.pal(pal, seed, 0, lit);
+    const nG = () => { const g = new Geo(); g.pal(0); return g; }, G = this.chunk(this.roofs, cx, cz, nG, this.cell / 2), D = this.chunk(this.finos, cx, cz, nG, 155), n = poly.length, r = (k) => (hu(k, 77, seed) % 1000) / 1000; G.pal(pal, seed, 0, lit); D.pal(pal, seed, 0, lit);
     const off = (d) => poly.map((_, k) => { const a = poly[(k + n - 1) % n], b = poly[k], c = poly[(k + 1) % n], e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]], l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1, n1 = [-e1[1] / l1, e1[0] / l1], n2 = [-e2[1] / l2, e2[0] / l2], s = Math.max(0.35, 1 + n1[0] * n2[0] + n1[1] * n2[1]); return [b[0] + (n1[0] + n2[0]) / s * d, b[1] + (n1[1] + n2[1]) / s * d]; });
     const band = (A, ya, B, yb, m) => { G.use(m); for (let k = 0; k < n; k++) { const a = A[k], b = A[(k + 1) % n], c = B[(k + 1) % n], d = B[k]; G.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [c[0], yb, c[1]], [d[0], yb, d[1]]); } };
     const cap = (A, yy, m) => { G.use(m).poly(A.map(([x, z]) => [x, yy, z]), [0, 1, 0]); };
@@ -183,35 +188,42 @@ export class City {
       const L = w >= d, P = (k) => e[k % 4], mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], t = sh / Math.max(w, d), s = L ? 0 : 1;
       const m0 = mid(P(s), P(s + 3), 0.5), m1 = mid(P(s + 1), P(s + 2), 0.5), r0 = mid(m0, m1, t), r1 = mid(m0, m1, 1 - t), V = (p, yy) => [p[0], yy, p[1]];
       G.use(tile); G.quad(V(P(s), ey), V(P(s + 1), ey), V(r1, yr), V(r0, yr)); G.quad(V(P(s + 2), ey), V(P(s + 3), ey), V(r0, yr), V(r1, yr)); G.poly([V(P(s + 1), ey), V(P(s + 2), ey), V(r1, yr)]); G.poly([V(P(s + 3), ey), V(P(s), ey), V(r0, yr)]);
-      G.use(M('#b5673f', { r: 0.9 })).bar(V(r0, yr + 0.03), V(r1, yr + 0.03), 0.13, 6);
+      G.use(M('#b5673f', { r: 0.9 })).bar(V(r0, yr + 0.03), V(r1, yr + 0.03), 0.13, 4);
       if (!detail) return;
-      const ch = 1 + (hu(1, 3, seed) & 1); for (let k = 0; k < ch; k++) { const q = mid(r0, r1, 0.2 + 0.6 * r(k)), px = q[0] + (r(k + 5) - 0.5) * sh * 0.8, pz = q[1] + (r(k + 9) - 0.5) * sh * 0.8, hh = yr + 0.9; G.use(wall).cbox(px, ey, pz, 0.7, hh - ey, 0.5, 'FBLR'); G.use(trim).cbox(px, hh, pz, 0.86, 0.14, 0.66); G.use(M('#a5583a', { r: 0.9 })); for (const s2 of [-0.18, 0.18]) G.cyl(px + s2, hh + 0.14, pz, 0.1, hh + 0.5, 0.08, 6); }
+      const ch = 1 + (hu(1, 3, seed) & 1); for (let k = 0; k < ch; k++) { const q = mid(r0, r1, 0.2 + 0.6 * r(k)), px = q[0] + (r(k + 5) - 0.5) * sh * 0.8, pz = q[1] + (r(k + 9) - 0.5) * sh * 0.8, hh = yr + 0.9; G.use(wall).cbox(px, ey, pz, 0.7, hh - ey, 0.5, 'FBLR'); G.use(trim).cbox(px, hh, pz, 0.86, 0.14, 0.66); D.use(M('#a5583a', { r: 0.9 })); for (const s2 of [-0.18, 0.18]) D.cyl(px + s2, hh + 0.14, pz, 0.1, hh + 0.5, 0.08, 6); }
       return;
     }
     const ph = 0.55 + r(3) * 0.6, i0 = off(style.cornice ? -0.05 : 0), i1 = off(style.cornice ? -0.3 : -0.25), rm = [M('#b9b2a6', { l: 'gravel', r: 0.95 }), M('#a8623f', { l: 'pavers', r: 0.9 }), M('#c8c6c0', { l: 'smooth', r: 0.9 }), M('#77736c', { l: 'gravel', r: 0.95 })][hu(4, 4, seed) & 3];
     if (style.cornice) band(c0, y1, i0, y1, trim); band(i0, y1, i0, y1 + ph, wall); band(i0, y1 + ph, i1, y1 + ph, trim); band(i1, y1 + ph, i1, y1, wall); cap(i1, y1 + 0.02, rm);
     // instalaciones: castillete de escalera, máquinas, depósitos, antenas, placas y terrazas con sombrilla
     const ax = [poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]], la = Math.hypot(...ax), yaw = Math.atan2(-ax[1], ax[0]); let mn = 1e9; for (let k = 0; k < n; k++) { const a = poly[k], b = poly[(k + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); mn = Math.min(mn, Math.abs((cx - a[0]) * (b[1] - a[1]) - (cz - a[1]) * (b[0] - a[0])) / (l || 1)); }
-    if (mn < 3 || !detail) return; const q = mn - 1.6, wide = Math.min(la / 2 - 1.6, q * 2.2), yy = y1 + 0.02; G.at(cx, yy, cz, yaw);
-    G.use(wall).cbox((r(11) - 0.5) * wide, 0, -q * 0.35, 3.2, 2.5, 2.6, 'FBLRU'); const sx = (r(11) - 0.5) * wide; G.use(M('#5c4a3c', { r: 0.7 })).box(sx - 0.45, 0, -q * 0.35 + 1.3, sx + 0.45, 2.05, -q * 0.35 + 1.33, 'F'); G.use(trim).cbox(sx, 2.5, -q * 0.35, 3.5, 0.14, 2.9);
-    const nA = 1 + Math.floor(r(12) * 4); for (let k = 0; k < nA; k++) { const x = (r(20 + k) - 0.5) * 2 * wide, z = (r(30 + k) - 0.3) * q; if (Math.abs(x - sx) < 2.4 && z < 0.6) continue; G.use(M('#c4c7c7', { r: 0.5, m: 0.4 })).cbox(x, 0.25, z, 1.5, 1.0, 0.9); G.use(M('#2b2d2e', { r: 0.7 })).cyl(x, 1.25, z, 0.33, 1.3, 0.33, 10); G.use(M('#6d7072')).cbox(x, 0, z, 1.3, 0.25, 0.7, 'FBLR'); }
-    if (r(13) < 0.35) { const x = -sx * 0.8, z = q * 0.4; G.use(M('#d6d2c8', { r: 0.8 })).cyl(x, 0.6, z, 0.95, 2.4, 0.95, 12); G.use(M('#55585a')).cbox(x, 0, z, 1.3, 0.6, 1.3, 'FBLR'); }
+    if (mn < 3 || !detail) return; const q = mn - 1.6, wide = Math.min(la / 2 - 1.6, q * 2.2), yy = y1 + 0.02; G.at(cx, yy, cz, yaw); D.at(cx, yy, cz, yaw);
+    G.use(wall).cbox((r(11) - 0.5) * wide, 0, -q * 0.35, 3.2, 2.5, 2.6, 'FBLRU'); const sx = (r(11) - 0.5) * wide; D.use(M('#5c4a3c', { r: 0.7 })).box(sx - 0.45, 0, -q * 0.35 + 1.3, sx + 0.45, 2.05, -q * 0.35 + 1.33, 'F'); G.use(trim).cbox(sx, 2.5, -q * 0.35, 3.5, 0.14, 2.9);
+    const nA = 1 + Math.floor(r(12) * 4); for (let k = 0; k < nA; k++) { const x = (r(20 + k) - 0.5) * 2 * wide, z = (r(30 + k) - 0.3) * q; if (Math.abs(x - sx) < 2.4 && z < 0.6) continue; G.use(M('#c4c7c7', { r: 0.5, m: 0.4 })).cbox(x, 0.25, z, 1.5, 1.0, 0.9); D.use(M('#2b2d2e', { r: 0.7 })).cyl(x, 1.25, z, 0.33, 1.3, 0.33, 10); D.use(M('#6d7072')).cbox(x, 0, z, 1.3, 0.25, 0.7, 'FBLR'); }
+    if (r(13) < 0.35) { const x = -sx * 0.8, z = q * 0.4; G.use(M('#d6d2c8', { r: 0.8 })).cyl(x, 0.6, z, 0.95, 2.4, 0.95, 9); D.use(M('#55585a')).cbox(x, 0, z, 1.3, 0.6, 1.3, 'FBLR'); }
     if (r(14) < 0.3) for (let k = 0; k < 3; k++) { const x = -wide * 0.5 + k * 2.2, z = q * 0.55; G.use(M('#1a2740', { r: 0.12, m: 0.5 })).quad([x - 0.95, 0.25, z + 0.6], [x + 0.95, 0.25, z + 0.6], [x + 0.95, 1.05, z - 0.6], [x - 0.95, 1.05, z - 0.6]); G.use(M('#9a9da0')).box(x - 0.95, 0, z - 0.62, x + 0.95, 1.03, z - 0.6, 'FB'); }
-    if (r(15) < 0.5) { const x = sx + 0.8, z = -q * 0.35; G.use(M('#8d9092', { r: 0.4, m: 0.6 })).bar([x, 2.5, z], [x, 5.4 + r(16) * 2, z], 0.03); for (let k = 0; k < 5; k++) G.bar([x - 0.5 + k * 0.05, 4.2 + k * 0.22, z], [x + 0.5 - k * 0.05, 4.2 + k * 0.22, z], 0.014); }
-    if (r(17) < 0.22) for (let k = 0; k < 2; k++) { const x = wide * (0.35 - k * 0.7), z = q * 0.5; G.use(M('#ece4d2', { r: 0.9 })).cyl(x, 2.0, z, 1.35, 2.55, 0.04, 8, false); G.use(M('#7b5b3c')).bar([x, 0, z], [x, 2.55, z], 0.03); G.cbox(x, 0.7, z, 0.9, 0.05, 0.9); }
-    G.reset();
+    if (r(15) < 0.5) { const x = sx + 0.8, z = -q * 0.35; D.use(M('#8d9092', { r: 0.4, m: 0.6 })).bar([x, 2.5, z], [x, 5.4 + r(16) * 2, z], 0.03); for (let k = 0; k < 5; k++) D.bar([x - 0.5 + k * 0.05, 4.2 + k * 0.22, z], [x + 0.5 - k * 0.05, 4.2 + k * 0.22, z], 0.014); }
+    if (r(17) < 0.22) for (let k = 0; k < 2; k++) { const x = wide * (0.35 - k * 0.7), z = q * 0.5; G.use(M('#ece4d2', { r: 0.9 })).cyl(x, 2.0, z, 1.35, 2.55, 0.04, 8, false); D.use(M('#7b5b3c')).bar([x, 0, z], [x, 2.55, z], 0.03); D.cbox(x, 0.7, z, 0.9, 0.05, 0.9); }
+    G.reset(); D.reset();
   }
-  finish() {
+  // orilla(x, z): si lo que hay ahí se ve reflejado en el agua
+  finish(orilla = () => true) {
     const fm = cityMaterial('flat'), rm = cityMaterial('static'); this.fm = fm; this.rm = rm;
     for (const F of this.flats.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(F.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(F.n), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(F.u), 2));
       g.setAttribute('aFac', new THREE.BufferAttribute(new Uint8Array(F.f), 4)); g.setAttribute('aInst', new THREE.BufferAttribute(new Float32Array(F.a), 4)); g.setIndex(F.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(F.i), 1) : new THREE.BufferAttribute(new Uint16Array(F.i), 1));
       const m = new THREE.Mesh(g, fm); m.userData.dynamic = true; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m);
     }
-    for (const G of this.roofs.values()) { if (!G.v) continue; const m = new THREE.Mesh(G.build(), rm); m.userData.dynamic = true; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m); this.tris += G.i.length / 3; }
+    const mk = (G) => { const m = new THREE.Mesh(G.build(), rm); m.userData.dynamic = m.userData.noOcclude = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.raycast = () => {}; this.scene.add(m); this.tris += G.tri; return m; };
+    // la sombra de los tejados, solo en las dos cascadas cercanas (los muros ya la dan entera de lejos)
+    for (const G of this.roofs.values()) if (G.v) { const m = mk(G), w = new THREE.Mesh(m.geometry, rm); m.geometry.computeBoundingSphere(); const bs = m.geometry.boundingSphere.center; if (orilla(bs.x, bs.z)) m.layers.enable(REFL); w.castShadow = true; w.layers.set(CASC); w.layers.enable(CASC + 1); w.userData.dynamic = w.userData.noOcclude = true; w.matrixAutoUpdate = false; w.raycast = () => {}; this.scene.add(w); }
+    for (const G of this.finos.values()) if (G.v) { const m = mk(G); m.geometry.computeBoundingSphere(); this.det.push(m); } this.finos.clear();
     this.flats.clear(); this.roofs.clear(); return this;
   }
-  update(camera, k = 1) { this.dyn.update(camera, k); }
+  update(camera, k = 1) {
+    this.dyn.update(camera, k); const z = Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.577) / k;
+    for (const m of this.det) { const b = m.geometry.boundingSphere; m.visible = (b.center.distanceTo(camera.position) - b.radius) * z < 260; }
+  }
 }
 
 // reparte piezas sueltas en trozos de `cell` metros dentro de un DynSet
