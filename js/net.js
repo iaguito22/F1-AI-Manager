@@ -161,7 +161,7 @@ export function lobby(ui, { role, name, addr, retry }) {
     }
 
     function netHTML() {
-      const lan = state.ips?.length ? state.ips.map((ip) => `<b>http://${esc(ip)}:${state.port}</b>`).join(' · ') : `<b>${esc(location.host)}</b>`;
+      const lan = state.ips?.length ? state.ips.map((ip) => `<b>http://${esc(ip)}:${state.port}</b>`).join('<br>') : `<b>${esc(location.host)}</b>`;
       const pct = tun.size ? ` ${Math.round((tun.got / tun.size) * 100)} %` : '';
       const online = tun.state === 'on' && tun.url ? `<b class="mpLink">${esc(tun.url)}</b><button class="btn ghost mpCopy">Copiar enlace</button>`
         : tun.state === 'downloading' ? `<span>Descargando el conector de Cloudflare (solo la primera vez)…${pct}</span>`

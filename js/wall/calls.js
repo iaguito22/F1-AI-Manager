@@ -37,8 +37,8 @@ export class Calls {
       for (const m of M.cars) {
         if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap <= 1) continue;
         const R = rejoin(sim, m);
-        this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
-          [this.stop(m, null, 'Box ahora', R ? `sale P${R.pos}` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag !== 'GREEN' && !m.inPit });
+        this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías ${R.pos}.º` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+          [this.stop(m, null, 'Box ahora', R ? `sale ${R.pos}.º` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag !== 'GREEN' && !m.inPit });
       }
       return;
     }
@@ -47,7 +47,7 @@ export class Calls {
       for (const m of M.cars) {
         if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap < 1) continue;
         const { ah, bh } = M.around(m);
-        this.card(m, 'restart' + m.lap, 'Relanzamiento', `El coche de seguridad entra. ${m.code} reanuda P${M.posOf(m)}${ah ? `, detrás de ${ah.code}` : ', en cabeza'}${bh && !bh.retired ? ` y con ${bh.code} pegado` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+        this.card(m, 'restart' + m.lap, 'Relanzamiento', `El coche de seguridad entra. ${m.code} reanuda ${M.posOf(m)}.º${ah ? `, detrás de ${ah.code}` : ', en cabeza'}${bh && !bh.retired ? ` y con ${bh.code} pegado` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
           [{ l: 'A por ellos', s: 'motor, goma y riesgo', op: ['restart', m.i, 'attack'], reply: 'Relanzamiento a fondo. Aprovecha el rebufo.', kind: 'go' },
             { l: 'Sin riesgos', s: 'no perder lo ganado', op: ['restart', m.i, 'safe'], reply: 'Sin líos en el relanzamiento.', kind: 'calm' },
             { l: 'Como él vea', s: 'sin órdenes' }], { urgent: true, ttl: 20, tone: 'vsc', valid: () => sim.flag === 'SC' && !m.inPit });
@@ -60,7 +60,7 @@ export class Calls {
         if (m.retired || m.finished || COMPOUNDS[m.tyre.c].wet) continue;
         const txt = `${e.what === 'rainStart' ? 'Empieza a llover' : 'Llueve más'} (${rainWord(W.target)}). ¿Aguantas con lisos o paras ya?`;
         if (m.state === 'garage') this.card(m, 'rainG' + Math.floor(sim.t / 60), 'Lluvia', txt, [{ l: 'Intermedios', s: 'para salir', op: ['next', m.i, { c: 'I', fresh: true }] }, { l: 'Lluvia extrema', s: 'para salir', op: ['next', m.i, { c: 'W', fresh: true }] }, { l: 'Esperar', s: 'en el garaje' }], { urgent: true, tone: 'rain' });
-        else if (race) { const R = rejoin(sim, m); this.card(m, 'rain' + e.what + m.lap, 'Lluvia', txt, [this.stop(m, 'I', 'Intermedios', R ? `sale P${R.pos}` : 'box ya'), this.stop(m, 'W', 'Lluvia', 'box ya'), { l: 'Aguantar', s: 'con lisos', reply: 'Seguimos con lisos. Dinos cómo está.' }], { urgent: true, ttl: 24, tone: 'rain', voice: [['d', 'Está empezando a llover.']] }); }
+        else if (race) { const R = rejoin(sim, m); this.card(m, 'rain' + e.what + m.lap, 'Lluvia', txt, [this.stop(m, 'I', 'Intermedios', R ? `sale ${R.pos}.º` : 'box ya'), this.stop(m, 'W', 'Lluvia', 'box ya'), { l: 'Aguantar', s: 'con lisos', reply: 'Seguimos con lisos. Dinos cómo está.' }], { urgent: true, ttl: 24, tone: 'rain', voice: [['d', 'Está empezando a llover.']] }); }
         else this.card(m, 'rain' + Math.floor(sim.t / 60), 'Lluvia', txt, [{ l: 'Box ya', op: ['boxNow', m.i], reply: 'Box, box.' }, { l: 'Seguir', s: 'en pista' }], { urgent: true, tone: 'rain' });
       }
       return;
@@ -82,7 +82,7 @@ export class Calls {
         if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap < 3) continue;
         const { ah, bh } = M.around(m);
         if (!((c === ah && sim.gapTo(m, c) < 3) || (c === bh && sim.gapTo(c, m) < 3))) continue;
-        const behind = c === bh, R = rejoin(sim, m), sm = `sale P${R?.pos ?? m.pos}`;
+        const behind = c === bh, R = rejoin(sim, m), sm = `sale ${R?.pos ?? m.pos}.º`;
         this.card(m, 'rival' + c.code + m.lap, behind ? 'Undercut en marcha' : 'Rival en boxes',
           behind ? `${c.code} para detrás de ${m.code} y saldrá con goma nueva. Puede pasarte si no cubres.` : `${c.code} para delante de ${m.code}. Con goma nueva rueda fuerte: o entras ya, o le sacas tiempo fuera.`,
           [this.stop(m, null, behind ? 'Cubrir: box' : 'Undercut: box', sm), this.set(m, 'pace', 'push', 'Overcut', 'apretar y alargar', 'Nos quedamos fuera. Vueltas de clasificación: empuja.'), { l: 'Ignorar', s: 'sin cambios' }],
@@ -104,7 +104,7 @@ export class Calls {
     const M = this.M;
     for (const c of M.cars) {
       if (!this.once(c, 'salida')) continue;
-      this.card(c, 'salida', 'La salida', `${c.drv.first} sale P${c.gridPos} con el ${nm(c.tyre.c)}. ¿Cómo lo quieres en las primeras curvas?`, [
+      this.card(c, 'salida', 'La salida', `${c.drv.first} sale ${c.gridPos}.º con el ${nm(c.tyre.c)}. ¿Cómo lo quieres en las primeras curvas?`, [
         { l: 'A saco', s: 'gana sitios, más riesgo', op: ['start', c.i, 'attack'], reply: 'Salida a por todas.', kind: 'go' },
         { l: 'Limpia', s: 'sin toques', op: ['start', c.i, 'clean'], reply: 'Cabeza fría hasta la segunda vuelta.', kind: 'calm' },
         { l: 'Como él vea', s: 'sin órdenes' }], { urgent: true, ttl: 1e5, tone: 'start', valid: () => M.onGrid() });
@@ -119,7 +119,7 @@ export class Calls {
     const pA = c.mgAcar === ah ? c.mgA : null, pB = c.mgBcar === bh ? c.mgB : null; c.mgA = gA; c.mgB = gB; c.mgAcar = ah; c.mgBcar = bh;
     const sts = c.strategy.stints, st = sts[c.stint], slick = !COMPOUNDS[c.tyre.c].wet;
     const toStop = c.stint < sts.length - 1 ? st.to - c.lap : null, R = rejoin(sim, c);
-    const salida = R ? (R.traffic ? `sale P${R.pos} en tráfico` : `sale P${R.pos}`) : '';
+    const salida = R ? (R.traffic ? `sale ${R.pos}.º en tráfico` : `sale ${R.pos}.º`) : '';
     // reglamento: en seco, dos compuestos o descalificado. Se avisa con margen y, en la última oportunidad, el ingeniero
     // lo mete en boxes por su cuenta (nadie pierde una carrera por despiste; cancelarlo es cosa suya)
     if (owesCompound(c) && !m.stopNow && !sim.autoMgr && (left === 3 || left === 2) && this.once(c, 'regla' + left)) {
@@ -182,7 +182,7 @@ export class Calls {
     }
     const last = left >= 2 && left <= 4;
     if (last && c.pos <= 14 && ((gA != null && gA < 3) || (gB != null && gB < 3)) && this.once(c, 'end')) {
-      return this.card(c, 'end', 'Recta final', `Quedan ${left} vueltas en P${c.pos}${gA != null && gA < 3 ? `, ${ah.code} a ${nf(gA)} s` : ''}${gB != null && gB < 3 ? `, ${bh.code} a ${nf(gB)} s detrás` : ''}.`,
+      return this.card(c, 'end', 'Recta final', `Quedan ${left} vueltas y va ${c.pos}.º${gA != null && gA < 3 ? `, ${ah.code} a ${nf(gA)} s` : ''}${gB != null && gB < 3 ? `, ${bh.code} a ${nf(gB)} s detrás` : ''}.`,
         [{ l: 'Todo o nada', s: 'ataque, batería, agresivo', op: ['all', c.i], reply: 'Sin guardar nada. ¡A por todas!', kind: 'go' }, { l: 'Traer el coche', s: 'cuidar y no arriesgar', op: ['bring', c.i], reply: 'Trae el coche a casa.', kind: 'calm' }, { l: 'Como vas', s: 'sin cambios' }], { tone: 'end', ttl: 22 });
     }
     if (!this.free(c)) return;

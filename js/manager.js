@@ -35,7 +35,7 @@ const prog = (n) => {
   const l = n.kind === 'free' ? 'hasta que diga' : n.kind === 'quali' ? `${laps} ${laps === 1 ? 'lanzada' : 'lanzadas'}` : `tanda de ${laps} vueltas`;
   return { kind: n.kind === 'free' ? 'long' : n.kind, laps, fuel, l };
 };
-const TRIMS = [[-1, 'Poca'], [-0.5, '·'], [0, 'Media'], [0.5, '·'], [1, 'Mucha']];
+const TRIMS = [[-1, 'Poca'], [-0.5, 'Media −'], [0, 'Media'], [0.5, 'Media +'], [1, 'Mucha']];
 const SUSPS = [[-1, 'Blanda'], [0, 'Media'], [1, 'Dura']];
 const TRIM_N = { '-1': 'Poca', '-0.5': 'Media−', 0: 'Media', 0.5: 'Media+', 1: 'Mucha' };
 const SUSP_N = { '-1': 'Blanda', 0: 'Media', 1: 'Dura' };
@@ -278,7 +278,7 @@ export class Manager {
   release() {
     this.toggleGarage(false);
     for (const c of this.cars) c.mgr.plan0 = c.strategy.stints.map((x) => ({ ...x }));
-    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
+    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()}, ${c.strategy.stints.map((x) => x.c).join('-')}`);
   }
 
   // respuestas de los avisos: operaciones con nombre (no funciones) para poder mandarlas por la red
@@ -422,7 +422,7 @@ export class Manager {
     const P = this.plan(car); this.fixPlan(car, P);
     // en la parrilla, la goma de salida se monta ya
     if (P.live && this.onGrid() && car.tyre.c !== P.st[0].c) { car.tyre = { c: P.st[0].c, wear: 0, temp: 0.75, age: 0, used: new Set([P.st[0].c]) }; this.sim.rebuildProfile(car); }
-    if (P.live && !this.onGrid()) this.note(car, `${what} · ${P.st.slice(car.stint).map((x, k) => (k ? `V${x.from} ` : '') + x.c).join(' → ')}`);
+    if (P.live && !this.onGrid()) this.note(car, `${what}, ${P.st.slice(car.stint).map((x, k) => (k ? `V${x.from} ` : '') + x.c).join(' → ')}`);
   }
   setCompound(car, k, c) { const P = this.plan(car); if (!P.st[k] || !this.canComp(car, P, k)) return; P.st[k].c = c; this.afterEdit(car, 'Cambia goma'); }
   addStop(car) {
@@ -636,7 +636,7 @@ export class Manager {
         const p = cls.indexOf(m) + 1;
         if (!m.out && m.state === 'garage' && (p > cut - 2 || !isFinite(m.best)) && !this.calls.seen.has('qcut' + m.code + ss.id)) {
           this.calls.seen.set('qcut' + m.code + ss.id, true);
-          this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} P${p}${p > cut ? ', fuera del corte' : ', al límite del corte'} (P${cut}). Quedan ${Math.ceil(left / 60)} min.`,
+          this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} va ${p}.º${p > cut ? ', fuera del corte' : ', al límite del corte'} (${cut}.º). Quedan ${Math.ceil(left / 60)} min.`,
             [{ l: 'Salir ya', s: 'blandos nuevos', op: ['qout', m.i], kind: 'go' }, { l: 'Quedarse', s: 'en el garaje' }], { ttl: 25, urgent: true, valid: () => m.state === 'garage' });
         }
       }
@@ -730,12 +730,12 @@ export class Manager {
       ${P.live && !this.onGrid() && !c.inPit && !c.retired && !c.finished ? `<div class="sg"><span class="k">Ahora</span>${this.stopBtn(c)}</div>` : ''}
     </div>`;
     const info = `<div class="sinfo">
-      <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'} · ${st.map((x) => x.c).join(' → ')}</span>
+      <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'}, ${st.map((x) => x.c).join(' → ')}</span>
       <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > 0.72 ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
       <span>${sug ? (Math.abs(diff) < 0.3 ? '<b>Igual que el sugerido</b>' : `<b class="${diff > 3 ? 'warn' : ''}">≈ ${diff > 0 ? '+' : '−'}${nf(Math.abs(diff))} s</b> frente al sugerido (${sug.st.map((x) => x.c).join('-')})`) : ''}</span>
       ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
-    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last} · antes de la salida` : `Plan de carrera de ${c.drv.last} · vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last} · ${N} vueltas`;
+    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last}, antes de la salida` : `Plan de carrera de ${c.drv.last}, vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last}, ${N} vueltas`;
     const note = P.live ? (this.onGrid() ? 'Arrastra una parada para moverla. Sale con la goma de la primera tanda.' : 'Arrastra una parada para moverla. El coche solo entra cuando se lo pides. Línea continua, desgaste real; discontinua, previsto.')
       : 'Se usará en la carrera. El desgaste sale de las vueltas que haga tu equipo.';
     return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.plansHTML(c, P, N, cur)}${this.aroundHTML(c, N)}${this.onGrid() ? this.startBtn() : ''}`;
@@ -830,7 +830,7 @@ export class Manager {
     for (const c of TYRES) {
       const L = laps.filter((l) => l.c === c); if (!L.length) continue;
       const col = COMPOUNDS[c].color;
-      for (const l of L) svg += `<circle cx="${X(l.w0).toFixed(1)}" cy="${Y(l.tf).toFixed(1)}" r="4" fill="${l.s === 'RACE' ? 'none' : col}" stroke="${col}" stroke-width="1.6" opacity="0.9"><title>${l.car.code} ${l.s} V${l.lap} · ${fmt(l.t)} (${fmt(l.tf)} corregido) · ${Math.round(l.w0 * 100)} %</title></circle>`;
+      for (const l of L) svg += `<circle cx="${X(l.w0).toFixed(1)}" cy="${Y(l.tf).toFixed(1)}" r="4" fill="${l.s === 'RACE' ? 'none' : col}" stroke="${col}" stroke-width="1.6" opacity="0.9"><title>${l.car.code} ${l.s} V${l.lap}, ${fmt(l.t)} (${fmt(l.tf)} corregido), ${Math.round(l.w0 * 100)} %</title></circle>`;
       // recta por mínimos cuadrados (tiempo frente a desgaste)
       let sl = NaN;
       if (L.length >= 3) {
@@ -863,7 +863,7 @@ export class Manager {
       <div class="row seg mini">${[['all', 'Todas las vueltas'], ['test', 'Solo consistentes']].map(([v, l]) => `<button data-a="pt" data-v="${v}" class="${this.pt === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>`;
     if (!laps.length) return ctl + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro.</p>`;
     const key = (l) => ({ setup: `${l.trim}|${l.susp}`, c: l.c, pace: l.pace, ers: l.ers, all: `${l.c}|${l.trim}|${l.susp}|${l.pace}|${l.ers}` }[this.pg]);
-    const name = (l) => ({ setup: `Alerón ${TRIM_N[l.trim].toLowerCase()} · susp. ${SUSP_N[l.susp].toLowerCase()}`, c: `${tyre(l.c)} ${COMPOUNDS[l.c].name}`, pace: PACE_N[l.pace], ers: ERS_N[l.ers], all: `${tyre(l.c)} ${TRIM_N[l.trim]}/${SUSP_N[l.susp]} · ${PACE_N[l.pace]} · ${ERS_N[l.ers]}` }[this.pg]);
+    const name = (l) => ({ setup: `Alerón ${TRIM_N[l.trim].toLowerCase()}, susp. ${SUSP_N[l.susp].toLowerCase()}`, c: `${tyre(l.c)} ${COMPOUNDS[l.c].name}`, pace: PACE_N[l.pace], ers: ERS_N[l.ers], all: `${tyre(l.c)} ${TRIM_N[l.trim]}/${SUSP_N[l.susp]}, ${PACE_N[l.pace]}, ${ERS_N[l.ers]}` }[this.pg]);
     const plain = (l) => name(l).replace(/<[^>]+>/g, '').replace(/^\s*[SMHIW]\s+/, '').trim();
     let html = ctl;
     for (const car of this.cars) {
@@ -885,7 +885,7 @@ export class Manager {
         <p class="verd">${verdict}</p>
         <div class="crow axis"><div class="cl"></div><div class="ct">${ticks.join('')}</div><div class="cd"></div></div>
         ${rows.map((r, i) => `<div class="crow ${i === 0 ? 'best' : ''}"><div class="cl"><b>${r.n}</b><small>${r.cnt} ${r.cnt === 1 ? 'vuelta' : 'vueltas'}${isFinite(r.wear) ? `, desgaste ${nf(r.wear * 100)} %/v` : ''}</small></div>
-          <div class="ct">${r.v.map((l) => `<i class="dot" style="left:${X(l.tf)}%" title="${l.s} V${l.lap} · ${fmt(l.tf)}"></i>`).join('')}<i class="avg" style="left:${X(r.top)}%" title="Media de sus 3 mejores: ${fmt(r.top)}"></i></div>
+          <div class="ct">${r.v.map((l) => `<i class="dot" style="left:${X(l.tf)}%" title="${l.s} V${l.lap}, ${fmt(l.tf)}"></i>`).join('')}<i class="avg" style="left:${X(r.top)}%" title="Media de sus 3 mejores: ${fmt(r.top)}"></i></div>
           <div class="cd">${i === 0 ? '<b>Mejor</b>' : `+${nf(r.top - ref, 2)} s`}<small>${fmt(r.top)}</small></div></div>`).join('')}
       </div>`;
     }
@@ -951,7 +951,7 @@ export class Manager {
       return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.retired ? 'Abandono' : `${p}.º`}</span><span class="k">salía ${c.gridPos}.º, ${pts(c)} puntos</span></div>
         <div class="srow"><span class="k">Plan inicial</span>${bar(M.plan0 || [])}</div><div class="srow"><span class="k">Lo que hizo</span>${bar(real)}</div>
         <div class="sst"><span>Paradas <b>${M.stopsLog.length}</b>${M.stopsLog.length ? ` (${M.stopsLog.map((s) => `V${s.lap} ${s.from}→${s.c} ${nf(s.time)} s`).join(', ')})` : ''}</span><span>En boxes <b>${nf(pitT)} s</b></span>
-          <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando · <b>${pc('normal')} %</b> normal · <b>${pc('save')} %</b> cuidando</span></div>
+          <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando, <b>${pc('normal')} %</b> normal, <b>${pc('save')} %</b> cuidando</span></div>
         <ul class="dec">${dec || '<li class="none">Ninguna decisión cambió su carrera.</li>'}</ul></div>`;
     }).join('');
     return `<div class="mgrSum"><div class="sumh"><b>${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos, ${myRank}.º de ${ranking.length} equipos en esta carrera</span></div>

@@ -157,7 +157,7 @@ export class Dock {
     const M = this.M, sim = M.sim;
     if (!M.race()) {
       const last = c.laps?.length ? c.laps[c.laps.length - 1] : NaN;
-      return `<div class="gaps"><span>Mejor <b>${fmt(c.best)}</b></span><span>Última <b>${fmt(last)}</b></span><span>${c.laps.length} vueltas</span></div>`;
+      return `<div class="gaps"><span>Mejor <b>${fmt(c.best)}</b></span><span>Última <b>${fmt(last)}</b></span><span>${c.laps.length} ${c.laps.length === 1 ? 'vuelta' : 'vueltas'}</span></div>`;
     }
     if (M.onGrid()) return `<div class="gaps"><span>Sale <b>${c.gridPos}.º</b></span><span>${c.strategy.stints.map((s) => s.c).join(' → ')}</span><span class="pl">${c.strategy.stints.length - 1} ${c.strategy.stints.length === 2 ? 'parada' : 'paradas'}</span></div>`;
     const { ah, bh } = M.around(c);
@@ -191,7 +191,7 @@ export class Dock {
     if (c.inPit) return '';
     const back = m.boxReq || c.lapKind === 'in';
     const nextK = m.nextLap || (c.lapKind === 'push' && c.run?.kind === 'quali' && c.run?.cool !== false ? 'cool' : 'push');
-    const prog = c.run?.laps ? `lanzadas ${c.pushN || 0}/${c.run.laps}` : `${c.pushN || 0} vueltas`;
+    const prog = c.run?.laps ? `lanzadas ${c.pushN || 0}/${c.run.laps}` : `${c.pushN || 0} ${c.pushN === 1 ? 'vuelta' : 'vueltas'}`;
     return `<div class="action"><button data-a="box" data-i="${c.i}" class="box ${back ? 'on' : ''}"><b>${back ? 'Vuelve a boxes' : 'Box esta vuelta'}</b><small>${back ? (m.boxReq ? 'pulsa para cancelar' : 'fin del programa') : prog}</small>${kbd('B')}</button>
       ${back ? '' : `<div class="seg nl">${[['push', 'Lanzada'], ['cool', 'Enfriar']].map(([v, l]) => `<button data-a="nextlap" data-v="${v}" data-i="${c.i}" class="${nextK === v ? 'on' : ''}">${l}</button>`).join('')}</div>`}</div>`;
   }

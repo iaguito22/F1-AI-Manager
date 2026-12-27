@@ -219,13 +219,13 @@ export class UI {
       if (car.finished && !car.retired) cls += ' fin';
       const up = race && car.gridPos && car.pos < car.gridPos && !car.retired ? '<span class="up">▲</span>' : '';
       // (sin tiempo en libres o clasificación no tiene posición: antes se numeraban todos en el orden de la lista)
-      html += `<li data-i="${car.i}" class="${cls}"><span class="p">${race || isFinite(car.best) ? p + 1 : '–'}</span><span class="bar" style="background:${car.team.c1}"></span><span class="code">${car.code}</span><span class="gap ${gapCls}">${gap}</span><span class="ll ${llCls}" title="Última vuelta">${car.lastLap > 0 ? fmtLap(car.lastLap) : ''}</span><span class="t">${car.state === 'garage' ? '' : `${tyreHTML(car.tyre.c, car.tyre.age)}${car.tyre.age}`}</span>${up}${car.finished && !car.retired ? '<span class="chq" title="Ha cruzado la meta"></span>' : ''}</li>`;
+      html += `<li data-i="${car.i}" class="${cls}"><span class="p">${race || isFinite(car.best) ? p + 1 : '–'}</span><span class="bar" style="background:${teamColor(car.team)}"></span><span class="code">${car.code}</span><span class="gap ${gapCls}">${gap}</span><span class="ll ${llCls}" title="Última vuelta">${car.lastLap > 0 ? fmtLap(car.lastLap) : ''}</span><span class="t">${car.state === 'garage' ? '' : `${tyreHTML(car.tyre.c, car.tyre.age)}${car.tyre.age}`}</span>${up}${car.finished && !car.retired ? '<span class="chq" title="Ha cruzado la meta"></span>' : ''}</li>`;
     });
     $('rows').innerHTML = html;
     // barra de sesión
     let k = 'Tiempo', v = '--:--';
     if (race) { k = 'Vuelta'; v = `${Math.max(1, Math.min(sim.raceLaps, (order[0]?.lap ?? 0) + 1))} / ${sim.raceLaps}`; }
-    else { const left = Math.max(0, ss.dur - sim.t); v = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`; k = SESSIONS[ss.id].label; }
+    else { const left = Math.max(0, ss.dur - sim.t); v = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`; k = 'Quedan'; }
     $('sbK').textContent = k; $('sbV').textContent = v;
     const flag = $('flag');
     const chq = ss.phase === 'flag' || ss.phase === 'done';
@@ -622,7 +622,7 @@ export class UI {
       else time = isFinite(c.best) ? (p === 0 ? fmtLap(c.best) : fmtGap(c.best - best)) : 'Sin tiempo';
       if (race && c.dsq) time = '<span class="pos-down" title="En seco hay que usar dos compuestos distintos">Descalificado</span>';
       const delta = race && c.gridPos ? c.gridPos - (p + 1) : 0;
-      return `<tr class="${this.app.manager?.cars.includes(c) ? 'mine' : ''}"><td class="num">${p + 1}</td><td><span class="bar" style="background:${c.team.c1}"></span><span class="code">${c.code}</span> ${esc(c.drv.first)} ${esc(c.drv.last)}</td><td>${esc(c.team.name)}</td><td class="num">${time}</td>
+      return `<tr class="${this.app.manager?.cars.includes(c) ? 'mine' : ''}"><td class="num">${p + 1}</td><td><span class="bar" style="background:${teamColor(c.team)}"></span><span class="code">${c.code}</span> ${esc(c.drv.first)} ${esc(c.drv.last)}</td><td>${esc(c.team.name)}</td><td class="num">${time}</td>
         ${race ? `<td class="num">${c.gridPos}</td><td class="num ${delta > 0 ? 'pos-up' : delta < 0 ? 'pos-down' : ''}">${delta > 0 ? '+' + delta : delta || '='}</td><td>${c.strategy.stints.slice(0, c.stint + 1).map((s) => tyreHTML(s.c)).join(' ')}</td><td class="num">${fmtLap(c.best)}</td>` : `<td class="num">${c.laps.length}</td><td class="num">${c.brain.acc}</td>`}</tr>`;
     }).join('');
     const head = race ? '<th class="num">Pos.</th><th>Piloto</th><th>Equipo</th><th class="num">Tiempo</th><th class="num">Salida</th><th class="num">±</th><th>Neumáticos</th><th class="num">Vuelta rápida</th>'
@@ -657,7 +657,7 @@ export class UI {
   raceStatsHTML(cls) {
     const sim = this.sim, fin = cls.filter((c) => !c.retired), L = this.raceLog;
     const card = (k, v, sub) => `<div class="rs-card"><span class="k">${k}</span><b>${v}</b><span class="s">${sub}</span></div>`;
-    const who = (c) => `<span class="bar" style="background:${c.team.c1}"></span>${c.code}`;
+    const who = (c) => `<span class="bar" style="background:${teamColor(c.team)}"></span>${c.code}`;
     const otN = (c) => L?.ot.get(c) || 0, ot = sim.cars.slice().sort((a, b) => otN(b) - otN(a))[0];
     const gain = fin.map((c) => ({ c, g: c.gridPos - (cls.indexOf(c) + 1) })).sort((a, b) => b.g - a.g)[0];
     const stop = (L?.stops || []).slice().sort((a, b) => a.time - b.time)[0];
@@ -718,7 +718,7 @@ export class UI {
     strat.innerHTML = cls.map((c) => {
       const S = L?.stints.get(c) || [{ c: c.tyre.c, from: 0 }], end = L?.retired.get(c) ?? N;
       const seg = S.map((s, k) => { const to = k + 1 < S.length ? S[k + 1].from : end, w = Math.max(0, to - s.from); return w ? `<i class="st" style="left:${(s.from / N) * 100}%;width:${(w / N) * 100}%;background:${COMPOUNDS[s.c].color};color:${'MH'.includes(s.c) ? '#111' : '#fff'}" title="${COMPOUNDS[s.c].name}: vueltas ${s.from + 1}-${to}">${w >= Math.max(2, N * 0.06) ? s.c : ''}</i>` : ''; }).join('');
-      return `<div class="rs-st ${mine.has(c) ? 'me' : ''}"><span class="who"><span class="bar" style="background:${c.team.c1}"></span>${c.code}</span><span class="track">${seg}${c.retired ? `<em style="left:${(end / N) * 100}%">✕</em>` : ''}</span></div>`;
+      return `<div class="rs-st ${mine.has(c) ? 'me' : ''}"><span class="who"><span class="bar" style="background:${teamColor(c.team)}"></span>${c.code}</span><span class="track">${seg}${c.retired ? `<em style="left:${(end / N) * 100}%">✕</em>` : ''}</span></div>`;
     }).join('') + `<div class="rs-st axis"><span class="who"></span><span class="track">${[0, 0.25, 0.5, 0.75, 1].map((f) => `<b style="left:${f * 100}%">${Math.round(f * N)}</b>`).join('')}</span></div>`;
     // ritmo: tiempos por vuelta (sin la 1.ª, las paradas ni lo que se sale de escala)
     const pc = m.querySelector('#rsPace'), q = pc.getContext('2d'), PW = pc.width, PH = pc.height;
@@ -817,9 +817,9 @@ export class UI {
     const feed = feedList.map((e) => {
       const m = Math.floor(e.t / 60), sec = String(Math.floor(e.t % 60)).padStart(2, '0');
       const c = e.car, isMe = c === f, cAcc = teamColor(c.team);
-      const cornerStr = e.corner ? (e.corner.startsWith('Curva') ? e.corner : `Curva ${e.corner}`) : 'curva';
+      const cornerStr = e.corner ? e.corner : 'curva';
       const at = `en ${esc(cornerStr)}`, won = e.gain > 0.005;
-      const what = { limite: won ? 'frena más tarde' : 'apura más el agarre al frenar', trazada: won ? 'mejora la trazada' : 'cambia la trazada', copia: 'copia la trazada de otro', caza: 'salva un derrape', prudente: 'deja más margen al frenar' }[e.kind] || 'prueba otra cosa';
+      const what = { frenada: 'mejora la frenada', gas: 'da gas mejor', limite: won ? 'frena más tarde' : 'apura más el agarre al frenar', trazada: won ? 'mejora la trazada' : 'cambia la trazada', copia: 'copia la trazada de otro', caza: 'salva un derrape', prudente: 'deja más margen al frenar' }[e.kind] || 'prueba otra cosa';
       return `<li class="learn-feed-item ${isMe ? 'me' : ''}"><span class="learn-feed-time">${({ FP: 'L1', FP2: 'L2', RACE: 'C' })[e.sess || 'FP'] || e.sess} ${m}:${sec}</span><span class="bar" style="background:${cAcc}"></span><span class="learn-feed-desc"><b>${c.code}</b> ${what} ${at}</span>${won ? `<span class="learn-feed-gain">−${e.gain.toFixed(2).replace('.', ',')} s</span>` : ''}</li>`;
     }).join('') || `<li class="learn-feed-empty">Aún no han aprendido nada en ${wetC ? 'mojado' : 'seco'}.</li>`;
 
@@ -846,9 +846,9 @@ export class UI {
         <p class="learn-lead">${noWet ? 'Aún no se ha rodado en mojado. Hasta que lo hagan, los pilotos parten de una estimación prudente sacada de lo aprendido en seco.' : 'El <b>dominio</b> compara la vuelta que daría hoy cada piloto, solo en pista, con la mejor posible en este circuito. Lo que le falta es <b>trazada</b> (por dónde va) o <b>ataque</b> (cuánto agarre se atreve a usar).'}</p>
         ${cornerBox}
         <div class="learn-grid">
-          <div class="learn-box"><div class="learn-box-head"><h3>Dominio del circuito</h3><span class="learn-box-sub">${fn} destacado sobre el resto</span></div><canvas class="chart" id="lchart" width="1000" height="420"></canvas></div>
-          <div class="learn-box"><div class="learn-box-head"><h3>Trazada de ${fn}</h3><span class="learn-box-sub">En la curva donde más se aparta de la ideal</span></div><canvas class="chart" id="lline" width="1000" height="420"></canvas></div>
-          <div class="learn-box"><div class="learn-box-head"><h3>Ataque de ${fn} en cada curva</h3><span class="learn-box-sub">Agarre usado</span></div><canvas class="chart" id="lcommit" width="1000" height="420"></canvas></div>
+          <div class="learn-box"><div class="learn-box-head"><h3>Dominio del circuito</h3><span class="learn-box-sub">${fn} destacado sobre el resto</span></div><canvas class="chart" id="lchart" width="680" height="286"></canvas></div>
+          <div class="learn-box"><div class="learn-box-head"><h3>Trazada de ${fn}</h3><span class="learn-box-sub">En la curva donde más se aparta de la ideal</span></div><canvas class="chart" id="lline" width="680" height="286"></canvas></div>
+          <div class="learn-box"><div class="learn-box-head"><h3>Ataque de ${fn} en cada curva</h3><span class="learn-box-sub">Agarre usado</span></div><canvas class="chart" id="lcommit" width="680" height="286"></canvas></div>
           <div class="learn-box"><div class="learn-box-head"><h3>Lo último que han aprendido</h3></div><ul class="learn-feed lfeed">${feed}</ul></div>
         </div>
         <div class="learn-box-head"><h3>Todos los pilotos</h3><span class="learn-box-sub">Pulsa uno para verlo arriba</span></div>

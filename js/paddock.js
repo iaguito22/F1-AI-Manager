@@ -71,7 +71,7 @@ function trackButtons(track) {
     const m = circuitCard(c.id);
     return `<button data-track="${c.id}" class="tcard ${c.id === track ? 'on' : ''}" aria-pressed="${c.id === track}">
       ${m.svg}<span><b>${c.name}</b>${m.length}<br>${m.corners} curvas</span></button>`;
-  }).join('')}</div><p class="trackHint">${CIRCUITS[track].place}</p>`;
+  }).join('')}</div><p class="trackHint">${CIRCUITS[track].place.replace(' · ', ', ')}</p>`;
 }
 
 function teamButtons(team) {
@@ -227,7 +227,7 @@ export async function startScreen(params) {
     if (!Object.hasOwn(CIRCUITS, id)) return;
     opt.track = id;
     for (const b of root.querySelectorAll('[data-track]')) tagPressed(b, b.dataset.track === id);
-    $('.trackHint').textContent = CIRCUITS[id].place;
+    $('.trackHint').textContent = CIRCUITS[id].place.replace(' · ', ', ');
     refresh();
   }
   const session = () => active === 'quick' ? 'RACE' : active === 'watch' ? viewing : start;

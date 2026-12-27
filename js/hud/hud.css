@@ -145,10 +145,10 @@ body.mgr #qlive { display: none; } @media (min-height: 900px) { body.mgr #qlive 
 .dc header .bt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft-ink); } .dc header .bt b { font-weight: 600; min-width: 34px; text-align: right; }
 .dc header .bt i { width: 34px; height: 8px; border-radius: 1px; background: var(--fill2); overflow: hidden; } .dc header .bt u { display: block; height: 100%; background: var(--green); } .dc header .bt.low u { background: var(--red); } .dc header .bt.low b { color: var(--red); }
 .dc .gaps { display: flex; gap: 16px; font-size: 12.5px; color: var(--soft-ink); height: 17px; align-items: center; white-space: nowrap; overflow: hidden; }
-.dc .gaps b { color: var(--ink); font-weight: 650; } .dc .gaps b.warn { color: var(--yellow); } .dc .gaps i { margin-left: 4px; font-weight: 650; font-size: 12px; } .dc .gaps em { margin-left: 5px; color: var(--muted); font-size: 11.5px; }
-.dc .gaps .ty { width: 14px; height: 14px; font-size: 7.5px; border-width: 2px; margin-right: 3px; vertical-align: -3px; } .dc .gaps .pl { margin-left: auto; } .dc .gaps .pl .ty { margin: 0 0 0 2px; }
+.dc .gaps > span { display: inline-flex; align-items: center; gap: 4px; } .dc .gaps > .pl { gap: 5px; } .dc .gaps em { display: inline-flex; align-items: center; } .dc .gaps b { color: var(--ink); font-weight: 650; } .dc .gaps b.warn { color: var(--yellow); } .dc .gaps i { font-weight: 650; font-size: 12px; } .dc .gaps em { margin-left: 3px; color: var(--muted); font-size: 11.5px; }
+.dc .gaps .ty { width: 14px; height: 14px; font-size: 7.5px; border-width: 2px; margin-right: 3px; } .dc .gaps .pl { margin-left: auto; } .dc .gaps .pl .ty { margin: 0 0 0 2px; }
 .dc .levers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.dc .levers:has(.fc) { grid-template-columns: 1.9fr 1.15fr 1fr; }
+.dc .levers:has(.fc) { grid-template-columns: 1.55fr 1.05fr 1.25fr; }
 .dc .lv > span { display: flex; align-items: center; gap: 3px; font-size: 11.5px; line-height: 13px; margin-bottom: 2px; color: var(--muted); } .dc .lv > span kbd:first-of-type { margin-left: 3px; }
 .dc .seg button { height: 25px; padding: 0 3px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .dc .seg button.on { background: #55595c; color: #fff; }
@@ -199,7 +199,7 @@ body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed, body.gara
 .call .acts button { flex: 1; min-width: 0; position: relative; border: 0; border-radius: var(--r-sm); min-height: 40px; padding: 4px 5px; background: var(--fill2); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
 .call .acts button:hover { background: rgba(255,255,255,.26); } .call .acts b { font-size: 13px; font-weight: 650; } .call .acts small { font-size: 11px; color: var(--soft-ink); margin-top: 2px; }
 .call .acts button.box, .call .acts button.go { background: var(--ink); color: #131415; } .call .acts button.box small, .call .acts button.go small { color: #46494b; } .call .acts button.box:hover, .call .acts button.go:hover { background: #fff; }
-.call kbd { display: none; } .call.first kbd { display: block; position: absolute; top: 3px; right: 3px; font-size: 9px; padding: 1px 2px; } body.noKeys .call.first kbd { display: none; }
+.call kbd { display: none; } .call.first kbd { display: block; order: -1; font-size: 9px; padding: 1px 3px; margin-bottom: 3px; } body.noKeys .call.first kbd { display: none; }
 @media (pointer: coarse) { .call.first kbd { display: none; } }
 @keyframes callIn { from { opacity: 0; transform: translateX(12px); } }
 

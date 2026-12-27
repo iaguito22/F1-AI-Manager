@@ -63,7 +63,7 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
     }).join('');
     const nws = S.news.slice(0, 4).map((n) => `<li>${esc(n.text)}</li>`).join('');
     return `<div class="cols gpGrid">
-      <section><div class="gpTop"><div><h2>${gp(t)}</h2><p>${CIRCUITS[t].place}</p></div>${c.svg}</div>
+      <section><div class="gpTop"><div><h2>${gp(t)}</h2><p>${CIRCUITS[t].place.replace(' · ', ', ')}</p></div>${c.svg}</div>
         <div class="gpFacts"><span><small>Vueltas</small><b>${S.laps}</b></span><span><small>Longitud</small><b>${c.length}</b></span><span><small>${rain}</small><b>${W.p} %</b></span></div>
         ${calendarStrip()}</section>
       <section><h3>Lo que te piden</h3><ul class="rows goals">${goals}</ul>
