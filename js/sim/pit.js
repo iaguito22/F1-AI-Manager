@@ -108,7 +108,7 @@ export class Pit {
         if (this.autoMgr) {
           // simulando, la IA decide por el tiempo como en los demás equipos: gomas de agua si llueve, lisos al secarse
           const left = this.raceLaps - L, wet = idealTyre(Math.max(car.wetEst || 0, this.wx.line));
-          const wc = car.wxC === 'slick' ? slickFor(left, this.raceLaps) : car.wxC || (wet && !COMPOUNDS[c].wet ? wet : null);
+          const wc = car.wxC === 'slick' ? slickFor(this.T, left, this.raceLaps) : car.wxC || (wet && !COMPOUNDS[c].wet ? wet : null);
           if (wc) { c = wc; car.strategy.stints = car.strategy.stints.slice(0, car.stint).concat([{ c, from: L, to: this.raceLaps }]); }
           car.wxC = null;
         }
@@ -128,7 +128,7 @@ export class Pit {
       if (car.wxC) {
         // cambio por el tiempo: el resto de la carrera con ese neumático (a lisos: el que aguante hasta el final)
         const left = this.raceLaps - car.lap;
-        const c = car.wxC === 'slick' ? slickFor(left, this.raceLaps) : car.wxC;
+        const c = car.wxC === 'slick' ? slickFor(this.T, left, this.raceLaps) : car.wxC;
         car.strategy.stints = car.strategy.stints.slice(0, car.stint).concat([{ c, from: car.lap, to: this.raceLaps }]);
         next = car.strategy.stints[car.stint]; car.wxC = null;
       }
