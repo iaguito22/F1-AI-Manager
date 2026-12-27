@@ -14,7 +14,7 @@ const LEN = { track: [3.6, 7, 13], kerb: [2.4, 3.6, 5], tcam: [4, 6, 9], rear: [
 
 export class RaceStories {
   constructor(d) { this.d = d; this.sim = d.sim; this.T = d.T; this.reset(); this.brakes = this.findBrakes(); }
-  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.jit = 1; }
+  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.jit = 1; }
   // frenadas fuertes: curva con una recta decente delante
   findBrakes() {
     const T = this.T, C = T.corners, out = [];
@@ -53,8 +53,8 @@ export class RaceStories {
       const P = c.parts || {}, hurt = Math.max(P.fw || 0, P.rw || 0, P.susp || 0) >= 0.5 || c.w?.some((w) => w.puncture);
       if (hurt) out.push({ kind: 'trouble', id: 't' + c.i, a: c, v: 6 + 5 * posW(c.pos) + this.mine(c) });
       if (c.inPit) {
-        const near = sim.cars.find((o) => o !== c && this.running(o) && Math.abs(o.pos - c.pos) <= 2 && (o.inPit || o.stops !== c.stops)), exit = c.pitPhase === 'out';
-        out.push({ kind: 'pit', id: 'p' + c.i + '-' + c.stops, a: c, b: near, v: 2.5 + 6 * posW(c.pos) + (near ? 2 : 0) + (exit ? 1.5 : 0) + this.mine(c), phase: c.pitPhase });
+        const near = sim.cars.find((o) => o !== c && this.running(o) && Math.abs(o.pos - c.pos) <= 2 && (o.inPit || o.stops !== c.stops)), exit = c.pitPhase === 'out', long = now - (this.boxT[c.i] ?? now);        // (parado esperando turno o reparando: a los pocos segundos ya no hay nada que ver)
+        out.push({ kind: 'pit', id: 'p' + c.i + '-' + c.stops, a: c, b: near, v: 2.5 + 6 * posW(c.pos) + (near ? 2 : 0) + (exit ? -2 : 0) + this.mine(c) - Math.max(0, long - 4) * 2.5, phase: c.pitPhase });
       } else if (now - (this.outT[c.i] ?? -1e9) < 9) out.push({ kind: 'rejoin', id: 'p' + c.i, a: c, v: 5 + 4 * posW(c.pos) + this.mine(c) });
       const gb = d.gamble().get(c); if (gb) out.push({ kind: 'gamble', id: 'g' + c.i, a: c, v: gb * 0.8 + this.mine(c) });
       if (c.pos === 1) { const toLine = (sim.raceLaps - 1 - c.lap) * T.L + T.ahead(c.s, 0); out.push({ kind: 'leader', id: 'lead', a: c, v: 3 + (left <= 1 ? 6 : 0) + (toLine < 900 ? 40 : 0), finish: toLine < 900 }); }
@@ -86,7 +86,7 @@ export class RaceStories {
     const d = this.d, sim = this.sim, ss = sim.session, now = sim.t;
     if (this.sess !== ss) { this.reset(); this.sess = ss; }
     if (d.focus) this.air[d.focus.i] += dt; for (let i = 0; i < this.air.length; i++) this.air[i] *= 1 - dt / 240;
-    for (const c of sim.cars) { if (this.wasPit[c.i] && !c.inPit) this.outT[c.i] = now; this.wasPit[c.i] = !!c.inPit; }
+    for (const c of sim.cars) { if (c.inPit && c.pitPhase === 'stop') this.boxT[c.i] ??= now; else this.boxT[c.i] = undefined; if (this.wasPit[c.i] && !c.inPit) this.outT[c.i] = now; this.wasPit[c.i] = !!c.inPit; }
     this.acc += dt; if (this.acc < 0.2) return; this.acc = 0;
     if (ss.phase === 'grid' || ss.phase === 'lights') { if (!d.lockFocus) this.grid(ss.phase); return; }
     const launch = now - (sim.raceStart ?? now);
@@ -100,7 +100,7 @@ export class RaceStories {
     if (go && this.story && d.rig.age < 2.4 && !d.focus.out && top.v < 26) return;      // la historia se ha acabado de golpe: no por eso se corta a los medio segundo
     if (S && top.id !== S.id) {
       const crit = this.criticalOf(S), inc = top.kind === 'incident' && top.big && S.kind !== 'incident', end = top.kind === 'flag' || top.finish || (top.kind === 'line' && top.v > 18);
-      const tired = Math.max(0, held - (S.kind === 'duel' ? 55 : S.kind === 'calm' ? 14 : 26)) / 8;
+      const tired = Math.max(0, held - (S.kind === 'duel' ? 55 : S.kind === 'calm' ? 14 : S.kind === 'pit' ? 12 : 26)) / 8;
       if (inc || end) go = !(S.kind === 'flag' && S.v > top.v); else if (!crit) go = top.v > S.v - tired + (held < 8 ? 6 : held < 20 ? 3 : 1.2);
       if (go && !inc && !(end && top.v >= 26) && d.rig.age < 2.4) go = false;
     }
@@ -138,7 +138,7 @@ export class RaceStories {
 
   // ---------------------------------------------------------------- contar la historia: siguiente plano
   beat(S, first) {
-    const d = this.d, age = d.rig.age, L = LEN[d.type] || LEN.track, onb = BOARD.has(d.type), ph = this.phase(S);
+    const now = this.sim.t, d = this.d, age = d.rig.age, L = LEN[d.type] || LEN.track, onb = BOARD.has(d.type), ph = this.phase(S);
     // la trasera sin nadie detrás no cuenta nada
     if (!first && d.type === 'rear' && age > 1.4 && !d.chaser(d.focus, 60)) return this.next(S, ph);
     if (!first && d.focus !== S.a && d.focus !== S.b) return this.next(S, ph);
@@ -154,7 +154,7 @@ export class RaceStories {
     if ((S.kind === 'leader' && S.finish || S.kind === 'line') && !d.wantLine) return this.next(S, ph);
     if (S.kind === 'flag') return;
     if (S.kind === 'pit' && S.phase !== this.pitPhase) { this.pitPhase = S.phase; if (age > 2.4 && (S.phase === 'stop' || S.phase === 'out')) return this.next(S, ph); }
-    if (S.kind === 'pit' && S.phase === 'stop') return;
+    if (S.kind === 'pit' && S.phase === 'stop' && now - (this.boxT[S.a.i] ?? now) < 7) return;
     if (d.focus.mistake?.type === 'spin' && onb && age > 1.6) return this.next(S, ph);
     if (age < L[0]) return;
     const tense = S.kind === 'duel' ? clamp(S.v / 16, 0, 1) : 0.2, want = L[1] * (1.25 - 0.45 * tense) * this.jit;
@@ -174,8 +174,8 @@ export class RaceStories {
         const tail = S.rel < 34, far = S.rel > 48;
         if (ph === 'side') return this.shoot(this.pick({ track: 4, heli: 3, aerial: 2 }), a, 'battle', aim);
         if (ph === 'attack') return this.shoot(this.pick({ track: 6, kerb: 1.5, heli: 1.8, aerial: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);
-        if (far) return this.shoot(this.pick({ track: 4, aerial: 2.6, tcam: 0.9, kerb: 1.2 }), Math.random() < 0.5 ? a : b, 'battle', aim);
-        if (br.t > 4) { const t = this.pick(ph === 'close' ? { tcam: 4, rear: tail ? 3.4 : 0, heli: 2.2, chase: 0.6, cockpit: 0.6, nose: 0.6, track: 1.5 } : { tcam: 2.6, rear: tail ? 1.2 : 0, aerial: 2.4, track: 2.8, heli: 1.4 }); return this.shoot(t, t === 'rear' ? b : a, 'battle', aim); }
+        if (far) return this.shoot(this.pick({ track: 4, aerial: 1.4, tcam: 1.4, kerb: 1.3, heli: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);
+        if (br.t > 4) { const t = this.pick(ph === 'close' ? { tcam: 4, rear: tail ? 3.4 : 0, heli: 2.2, chase: 0.6, cockpit: 0.6, nose: 0.6, track: 1.5 } : { tcam: 2.6, rear: tail ? 1.4 : 0, aerial: 1.5, track: 2.8, heli: 1.6 }); return this.shoot(t, t === 'rear' ? b : a, 'battle', aim); }
         { const t = this.pick({ track: 4.5, kerb: 1.3, aerial: 1.6, heli: 1.4, tcam: 1 }); return this.shoot(t, BOARD.has(t) ? a : Math.random() < 0.6 ? a : b, 'battle', aim); }
       }
       case 'hunt': return this.shoot(this.pick({ track: 3, tcam: 2.6, aerial: 2.4, heli: 1.4, kerb: 0.8 }), a, 'chase', aim);

@@ -138,7 +138,7 @@ export class CameraRig {
     const box = T.pit.boxes[Math.max(0, TEAMS.indexOf(c.team))];
     const high = d.type === 'heli' || d.type === 'aerial';
     const side = d.sim.cars.find(o => o.team === c.team)?.i === c.i ? 1 : -1;
-    if (pit) this.point(box.s + (high ? -5.3 : 7.7), T.pit.d + (high ? 1 : 3.4), high ? 8.6 : 1.46, cam.position);
+    if (pit) this.point(box.s + (high ? -5.3 : 8.2), T.pit.d + (high ? 1 : 3.2), high ? 8.6 : 3.5, cam.position);   // (por encima de los mecánicos)
     else this.point(box.s + side * (isBoard(d.type) ? 7 : .8), isBoard(d.type) ? -43 : -30.5, isBoard(d.type) ? 3.6 : 2.6, cam.position);
     cam.lookAt(this.centre);
     return pit ? (high ? 42 : 38) : isBoard(d.type) ? 62 : 50;
@@ -177,13 +177,19 @@ export class CameraRig {
     const f = this.dir.set(Math.sin(this.heading), 0, Math.cos(this.heading));
     const side = this.side.set(f.z, 0, -f.x);
     const cross = clamp((launch - 3) / 7);
-    this.goal.copy(this.target).addScaledVector(f, -54 + cross * 16).addScaledVector(side, 9 + 12 * cross);
-    this.goal.y += 21 + 4 * cross;
+    // por delante del pelotón y mirando atrás: se les ve venir a todos. Si algo tapa, por detrás; y si no, más arriba.
+    if (this.snap) this.packWay = -1;
+    const spot = (k) => { const back = k % 2, up = k > 1 ? 12 : 0; this.goal.copy(this.target).addScaledVector(f, back ? -50 + cross * 14 : 58 - cross * 10).addScaledVector(side, (back ? 9 : -10) + 12 * cross); this.goal.y += (back ? 19 : 14) + up + 3 * cross; };
+    if (this.packWay < 0 || (this.check -= this.dt) < 0) {
+      this.check = .2; const was = this.packWay; this.packWay = -1;
+      for (const k of [was, 0, 1, 2, 3]) if (k >= 0) { spot(k); if (!this.d.world.losBlocked(this.goal, this.centre)) { this.packWay = k; break; } }
+      if (this.packWay < 0) return this.safety(); if (was >= 0 && was !== this.packWay) this.cut();
+    }
+    this.clearSafety(); spot(this.packWay);
     cam.position.lerp(this.goal, this.snap ? 1 : ease(8, this.step));
-    this.look.copy(this.target).addScaledVector(f, 8);
+    this.look.copy(this.target).addScaledVector(f, this.packWay % 2 ? 8 : 4);
     cam.lookAt(this.look);
-    if (this.d.world.losBlocked(cam.position, this.centre)) return this.safety();
-    return 40 + 4 * cross;
+    return (this.packWay % 2 ? 40 : 34) + 4 * cross;
   }
 
   chase() {
@@ -354,7 +360,7 @@ export class CameraRig {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
       this.drone.copy(this.goal); cam.position.copy(this.goal); this.cut();
     }
-    const frame = this.compose(wide ? 195 : heli ? 58 : 15.5, wide ? 0 : .46, .05, false);
+    const frame = this.compose(wide ? 195 : heli ? (this.other ? 54 : 40) : 15.5, wide ? 0 : .46, .05, false);
     if (!wide && !heli) {
       const turn = clamp(angle(yaw - this.heading), -.9, .9);
       cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));

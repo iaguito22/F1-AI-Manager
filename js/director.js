@@ -10,7 +10,7 @@ import { SHOW } from './show/signals.js';
 const SESSIONS_CUT = { Q1: SESSIONS.Q1.cut, Q2: SESSIONS.Q2.cut, Q3: 0 };
 
 export const CAM_TYPES = ['chase', 'cockpit', 'tcam', 'nose', 'rear', 'heli', 'track', 'wide', 'free', 'aerial', 'kerb'];
-export const CAM_LABEL = { chase: 'Exterior', cockpit: 'Cockpit', tcam: 'T-Cam', nose: 'Morro', rear: 'Trasera', heli: 'Dron', track: 'Pista', wide: 'Vista', free: 'Libre', aerial: 'Helicóptero', kerb: 'Piano' };
+export const CAM_LABEL = { chase: 'Exterior', cockpit: 'Cockpit', tcam: 'T-Cam', nose: 'Morro', rear: 'Trasera', heli: 'Dron', track: 'Pista', wide: 'Vista', free: 'Libre', aerial: 'Heli', kerb: 'Piano' };
 
 export class Director {
   constructor(camera, dom, T, sim, world, visuals) {

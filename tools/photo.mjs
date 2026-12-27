@@ -7,7 +7,7 @@ const { track = 'gp', wx = 'dry', q = 'high', cam = 'track', out = 'shots/show/p
 let server, br; await acquireGPU();
 try {
   server = await serve(); br = await launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--mute-audio'] });
-  const p = await br.newPage({ viewport: { width: 1600, height: 900 } }), err = []; p.on('pageerror', (e) => err.push(e.stack)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && err.push(m.text()));
+  const p = await br.newPage({ viewport: { width: 1600, height: 900 } }), err = []; p.on('response', (r) => { if (r.status() === 404 && /\.js$/.test(r.url())) { console.error('fatal404: falta ' + r.url()); process.exit(1); } }); p.on('pageerror', (e) => err.push(e.stack)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.location().url) && err.push(m.text()));
   await p.goto(`${server.url}?track=${track}&autostart=RACE&laps=10&wx=${wx}&q=${q}&seed=${A.seed || 417}`); await p.waitForFunction(() => window.__sim?.session, null, { timeout: 200000 });
   await p.evaluate(({ t, cam, pos }) => { const a = __app; for (let k = 0; k < (t - 9) * 60; k++) a.stepOnce(); for (let k = 0; k < 540; k++) { a.stepOnce(); if (k % 1.5 < 1) a.replay.record(); } __dir.setAuto(false); __dir.setFocus(__sim.raceOrder[pos]); __dir.setType(cam); }, { t: +(A.t || 40), cam, pos: +(A.pos || 3) });
   await p.waitForTimeout(2500); await p.keyboard.press('f'); await p.waitForTimeout(400);

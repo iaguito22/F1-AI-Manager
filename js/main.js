@@ -15,6 +15,8 @@ import { Manager } from './manager.js';
 import { Replay } from './replay.js';
 import { Photo } from './show/photo.js';
 import { SHOW } from './show/signals.js';
+import { StoryTitle } from './show/graphics.js';
+import { Ghost } from './show/ghost.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
@@ -217,6 +219,7 @@ async function main(choice) {
     V.setCompound(car.tyre.c, car.v > 22);
   }
 
+  const title = new StoryTitle(app, sim, director), ghost = new Ghost(scene, T, sim, director, visuals);
   const photo = app.photo = new Photo(app, { sim, director, replay, camera, renderer, render: R3, place });
   // vuelve a pasar unos segundos grabados sin dibujarlos: así un instante congelado, o un ángulo nuevo, tiene ya su humo y su agua
   app.roll = (src, a, b) => {
@@ -269,7 +272,7 @@ async function main(choice) {
     if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
     director.update(dt);
-    photo.frame(dt, visuals);
+    photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
     visuals.forEach(lod);
     carPool.update();
     weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);

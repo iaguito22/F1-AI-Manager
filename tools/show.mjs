@@ -33,7 +33,7 @@ try {
     const [cam, pos, at] = spec.split('@'), fresh = !p || perf || race;
     if (fresh) {
     await p?.close(); p = await browser.newPage({ viewport: { width, height } });
-    p.on('pageerror', e => errors.add(String(e.stack || e)));
+    p.on('response', (r) => { if (r.status() === 404 && /\.js$/.test(r.url())) { console.error('fatal404: falta ' + r.url()); process.exit(1); } }); p.on('pageerror', e => errors.add(String(e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errors.add(m.text()); });
     await p.addInitScript(({ seed, perf }) => {
       let state = seed + 1;

@@ -356,6 +356,11 @@ body.garageOpen #card, body.garageOpen #battle, body.garageOpen #qlive { visibil
 #wipe .b em { font-style: normal; background: var(--acc); color: var(--on-acc); font-size: 22px; padding: 8px 16px; border-radius: 999px; }
 @keyframes wipe { 0% { transform: translateX(-140%) skewX(-14deg); } 36%, 52% { transform: translateX(0) skewX(-14deg); } 100% { transform: translateX(140%) skewX(-14deg); } }
 body.replay #sessionBar, body.replay #radio, body.replay #battle, body.replay #qlive { visibility: hidden; }
+@media (min-width: 1100px) and (max-width: 1760px) { #controls { flex-wrap: nowrap; } #controls .grp button { padding: 0 9px; font-size: 12.5px; white-space: nowrap; } }
+/* rótulo de la historia (js/show/graphics.js) */
+#story { position: absolute; left: 50%; bottom: 212px; transform: translate(-50%, 10px); display: flex; align-items: stretch; gap: 11px; max-width: min(560px, 90vw); padding: 9px 20px 9px 12px; background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); opacity: 0; visibility: hidden; transition: opacity 0.35s, transform 0.35s cubic-bezier(.2,.8,.3,1), visibility 0s 0.35s; }
+#story.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 0.35s, transform 0.35s cubic-bezier(.2,.8,.3,1); } #story i { width: 5px; border-radius: 3px; } #story div { display: grid; gap: 1px; } #story b { font-size: 17px; font-weight: 800; } #story span { font-size: 13px; font-weight: 600; color: var(--soft-ink); }
+body.portrait #story { bottom: auto; top: 58px; } body.replay #story { visibility: hidden; }
 /* modo foto (js/show/photo.js) */
 body.photo #hud, body.photo .modal { visibility: hidden; }
 #photoBar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(860px, calc(100vw - 24px)); display: grid; gap: 10px; padding: 12px 14px; background: var(--panel); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); color: var(--ink); z-index: 40; font: 600 12px var(--font); transition: opacity 0.2s; }

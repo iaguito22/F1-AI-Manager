@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { SHOW } from './signals.js';
 import { buildDof } from './dof.js';
+import { ATM } from '../render/index.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), RAD = Math.PI / 180;
 const mm = (fov) => 12 / Math.tan(fov * RAD / 2), fovOf = (f) => 2 * Math.atan(12 / f) / RAD;
@@ -76,8 +77,18 @@ export class Photo {
     }
     return true;
   }
+  // aire caliente: el del asfalto depende del sol y del agua; el de los escapes, de los cuatro coches más cercanos
+  air(dt, visuals) {
+    const F = this.dof, C = this.camera, v = this.move; F.time = (F.time + (this.on ? 0 : dt * SHOW.now.rate)) % 500; F.ex.length = 0; if (!this.R3.Q.mb) { F.heat = 0; return; }
+    F.heat = Math.max(0, 1 - ATM[16] * 4) * (ATM[20] ? 0.3 : 0.35 + 0.65 * ATM[22]); if (ATM[21] < 0.9) F.heat = 0;
+    C.updateMatrixWorld(); const L = [];
+    for (const c of this.sim.cars) { if (c.out || c.state === 'garage') continue; const r = visuals[c.i].root, d = r.position.distanceTo(C.position) * Math.tan(C.fov * RAD / 2); if (d < 26) L.push([d, c, r]); }
+    L.sort((a, b) => a[0] - b[0]);
+    for (const [, c, r] of L.slice(0, 4)) { r.updateMatrixWorld(); v.set(0, 0.62, -3.1 - Math.min(1.2, c.v * 0.02)).applyMatrix4(r.matrixWorld); const z = -this.side.copy(v).applyMatrix4(C.matrixWorldInverse).z; if (z < 0.6) continue; v.project(C); if (Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3) continue; F.ex.push([v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, 0.42 / (z * Math.tan(C.fov * RAD / 2)), z - 0.4]); }
+  }
   // tras mover la cámara: suelo, foco y arrastre del obturador
   frame(dt, visuals) {
+    this.air(dt, visuals);
     if (!this.on) {   // en directo: los teleobjetivos de pista y el dron separan el coche del fondo, sin exagerar
       const t = this.dir.actualType, F = this.dof; F.on = !!this.R3.Q.mb && (t === 'track' || t === 'kerb' || t === 'heli'); F.n = 3.2; F.focus = this.camera.focus; return;
     }

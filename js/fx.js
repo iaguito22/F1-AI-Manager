@@ -9,6 +9,7 @@ import { ATM } from './render/index.js';
 import { buildSoft, PUFF, WISP, DROPS } from './show/soft.js';
 import { buildBits } from './show/bits.js';
 import { buildMarks } from './show/marks.js';
+import { buildMarbles } from './show/marbles.js';
 import { surface, SURFACE, clamp } from './show/tyres.js';
 import { SHOW } from './show/signals.js';
 
@@ -16,7 +17,7 @@ const rnd = Math.random, spread = (a) => (rnd() - 0.5) * 2 * a;
 const WX = [0.8, -0.8, 0.78, -0.78], WZ = [1.8, 1.8, -1.8, -1.8], WW = [0.15, 0.15, 0.19, 0.19];
 
 export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
-  const R3 = world.render, soft = buildSoft(R3.post, scene, quality), bits = buildBits(scene, quality), marks = buildMarks(scene, soft, quality);
+  const R3 = world.render, soft = buildSoft(R3.post, scene, quality), bits = buildBits(scene, quality), marks = buildMarks(scene, soft, quality), marbles = buildMarbles(scene, T, sim, quality);
   const LOW = quality === 'low', night = !!world.night, autumn = !!T.meta?.autumn;
   const DETAIL = { low: 0.4, medium: 0.7, high: 1, ultra: 1.35 }[quality] || 1;
   const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), tmpE = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
@@ -295,7 +296,11 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     const list = [];
     for (const car of sim.cars) { const V = visuals[car.i], e = V.rain?.material?.emissiveIntensity || 0; if (e < 0.5 || car.out || car.state === 'garage') continue; const d = V.root.position.distanceToSquared(camera.position); if (d < 40000) list.push([d, V, e]); }
     list.sort((a, b) => a[0] - b[0]);
-    soft.setLights(list.slice(0, 8).map(([, V, e]) => { V.rain.getWorldPosition(tmpV); return { x: tmpV.x, y: tmpV.y, z: tmpV.z, k: 0.07, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e }; }));
+    soft.setLights(list.slice(0, 8).map(([, V, e]) => {
+      V.rain.getWorldPosition(tmpV); const x = tmpV.x, y = tmpV.y, z = tmpV.z; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); tmpV.sub(camera.position).normalize();
+      const f = clamp(0.06 + 1.5 * tmpV.dot(F), 0.04, 1); e *= f;      // la lámpara mira hacia atrás: de frente la tapa el propio coche
+      return { x, y, z, k: 0.07, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e };
+    }));
   }
 
   let wasReplay = false, vapT = 0;
@@ -324,6 +329,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     }
     vap.sort((a, b) => a.eff - b.eff); marks.vapour(simDt, vap, 0.5, 0.93, -2.55);
     hazeAt(window.__dir?.focus, onboard, dt, cut || isReplay !== wasReplay); lighting(camera);
+    const fc = window.__dir?.focus; if (fc) marbles.update(fc, onboard ? 1 : cam.y - visuals[fc.i].root.position.y, sim.raceOrder?.[0]?.lap ?? (sim.t / 500));
     movePieces(simDt); gravel(dt); marks.flush();
     const cv = R3.renderer.domElement; bits.update(simDt, cv.width, cv.height);
   }
