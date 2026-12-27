@@ -88,7 +88,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     terrain: terrainMat(night ? 'arena' : 'hierba'),
     check: new THREE.MeshStandardMaterial({ map: checkTex(), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
-  if (nature) mat.grass = nature.mats.lawn;   // (la misma hierba que el terreno, para que no se vea la costura)
   // ---------- pista
   const pace = paceProfile(T), batch = () => new RoadBatch(T, pace);
   batch().add(0, T.L, spread((s) => -T.lerp(T.hw, s), (s) => T.lerp(T.hw, s), 2.3), STEP).mesh(mat.asphalt, scene);
