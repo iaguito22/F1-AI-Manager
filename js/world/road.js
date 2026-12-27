@@ -15,9 +15,21 @@ export const ROAD = {
   night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.45, 0.34, 0.2], grass: [0.42, 0.31, 0.18], stone: [0.45, 0.38, 0.28] },
 };
 
+// pista viva: agua, goma pegada y restos sueltos de la simulación (rejilla de 11 carriles × 20 m, sim.track) en una textura
+export const TRK = { tTrk: { value: null }, uTrk: { value: new THREE.Vector2(0, 0) } };   // uTrk: 1/longitud, encendida
+let trkA = null, trkT = 0;
+/** Copia el estado de la pista a la textura, diez veces por segundo y suavizado. */
+export function updateTrackState(sim, dt) {
+  const g = sim.track; if (!g || (trkT -= dt) > 0) return; trkT = 0.1; const W = g.wat.length / g.n, N = g.wat.length;
+  if (!trkA || trkA.g !== g) { trkA = { g, f: new Float32Array(N * 3), n: 0 }; TRK.tTrk.value?.dispose(); const t = TRK.tTrk.value = new THREE.DataTexture(new Uint8Array(N * 4), W, g.n); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; TRK.uTrk.value.set(1 / sim.T.L, 1); }
+  const f = trkA.f, o = TRK.tTrk.value.image.data, k = trkA.n++ ? 0.3 : 1;
+  for (let i = 0; i < N; i++) { const a = i * 3, b = i * 4; f[a] += (Math.min(1, g.wat[i] * 1.4) - f[a]) * k; f[a + 1] += (g.rub[i] - f[a + 1]) * k; f[a + 2] += (g.marb[i] - f[a + 2]) * k; o[b] = f[a] * 255; o[b + 1] = f[a + 1] * 255; o[b + 2] = f[a + 2] * 255; o[b + 3] = 255; }
+  TRK.tTrk.value.needsUpdate = true;
+}
+
 const PARS = `
 varying vec4 vR, vQ;
-uniform sampler2D tDet, tDetN; uniform vec3 uTone, uMean, uDust, uColA, uColB; uniform float uAge, uSize; uniform vec4 uR0, uR1; float ssrWet = 0.0; vec3 ssrNrm = vec3( 0.0, 1.0, 0.0 );
+uniform sampler2D tDet, tDetN; uniform vec3 uTone, uMean, uDust, uColA, uColB; uniform float uAge, uSize; uniform vec4 uR0, uR1; uniform sampler2D tTrk; uniform vec2 uTrk; float ssrWet = 0.0; vec3 ssrNrm = vec3( 0.0, 1.0, 0.0 );
 float rLine( float x, float w ) { float a = fwidth( x ) * 0.75 + 1e-5; return ( 1.0 - smoothstep( w - a, w + a, abs( x ) ) ) * min( 1.0, w / a ); }
 vec3 det( vec2 u ) { return texture2D( tDet, u ).rgb / uMean; }
 // ondas de las gotas en el agua: anillos que se abren en celdas al azar
@@ -28,6 +40,7 @@ const SHADE = `
 vec3 rW = cameraPosition + vFogW; vec2 rP = rW.xz; float rS = vR.x, rD = vR.y, rLo = vR.z, rBr = vR.w, rHw = vQ.x, rK = vQ.y, rE = rHw - abs( rD );
 float rDist = length( vFogW ), rNear = 1.0 - smoothstep( 25.0, 90.0, rDist );
 vec2 rU = rP / uSize; vec3 rN = texture2D( tDetN, rU ).rgb; float rRough = 0.9, rBump = 1.0; vec3 rAlb; vec2 rG = vec2( 0.0 );   // rG: pendiente extra (s, d)
+vec3 rT = uTrk.y > 0.5 ? texture2D( tTrk, vec2( clamp( ( rD + 9.9 ) / 19.8, 0.0, 1.0 ), rS * uTrk.x ) ).rgb : vec3( mix( uAtm[4].x, uAtm[4].y, exp( - rLo * rLo / 7.5 ) ), 0.22, 0.0 );   // agua, goma, restos
 float rN1 = sfNoise( rP * 0.031 ), rN2 = sfNoise( rP * 0.19 + 5.0 ), rN3 = sfNoise( rP * 1.3 + 9.0 );
 `;
 const ASPHALT = `
@@ -47,14 +60,14 @@ const ASPHALT = `
   // goma: banda ancha de la trazada, las dos huellas y vetas a lo largo
   float along_ = sfNoise( vec2( rLo * 5.0, rS * 0.04 ) ) * 0.5 + sfNoise( vec2( rLo * 13.0, rS * 0.11 + 4.0 ) ) * 0.5;
   float w = 2.1 + 1.2 * rBr, band = exp( - rLo * rLo / ( w * w ) ), tr = abs( abs( rLo ) - 0.78 ), foot = exp( - tr * tr / 0.09 );
-  float rub = clamp( ( band * ( 0.5 + 0.3 * rK + 0.3 * rBr ) + foot * 0.32 ) * ( 0.5 + 0.8 * along_ ), 0.0, 0.82 ) * uR0.x;
+  float rub = clamp( ( ( band * ( 0.5 + 0.3 * rK + 0.3 * rBr ) + foot * 0.32 ) * ( 0.8 + 0.7 * rT.g ) + max( 0.0, rT.g - 0.2 ) * 0.3 ) * ( 0.5 + 0.8 * along_ ), 0.0, 0.86 ) * uR0.x;
   // frenadas: rayas de neumático que nacen y mueren
   float sk = 0.0; for ( int k = 0; k < 2; k ++ ) { float cl = k == 0 ? 37.0 : 53.0, wd = 0.86; vec2 g = vec2( rS / cl + float( k ) * 0.37, ( rD + rS * ( k == 0 ? 0.0035 : -0.002 ) ) / wd + 40.0 ); ivec2 c = ivec2( floor( g ) ); float h = sfHash( c + 71 * ( k + 1 ) );
     if ( h < ( rBr * 0.55 + rK * 0.16 + 0.015 ) * exp( - rLo * rLo * 0.035 ) * uR0.x ) { vec2 f = fract( g ); float x = abs( f.y - 0.3 - 0.4 * sfHash( c + 5 ) ) * wd, a = smoothstep( 0.0, 0.25, f.x ) * ( 1.0 - smoothstep( 0.55, 0.98, f.x ) ); sk = max( sk, a * ( 1.0 - smoothstep( 0.1, 0.16, x ) ) * ( 0.65 + 0.35 * sfNoise( vec2( x * 60.0, rS * 0.6 ) ) ) ); } }
   rub = max( rub, sk * 0.72 );
   rAlb = mix( rAlb, vec3( 0.021, 0.021, 0.023 ) * ( 0.6 + 0.4 * a.r ), rub ); rRough = mix( rRough, 0.62, rub ); rBump = 1.0 - 0.45 * rub;
   // fuera de la trazada: bolitas de goma, polvo y suciedad que entra desde el borde
-  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK ), mb = smoothstep( 0.86, 0.94, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist + 0.0 ); rAlb *= 1.0 - 0.55 * mb;
+  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK ), mb = smoothstep( 0.86 - 0.2 * rT.b, 0.94 - 0.16 * rT.b, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist + 0.0 ); rAlb *= 1.0 - 0.55 * mb;
   float dirt = smoothstep( 1.3, -0.4, rE + 1.6 * ( rN2 - 0.5 ) + 0.9 * ( rN3 - 0.5 ) ) * uR0.y + 0.1 * off * rN2; rAlb = mix( rAlb, uDust * ( 0.7 + 0.5 * a.g ), dirt * 0.42 );
   rRough *= 0.84 + 0.3 * rN.b;
 }
@@ -97,7 +110,7 @@ const GRAVEL = `
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca
 const WET = `
-float rLw = mix( uAtm[4].x, uAtm[4].y, exp( - rLo * rLo / 7.5 ) * uR0.z ), rPud = 0.0;
+float rLw = rT.r, rPud = 0.0; { float t = abs( abs( rLo ) - 0.8 ); rLw = max( 0.0, rLw - 0.3 * exp( - t * t * 9.0 ) * uR0.z * smoothstep( 0.02, 0.2, uAtm[4].x - uAtm[4].y ) ); }   // las ruedas secan primero sus dos huellas
 if ( rLw > 0.001 ) {
   float low = rN1 * 0.5 + sfNoise( rP * 0.085 + 77.0 ) * 0.35 + rN2 * 0.18 + 0.16 * smoothstep( 3.5, 0.3, rE ) + 0.05 * exp( - pow( abs( rLo ) - 0.8, 2.0 ) * 5.0 );
   float th = mix( 1.05, 0.6, smoothstep( 0.1, 1.0, rLw ) ); rPud = smoothstep( th, th + 0.07, low ) * uR0.w;
@@ -137,7 +150,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
   m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, SSR);
+    Object.assign(sh.uniforms, U, SSR, TRK);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + PARS)
       .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
