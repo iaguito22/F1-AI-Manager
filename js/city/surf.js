@@ -1,0 +1,229 @@
+// Material común de la ciudad: superficies en capas (assets/city/surf_*.webp), paletas por edificio, cristal con interior
+// fingido por paralaje y oclusión horneada. Sirve para módulos instanciados, fachadas planas lejanas y piezas fijas.
+import * as THREE from 'three';
+import { SURF } from './surfInfo.js';
+import { LAYER } from './geo.js';
+
+SURF.forEach((s, k) => { LAYER[s.n] = k; });
+const S = 512, NL = SURF.length;
+// metros por repetición en uso (algunas capas se agrandan para que no se note el dibujo)
+const SCALE = { plaster: 3, smooth: 3.5, ashlar: 2.4, brick: 3, concrete: 4, tile: 2.2, gravel: 3, bitumen: 14, pavers: 2.2, cobble: 2.4, granite: 2.4, corrugated: 1.6, rustic: 2, wood: 2, cliff: 9, rock: 6, ripples: 24, azulejo: 0.84, calcada: 3.2 };
+// cuánto pesa el dibujo del material sobre el color pintado
+const DETAIL = { plaster: 0.75, smooth: 0.7, concrete: 0.8, corrugated: 0.55, gravel: 0.8 };
+
+function arrTex(srgb) {
+  const t = new THREE.DataArrayTexture(new Uint8Array(S * S * NL * 4).fill(srgb ? 188 : 128), S, S, NL);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+}
+let shared = null;
+export function surfaces() {
+  if (shared) return shared;
+  const A = arrTex(true), B = arrTex(false);
+  const load = async (t, url) => {
+    const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none' });
+    const c = document.createElement('canvas'); c.width = S; c.height = S * NL; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); bmp.close();
+    for (let k = 0; k < NL; k++) t.image.data.set(g.getImageData(0, k * S, S, S).data, k * S * S * 4);
+    t.needsUpdate = true;
+  };
+  const base = new URL('../../assets/city/', import.meta.url).href;
+  const ready = Promise.all([load(A, base + 'surf_a.webp'), load(B, base + 'surf_b.webp')]).catch((e) => console.error('superficies de la ciudad', e));
+  shared = {
+    ready,
+    u: {
+      uSA: { value: A }, uSB: { value: B },
+      uSI: { value: SURF.map((s) => new THREE.Vector4(1 / Math.max(0.02, s.avg[0]), 1 / Math.max(0.02, s.avg[1]), 1 / Math.max(0.02, s.avg[2]), 1 / (SCALE[s.n] || s.m))) },
+      uSK: { value: SURF.map((s) => DETAIL[s.n] ?? 1) },
+      uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null },
+      uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
+    },
+  };
+  return shared;
+}
+
+// ---------------------------------------------------------------- paletas: una fila por acabado [muro, capa, recercado, acento]
+const palRows = [], palKey = new Map();
+let palTex = null;
+export function palette(wall, layer, trim, acc, layerTrim = 'ashlar') {
+  const key = [wall, layer, trim, acc, layerTrim].join(); let k = palKey.get(key); if (k != null) return k;
+  k = palRows.length; palRows.push([wall, layer, trim, acc, layerTrim]); palKey.set(key, k); if (palTex) writePal(); return k;
+}
+export const palWall = (row) => palRows[row][0];
+function writePal() {
+  const d = palTex.image.data, c = new THREE.Color();
+  palRows.forEach(([w, l, t, a, lt], k) => {
+    [[w, LAYER[l] ?? 255], [t, LAYER[lt] ?? 255], [a, 255]].forEach(([h, ly], j) => { c.set(h); const o = (k * 4 + j) * 4; d[o] = Math.sqrt(c.r) * 255; d[o + 1] = Math.sqrt(c.g) * 255; d[o + 2] = Math.sqrt(c.b) * 255; d[o + 3] = ly; });
+  });
+  palTex.needsUpdate = true;
+}
+export function paletteTexture() {
+  if (!palTex) { palTex = new THREE.DataTexture(new Uint8Array(4 * 256 * 4), 4, 256, THREE.RGBAFormat, THREE.UnsignedByteType); palTex.magFilter = palTex.minFilter = THREE.NearestFilter; writePal(); }
+  return palTex;
+}
+
+// ---------------------------------------------------------------- trozos de GLSL
+const COMMON_F = /* glsl */`
+  precision highp sampler2DArray;
+  uniform sampler2DArray uSA, uSB, uM1; uniform vec4 uSI[${NL}]; uniform float uSK[${NL}]; uniform float uNight, uIn, uTime;
+  varying vec3 vWP; varying vec3 vWN; flat varying vec4 vInst; flat varying vec3 vFN;
+  float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
+  // proyección por la cara dominante: u a lo largo de la pared, v en altura (o planta en lo horizontal)
+  void frameOf(vec3 N, out vec3 Tg, out vec3 Bt, out vec2 uv){
+    if (abs(N.y) > 0.72) { Tg = vec3(1, 0, 0); Bt = vec3(0, 0, -sign(N.y)); uv = vec2(vWP.x, -vWP.z); }
+    else { Tg = normalize(vec3(N.z, 0, -N.x)); Bt = normalize(cross(N, Tg)); uv = vec2(dot(vWP, Tg), dot(vWP, Bt)); }
+  }
+  // interior fingido: rayo contra la caja de la habitación (cel: identificador del hueco, q: posición 0..1, V: vista local hacia la cámara)
+  vec3 room(vec2 cel, vec2 q, vec3 V, vec2 size, float seed, out float lamp){
+    float h1 = ch(cel + seed * 7.13), h2 = ch(cel * 1.7 + seed * 3.1 + 4.0), h3 = ch(cel * 2.3 + seed + 9.0);
+    vec3 d = -V / max(abs(V.z), 0.08); float dep = 3.2 + h3 * 2.0;
+    vec2 p = q * size; float t = dep;                                  // pared del fondo
+    float tx = d.x > 0.0 ? (size.x - p.x) / max(d.x, 1e-3) : p.x / max(-d.x, 1e-3);
+    float ty = d.y > 0.0 ? (size.y - p.y) / max(d.y, 1e-3) : p.y / max(-d.y, 1e-3);
+    vec3 wallC = mix(vec3(0.62, 0.55, 0.44), vec3(0.5, 0.56, 0.6), h2) * (0.6 + 0.5 * h1), c;
+    if (tx < t && tx < ty) { c = wallC * 0.75; t = tx; }
+    else if (ty < t) { t = ty; if (d.y > 0.0) c = vec3(0.8); else c = mix(vec3(0.26, 0.16, 0.09), vec3(0.3), step(0.6, h2)); }
+    else {
+      c = wallC; vec2 b = p + d.xy * dep;                              // muebles y cuadros en la pared del fondo
+      float f = step(b.y, 0.9 + h1 * 1.2) * step(abs(b.x - size.x * (0.25 + 0.5 * h2)), 0.55 + 0.5 * h3); c = mix(c, vec3(0.2, 0.12, 0.08) * (0.6 + h1), f);
+      float cu = step(abs(b.y - size.y * 0.58), 0.35) * step(abs(b.x - size.x * (0.7 - 0.4 * h2)), 0.4); c = mix(c, vec3(h1, h2, h3) * 0.6, cu * step(0.4, h3));
+    }
+    float light = mix(1.0, 0.28, clamp(t / dep, 0.0, 1.0));            // de día la luz entra por la ventana
+    lamp = 0.65 + 0.35 * clamp(t / dep, 0.0, 1.0);                     // de noche, la lámpara del techo
+    // visillos y cortinas en el plano del cristal
+    float cw = h2 < 0.45 ? 0.5 * h1 : h2 > 0.88 ? 0.52 : 0.0, e = min(q.x, 1.0 - q.x);
+    float cur = smoothstep(cw + 0.01, cw - 0.01, e) * step(0.02, cw);
+    vec3 cc = mix(vec3(0.85, 0.82, 0.75), vec3(0.5, 0.2 + h1 * 0.4, 0.2), step(0.8, h3)) * (0.72 + 0.28 * sin(q.x * 90.0 + h1 * 6.0));
+    lamp = mix(lamp, 0.8, cur); return mix(c * light, cc, cur * 0.9);
+  }`;
+// cristal: deja en diffuseColor / roughnessFactor / totalEmissiveRadiance lo que toca
+const GLASS_F = /* glsl */`
+  void glassAt(vec2 cel, vec2 q, vec2 size, float seed, float lit, inout vec3 dif, inout float rough, inout vec3 emi){
+    vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN));
+    float lamp; vec3 r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp);
+    float on = step(1.0 - lit, ch(cel * 3.7 + seed * 1.9)); float w = ch(cel * 5.1 + seed);
+    vec3 lampC = mix(vec3(1.0, 0.62, 0.28), mix(vec3(1.0, 0.82, 0.6), vec3(0.75, 0.87, 1.0), step(0.8, w)), smoothstep(0.35, 0.8, w));
+    dif = vec3(0.01); rough = 0.06;
+    emi += r * uIn + r * lampC * lamp * on * (0.05 + uNight * (1.4 + 1.6 * w));
+  }`;
+const SURFACE_F = /* glsl */`
+  // detalle del material de la capa: modula el color, devuelve la normal en el mundo y la rugosidad
+  void surfaceAt(float layer, vec3 N, inout vec3 col, inout vec3 Nw, inout float rough){
+    vec3 Tg, Bt; vec2 uv; frameOf(N, Tg, Bt, uv);
+    // mugre y variación grande (rompe la repetición; más oscuro cerca del suelo lo ponen los edificios)
+    float mac = cn(uv * 0.11 + vInst.y) * 0.6 + cn(uv * 0.47) * 0.4;
+    col *= 0.88 + 0.24 * mac;
+    if (layer > 250.0) return;
+    int l = int(layer + 0.5); vec4 I = uSI[l]; vec2 q = uv * I.w;
+    vec3 a = texture(uSA, vec3(q, layer)).rgb, b = texture(uSB, vec3(q, layer)).rgb;
+    vec3 k = clamp(a * I.rgb, 0.0, 2.4); col *= mix(vec3(1.0), mix(vec3(dot(k, vec3(0.33))), k, 0.75), uSK[l]);
+    vec2 n = b.xy * 2.0 - 1.0; Nw = normalize(N + (Tg * n.x + Bt * n.y) * 0.9);
+    rough = clamp(rough * (0.62 + 0.55 * b.z), 0.04, 1.0);
+  }`;
+
+// mat: MeshStandardMaterial; mode: 'inst' (módulos y objetos instanciados), 'flat' (fachadas planas), 'static' (geometría fija)
+function patch(mat, mode, opt = {}) {
+  const U = surfaces().u; paletteTexture(); U.uPal.value = palTex;
+  mat.defines = { ...(mat.defines || {}), ['C_' + mode.toUpperCase()]: 1, ...(opt.leaf ? { C_LEAF: 1 } : {}), ...(opt.module ? { C_MODULE: 1 } : {}) };
+  mat.customProgramCacheKey = () => 'city-' + mode + (opt.leaf ? 'L' : '') + (opt.module ? 'M' : '');
+  mat.userData.city = true;
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 aCol, aMat, aInst; uniform sampler2D uPal, uFlag; uniform float uTime;
+      #ifdef C_FLAT
+      attribute vec4 aFac; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
+      #endif
+      varying vec3 vWP; varying vec3 vWN; varying vec4 vCol; flat varying vec4 vMat; flat varying vec4 vInst; flat varying vec3 vFN; varying vec3 vLoc; flat varying vec2 vSz;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef C_LEAF
+      { vec3 o0 = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float hh = max(position.y - 2.0, 0.0);
+        transformed.x += sin(uTime * 1.3 + o0.x * 0.13 + position.y * 0.3) * 0.012 * hh + sin(uTime * 4.1 + position.x * 2.0 + o0.z) * 0.02 * step(2.0, position.y);
+        transformed.z += cos(uTime * 1.1 + o0.z * 0.11 + position.y * 0.2) * 0.01 * hh; }
+      #endif
+      #ifdef C_FLAT
+      if (texelFetch(uFlag, ivec2(int(aInst.z) & 127, int(aInst.z) >> 7), 0).r > 0.5) transformed = vec3(0.0, -5000.0, 0.0);
+      #endif`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 wp = vec4(transformed, 1.0); vec3 wn = objectNormal; vLoc = position; vSz = vec2(1.0);
+        #ifdef USE_INSTANCING
+          wp = instanceMatrix * wp; mat3 im = mat3(instanceMatrix); vSz = vec2(length(im[0]), length(im[1])); vFN = normalize(im[2]); wn = im * (wn / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
+        #endif
+        wp = modelMatrix * wp; vWP = wp.xyz; vWN = normalize(mat3(modelMatrix) * wn); vInst = aInst; vMat = aMat;
+        #ifndef USE_INSTANCING
+          vFN = normalize(vec3(vWN.x, 0.0, vWN.z) + vec3(1e-5));
+        #endif
+        int slot = int(aMat.y) & 7; vCol = vec4(aCol.rgb * aCol.rgb, aCol.a);
+        if (slot > 0) { vec4 pl = texelFetch(uPal, ivec2(slot - 1, int(aInst.x)), 0); vCol.rgb *= pl.rgb * pl.rgb; if (slot < 3) vMat.x = floor(pl.a * 255.0 + 0.5); }
+        #ifdef C_FLAT
+          vFU = uv; vFac = aFac; int r = int(aInst.x);
+          vWall = texelFetch(uPal, ivec2(0, r), 0); vWall.rgb *= vWall.rgb; vWall.a = floor(vWall.a * 255.0 + 0.5);
+          vTrim = texelFetch(uPal, ivec2(1, r), 0); vTrim.rgb *= vTrim.rgb; vTrim.a = floor(vTrim.a * 255.0 + 0.5);
+          vAcc = texelFetch(uPal, ivec2(2, r), 0).rgb; vAcc *= vAcc;
+        #endif
+      }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      ${COMMON_F} ${GLASS_F} ${SURFACE_F}
+      varying vec4 vCol; flat varying vec4 vMat; varying vec3 vLoc; flat varying vec2 vSz; vec3 cNw; float cRough, cMetal, cAO; vec3 cEmi;
+      #ifdef C_FLAT
+      precision highp usampler2D; uniform sampler2DArray uM0, uM2; uniform usampler2D uRule; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
+      uint hu(int a, int b, int c){ uint h = uint(a) * 73856093u ^ uint(b) * 19349663u ^ uint(c) * 83492791u; h = (h ^ (h >> 13u)) * 1274126177u; return h ^ (h >> 16u); }
+      #endif`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 N = normalize(vWN); cNw = N; cRough = vMat.z / 255.0; cMetal = vMat.w / 255.0; cAO = vCol.a; cEmi = vec3(0.0);
+        #ifdef DOUBLE_SIDED
+          if (!gl_FrontFacing) { N = -N; cNw = N; }
+        #endif
+        #ifdef C_FLAT
+          // qué módulo toca en este vano y planta (misma regla que blocks.js), y sus texturas horneadas
+          vec2 cel = floor(vFU), q = fract(vFU); int b = int(cel.x), f = int(cel.y), sd = int(vInst.y), st = int(vFac.z), nF = int(vFac.y + 0.5);
+          int col = f == 0 ? int(hu(b, 0, sd) & 3u) : f == nF - 1 ? 12 + int(hu(b, 5, sd) & 3u) : 4 + int((hu(b, 1, sd) & 3u) * 2u + (hu(b, f, sd) & 1u));
+          float lay = float(texelFetch(uRule, ivec2(col, st), 0).r); vec2 gx = dFdx(vFU), gy = dFdy(vFU);
+          vec4 m0 = textureGrad(uM0, vec3(q, lay), gx, gy), m1 = textureGrad(uM1, vec3(q, lay), gx, gy), m2 = textureGrad(uM2, vec3(q, lay), gx, gy);
+          vec3 c = m0.rgb * m0.rgb * (m2.r * vWall.rgb + m2.g * vTrim.rgb + m2.b * vAcc + max(0.0, 1.0 - m2.r - m2.g - m2.b));
+          vec3 Tg = normalize(vec3(N.z, 0.0, -N.x)); vec2 nn = m1.xy * 2.0 - 1.0; vec3 Nm = normalize(Tg * nn.x + vec3(0, 1, 0) * nn.y + N * sqrt(max(0.05, 1.0 - dot(nn, nn))));
+          cRough = m1.z; cMetal = m2.a; cAO = m1.w; cNw = Nm;
+          vec3 dn = N; float lyr = m2.r > 0.5 ? vWall.a : m2.g > 0.5 ? vTrim.a : 255.0; surfaceAt(lyr, N, c, dn, cRough); cNw = normalize(Nm + (dn - N) * 0.8);
+          vec3 gd = vec3(0.0), ge = vec3(0.0); float gr = 0.06; if (m0.a > 0.02) glassAt(cel, q, vec2(3.2, 3.2), vInst.y, vInst.w, gd, gr, ge);
+          c = mix(c, gd, m0.a); cRough = mix(cRough, gr, m0.a); cEmi += ge * m0.a; cNw = normalize(mix(cNw, N, m0.a)); cMetal *= 1.0 - m0.a;
+          diffuseColor.rgb = c;
+        #else
+          int kind = int(vMat.y) >> 3; vec3 c = vCol.rgb;
+          #ifdef C_MODULE
+            { vec2 q = vec2(vLoc.x + 0.5, vLoc.y); vec2 mq = clamp(q, 0.01, 0.99); cAO *= mix(1.0, texture(uM1, vec3(mq, vInst.z)).a, 0.9);
+              if (kind == 1) glassAt(vec2(mod(floor(vInst.w), 128.0), floor(floor(vInst.w) / 128.0)), q, vSz, vInst.y, fract(vInst.w), c, cRough, cEmi); }
+          #else
+            if (kind == 1) { vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec2 fu = vec2(dot(vWP, Tg) / 3.2, vWP.y / 3.4); glassAt(floor(fu), fract(fu), vec2(3.2, 3.4), vInst.y, vInst.w, c, cRough, cEmi); }
+          #endif
+          if (kind == 0) surfaceAt(vMat.x, N, c, cNw, cRough);
+          if (kind == 2) { cEmi += c * (0.25 + uNight * 5.0); }
+          #ifdef C_LEAF
+            if (kind == 3) { c *= 0.75 + 0.5 * ch(floor(vWP.xz * 0.7)); cRough = 0.75; }
+          #endif
+          diffuseColor.rgb = c;
+        #endif
+      }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize((viewMatrix * vec4(cNw, 0.0)).xyz);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += cEmi;')
+      .replace('#include <aomap_fragment>', `
+        reflectedLight.indirectDiffuse *= cAO; reflectedLight.directDiffuse *= mix(1.0, cAO, 0.35); reflectedLight.indirectSpecular *= mix(cAO, 1.0, cRough < 0.1 ? 0.8 : 0.2);`);
+    opt.extra?.(sh);
+  };
+  return mat;
+}
+export const cityMaterial = (mode, opt = {}) => patch(new THREE.MeshStandardMaterial({ side: opt.side ?? THREE.FrontSide, ...(opt.std || {}) }), mode, opt);
+
+// profundidad para sombras: las fachadas planas que están en detalle no proyectan (lo hacen sus módulos)
+export function flatDepth() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uFlag: surfaces().u.uFlag });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aInst; uniform sampler2D uFlag;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n if (texelFetch(uFlag, ivec2(int(aInst.z) & 127, int(aInst.z) >> 7), 0).r > 0.5) transformed = vec3(0.0, -5000.0, 0.0);');
+  };
+  return m;
+}
