@@ -25,12 +25,7 @@ export class Contacts {
   retire(car, why) {
     car.retired = true; car.retiredWhy = why; car.retiredT = this.t; car.v *= 0.3; car.drs = false; car.vs = car.v; car.beta = 0;
     this.emit({ type: 'retire', car, why });
-    if (this.session.id === 'RACE' && !car.inPit) {
-      // (con otro VSC en marcha se alarga para retirar también este; antes acababa a su hora con el segundo coche en pista)
-      const dur = 70 + this.rng() * 30;
-      if (this.flag === 'GREEN') { this.flag = 'VSC'; this.vscT = dur; this.vscEnd = false; this.emit({ type: 'flag', flag: 'VSC' }); }
-      else { this.vscT = Math.max(this.vscT, dur); this.vscEnd = false; }
-    }
+    if (this.session.id === 'RACE' && !car.inPit) this.neutralize(car, why);
   }
 
   // ---------------------------------------------------------------- contactos

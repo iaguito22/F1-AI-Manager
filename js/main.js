@@ -12,6 +12,7 @@ import * as TX from './textures.js';
 import { EngineAudio } from './audio.js';
 import { Radio } from './radio.js';
 import { Manager } from './manager.js';
+import { SafetyCar } from './safetycar.js';
 import { Replay } from './replay.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
@@ -140,7 +141,7 @@ async function main(choice) {
   });
 
   // --- colocación de los coches cada frame
-  const P = [0, 0, 0], P2 = [0, 0, 0];
+  const P = [0, 0, 0], P2 = [0, 0, 0], safety = new SafetyCar(scene, T);
   let simLead = 0;
   const camWorld = new THREE.Vector3();
   function place(car, V, dt, realDt) {
@@ -194,7 +195,7 @@ async function main(choice) {
     for (const w of V.loWheels) w.rotation.x += spin;
     V.flap.rotation.x += ((car.drs ? -0.55 : 0) - V.flap.rotation.x) * Math.min(1, dt * 12);
     // luz trasera: parpadea en el pit lane, con VSC o despacio; con pista mojada, encendida siempre
-    const blink = (car.inPit || sim.flag === 'VSC' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;
+    const blink = (car.inPit || sim.flag !== 'GREEN' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;
     V.rain.material.emissiveIntensity = blink ? 3 : (sim.wx?.wet ?? 0) > 0.15 ? 2.2 : 0;
     V.setCompound(car.tyre.c, car.v > 22);
   }
@@ -242,6 +243,7 @@ async function main(choice) {
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
+    safety.update(dt * (app.speed || 0), sim, simLead, replaying);
     director.update(dt);
     weatherFx.update(dt, sim, director.type, visuals);
     fx.update(dt);

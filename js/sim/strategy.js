@@ -130,7 +130,13 @@ export class Strategy {
     const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + 3 >= st.to;
     const ah = this.carAheadOnTrack(car);
     if (inWindow && this.rng() < 0.4 * car.drv.craft) want = true;
-    if (this.flag === 'VSC' && inWindow) want = true;
+    // neutralizada: parar sale a mitad de precio. Adelanta la parada si no es una locura; y si solo queda llegar, pone
+    // goma nueva el que tenga poco que perder (gomas gastadas, va atrás o es de los que arriesgan)
+    if (this.flag !== 'GREEN' && lapsLeft > 1) {
+      const more = car.stint < car.strategy.stints.length - 1, sc = this.flag === 'SC';
+      if (inWindow || (more && car.tyre.age >= 2 && car.lap >= this.raceLaps * 0.22 && this.rng() < (sc ? 0.8 : 0.55))) want = true;
+      else if (sc && !more && lapsLeft > 2 && car.tyre.wear > 0.22 + 0.2 * (1 - car.pos / 22) && this.rng() < 0.25 + 0.5 * car.drv.agg) want = true;
+    }
     if (lapsLeft <= 1 && !needNew && car.tyre.wear < 0.9) want = false;
     if (needNew && lapsLeft <= 3) want = true;
     const wx = this.wxTyre(car);

@@ -430,9 +430,9 @@ export class Manager {
       } else this.toggleGarage(true, 'setup');
       return;
     }
-    if (e.type === 'flag' && race && e.flag === 'VSC') {
+    if (e.type === 'flag' && race && e.flag !== 'GREEN') {
       for (const m of this.cars) if (!m.inPit && !m.retired && !m.finished && sim.raceLaps - m.lap > 1)
-        this.alert(m, 'vsc', 'VSC', `Coche virtual de seguridad: parar ahora cuesta ~${nf(PIT_LOSS * 0.45, 0)} s menos.`, [this.stopAct(m, null, 'Box ahora'), { l: 'Seguimos fuera', reply: 'Nos quedamos fuera. Respeta el delta.' }], { valid: () => sim.flag === 'VSC' && !m.inPit });
+        this.alert(m, 'vsc', e.flag === 'SC' ? 'Coche de seguridad' : 'VSC', `${e.flag === 'SC' ? 'Se reagrupa el pelotón' : 'Coche virtual de seguridad'}: parar ahora cuesta ~${nf(PIT_LOSS * 0.45, 0)} s menos.`, [this.stopAct(m, null, 'Box ahora'), { l: 'Seguimos fuera', reply: 'Nos quedamos fuera. Respeta el delta.' }], { valid: () => sim.flag !== 'GREEN' && !m.inPit });
       return;
     }
     if (e.type === 'weather' && (e.what === 'rainStart' || e.what === 'rainMore')) {

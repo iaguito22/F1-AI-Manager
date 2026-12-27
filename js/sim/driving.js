@@ -233,6 +233,7 @@ export class Driving {
     }
     if (car.mode === 'yield') target *= 0.93;
     if (this.flag !== 'GREEN') target = Math.min(target, this.neutralSpeed(car, i));
+    else if (race && this.yellowAt(car.s)) target *= 0.955;   // amarilla: levanta un poco
     let mult = 1;
     if (car.dive && z >= 0) { target *= 1 + car.dive; mult *= 1 + car.dive; }
     if (car.brakeEarly && car.brakeEarly < 1) { target *= car.brakeEarly; mult *= car.brakeEarly; }
@@ -261,6 +262,11 @@ export class Driving {
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
+      // neutralizado: prohibido adelantar; llega a la cola con suavidad vaya por el carril que vaya
+      if (this.flag !== 'GREEN' && rel > 0 && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4) {
+        const room = rel - LEN - 5, cap = room > 0 ? o.v + Math.sqrt(2 * 5 * room) - 1.2 : o.v + room * 0.8;
+        if (cap < target) target = Math.max(0, cap);
+      }
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
@@ -272,17 +278,11 @@ export class Driving {
         // le deja la curva: se descuelga lo justo para meterse detrás
         const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
         if (cap < target) target = Math.max(0, cap);
-      } else if (this.flag !== 'GREEN' && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4 && rel < 40) {
-        // neutralizado: prohibido adelantar; aunque vaya por otro carril se queda detrás
-        const cap = o.v + (rel - LEN - 6) * 1.4;
-        if (cap < target) target = Math.max(0, cap);
       }
     }
     if (car.state === 'grid') target = 0;
     I.target = target; I.mult = mult;
   }
-
-  neutralSpeed(car, i) { return Math.min(car.vprof[i] * 0.55, 18 + car.vprof[i] * 0.3); }
 
   // curvatura que pide con el volante para volver a su carril. Deja en I la de su trazada aquí (kLine)
   steerTo(car, i, v, capP) {
@@ -376,7 +376,7 @@ export class Driving {
 
   drsStep(car, i, dev, muNow, prevS, race) {
     const T = this.T, kl0 = car.kl[i], kk = kl0 / Math.max(0.3, 1 - kl0 * dev), dz = T.inDRS[car.idx = T.idx(car.s)];
-    const allowed = this.flag === 'GREEN' && (!race || car.lap >= 2) && !this.wx.noDRS, aero = AERO * this.aeroK(car) * 0.8;
+    const allowed = this.flag === 'GREEN' && (!race || (car.lap >= 2 && car.lap >= this.drsLap)) && !this.wx.noDRS && !(race && this.yellowAt(car.s)), aero = AERO * this.aeroK(car) * 0.8;
     // el DRS se cierra antes de cualquier curva que sin el alerón no se pueda pasar a esta velocidad (mira ~1,3 s por delante)
     let safe = !!(dz || car.drs) && vCorner(kk, muNow, aero) > car.v * 1.06;
     for (let q = 15; safe && q < 40 + car.v * 1.3; q += 15) if (vCorner(car.kl[T.idx(car.s + q)], muNow, aero) < car.v * 1.06) safe = false;

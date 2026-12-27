@@ -57,15 +57,19 @@ export class Radio {
       }
       return;
     }
+    if (e.type === 'scEnding' && race) {
+      for (const m of this.app.manager?.cars || [f]) if (m && !m.retired && !m.finished && !m.inPit) this.say(m, [['e', m === e.car ? 'El coche de seguridad entra. Mandas tú: tira cuando quieras.' : 'El coche de seguridad entra. Calienta gomas y atento al relanzamiento.']], 2);
+    }
     if (e.type === 'vscEnding' && race) {
       for (const m of this.app.manager?.cars || [f]) if (m && !m.retired && !m.finished && !m.inPit) this.say(m, [['e', 'VSC terminando. Prepárate, sin adelantar hasta la verde.']], 2);
     }
     if (e.type === 'flag' && race) {
       for (const m of this.app.manager?.cars || [f]) {
         if (!m || m.retired || m.finished) continue;
-        if (e.flag === 'VSC' && this.mgr(m)) continue;
+        if (e.flag !== 'GREEN' && this.mgr(m)) continue;
+        if (e.flag === 'SC') { this.say(m, [['e', m.pitReq ? `Coche de seguridad. Box, box: ponemos ${T(this.nextTyre(m))}.` : 'Coche de seguridad. Alcanza la fila y no adelantes.']], 3); continue; }
         if (e.flag === 'VSC') this.say(m, [['e', this.inWindow(m) || m.tyre.wear > 0.45 ? `VSC, VSC. Box, box: parada barata. Ponemos ${T(this.nextTyre(m))}.` : 'VSC. Nos quedamos fuera, respeta el delta.']], 3);
-        else if (e.flag === 'GREEN' && this.once(m, 'green', 20)) this.say(m, [['e', 'Verde, verde. Fuera VSC.']], 2);
+        else if (e.flag === 'GREEN' && this.once(m, 'green', 20)) this.say(m, [['e', e.restart ? 'Verde, verde. ¡Vamos!' : 'Verde, verde. Fuera VSC.']], 2);
       }
       return;
     }

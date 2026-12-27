@@ -13,7 +13,7 @@ export class Sessions {
     if (isFP(id) && this.fpDur) this.session.dur = this.fpDur;   // libres más cortas (opción de la portada)
     this.gravel = []; this.barrierHits = [];
     this.autoMgr = false;   // «Saltar»: los equipos del mánager los lleva la IA hasta el final de la sesión (ver mgrHand)
-    this.t = 0; this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false; this.initWeather(id); this.fastest = null; this.sessionBestSec = null; this.zoneBest = null; this.bestCP = null;
+    this.t = 0; this.restartT = -99; this.resetControl(); this.initWeather(id); this.fastest = null; this.sessionBestSec = null; this.zoneBest = null; this.bestCP = null;
     const isRace = id === 'RACE';
     const active = this.activeCars(id);
     for (const car of this.cars) {

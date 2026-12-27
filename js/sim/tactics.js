@@ -19,7 +19,8 @@ export class Tactics {
     const brakeDist = Math.max(40, (car.v * car.v - 900) / (2 * 38));
     const inside = nc.dir;
     const onStraight = T.zoneOf[i] < 0 || toCorner > brakeDist + 80;
-    const vsc = this.flag !== 'GREEN';
+    // neutralizada o con amarilla en este sector: no se adelanta
+    const vsc = this.flag !== 'GREEN' || (race && !!this.yellowAt(car.s));
 
     // vecinos
     const near = [];
@@ -201,6 +202,8 @@ export class Tactics {
       if (den > 1e-9 && cp - bestC < 5 && cm - bestC < 5) best += 0.5 * Math.max(-0.5, Math.min(0.5, 0.5 * (cm - cp) / den));
     }
     if (car.mode === 'defend' && Math.abs(best - curAbs) > 1.5 && toCorner < 380) car.defMoved = true;
+    // detrás del coche de seguridad, en recta, zigzaguean para que no se enfríen las gomas
+    if (this.flag === 'SC' && !this.sc?.launched && T.zoneOf[i] < 0 && toCorner > 60 && car.v > 18) best = Math.max(-lim, Math.min(lim, best + 1.7 * Math.sin(this.t * 2.1 + car.i)));
     car.passOut = car.passOutNext || null; car.passOutNext = null;
     car.targetAbs = best;
     car.devTarget = Math.max(-2 * HALF_W, Math.min(2 * HALF_W, best - lineP));

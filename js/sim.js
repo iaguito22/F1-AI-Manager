@@ -17,6 +17,7 @@ import { Sessions } from './sim/sessions.js';
 import { Strategy } from './sim/strategy.js';
 import { Pit } from './sim/pit.js';
 import { Energy } from './sim/energy.js';
+import { Control } from './sim/control.js';
 
 export { DT, setDT, mulberry, gearPower, wetGrip, idealTyre, MGR, SESSIONS, isFP } from './sim/const.js';
 
@@ -48,7 +49,7 @@ export class Sim {
     // (opts.only: solo ese piloto; lo usa el simulador del equipo del mánager)
     this.cars = DRIVERS.filter((d) => !opts.only || d.code === opts.only).map((drv, i) => this.makeCar(drv, i, brains[drv.code]));
     this.session = null;
-    this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false;
+    this.restartT = -99; this.resetControl();
     this.fastest = null;
   }
 
@@ -104,12 +105,7 @@ export class Sim {
     const T = this.T;
     this.updateWeather();
     if (ss.id === 'RACE') this.raceControl(); else this.practiceControl();
-    if (this.vscT > 0) {
-      this.vscT -= DT;
-      // como en la F1: aviso de «VSC terminando» y verde unos segundos después (sigue prohibido adelantar hasta la verde)
-      if (this.vscT <= 10 && !this.vscEnd) { this.vscEnd = true; this.emit({ type: 'vscEnding' }); }
-      if (this.vscT <= 0) { this.flag = 'GREEN'; this.emit({ type: 'flag', flag: 'GREEN' }); }
-    }
+    this.flags();
     const cars = this.cars;
     // vuelta que no sirve de referencia (neutralizada o con paso por boxes): fuera de la gráfica de aprendizaje y de la degradación
     { const neutral = this.flag !== 'GREEN'; for (const c of cars) if (neutral || c.inPit) c.lapFlag = true; }
@@ -159,7 +155,7 @@ export class Sim {
   brains() { const o = {}; for (const c of this.cars) o[c.code] = c.brain; return o; }
 }
 
-for (const M of [Driving, Learning, Tactics, Timing, Contacts, Weather, Sessions, Strategy, Pit, Energy]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
+for (const M of [Driving, Learning, Tactics, Timing, Contacts, Weather, Sessions, Strategy, Pit, Energy, Control]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
   if (k === 'constructor') continue;
   if (k in Sim.prototype) throw Error('Método repetido: ' + k);
   Object.defineProperty(Sim.prototype, k, Object.getOwnPropertyDescriptor(M.prototype, k));

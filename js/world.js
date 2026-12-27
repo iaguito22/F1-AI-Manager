@@ -1227,7 +1227,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const flag = sim.flag;
     for (const m of world.marshal) {
       let col = 0x000000, it = 0;
-      if (flag === 'VSC') { col = 0xffc400; it = (Math.floor(performance.now() / 400) % 2) ? 2.2 : 0.4; }
+      if (flag !== 'GREEN') { col = 0xffc400; it = (Math.floor(performance.now() / 400) % 2) ? 2.2 : 0.4; }
       else {
         for (const car of sim.cars) if ((car.mistake || (car.retired && !car.parked)) && !car.out && Math.abs(T.rel(m.s, car.s)) < 350 && T.rel(m.s, car.s) > -60) { col = 0xffc400; it = 2.2; }
       }
