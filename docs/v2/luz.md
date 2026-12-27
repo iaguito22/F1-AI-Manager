@@ -107,7 +107,7 @@ chorrea agua por ahí. Ya lo hacen los boxes y las gradas con cubierta (`buildSt
 `t0` y `t1`: metros de pista donde empieza y acaba; `RH`: alto; `row`: a qué distancia del centro va cada fila de lámparas; `step` y `phase`:
 cada cuántos metros hay una y dónde cae la primera; `half`: medio ancho entre paredes. Dentro, cualquier material estándar deja de ver el
 cielo y recibe la luz de las lámparas; se ven pasar por la carrocería y la pista. Las bocas funden con la luz de fuera. Las paredes van con
-su color normal: no las oscurezcas. Ejemplo en `js/coast.js`.
+su color normal: no las oscurezcas. Ejemplo en `js/city/tunelMar.js`.
 
 ## Haces de sol
 

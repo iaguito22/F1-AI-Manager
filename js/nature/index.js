@@ -52,7 +52,7 @@ function paintControls(nat, sunDir) {
 
 function build(nat, ctx) {
   const { T, world, scene, renderer } = ctx, plan = nat.plan, t0 = performance.now(), lap = [], mark = (n) => lap.push(n + ' ' + Math.round(performance.now() - t0));
-  if (plan.mar) nat.mar = serena(T);   // (Punta Serena: línea de costa y fondo del mar, js/city/serena.js)
+  if (plan.mar) { nat.mar = serena(T); world.isSea = (x, z, r = 0) => nat.mar.sd(x, z) < r + 14; }   // (Punta Serena: línea de costa y fondo del mar, js/city/serena.js)
   nat.terrain = buildTerrain(T, world, scene, nat.relief, { ...plan, stands: world.stands, mar: nat.mar }, nat.mats.near, nat.mats.far, nat.quality); mark('terreno');
   world.groundY = world.meshY = ctx.G = nat.terrain.meshY; world.mat.terrain = nat.mats.near;
   nat.edge = edgeMap(nat, nat.terrain); 
