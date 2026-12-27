@@ -100,7 +100,7 @@ export const PLANS = {
     mar: true, tunnel: [2040, 2460], galeria: GALERIA, muelle: [1795, 2040], llanos: [[1780, 2040, 0, 15], [2462, 2560, 4, 6]],
     cut: 0.66, fill: 0.6, ditch: 0.5, water: { lake: MAR },
     layers: [
-      { tex: 'meadow', scale: 3.0, tint: [0.64, 0.62, 0.46], rough: 0.96 }, { tex: 'secano', scale: 3.6, tint: [0.80, 0.80, 0.70], rough: 0.96 },
+      { tex: 'meadow', scale: 3.0, tint: [0.68, 0.54, 0.48], rough: 0.96 }, { tex: 'secano', scale: 3.6, tint: [0.80, 0.80, 0.70], rough: 0.96 },
       { tex: 'needles', scale: 2.4, tint: [0.74, 0.60, 0.44], rough: 0.97 }, { tex: 'path', scale: 2.6, tint: [0.98, 0.86, 0.68], rough: 0.95 },
       { tex: 'caliza', scale: 13, tint: [0.80, 0.74, 0.64], rough: 0.9, nrm: 1.4 }, { tex: 'scree', scale: 3.6, tint: [0.92, 0.86, 0.74], rough: 0.93 },
       { tex: 'arena', scale: 4.5, tint: [2.2, 2.25, 2.2], rough: 0.92, nrm: 0.8 }, { tex: 'crag', scale: 9, tint: [0.86, 0.82, 0.66], rough: 0.94, nrm: 1.2 }],

@@ -16,7 +16,7 @@ export function tunelMar(ctx, { stat }) {
   // cara orientada hacia un punto
   const cara = (G, a, b, c, d, q) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1]) + n[2] * (q[2] - a[2]) > 0) G.quad(a, b, c, d); else G.quad(d, c, b, a); };
   const SE = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.625), HS = 4.6, VR = 3.05,   // bóveda rebajada: medio óvalo de exponente 3,2 (deja sitio a las cámaras del techo)
-     nA = low ? 8 : 16, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#f3e9e0', { l: 'plaster', r: 0.92 }), bov = M('#f2e6de', { l: 'plaster', r: 0.92 }), nervio = M('#cfc3ab', { l: 'ashlar', r: 0.9 });
+     nA = low ? 8 : 16, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#f3e9e0', { l: 'plaster', r: 0.92 }), bov = M('#e6e2ec', { l: 'plaster', r: 0.92 }), nervio = M('#d0cbd2', { l: 'ashlar', r: 0.9 });
   const perfil = (s) => { const bl = B(s, 1), br = B(s, -1), q = []; for (let k = 0; k <= nA; k++) { const a = Math.PI * k / nA, c = SE(Math.cos(a)); q.push([c >= 0 ? c * bl : c * br, HS + VR * SE(Math.sin(a))]); } return q; };   // de izquierda (+) a derecha (−)
   const enGal = (s) => s >= GALERIA[0] && s < Math.min(GALERIA[1], t1) - 3;
   const VANO = 6.4, PILA = 1.5, arco = (f) => 2.55 + 1.55 * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));   // f: 0..1 a lo ancho del hueco
@@ -28,6 +28,7 @@ export function tunelMar(ctx, { stat }) {
       for (let k = 0; k < nA; k++) { G.use(bov); cara(G, P(s, p[k][0], p[k][1]), P(e, q[k][0], q[k][1]), P(e, q[k + 1][0], q[k + 1][1]), P(s, p[k + 1][0], p[k + 1][1]), mid); }
       for (const sd of [1, -1]) { if (sd > 0 && gal) continue; const x = (z, k) => sd * B(z, sd) * k; for (const [h0, h1, m, o] of [[-0.4, 3.0, azul, 1], [3.0, 3.22, cen, 0.997], [3.22, HS, rev, 1]]) { G.use(m); cara(G, P(s, x(s, o), h0), P(e, x(e, o), h0), P(e, x(e, o), h1), P(s, x(s, o), h1), mid); } }
     }
+    for (let s = a; s < b - 0.01; s += 4) { const e = Math.min(b, s + 4), q = P(s, 0, 20); for (const sd of [1, -1]) { const w0 = T.hwAt(s) + 0.35, w1 = T.hwAt(e) + 0.35, h = 0.1; G.use(M('#b9b6ae', { l: 'concrete', r: 0.85 })); cara(G, P(s, sd * w0, h), P(e, sd * w1, h), P(e, sd * (B(e, sd) + 0.1), h), P(s, sd * (B(s, sd) + 0.1), h), q); cara(G, P(s, sd * w0, -0.3), P(e, sd * w1, -0.3), P(e, sd * w1, h), P(s, sd * w0, h), P(s, 0, 0)); } }
     for (let s = Math.ceil(a / 12) * 12; s < b; s += 12) { const p = perfil(s), m = P(s, 0, 3); G.use(nervio); for (let k = 0; k < nA; k++) { const u = [p[k][0] * 0.972, p[k][1] - 0.2], v = [p[k + 1][0] * 0.972, p[k + 1][1] - 0.2]; cara(G, P(s - 0.35, ...u), P(s + 0.35, ...u), P(s + 0.35, ...v), P(s - 0.35, ...v), m); for (const e of [-0.35, 0.35]) cara(G, P(s + e, ...p[k]), P(s + e, ...u), P(s + e, ...v), P(s + e, ...p[k + 1]), P(s + e * 9, 0, 3)); } }
     add(G, dentro);
   }

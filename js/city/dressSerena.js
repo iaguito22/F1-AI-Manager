@@ -8,18 +8,19 @@ import { REFL } from './water.js';
 import { Gente, despeja } from './gente.js';
 import { noise2 } from './plan.js';
 import { iglesia, vigia, CIMA, TORRE } from './pueblo.js';
-import { VILLA, vinas } from './serenaMap.js';
+import { VILLA, MOLINOS, MASIAS, vinas } from './serenaMap.js';
 import { MAR, GALERIA, TEMPLO, FARO, FARALLONES, ISLAS, playa } from './serena.js';
-import { templo, casaFaro, faroSerena, villa, guirnalda } from './landSerena.js';
+import { templo, casaFaro, faroSerena, villa, molino, guirnalda } from './landSerena.js';
 import * as LM from './landmarks.js';
 
-export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar, roca }) {
+export function dressSerena(ctx, { r, low, add, stat, city, pueblo, tunel, plan, mar, roca }) {
   const { T, world, scene } = ctx, cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), Y = world.meshY, pick = (l) => l[Math.floor(r() * l.length)], big = low ? 0.6 : 1;
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const S = new Scatter(near, id, { cell: 40, near: 140 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), VI = new Scatter(near, id, { cell: 36, near: 420 * big }), CARS = new Scatter(near, id, { cell: 60, near: 260 * big });
   const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a), movers = new Movers(scene, cat), g1 = () => new Geo().pal(0, 1);
   const put = (g, x = 0, y = 0, z = 0, yaw = 0, o = {}) => [].concat(g).map((G) => { if (!G.a.length && !G.done) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4); const m = add(G, { sombra: !o.noShadow }); m.position.set(x, y, z); m.rotation.y = yaw; if (o.s) m.scale.setScalar(o.s); m.updateMatrix(); return m; });
   const TOL = ['#e8a23c', '#d9593a', '#3f8f84', '#f1ede2', '#2f6fae', '#e4c84a'].map((c) => palette(c, null, '#f6f3ea', c, null)), BO = ['#2f6fae', '#d9593a', '#3f8f84', '#e4b23c', '#f1ede2', '#c23b32', '#5aa9c9'].map((c, k) => palette(c, null, '#f4f1e8', ['#f4f1e8', '#e4b23c', '#c23b32'][k % 3], null)), YP = [palette('#f6f6f3', null, '#e9e2d2', '#1b2a44', null), palette('#f6f6f3', null, '#2b2f36', '#b52d2a', null), palette('#1d2b44', null, '#efe9dc', '#e9e2d2', null), palette('#f2efe6', null, '#c2a06a', '#22565e', null)];
+  const MA = ['#ecd09a', '#f5efe2', '#e4b698', '#f0e4cc'].map((m) => palette(m, 'plaster', '#f4ecdc', '#2f6a4f', 'smooth'));
   const paso = (s, d, dy = 0) => { const p = T.pos(T.wrap(s), d); return [p[0], T.y[T.idx(s)] + dy, p[2]]; }, rumbo = (s) => { const i = T.idx(s); return Math.atan2(T.lx[i], T.lz[i]); };   // rumbo: mirando a la izquierda de la pista (el mar)
   const [q0, q1] = T.meta.quay, G = g1();
 
@@ -62,6 +63,11 @@ export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar, 
   { const [x, z] = TEMPLO; let y = -9; for (let a = -26; a <= 26; a += 6) for (let b = -12; b <= 12; b += 6) y = Math.max(y, Y(x + a, z + b)); put(templo(r), x, y + 0.1, z, 0.22); world.addOccluder(x, z, 26, 11, 0.22, y, y + 9); for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = 1 + r() * 0.5, X = x + Math.cos(a) * 32 * d, Z = z + Math.sin(a) * 18 * d; man(r() < 0.5 ? 'anda' : 'pie', X, Y(X, Z), Z, r() * 6.28); } }
   { const [x, z] = FARO, y = Y(x, z); put(faroSerena(), x, y - 0.4, z); put(casaFaro(), x, y + 0.1, z, 0.5); world.addOccluder(x, z, 4, 4, 0, y, y + 34); }
   { const [x, z] = VILLA; let y = -9; for (const [a, b] of [[-22, -12], [22, -12], [0, 0], [-22, 12], [22, 12]]) y = Math.max(y, Y(x + a, z + b)); y += 0.2; put(villa(), x, y, z, 0); world.addOccluder(x, z - 4, 19, 6, 0, y - 1, y + 7); for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { S.add('tumbona', x + s * 10.5, y + 0.06, z + 14 + k * 2, s * 1.57, 1, TOL[3]); if (k % 2) S.add('parasol', x + s * 10.9, y + 0.06, z + 15 + k * 2, 0, 1, TOL[3]); } for (let k = 0; k < 16; k++) man(r() < 0.5 ? 'pie' : 'apoya', x + (r() - 0.5) * 40, y + 0.06, z + 27.8, (r() - 0.5) * 0.4); }
+  const aspas = []; MOLINOS.forEach(([x, z], k) => { const y = Math.max(Y(x - 5, z), Y(x + 5, z), Y(x, z + 5), Y(x, z - 5)), yw = 0.5 + k * 0.1, [G1, G2] = molino(); put(G1, x, y, z, yw); const a = put(G2, x + Math.sin(yw) * 4.4, y + 9.2, z + Math.cos(yw) * 4.4, yw)[0]; a.rotation.order = 'YXZ'; a.matrixAutoUpdate = true; aspas.push(a); world.addOccluder(x, z, 3, 3, 0, y, y + 10); man('pie', x + 6, Y(x + 6, z + 5), z + 5, 2); });
+  // masías: dos o tres casas de campo en torno a una era
+  MASIAS.forEach(([x, z, yw, n], k) => { const c = Math.cos(yw), s = Math.sin(yw), P0 = g1(), era = Math.max(Y(x, z) + 0.5, Math.max(...[[8, 0], [-8, 0], [0, 8], [0, -8]].map(([a, b]) => Y(x + a, z + b))) - 0.3); P0.use(M('#cbb88f', { l: 'rustic', r: 0.95 })).cyl(x, era - 6, z, 15.5, era, 15, 28); add(P0, { sombra: true }); for (let q = 0; q < n; q++) { const [a, b, w, d, f] = [[-1, -7.5, 9.9, 7, 2], [8.2, 0.5, 6.6, 8, 1], [-8.8, 1.5, 6.6, 7, 1]][q], poly = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([u, v]) => [x + (a + u) * c + (b + v) * s, z - (a + u) * s + (b + v) * c]), o = city.add({ poly: poly.reverse(), y: era - 0.4, floors: f + 1, style: 'pueblo', pal: MA[(k + q) % MA.length], seed: k * 97 + q * 13, near: 0.8, lit: 0.1, roof: 'hip', edges: [1, 1, 1, 1], detail: world.trackDist(x, z) < 300 }); world.addOccluder(x, z, 9, 9, yw, era - 1, era + o.h * 0.7); } S.add('planter', x + 3, era, z + 3); S.add('flores', x + 3, era + 0.55, z + 3); });
+  // muretes de piedra seca a la espalda del público
+  { let W = g1(); const pd = M('#c9b48c', { l: 'rustic', r: 0.95 }), al = (s, sd) => { const p = T.pos(T.wrap(s), sd * (world.barrier(T.wrap(s), sd) + 8.5)); return [p[0], Y(p[0], p[2]), p[2]]; }; for (const sd of [1, -1]) for (let s = 0; s < T.L; s += 3) { if (noise2(s / 70, sd * 3 + 20) < 0.5 || T.inTunnel(s) || T.inTunnel(T.wrap(s + 12)) || T.inTunnel(T.wrap(s - 12)) || (s > q0 - 30 && s < q1 + 30)) continue; const a = al(s, sd), b = al(s + 3.05, sd); if (Math.abs(a[1] - T.y[T.idx(s)]) > 7 || Math.hypot(a[0] - b[0], a[2] - b[2]) > 5 || world.trackDist(a[0], a[2]) < 14 || mar.sd(a[0], a[2]) < 16 || (ctx.occFree && !ctx.occFree(a[0], a[2], 2))) continue; const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, nx = -(b[2] - a[2]) / l * 0.28, nz = (b[0] - a[0]) / l * 0.28, h = 0.85 + noise2(s / 5, 3) * 0.3, q = (p, k, y) => [p[0] + nx * k, p[1] + y, p[2] + nz * k]; W.use(pd).quad(q(a, 1, -0.6), q(b, 1, -0.6), q(b, 0.8, h), q(a, 0.8, h)).quad(q(b, -1, -0.6), q(a, -1, -0.6), q(a, -0.8, h), q(b, -0.8, h)).quad(q(a, 0.8, h), q(b, 0.8, h), q(b, -0.8, h), q(a, -0.8, h)); if (W.v > 30000) { add(W); W = g1(); } } add(W); }
   // viñas en hileras siguiendo la ladera
   for (let a = -130; a < 130; a += 2.7) for (let b = -96; b < 96; b += 1.5) { const x = VILLA[0] + a * 0.94 - b * 0.34, z = VILLA[1] + a * 0.34 + b * 0.94; if (!vinas(x, z) || noise2(a * 0.4, 3) < 0.12 || world.trackDist(x, z) < 26 || mar.sd(x, z) < 18 || r() < 0.05) continue; VI.add('seto', x, Y(x, z) + 0.12, z, 0.35 + (r() - 0.5) * 0.3, 0.88, 0, 0, 0, 1.15 + r() * 0.3); }
 
@@ -87,5 +93,5 @@ export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar, 
   { const cr = put(LM.cruise(240, 31), 2350, MAR, 1500, 2.6, { noShadow: true }); void cr; }
   void ISLAS; void CARS; void stat;
   gen.finish(); for (const s of [S, V, PE, VI, CARS]) s.finish(); movers.finish();
-  return { cams: (list) => despeja([near, far], id, list), near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); } };
+  return { cams: (list) => despeja([near, far], id, list), near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); for (const a of aspas) a.rotation.z -= dt * 0.55; } };
 }

@@ -51,6 +51,15 @@ export function villa() {
   G.use(M('#e9e2d0', { l: 'ashlar', r: 0.7 })).cbox(0, 0.02, 17, 17.2, 0.16, 8.2); G.use(M('#4fc3cf', { r: 0.03 })).cbox(0, 0.05, 17, 16, 0.16, 7, 'U'); G.use(cr); for (let k = 0; k <= 60; k++) { const x = -22.7 + k * 0.757; G.cbox(x, 0, 28.7, 0.16, 0.8, 0.16); } G.cbox(0, 0.8, 28.7, 46, 0.16, 0.34); for (const s of [-1, 1]) { for (let k = 0; k <= 34; k++) G.cbox(s * 22.7, 0, 3 + k * 0.757, 0.16, 0.8, 0.16); G.cbox(s * 22.7, 0.8, 16, 0.34, 0.16, 26); }
   G.use(M('#8a6a48', { l: 'wood' })); for (const x of [-20, -16.5, -13]) for (const z of [12, 22]) G.cbox(x, 0, z, 0.22, 2.7, 0.22); for (let k = 0; k < 12; k++) G.cbox(-16.5, 2.7, 11.6 + k * 0.98, 8.6, 0.16, 0.12); return G;
 }
+// molino de viento: torre encalada, casquete de paja y aspas de lona (las aspas van aparte: giran en x local z)
+export function molino() {
+  const G = new Geo().pal(0, 1), A = new Geo().pal(0, 1), cal = M('#f6f3ea', { l: 'plaster', r: 0.88 }), pi = M('#cbb88f', { l: 'rustic', r: 0.95 }), pa = M('#a88f63', { l: 'wood', r: 0.95 }), az = M('#2f5f8a', { r: 0.6 }), wd = M('#7a5f43', { l: 'wood', r: 0.85 }), lo = M('#f1ead8', { r: 0.9 }), os = M('#1b1712');
+  G.use(pi).cyl(0, -3, 0, 6.4, 0.5, 6.2, 20); G.use(cal).lathe(0, 0, [[3.5, 0.4], [3.1, 4], [2.85, 8.2], [2.95, 8.4]], 24); G.use(pa).lathe(0, 0, [[3.35, 8.1], [3.3, 8.5], [2.2, 10], [0.9, 11.1], [0.05, 11.6]], 24);
+  for (const [a, y, w, h, m] of [[0, 0.5, 1.2, 2.3, az], [1.9, 3.2, 0.7, 0.9, os], [-1.6, 5.8, 0.6, 0.8, os], [0.5, 6, 0.6, 0.8, os], [3.4, 4.2, 0.7, 0.9, os]]) { const R = 3.5 - (y + h / 2) * 0.09; G.at(Math.sin(a) * R, y, Math.cos(a) * R, a).use(m).cbox(0, 0, -0.1, w, h, 0.3).use(cal).cbox(0, h, 0, w + 0.4, 0.2, 0.36).reset(); }
+  G.use(wd).bar([0, 9.2, 1], [0, 9.2, 4.6], 0.2, 8); const n = 10, L = 6.4; A.use(wd).bar([0, 0, -0.5], [0, 0, 1.9], 0.09, 6);
+  for (let k = 0; k < n; k++) { const a = k / n * 6.2832, b = a + 0.42, c = Math.cos(a), s = Math.sin(a), P = [c * L, s * L, 0]; A.use(wd).bar([0, 0, 0], P, 0.07, 4); A.bar(P, [Math.cos(a + 0.6283) * L, Math.sin(a + 0.6283) * L, 0], 0.02, 4).bar(P, [0, 0, 1.8], 0.015, 4); const T = [[c * 0.9, s * 0.9, 0.05], [c * L * 0.97, s * L * 0.97, 0.05], [Math.cos(b) * L * 0.62, Math.sin(b) * L * 0.62, 0.45]]; A.use(lo).poly(T).poly(T.slice().reverse()); }
+  return [G, A];
+}
 // guirnalda de banderines entre dos puntos, colgando
 export function guirnalda(G, a, b, cols, k0 = 0, flecha = 0.09) {
   const L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(4, Math.round(L / 0.62)), P = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * flecha * L * t * (1 - t), a[2] + (b[2] - a[2]) * t], ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L, hilo = M('#e9e4d8'); 
