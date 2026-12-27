@@ -180,27 +180,46 @@ export class Timing {
 
   // ------------------------------------------------------------ orden y gaps
   updateOrder() {
-    const cars = this.cars.filter((c) => !c.out);
-    const L = this.T.L;
-    const key = (c) => c.retired ? -1e9 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + (T0(c.s, L)) * 1e6;
-    cars.sort((a, b) => key(b) - key(a));
-    cars.forEach((c, p) => { c.pos = p + 1; });
+    const cars = this._order || (this._order = []);
+    cars.length = 0;
+    const all = this.cars, T = this.T, L = T.L, halfL = L * 0.5;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (!c.out) {
+        c._ordKey = c.retired ? -1e9 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
+        cars.push(c);
+      }
+    }
+    cars.sort((a, b) => b._ordKey - a._ordKey);
+    const nC = cars.length;
+    for (let p = 0; p < nC; p++) cars[p].pos = p + 1;
     const ss = this.session;
     if ((ss.phase === 'green' || ss.phase === 'flag') && this.t - this.raceStart > 4) {
       // un adelantamiento cuenta cuando se consolida (2,5 s delante o ya separados): los vaivenes de lado a lado no
-      const pr = this.pairs || (this.pairs = new Map());
+      const pr = this.pairsArr || (this.pairsArr = new Array(1024));
       // (con uno en boxes el orden entre ellos se olvida: al salir por detrás de otro se contaba como adelantamiento en pista)
-      for (const c of cars) if (c.inPit) for (const o of cars) if (o !== c) pr.delete(Math.min(c.i, o.i) * 32 + Math.max(c.i, o.i));
-      for (let a = 0; a < cars.length; a++) {
+      for (let a = 0; a < nC; a++) {
+        const c = cars[a]; if (!c.inPit) continue;
+        const ci = c.i;
+        for (let b = 0; b < nC; b++) {
+          const o = cars[b]; if (o === c) continue;
+          const oi = o.i;
+          pr[ci < oi ? (ci << 5) + oi : (oi << 5) + ci] = undefined;
+        }
+      }
+      for (let a = 0; a < nC; a++) {
         const A = cars[a]; if (A.inPit || A.retired || A.finished) continue;
-        for (let b = a + 1; b < cars.length; b++) {
+        const aS = A.s, aI = A.i;
+        for (let b = a + 1; b < nC; b++) {
           const B = cars[b]; if (B.inPit || B.retired || B.finished) continue;
-          const rel = this.T.rel(A.s, B.s);
-          const lo = A.i < B.i ? A : B, hi = lo === A ? B : A;
-          const key = lo.i * 32 + hi.i;
-          const st = pr.get(key);
-          const far = Math.abs(rel) > 60;
+          let rel = B.s - aS; if (rel > halfL) rel -= L; else if (rel < -halfL) rel += L;
+          const bI = B.i, loIsA = aI < bI;
+          const key = loIsA ? (aI << 5) + bI : (bI << 5) + aI;
+          const st = pr[key];
+          const absRel = rel < 0 ? -rel : rel;
+          const far = absRel > 60;
           if (st && st.cur !== st.conf && (far || this.t - st.since > 2.5)) {
+            const lo = loIsA ? A : B, hi = loIsA ? B : A;
             const c = st.cur === 1 ? hi : lo, o = st.cur === 1 ? lo : hi;
             st.conf = st.cur;
             if (!st.lapped) {
@@ -209,23 +228,24 @@ export class Timing {
               this.emit({ type: 'overtake', car: c, other: o, pos: c.pos, corner: st.corner || this.cornerAt(c.s), how, plan: st.plan, where: st.where });
             }
           }
-          if (far || Math.abs(rel) < LEN + 2) continue;      // lejos, o en paralelo: aún no se ha resuelto
-          const now = (rel > 0) === (lo === A) ? 1 : -1;      // 1 = el de índice alto va delante
-          if (!st) { pr.set(key, { cur: now, conf: now, since: this.t }); continue; }
+          if (far || absRel < LEN + 2) continue;      // lejos, o en paralelo: aún no se ha resuelto
+          const now = (rel > 0) === loIsA ? 1 : -1;      // 1 = el de índice alto va delante
+          if (!st) { pr[key] = { cur: now, conf: now, since: this.t }; continue; }
           if (now !== st.cur) {
+            const lo = loIsA ? A : B, hi = loIsA ? B : A;
             const c = now === 1 ? hi : lo, o = now === 1 ? lo : hi;
             st.cur = now; st.since = this.t; st.how = o.mistake ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
             // dónde: en plena recta, en la frenada (150 m antes de la curva) o en la curva
-            { const T = this.T, i = T.idx(c.s), toC = T.ahead(c.s, T.corners[T.nextCorner[i]].sIn); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
+            { const i = T.idx(c.s), toC = T.ahead(c.s, T.corners[T.nextCorner[i]].sIn); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
             // el plan de ataque se da por bueno en el momento de pasar (la confirmación llega luego, quizá fuera de la curva)
             const ot = c.otTry; st.plan = ot && ot.o === o ? ot.plan : c.atk?.type;
             if (ot && ot.o === o) { this.planResult(c, ot, true); c.otTry = null; }
-            st.lapped = Math.round((B.dist - A.dist - rel) / this.T.L) !== 0;  // doblados: no cuenta
+            st.lapped = Math.round((B.dist - A.dist - rel) / L) !== 0;  // doblados: no cuenta
           }
         }
       }
     }
-    for (const c of cars) c.lastPos = c.pos;
+    for (let p = 0; p < nC; p++) cars[p].lastPos = cars[p].pos;
     this.raceOrder = cars;
   }
 

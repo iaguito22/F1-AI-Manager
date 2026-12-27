@@ -64,7 +64,7 @@ export class Sim {
       s: 0, la: 5, lb: 5, lap: 0, dist: 0, v: 0, d: 0, dev: 0, devV: 0, devTarget: 0, targetAbs: 0,
       a: 0, alat: 0, lock: 0, throttle: 0, brake: 0, gear: 1, rpm: 0, steer: 0, yaw: 0, slide: 0, pitch: 0, roll: 0, psi: 0, beta: 0, exec: 1.01,
       state: 'garage', inPit: true, pitPhase: 'box', pitT: 0, pitReq: false, stopTime: 0, stops: 0,
-      tyre: { c: 'M', wear: 0, temp: 0.4, age: 0, used: new Set() }, fuel: 20, dmg: 0, parts: { fw: 0, rw: 0, susp: 0 },
+      tyre: { c: 'M', wear: 0, temp: 0.4, age: 0, flat: 0, used: new Set() }, fuel: 20, dmg: 0, parts: { fw: 0, rw: 0, susp: 0 },
       drs: false, drsOk: false, mode: 'free', target: null, defMoved: false, dive: 0, squeeze: 0,
       mistake: null, off: 0, retired: false, finished: false, finishT: 0,
       lapStart: 0, sectorStart: 0, curSectors: [0, 0, 0], sector: 0, lastLap: 0, best: Infinity, bestSec: [Infinity, Infinity, Infinity], laps: [],
@@ -86,6 +86,7 @@ export class Sim {
       trial: null, trials: null, alt: null, candNext: null, strategy: null, stint: 0, react: 0.2, launch: 1.01, attacker: null, gridD: null, lastContact: -9.5,
       pitD0: 0.1, pitS0: 0.1, pitTau: 15.5, pitM0: 0.1, ySide: 0, ySideT: -9.5, jumpD: 0.1, gravelT: null, gravelSide: 0, retiredWhy: '', retiredT: 0.1, finishPos: 0, qualiWear: null,
       mgr: null, trim: 0, susp: 0, kb: null, work: null,
+      biasTrim: 0, nerve: 1, nbPool: null, _ordKey: 0,
     };
     // (0.1 y 1.01 solo dicen «con decimales»: el valor de partida es 0 y 1)
     for (const o of [car, car.I]) for (const k of Object.keys(o)) if (o[k] === 0.1) o[k] = 0; else if (o[k] === 1.01) o[k] = 1;
@@ -133,25 +134,35 @@ export class Sim {
 
   // lista de coches cercanos (-80 m .. +210 m) de cada coche, con el orden en pista
   buildNeighbors() {
-    const T = this.T;
+    const L = this.T.L, cars = this.cars;
     const act = this.sorted || (this.sorted = []);
     act.length = 0;
-    for (const c of this.cars) { if (!c.nb) c.nb = []; c.nb.length = 0; if (live(c)) act.push(c); }
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c.nbPool) c.nbPool = Array.from({ length: cars.length }, () => ({ o: null, rel: 0 }));
+      c.nb.length = 0;
+      if (live(c)) act.push(c);
+    }
     act.sort((a, b) => a.s - b.s);
     const n = act.length;
     for (let k = 0; k < n; k++) {
-      const c = act[k];
+      const c = act[k], nb = c.nb, pool = c.nbPool, cs = c.s;
+      let m = 0;
       for (let j = 1; j < n; j++) {
-        const o = act[(k + j) % n]; const rel = T.ahead(c.s, o.s);
+        const idx = k + j; const o = act[idx >= n ? idx - n : idx];
+        let rel = o.s - cs; if (rel < 0) rel += L;
         if (rel > 210) break;
-        c.nb.push({ o, rel });
+        const e = pool[m]; e.o = o; e.rel = rel; nb[m++] = e;
       }
-      for (let j = 1; j < n; j++) {
-        const o = act[(k - j + n) % n]; const rel = -T.ahead(o.s, c.s);
+      const maxBack = n - m;
+      for (let j = 1; j < maxBack; j++) {
+        const idx = k - j; const o = act[idx < 0 ? idx + n : idx];
+        let d = cs - o.s; if (d < 0) d += L;
+        const rel = -d;
         if (rel < -80) break;
-        if (c.nb.some((e) => e.o === o)) break;
-        c.nb.push({ o, rel });
+        const e = pool[m]; e.o = o; e.rel = rel; nb[m++] = e;
       }
+      nb.length = m;
     }
   }
 

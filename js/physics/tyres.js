@@ -20,7 +20,7 @@ export const tempGrip = (R, t) => { const x = (t - R.opt) / R.win; return 1 - Ma
 export const wearGrip = (w) => (1 - 0.055 * w) * (w > 0.74 ? Math.max(0.74, 1 - (w - 0.74) * 1.0) : 1);
 
 export function mountTyre(car, c, wear = 0, temp = BLANKET[c]) {
-  car.tyre = { c, wear, temp: (temp - 30) / 68, age: 0, used: car.tyre?.used || new Set() };
+  car.tyre = { c, wear, temp: (temp - 30) / 68, age: 0, flat: 0, used: car.tyre?.used || new Set() };
   car.tyre.used.add(c); car.fitted = car.tyre;
   car.puncture = false;
   for (const w of car.w) {

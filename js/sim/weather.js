@@ -48,7 +48,11 @@ export class Weather {
     const cloud = Math.min(1, W.rain * 2 + W.wet);
     W.road += (W.road0 - 14 * cloud - W.road) * DT / 260; W.air += (W.air0 - 5 * cloud - W.air) * DT / 500;
     // agua: llueve por tramos; se seca despacio y donde pisan los coches antes (la barren al pasar: ver tyreEnv)
-    if (W.rain > 0.004 || g.meanOff > 0) weatherSlice(this.T, g, DT, 5, W.rain, 1 / 420, (s) => this.rainCell(s), (s) => this.puddle(s));
+    if (W.rain > 0.004 || g.meanOff > 0) {
+      const rFn = this._rainCellFn || (this._rainCellFn = (s) => this.rainCell(s));
+      const pFn = this._puddleFn || (this._puddleFn = (s) => this.puddle(s));
+      weatherSlice(this.T, g, DT, 5, W.rain, 1 / 420, rFn, pFn);
+    }
     else if ((g.cur = (g.cur + 1) % g.n) === 0) summarize(g);
     W.wet = g.meanOff; W.line = g.meanLine;
     const nd = W.line > 0.3 || (W.noDRS && W.line > 0.2);

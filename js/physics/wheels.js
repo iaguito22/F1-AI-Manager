@@ -43,7 +43,7 @@ export function newWheels() {
     x: j < 2 ? A : -B, y: (j & 1 ? -1 : 1) * (j < 2 ? 0.8 : 0.78),
     load: 0, slip: 0, ang: 0, omega: 0, temp: 0, core: 0, wear: 0, lock: 0, susp: 0, surf: ROAD,
     flat: 0, grain: 0, blister: 0, puncture: false,
-    travelV: 0, step: 0, fx: 0, fy: 0, limit: 0, grip: 1, base: 1, water: 0, dirt: 0, heat: 0, roll: 0,
+    travelV: 0, step: 0, fx: 0, fy: 0, limit: 0, grip: 1, base: 1, water: 0, dirt: 0, heat: 0, roll: 0, contactV: 0,
   }));
 }
 
@@ -99,7 +99,7 @@ export function loadWheels(T, car, i, mass, aero, wake, dt) {
     const w = W[j], f = j < 2;
     const idx = near ? T.idx(car.s + w.x * cos - w.y * sin) : (i + (f ? 2 : -2) + T.N) % T.N;
     const st = w.surf = car.inPit ? PIT : near ? surface(T, r, idx, car.d + w.y * cos + w.x * sin) : ROAD;
-    const bump = r.bump[idx] * (j & 1 ? 0.85 : 1) + (st === KERB ? 0.027 + (idx % 4 < 2 ? 0.005 : -0.005) : 0);
+    const bump = r.bump[idx] * (j & 1 ? 0.85 : 1) + (st === KERB ? 0.027 + ((idx & 3) < 2 ? 0.005 : -0.005) : 0);
     const excitation = Math.max(-1800, Math.min(2200, (bump - w.step) * 115000)) * Math.min(1, car.v * 0.05);
     w.step = bump;
     const base = (f ? front : rear) * 0.5 + (j & 1 ? 1 : -1) * (f ? rollF : roll - rollF);

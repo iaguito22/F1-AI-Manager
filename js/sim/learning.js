@@ -16,62 +16,95 @@ export class Learning {
   // con la elipse de agarre). modelPrep calcula la ventana entera; modelNode solo el tramo que mueve un nodo.
   modelPrep(car, nodes, z) {
     const T = this.T, N = T.N, zone = T.zones[z];
-    if (!this.mL) { this.mL = new Float64Array(N); this.mK = new Float64Array(N); this.mLen = new Float64Array(N); this.mV = new Float64Array(N); }
-    const w0 = T.idx(zone.a - 90), wl = Math.round(zone.len + 190), L = this.mL;
-    for (let q = -14; q < wl + 14; q++) { const i = ((w0 + q) % N + N) % N; L[i] = car.line[i]; }
+    if (!this.mL) { this.mL = new Float64Array(N); this.mK = new Float64Array(N); this.mLen = new Float64Array(N); this.mV = new Float64Array(N); this.mMu = new Float64Array(N); this.mw = { w0: 0, wl: 0 }; }
+    const w0 = T.idx(zone.a - 90), wl = Math.round(zone.len + 190), L = this.mL, cl = car.line;
+    let i = w0 - 14; if (i < 0) i += N;
+    for (let q = -14; q < wl + 14; q++) { L[i] = cl[i]; if (++i === N) i = 0; }
     buildLine(T, { nodes }, L, w0, wl);
     lineGeometry(T, L, this.mK, this.mLen, w0, wl);
-    this.mw = { w0, wl };
+    // precalcular MUA y constantes del coche una vez por ventana (invariantes en refine)
+    const MUA = this.mMu, zoneOf = T.zoneOf;
+    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit;
+    i = w0;
+    for (let q = 0; q < wl; q++) {
+      const zz = zoneOf[i];
+      MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
+      if (++i === N) i = 0;
+    }
+    const mass = MASS + car.fuel;
+    this.mRoad = roadData(T);
+    this.mAero = AEROP * this.aeroK(car);
+    this.mDrag = CD * this.dragK(car) / mass;
+    this.mPw = car.team.power * 1000 * POWER / mass;
+    this.mRoll = ROLL / mass;
+    this.mBrk = this.brkAt(car, z);
+    this.mGas = this.gasAt(car, z);
+    this.mVEnd = car.vprof[(w0 + wl) % N];
+    this.mVStart = car.vprof[w0];
+    this.mw.w0 = w0; this.mw.wl = wl;
   }
   // recalcula el tramo que mueve el nodo j; con save guarda antes lo que había para poder deshacerlo con modelUndo
   modelNode(nodes, j, save) {
     const T = this.T, N = T.N, [a, cnt] = nodeSpan(T, nodes.length, j, j);
     if (save) {
       const B = this.mBak || (this.mBak = { L: new Float64Array(600), K: new Float64Array(600), E: new Float64Array(600) });
-      for (let q = -10; q < cnt + 10; q++) { const i = ((a + q) % N + N) % N; B.L[q + 10] = this.mL[i]; B.K[q + 10] = this.mK[i]; B.E[q + 10] = this.mLen[i]; }
+      const mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
+      let i = a - 10; if (i < 0) i += N;
+      const tot = cnt + 20;
+      for (let q = 0; q < tot; q++) { BL[q] = mL[i]; BK[q] = mK[i]; BE[q] = mLen[i]; if (++i === N) i = 0; }
       B.a = a; B.cnt = cnt;
     }
     buildLine(T, { nodes }, this.mL, a, cnt); lineGeometry(T, this.mL, this.mK, this.mLen, a, cnt);
   }
   modelUndo() {
-    const N = this.T.N, B = this.mBak, { a, cnt } = B;
-    for (let q = -10; q < cnt + 10; q++) { const i = ((a + q) % N + N) % N; this.mL[i] = B.L[q + 10]; this.mK[i] = B.K[q + 10]; this.mLen[i] = B.E[q + 10]; }
+    const N = this.T.N, B = this.mBak, mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
+    let i = B.a - 10; if (i < 0) i += N;
+    const tot = B.cnt + 20;
+    for (let q = 0; q < tot; q++) { mL[i] = BL[q]; mK[i] = BK[q]; mLen[i] = BE[q]; if (++i === N) i = 0; }
   }
   modelRun(car, nodes, z) {
-    const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, { w0, wl } = this.mw, R = roadData(T), crest = R.crest, bank = T.bank;
-    const aero = AEROP * this.aeroK(car), mass = MASS + car.fuel, drag = CD * this.dragK(car) / mass, inDRS = T.inDRS, zoneOf = T.zoneOf;
-    // agarre que cree tener en cada muestra de la ventana
-    const MUA = this.mMu || (this.mMu = new Float64Array(N));
-    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit, brk = this.brkAt(car, z), gas = this.gasAt(car, z);
-    // (y sabe que en las rectas de DRS irá con el alerón abierto: menos carga)
+    const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, MUA = this.mMu;
+    const w0 = this.mw.w0, wl = this.mw.wl, crest = this.mRoad.crest, bank = T.bank, inDRS = T.inDRS;
+    const aero = this.mAero, aeroDrs = aero * 0.8, drag = this.mDrag, pw = this.mPw, roll = this.mRoll, brk = this.mBrk, gas = this.mGas;
+    // velocidad límite por curva
+    let i = w0;
     for (let q = 0; q < wl; q++) {
-      const i = w0 + q < N ? w0 + q : w0 + q - N, zz = zoneOf[i], mu = MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
-      const k = K[i], den = (k < 0 ? -k : k) - mu * ((inDRS[i] ? aero * 0.8 : aero) + crest[i]);
+      const mu = MUA[i], k = K[i], den = (k < 0 ? -k : k) - mu * ((inDRS[i] ? aeroDrs : aero) + crest[i]);
       if (den <= 1e-6) V[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; V[i] = u > 12100 ? 110 : Math.sqrt(u); }
+      if (++i === N) i = 0;
     }
     // frenada hacia atrás desde la salida de la ventana (con la elipse de agarre)
-    let vn = car.vprof[(w0 + wl) % N];
+    let vn = this.mVEnd;
+    i = w0 + wl - 1; if (i >= N) i -= N;
     for (let q = wl - 1; q >= 0; q--) {
-      const i = w0 + q < N ? w0 + q : w0 + q - N, v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
+      const v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const lim = Math.sqrt(v2 + 2 * (brk * cap * el + drag * v2) * LENS[i]);
       if (lim < V[i]) V[i] = lim; vn = V[i];
+      if (--i < 0) i = N - 1;
     }
     // aceleración hacia delante
-    let v = Math.min(V[w0], car.vprof[w0]), t = 0;
-    const pw = car.team.power * 1000 * POWER / mass, roll = ROLL / mass;
+    let v = V[w0] < this.mVStart ? V[w0] : this.mVStart, t = 0;
+    i = w0;
     for (let q = 0; q < wl; q++) {
-      const i = w0 + q < N ? w0 + q : w0 + q - N, v2 = v * v, cap = MUA[i] * (G + aero * v2);
+      const v2 = v * v, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const a = Math.min(gas * cap * el, pw * gearPower(v) / (v > 8 ? v : 8)) - drag * v2 - roll;
       const vf = Math.sqrt(Math.max(1, v2 + 2 * (a > 0 ? a : 0) * LENS[i]));
       const vi = V[i] < vf ? V[i] : vf;
-      t += LENS[i] / Math.max(1, (v + vi) / 2); v = vi;
+      const vAvg = (v + vi) * 0.5;
+      t += LENS[i] / (vAvg > 1 ? vAvg : 1); v = vi;
+      if (++i === N) i = 0;
     }
     // trazada suave: los zigzags cuestan goma y estabilidad (penaliza la segunda diferencia de los nodos)
     const [lo, hi] = this.zRange[z], n = nodes.length;
     let pen = 0;
-    for (let j = lo - 2; j <= hi + 2; j++) { const a = nodes[((j - 1) % n + n) % n], b = nodes[((j % n) + n) % n], c = nodes[(j + 1) % n]; const d2 = a - 2 * b + c; pen += d2 * d2; }
+    for (let j = lo - 2; j <= hi + 2; j++) {
+      let jm = j - 1; if (jm < 0) jm += n; else if (jm >= n) jm -= n;
+      let j0 = j; if (j0 < 0) j0 += n; else if (j0 >= n) j0 -= n;
+      let jp = j + 1; if (jp < 0) jp += n; else if (jp >= n) jp -= n;
+      const d2 = nodes[jm] - 2 * nodes[j0] + nodes[jp]; pen += d2 * d2;
+    }
     return t + pen * 0.00095;   // (nodos cada 15 m: la segunda diferencia sale menor que con 20)
   }
   modelTime(car, nodes, z) { this.modelPrep(car, nodes, z); return this.modelRun(car, nodes, z); }
@@ -101,7 +134,9 @@ export class Learning {
     for (let j = lo; j <= hi; j++) {
       if (this.rng() > frac) continue;
       const idx = j % n, o = x[idx];
-      for (const sg of this.rng() < 0.5 ? [1, -1] : [-1, 1]) {
+      const sg0 = this.rng() < 0.5 ? 1 : -1;
+      for (let s = 0; s < 2; s++) {
+        const sg = s === 0 ? sg0 : -sg0;
         let v = this.clampN(j, n, o + sg * h);
         if (cons) v = cons(j, v);
         if (Math.abs(v - o) < 1e-3) continue;

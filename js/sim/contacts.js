@@ -35,20 +35,26 @@ export class Contacts {
 
   // ---------------------------------------------------------------- contactos
   collide() {
-    const T = this.T, cars = this.cars;
+    const T = this.T, L = T.L, halfL = L * 0.5, cars = this.cars;
     const racing = this.session.id !== 'RACE' || this.session.phase === 'green' || this.session.phase === 'flag';
     if (!racing) return;
+    const act = this._colAct || (this._colAct = []);
+    act.length = 0;
     for (let a = 0; a < cars.length; a++) {
-      const A = cars[a]; if (!live(A) || A.state === 'grid') continue;
-      for (let b = a + 1; b < cars.length; b++) {
-        const B = cars[b]; if (!live(B) || B.state === 'grid') continue;
-        if (A.inPit !== B.inPit) continue;
-        const rel = T.rel(A.s, B.s);
-        if (Math.abs(rel) > LEN) continue;
-        const lat = Math.abs(A.d - B.d);
+      const A = cars[a]; if (live(A) && A.state !== 'grid') act.push(A);
+    }
+    const nAct = act.length;
+    for (let a = 0; a < nAct; a++) {
+      const A = act[a], aPit = A.inPit, aS = A.s, aD = A.d;
+      for (let b = a + 1; b < nAct; b++) {
+        const B = act[b];
+        if (aPit !== B.inPit) continue;
+        let rel = B.s - aS; if (rel > halfL) rel -= L; else if (rel < -halfL) rel += L;
+        const absRel = rel < 0 ? -rel : rel;
+        if (absRel > LEN) continue;
+        const lat = Math.abs(aD - B.d);
         if (lat >= 2.0) continue;
         const front = rel > 0 ? B : A, back = rel > 0 ? A : B;
-        const absRel = Math.abs(rel);
         if (lat > 1.0 && absRel < LEN * 0.8) {
           // roce lateral: se separan
           const push = (2.0 - lat) / 2 + 0.02; const sgn = Math.sign(A.d - B.d) || 1;
