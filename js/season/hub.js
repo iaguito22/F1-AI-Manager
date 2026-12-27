@@ -56,7 +56,7 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
   function tabGp() {
     const t = G.trackOf(S), c = circuitCard(t), W = G.weatherOf(S), g = S.goals;
     const goals = Object.entries(g).map(([k, x]) => `<li><span><small>${k === 'board' ? 'La directiva' : 'El patrocinador'}</small><b>${G.GOALS[x.id].text}</b></span><em>+${money(x.reward)}</em></li>`).join('');
-    const rain = W.p >= 50 ? 'Lluvia probable' : W.p >= 25 ? 'Puede llover' : 'Cielo despejado';
+    const rain = W.p >= 50 ? 'Lluvia probable' : 'Puede llover';
     const mates = G.mine(S).map((code) => {
       const d = S.drivers[code], rv = G.rivalOf(S, code);
       return `<li>${badge(S.team)}<b>${code}</b><span>${moodWord(d.morale)} · ${trustWord(d.trust)}${rv ? ` · <em class="rv">${rv.word} con ${rv.code}</em>` : ''}</span></li>`;

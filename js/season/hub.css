@@ -198,6 +198,8 @@
   #paddock .sTabs .sNew { flex: 0 0 100%; margin: 0; }
   .sPage .sFoot .fmt { flex: 0 0 100%; }
   #paddock .sFoot .btn.go { flex: 1; }
+  /* pegado al borde: si no, por debajo asoma lo que pasa al hacer scroll */
+  .sPage .sFoot { bottom: -8px; border-radius: var(--r-lg) var(--r-lg) 0 0; }
   .sPage .brief { position: static; }
 }
 @media (max-width: 500px) {
@@ -223,5 +225,5 @@
   .sPage .gpGrid { grid-template-columns: 1fr 1fr; }
   .sPage .gpTop svg { width: 130px; }
   .sPage .cal span { font-size: 14px; }
-  .sPage .sFoot { padding: 6px 10px; }
+  .sPage .sFoot { padding: 6px 10px; bottom: -10px; }
 }
