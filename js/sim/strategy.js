@@ -130,7 +130,9 @@ export class Strategy {
     if (this.mgrHand(car)) return this.mgrPit(car);
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
-    if (car.tyre.wear > 0.72 && lapsLeft > 1 && this.freshGain(car, lapsLeft) > pitCost(T)) want = true;
+    // Entra al final de esta vuelta. Solo recupera el coste en las vueltas posteriores.
+    const afterStop = lapsLeft - 1;
+    if (car.tyre.wear > 0.72 && afterStop > 0 && this.freshGain(car, afterStop) > pitCost(T)) want = true;
     if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
     // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)
@@ -154,7 +156,7 @@ export class Strategy {
       car.pitReq = true;
       if (!car.strategy.stints[car.stint + 1]) {
         // la más blanda que llega; si aún debe un compuesto, la siguiente
-        let c = slickFor(T, lapsLeft, this.raceLaps);
+        let c = slickFor(T, afterStop, this.raceLaps);
         if (needNew && car.tyre.used.has(c)) c = c === 'S' ? 'M' : c === 'M' ? 'H' : 'M';
         car.strategy.stints.push({ c, from: car.lap, to: this.raceLaps });
       }
