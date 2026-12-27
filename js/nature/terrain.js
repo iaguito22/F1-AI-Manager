@@ -59,7 +59,7 @@ export function fitTrack(T, relief, plan) {
     return h;
   };
   if (!MR) return { G: G0, H, info, S, samples: S };
-  // costa: mar, muelle y colina por encima del túnel. info.z: 1 encima del túnel, 2 mar bajo la galería (entre zonas no se tiende malla)
+  // costa: mar, muelle y colina por encima del túnel. info.z: 1 encima del túnel, 3 su ladera (se une a todo lo de tierra), 2 mar bajo la galería (entre las demás zonas no se tiende malla)
   const [gA, gB] = plan.galeria, MAR = plan.water.lake, cerca = (x, z) => { let b = null, m = 4900; for (const p of TS) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < m) { m = q; b = p; } } return b; };
   const orilla = (x, z, s, h, top) => (MR.cinta(x, z) ? lerp(MAR - 2.5, top, sstep(9.5, 13, s)) : h);   // detrás de la malla de roca
   const G = (x, z) => {
@@ -70,7 +70,7 @@ export function fitTrack(T, relief, plan) {
         info.e = 60; info.d = Math.abs(lat); info.s = p.s; info.side = lat < 0 ? -1 : 1; info.v = 0; const gal = p.s > gA && p.s < gB;
         if (gal && lat > 9) { info.z = 2; return Math.min(MAR - 3, MR.fondo(x, z, Math.min(s, -1))); }
         if (s <= 0 && lat > 0) return Math.max(MR.fondo(x, z, s), MR.farallon(x, z));
-        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); if (a2 < 25) info.z = 1; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = lerp(h, orilla(x, z, s, Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)), h), sstep(10.5, 14.5, a2)); return h;
+        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); info.z = a2 < 25 ? 1 : 3; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = lerp(h, orilla(x, z, s, Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)), h), sstep(10.5, 14.5, a2)); return h;
       }
     }
     if (s <= 0) { info.e = 60; info.d = 1e3; info.s = 0; info.v = 0; return Math.max(MR.fondo(x, z, s), MR.farallon(x, z)); }
@@ -107,7 +107,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const cy = (lo + hiY) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + size / 2, cy, tz + size / 2), Math.hypot(size / 2, size / 2, (hiY - lo) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, lo, tz), new THREE.Vector3(tx + size, hiY, tz + size));
     const hondo = MR && hiY < plan.water.lake - 1, m = new THREE.Mesh(g, matNear); if (hondo) m.visible = false; let fijo = false;   // (lo que está bien hundido no se ve: el agua es opaca)
     if (zz && (mix & 6) && mix & (mix - 1)) {   // túnel: fuera los triángulos que unirían la colina de arriba con la calzada o el mar
-      const a = []; for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const p = j * W + i, r = p + 1, s = p + W, t = s + 1, V = (k) => ((k / W | 0) + 1) * E + (k % W) + 1; for (const q of (i + j) & 1 ? [[p, s, r], [r, s, t]] : [[p, s, t], [p, t, r]]) { const [u, v, w] = q.map(V), y0 = Math.min(hh[u], hh[v], hh[w]), y1 = Math.max(hh[u], hh[v], hh[w]); if ((zz[u] !== zz[v] || zz[v] !== zz[w]) && y1 - y0 > 3.2) continue; a.push(...q); } }
+      const a = []; for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const p = j * W + i, r = p + 1, s = p + W, t = s + 1, V = (k) => ((k / W | 0) + 1) * E + (k % W) + 1; for (const q of (i + j) & 1 ? [[p, s, r], [r, s, t]] : [[p, s, t], [p, t, r]]) { const [u, v, w] = q.map(V), y0 = Math.min(hh[u], hh[v], hh[w]), y1 = Math.max(hh[u], hh[v], hh[w]); const zs = 1 << zz[u] | 1 << zz[v] | 1 << zz[w]; if (zs & (zs - 1) && (!(zs & 8) || zs & 4) && y1 - y0 > 3.2) continue; a.push(...q); } }
       g.setIndex(a); fijo = true;
     }
     m.receiveShadow = true; m.castShadow = false; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);

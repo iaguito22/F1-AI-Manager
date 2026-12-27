@@ -13,7 +13,7 @@ export const ROAD = {
   coast: { tone: [0.108, 0.107, 0.107], age: 0.5, dust: [0.36, 0.315, 0.23], grass: [0.092, 0.122, 0.036], stone: [0.47, 0.42, 0.335] },
   mount: { tone: [0.095, 0.095, 0.1], age: 0.6, dust: [0.22, 0.2, 0.16], grass: [0.07, 0.098, 0.034], stone: [0.34, 0.33, 0.31] },
   forest: { tone: [0.09, 0.091, 0.094], age: 0.55, dust: [0.18, 0.15, 0.1], grass: [0.075, 0.094, 0.034], stone: [0.36, 0.32, 0.26] },
-  night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.45, 0.34, 0.2], grass: [0.42, 0.31, 0.18], stone: [0.45, 0.38, 0.28] },
+  night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.46, 0.305, 0.175], grass: [0.45, 0.285, 0.155], stone: [0.47, 0.36, 0.25] },
 };
 
 // pista viva: agua, goma pegada y restos sueltos de la simulación (rejilla de 11 carriles × 20 m, sim.track) en una textura
