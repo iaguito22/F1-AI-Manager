@@ -124,7 +124,7 @@ export class Dock {
         <span class="tw" title="Goma que queda${laps != null ? ` y vueltas antes de que caiga el agarre` : ''}">${tyre(c.tyre.c)}<b class="${col}">${left} %</b>${laps != null ? `<small>${laps} v</small>` : ''}</span>
         <span class="bt ${c.ers < 0.2 ? 'low' : ''}" title="Batería"><i><u style="width:${bat}%"></u></i><b>${bat} %</b></span>
       </header>`;
-    const lever = ([key, label, opts]) => `<div class="lv l-${key}"><span>${label}${KEY[key].map((k) => kbd(k.toLowerCase())).join('')}</span><div class="seg">${opts.map(([v, l, cost]) => {
+    const lever = ([key, label, opts]) => `<div class="lv l-${key}"><span>${label}${KEY[key].filter(Boolean).map((k) => kbd(k.toLowerCase())).join('')}</span><div class="seg">${opts.map(([v, l, cost]) => {
       const pend = m.pend?.k === key && m.pend.v === v;
       return `<button data-a="lev" data-k="${key}" data-v="${v}" data-i="${c.i}" class="${v} ${m[key] === v ? 'on' : ''} ${pend ? 'pend' : ''}" ${off ? 'disabled' : ''} title="${pend ? 'Aún no hace caso. Pulsa otra vez para insistir' : cost}">${l}</button>`;
     }).join('')}</div></div>`;

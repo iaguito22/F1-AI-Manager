@@ -15,7 +15,7 @@ export const CATS = [
     ['Efectos', [
       seg('aa', 'Suavizado de bordes', [['auto', 'Según calidad'], ['off', 'No'], ['fxaa', 'Suave'], ['2', '2×'], ['4', '4×']]),
       seg('shadows', 'Sombras', [['auto', 'Según calidad'], ['1024', 'Baja'], ['2048', 'Alta'], ['3072', 'Muy alta']]),
-      yes('ao', 'Sombras de contacto', '', 'ao'), yes('mb', 'Desenfoque de movimiento', '', 'mb'), yes('ssr', 'Reflejos en el asfalto mojado', '', 'ssr'), yes('vol', 'Rayos de sol y bruma', '', 'vol'),
+      yes('ao', 'Sombras de contacto', '', 'ao'), yes('mb', 'Desenfoque de movimiento', '', 'mb'), yes('ssr', 'Reflejos en el asfalto mojado', '', 'ssr'), yes('rays', 'Rayos de sol y bruma', '', 'rays'),
       yes('lens', 'Gotas en la cámara con lluvia'), range('bloom', 'Resplandor de las luces', 0, 1.5, .1), yes('vig', 'Esquinas oscurecidas'),
     ]],
     ['Imagen', [range('bright', 'Brillo', .6, 1.5, .05), range('contrast', 'Contraste', .8, 1.2, .02), range('sat', 'Color', 0, 1.5, .05)]],

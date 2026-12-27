@@ -255,7 +255,7 @@ body.portrait #map { left: 6px; right: 6px; top: var(--pt); width: calc(100% - 1
 body.portrait #top { left: 6px; right: 6px; top: 6px; justify-content: space-between; gap: 4px; } body.portrait #sessionBar .k, body.portrait #wx .l, body.portrait #wx .f, body.portrait .grp button.opt { display: none; } body.portrait #sessionBar .v { font-size: 13px; } body.portrait #flag { min-width: 44px; padding: 0 6px; font-size: 11.5px; } body.portrait #wx { padding: 0 8px; }
 body.portrait #controls { gap: 3px; } body.portrait .grp { padding: 2px; } body.portrait .grp button { height: 30px; min-width: 25px; padding: 0 6px; font-size: 12px; } body.portrait #camMenu { right: 0; max-height: 60vh; overflow: auto; } body.portrait #camMenu button { height: 36px; }
 body.portrait #calls { left: 6px; right: 6px; width: auto; top: auto; bottom: calc(100vh - var(--cvh) + 4px); max-height: calc(var(--cvh) - 50px); flex-direction: column-reverse; } body.portrait #calls .call:nth-child(n+2) { display: none; } body.portrait .call p { font-size: 12.5px; }
-body.portrait #undo { bottom: calc(100vh - var(--cvh) + 6px); max-width: calc(100vw - 12px); }
+body.portrait #controls { order: 2; } body.portrait #fps:not(.free) { order: 1; } body.portrait #undo { bottom: auto; top: 84px; max-width: calc(100vw - 12px); }
 body.portrait #radio { left: 6px !important; top: auto !important; bottom: calc(100vh - var(--cvh) + 6px); width: min(340px, calc(100vw - 12px)); }
 
 /* repetición, foto y teclas ocultas */

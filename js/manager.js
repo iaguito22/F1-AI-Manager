@@ -746,7 +746,7 @@ export class Manager {
     const list = this.plans(c); if (!list.length) return '';
     const rest = P.live && !this.onGrid() ? P.st.slice(c.stint) : P.st, best = Math.min(cur, list[0].t), same = (st) => st.length === rest.length && st.every((x, k) => x.c === rest[k].c && x.to === rest[k].to);
     const row = (st, t, k) => `<div class="pl ${k < 0 ? 'cur' : ''}"><span class="n">${k < 0 ? 'Tu plan' : `${st.length - 1} ${st.length === 2 ? 'parada' : 'paradas'}`}</span><span class="b">${st.map((x) => `<i style="left:${(x.from / N) * 100}%;width:${((x.to - x.from) / N) * 100}%;background:${COMPOUNDS[x.c].color}">${x.c}${x.to < N ? `<em>V${x.to}</em>` : ''}</i>`).join('')}</span>
-      <span class="d">${t - best < 0.05 ? 'El más rápido' : `+${nf(t - best)} s`}</span>${k < 0 ? '<span class="u"></span>' : same(st) ? '<span class="u">Es el tuyo</span>' : `<button data-a="stuse" data-v="${k}" data-i="${c.i}" ${c.inPit ? 'disabled' : ''}>Usar</button>`}</div>`;
+      <span class="d">${t - best < 0.05 ? (k < 0 || k === 0 && cur - best >= 0.05 ? 'El más rápido' : 'Igual') : `+${nf(t - best)} s`}</span>${k < 0 ? '<span class="u"></span>' : same(st) ? '<span class="u">Es el tuyo</span>' : `<button data-a="stuse" data-v="${k}" data-i="${c.i}" ${c.inPit ? 'disabled' : ''}>Usar</button>`}</div>`;
     return `<div class="gtitle sub"><b>Comparar planes</b><span>Tiempo total previsto con la goma y las paradas, sin tráfico.</span></div><div class="plans">${row(rest, cur, -1)}${list.map((p, k) => row(p.st, p.t, k)).join('')}</div>`;
   }
   // lo que llevan los rivales más cercanos: goma, vueltas que tiene y paradas hechas
@@ -755,9 +755,9 @@ export class Manager {
     const o = this.sim.raceOrder || [], k = o.indexOf(c), near = o.slice(Math.max(0, k - 3), k + 4).filter((x) => !x.retired); if (near.length < 2) return '';
     const rows = near.map((x) => {
       const st = x.strategy?.stints.slice(0, x.stint + 1) || [], g = x === c ? 0 : o.indexOf(x) < k ? this.sim.gapTo(c, x) : this.sim.gapTo(x, c);
-      return `<div class="pl ${x === c ? 'cur' : ''}"><span class="n">${o.indexOf(x) + 1}. ${x.code}</span><span class="b">${st.map((s, j) => { const to = j === x.stint ? Math.max(s.from + 0.6, x.lap) : s.to; return `<i style="left:${(s.from / N) * 100}%;width:${(Math.max(0, to - s.from) / N) * 100}%;background:${COMPOUNDS[s.c].color}">${s.c}</i>`; }).join('')}</span><span class="d">${x === c ? '' : `${o.indexOf(x) < k ? '+' : '−'}${nf(g)} s`}</span><span class="u">goma de ${x.tyre.age} v</span></div>`;
+      return `<div class="pl ${x === c ? 'cur' : ''}"><span class="n">${o.indexOf(x) + 1}. ${x.code}</span><span class="b">${st.map((s, j) => { const to = j === x.stint ? Math.max(s.from + 0.6, x.lap) : s.to; return `<i style="left:${(s.from / N) * 100}%;width:${(Math.max(0, to - s.from) / N) * 100}%;background:${COMPOUNDS[s.c].color}">${s.c}</i>`; }).join('')}</span><span class="d">${x === c ? '' : `${o.indexOf(x) < k ? '+' : '−'}${nf(g)} s`}</span><span class="u">${x.tyre.age === 1 ? '1 vuelta' : `${x.tyre.age} vueltas`}</span></div>`;
     }).join('');
-    return `<div class="gtitle sub"><b>Los de alrededor</b><span>Lo que han hecho hasta ahora. No se sabe cuándo pararán.</span></div><div class="plans">${rows}</div>`;
+    return `<div class="gtitle sub"><b>Los de alrededor</b><span>Lo que han hecho hasta ahora y las vueltas que lleva su goma. No se sabe cuándo pararán.</span></div><div class="plans">${rows}</div>`;
   }
 
   setupHTML(c) {

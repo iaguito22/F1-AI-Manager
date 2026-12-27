@@ -669,7 +669,7 @@ export class UI {
       card('Vuelta rápida', sim.fastest ? `${who(sim.fastest.car)} ${fmtLap(sim.fastest.t)}` : '—', sim.fastest ? `en la vuelta ${sim.fastest.lap ?? '—'}` : ''),
       card('Más adelantamientos', ot && otN(ot) ? `${who(ot)} ${otN(ot)}` : '—', `${totOt} en pista en toda la carrera`),
       card('Remontada', gain && gain.g > 0 ? `${who(gain.c)} +${gain.g}` : '—', gain && gain.g > 0 ? `de ${gain.c.gridPos}.º a ${cls.indexOf(gain.c) + 1}.º` : 'nadie ganó posiciones'),
-      card('Parada más rápida', stop ? `${who(stop.car)} ${stop.time.toFixed(1)} s` : '—', `${(L?.stops || []).length} paradas y ${ret} abandono${ret === 1 ? '' : 's'}`),
+      card('Parada más rápida', stop ? `${who(stop.car)} ${stop.time.toFixed(1).replace('.', ',')} s` : '—', `${(L?.stops || []).length} paradas y ${ret} abandono${ret === 1 ? '' : 's'}`),
     ].join('');
     return `<div class="rs-cards">${cards}</div>
       <div class="rs-box"><div class="rs-h">Posiciones vuelta a vuelta<span>Pasa el ratón o toca un piloto para resaltarlo</span></div><canvas class="rs-chart" id="rsPos" width="1400" height="560"></canvas></div>
@@ -692,7 +692,7 @@ export class UI {
       for (let p = 1; p <= n; p += p < 10 ? 1 : 2) g.fillText(String(p), 18, Y(p) + 5);
       const order = cls.slice().reverse();
       for (const c of order) {
-        const pts = [c.gridPos, ...(c.hist || [])]; if (!pts.length) continue;
+        const pts = [c.gridPos, ...(c.hist || [])].slice(0, N + 1); if (!pts.length) continue;
         const big = hl ? c === hl : mine.has(c) || c === this.dir.focus;
         g.globalAlpha = hl && c !== hl ? 0.18 : big ? 1 : 0.75; g.strokeStyle = colOf(c); g.lineWidth = big ? 4 : 2; g.beginPath();
         pts.forEach((p, k) => (k ? g.lineTo(X(k), Y(p)) : g.moveTo(X(0), Y(p)))); g.stroke();
@@ -793,7 +793,7 @@ export class UI {
       const gain = firstL && isFinite(bestL) && firstL > bestL ? firstL - bestL : 0;
       const feel = b.feel ? b.feel[cond] : NaN;
       const ot = b.ot.reduce((a, o) => ({ t: a.t + o.t, w: a.w + o.w }), { t: 0, w: 0 });
-      const deg = 'SMH'.split('').map((x) => (b.deg[x].n >= 3 ? degSlope(b, x, prior[x]).toFixed(2) : '–')).join(' / ');
+      const deg = 'SMH'.split('').map((x) => (b.deg[x].n >= 3 ? degSlope(b, x, prior[x]).toFixed(2).replace('.', ',') : '–')).join(' / ');
       const cAccent = teamColor(c.team);
       const isFocused = c === f;
       const pct = (x, lo, span) => Math.max(0, Math.min(100, ((x - lo) / span) * 100));
@@ -801,11 +801,11 @@ export class UI {
       return `<tr data-i="${c.i}" class="${isFocused ? 'hl' : ''}" title="Ver a ${c.code}">
         <td class="num muted">${idx + 1}</td>
         <td><span class="bar" style="background:${cAccent}"></span><span class="code">${c.code}</span> <span class="muted">${esc(c.drv.first.charAt(0))}. ${esc(c.drv.last)}</span></td>
-        <td class="num">${th.get(c).pct.toFixed(1)} %</td>
-        <td class="num">${th.get(c).line.toFixed(2)} <span class="muted">/</span> ${th.get(c).att.toFixed(2)}</td>
+        <td class="num">${d1(th.get(c).pct)} %</td>
+        <td class="num">${d1(th.get(c).line, 2)} <span class="muted">/</span> ${d1(th.get(c).att, 2)}</td>
         <td class="num">${L.length}</td>
         <td class="num" title="${st.acc} mejoras aceptadas de ${st.exp} pruebas realizadas">${st.acc} <span class="muted">/ ${st.exp}</span></td>
-        <td><div class="meter-wrap"><span class="meter"><i style="width:${pct(commit, 0.82, 0.20)}%"></i></span><span>${isFinite(commit) ? (commit * 100).toFixed(1) + ' %' : '–'}</span></div></td>
+        <td><div class="meter-wrap"><span class="meter"><i style="width:${pct(commit, 0.82, 0.20)}%"></i></span><span>${isFinite(commit) ? d1(commit * 100) + ' %' : '–'}</span></div></td>
         <td><div class="meter-wrap"><span class="meter"><i style="width:${pct(feel, 0, 1)}%"></i></span><span>${isFinite(feel) ? (feel * 100).toFixed(0) + ' %' : '–'}</span></div></td>
         <td class="num">${st.catches || 0}</td>
         <td class="num">${st.locks || 0}</td>
@@ -1034,7 +1034,7 @@ export class UI {
     for (let k = 0; k <= 4; k++) {
       const v = lo + ((hi - lo) * k) / 4, y = Y(v);
       g.strokeStyle = 'rgba(255,255,255,0.06)'; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
-      g.fillStyle = '#9b9e9d'; g.fillText(`${v.toFixed(v % 1 ? 1 : 0)} %`, 10, y + 5);
+      g.fillStyle = '#9b9e9d'; g.fillText(`${v.toFixed(v % 1 ? 1 : 0).replace('.', ',')} %`, 10, y + 5);
     }
     g.fillStyle = '#9b9e9d'; g.font = '600 14px Archivo, sans-serif';
     g.fillText('Tiempo en pista del fin de semana', W - R - 230, H - 10);
@@ -1048,7 +1048,7 @@ export class UI {
       const col = teamColor(f.team);
       line(fs.pts, '#000', 6, 0.5); line(fs.pts, col, 3.5, 1);
       const p = fs.pts[fs.pts.length - 1];
-      g.fillStyle = '#fff'; g.font = '800 17px Archivo, sans-serif'; g.fillText(`${f.code} ${p.pct.toFixed(1)} %`, Math.min(X(p.x) + 8, W - 120), Y(p.pct) - 8);
+      g.fillStyle = '#fff'; g.font = '800 17px Archivo, sans-serif'; g.fillText(`${f.code} ${p.pct.toFixed(1).replace('.', ',')} %`, Math.min(X(p.x) + 8, W - 120), Y(p.pct) - 8);
     }
   }
 

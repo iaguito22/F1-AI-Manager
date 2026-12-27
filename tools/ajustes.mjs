@@ -15,6 +15,7 @@ try {
   await p.click('[data-prefs]'); await p.waitForSelector('.prefTabs');
   for (const t of ['gfx', 'audio', 'hud', 'race', 'cam', 'acc', 'keys']) { await tab(t); await p.waitForTimeout(120); await p.screenshot({ path: `${out}/portada-${t}.png` }); const cut = await p.$$eval('.prefBox button', (L) => L.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent)); ok(!cut.length, `pestaña ${t} sin textos cortados`, cut.join('|')); }
   await tab('cam'); await slide('shake', 0); await slide('wide', 12); await slide('hold', 1.5); ok(JSON.stringify(await cam()) === '{"shake":0,"wide":12,"hold":1.5}', 'f1CameraPrefs cambia en vivo');
+  for (const t of ['gfx', 'audio', 'hud', 'race', 'cam', 'acc']) { await tab(t); ok(await p.$$eval('.prefBox .seg', (L) => L.every((s) => s.querySelectorAll('.on').length === 1)), `pestaña ${t}: cada opción tiene un valor elegido`); }
   await tab('gfx'); await seg('quality', 'Media'); await seg('fps', 'FPS y tiempos'); await tab('audio'); await slide('volCar', .5);
   await p.reload(); await p.waitForSelector('[data-prefs]'); const s = await saved();
   ok(s.shake === 0 && s.wide === 12 && s.fps === 'full' && s.volCar === .5 && JSON.stringify(await cam()) === '{"shake":0,"wide":12,"hold":1.5}', 'todo sigue tras recargar');
@@ -32,7 +33,7 @@ try {
   await p.evaluate(() => __app.ui.settings()); await p.waitForSelector('.prefTabs'); await tab('gfx'); await p.screenshot({ path: `${out}/partida-gfx.png` });
   const R = (f) => p.evaluate(f), base = await R(() => ({ w: __render.post.w, sh: __render.sun.lights[0].shadow.mapSize.x }));
   await seg('res', '50 %'); await p.waitForTimeout(600); ok(Math.abs(await R(() => __render.post.w) / base.w - .5) < .02, 'resolución al 50 % en vivo');
-  await seg('aa', 'No'); await seg('shadows', 'Baja'); for (const k of ['ao', 'mb', 'ssr', 'vol', 'lens', 'vig']) await seg(k, 'No'); await slide('bloom', 0); await slide('bright', 1.3); await p.waitForTimeout(1500);
+  await seg('aa', 'No'); await seg('shadows', 'Baja'); for (const k of ['ao', 'mb', 'ssr', 'rays', 'lens', 'vig']) await seg(k, 'No'); await slide('bloom', 0); await slide('bright', 1.3); await p.waitForTimeout(1500);
   const g = await R(() => ({ s: __render.post.hdr.samples, sh: __render.sun.lights.map((l) => l.shadow.mapSize.x), q: ['ao', 'mb', 'ssr', 'vol'].map((k) => __render.Q[k]), b: __render.post.mOut.uniforms.uBloom.value, v: __render.post.mOut.uniforms.uG.value.w }));
   ok(!g.s && g.sh.every((x) => x === 1024) && g.q.every((x) => !x) && !g.b && !g.v, 'efectos quitados en vivo', JSON.stringify(g));
   await p.evaluate(() => __app.ui.closeModal()); await p.waitForTimeout(900); await p.screenshot({ path: `${out}/carrera-minimo.png` });

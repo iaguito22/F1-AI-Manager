@@ -1,17 +1,17 @@
 // Ajustes gráficos que se cambian sin volver a cargar. Solo toca los parámetros públicos del render (R.Q, R.post, R.sun): la calidad
 // elegida al cargar es el punto de partida y aquí se quita, se pone o se escala lo que pida el jugador.
 import { prefs, onPref } from './settings.js';
-const LIVE = ['ao', 'mb', 'ssr', 'vol'];
+const LIVE = { ao: 'ao', mb: 'mb', ssr: 'ssr', rays: 'vol' };   // ajuste -> parámetro de la calidad
 export class Display {
   constructor(renderer, R, base) {
     this.r = renderer; this.R = R; this.base = base; this.uG = R.post.mOut.uniforms.uG.value.clone(); this.bloom = R.post.mOut.uniforms.uBloom.value;
     this.apply(); onPref((k) => this.apply(k));
   }
-  lacks(k) { return LIVE.includes(k) && !this.base[k]; }
+  lacks(k) { return k in LIVE && !this.base[LIVE[k]]; }
   apply(k) {
     const P = prefs(), { R, r, base } = this, Q = R.Q, post = R.post, has = (...a) => !k || a.includes(k); let rebuild = false;
     if (has('res')) r.setPixelRatio(Math.min(window.devicePixelRatio, base.dpr) * +P.res);
-    if (has(...LIVE)) for (const x of LIVE) { const v = P[x] ? base[x] : 0; if (Q[x] !== v) { Q[x] = v; rebuild = true; } }
+    if (has(...Object.keys(LIVE))) for (const [o, x] of Object.entries(LIVE)) { const v = P[o] ? base[x] : 0; if (Q[x] !== v) { Q[x] = v; rebuild = true; } }
     if (has('ao') && base.ao) this.define(post.mRes, 'AO', P.ao);
     if (has('aa')) {
       const n = P.aa === 'auto' ? base.msaa : +P.aa || 0; if (Q.msaa !== n) { Q.msaa = n; rebuild = true; }

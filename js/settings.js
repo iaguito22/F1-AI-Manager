@@ -3,7 +3,7 @@
 const KEY = 'ngp-ui-v1';
 export const DEFAULTS = {
   // gráficos (js/display.js)
-  res: '1', cap: 0, fps: 'no', aa: 'auto', shadows: 'auto', ao: true, mb: true, ssr: true, vol: true, lens: true, bloom: 1, vig: true, bright: 1, contrast: 1, sat: 1,
+  res: '1', cap: 0, fps: 'no', aa: 'auto', shadows: 'auto', ao: true, mb: true, ssr: true, rays: true, lens: true, bloom: 1, vig: true, bright: 1, contrast: 1, sat: 1,
   // sonido
   sound: true, vol: 1, volCar: 1, volAmb: 1, volRadio: 1, volMus: 1, voice: true, voiceRate: 1, bgMute: true,
   // interfaz
