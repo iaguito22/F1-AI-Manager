@@ -25,7 +25,7 @@ export function inst(scene, geo, mat, list, { shadow = false, colors = null } = 
 
 // lo mismo, repartido en bloques por zona: cada bloque se descarta solo si queda fuera de cámara (o de la sombra).
 // Con una sola malla de 30 000 árboles la GPU los dibujaba todos en cada fotograma: 31 FPS frente a 73 en Monte Alto
-export function chunked(scene, geo, mat, list, { cell = 250, shadow = false } = {}) {
+export function chunked(scene, geo, mat, list, { cell = 360, shadow = false } = {}) {
   const groups = new Map();
   for (const p of list) { const k = Math.floor(p.x / cell) * 4096 + Math.floor(p.z / cell); let g = groups.get(k); if (!g) groups.set(k, (g = [])); g.push(p); }
   for (const g of groups.values()) inst(scene, geo, mat, g, { shadow });
@@ -264,7 +264,7 @@ export function buildForest(ctx) {
 
   // ------------------------------------------------------------ 3) acampada detrás de los taludes: caravanas, autocaravanas, tiendas, carpas, coches
   const camp = { van: [], tent: [], tarp: [], legs: [], car: [] };
-  const occFree = (x, z, rad) => ctx.occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad);
+  const occFree = ctx.occFree || ((x, z, rad) => ctx.occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad));
   const vanC = [0xf2efe8, 0xe8e2d4, 0xffffff, 0xd8d4c8, 0x9fb4c8, 0xc9b28a];
   const tentC = [0xff7043, 0x42a5f5, 0x66bb6a, 0xffca28, 0xab47bc, 0xef5350, 0x26c6da, 0x8d6e63, 0x546e7a];
   const carC = [0xd32f2f, 0x1976d2, 0xfafafa, 0x212121, 0x9e9e9e, 0x388e3c, 0x5d4037, 0x90a4ae, 0x0d47a1];

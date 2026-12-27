@@ -97,8 +97,8 @@ export class Post {
         vec2 q = vUv - 0.5; c *= 1.0 - uG.w * smoothstep( 0.12, 0.62, dot( q, q ) * 1.3 );
         c = agx( c );
         float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c *= mix( uSh, uLi, smoothstep( 0.1, 0.75, l ) );
-        c = pow( max( c, 0.0 ), vec3( 1.22 * uG.x ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + ( c - l ) * 1.28 * uG.y;   // «punchy»: AgX pelado sale lavado
-        c = clamp( agxEnd( c ) * 1.06, 0.0, 1.0 );   // (ya en curva de pantalla)
+        c = pow( max( c, 0.0 ), vec3( 1.34 * uG.x ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + ( c - l ) * 1.28 * uG.y;   // «punchy»: AgX pelado sale lavado
+        c = clamp( agxEnd( c ) * 1.085 - 0.022, 0.0, 1.0 );   // (ya en curva de pantalla)
         c = mix( c, vec3( 1.0 ), uFlash );
         gl_FragColor = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`);
     this.mEnd = mk({ tC: T(), uTx: V2(), uT: T(0) }, `uniform sampler2D tC; uniform vec2 uTx; uniform float uT; ${HASH}
@@ -140,7 +140,7 @@ export class Post {
     this.U.uProj.value.set(P[0], P[5], P[10], P[14]);   // (n = (P22·z + P32) / -z  ->  -z = P32 / (n + P22))
     const set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; if (u.value?.isVector2) u.value.set(o[k][0], o[k][1]); else u.value = o[k]; } return m; };
     const tx = [1 / this.z.width, 1 / this.z.height], D = this.hdr.depthTexture;
-    if (this.Q.ao || this.Q.mb || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
+    if (this.Q.ao || this.Q.mb || this.Q.ssr || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
     if (this.Q.ao) {
       this.pass(set(this.mAO, { tZ: this.z.texture, uTx: tx }), this.ao[0]);
       this.pass(set(this.mBlur, { tA: this.ao[0].texture, uD: [tx[0], 0] }), this.ao[1]); this.pass(set(this.mBlur, { tA: this.ao[1].texture, uD: [0, tx[1]] }), this.ao[0]);
@@ -158,8 +158,9 @@ export class Post {
         set(this.mVel, { tZ: this.z.texture, uN: n, uK: Math.min(1, this.shutter / dt) }); u.uInv.value.copy(camera.matrixWorld); u.uPrev.value.copy(this.prevVP);
         this.pass(this.mVel, this.vel); this.pass(set(this.mMB, { tC: this.col.texture, tV: this.vel.texture, uPx: [this.w, this.h] }), this.mbt); col = this.mbt;
       }
-      this.prevVP.copy(vp); this.hasPrev = true;
+      this.prevVP.copy(vp);
     }
+    this.hasPrev = true;
     let src = col;
     for (let i = 0; i < this.mips.length; i++) { const d = this.mips[i][0]; this.pass(set(this.mDown, { tC: src.texture, uTx: [1 / src.width, 1 / src.height], uFirst: i ? 0 : 1 }), d); src = d; }
     const last = this.mips.length - 1; let up = this.mips[last][0];

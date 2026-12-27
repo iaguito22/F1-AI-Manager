@@ -18,13 +18,51 @@ leer a cada paso. No escribir en ellos desde dibujo, cámaras, efectos o HUD.
 | `surf` | −1 pista, 0 hierba, 1 grava, 2 escapatoria pintada, 3 boxes, 4 piano |
 | `puncture` | Booleano, pinchazo |
 
-La primera entrega da estimaciones a partir del modelo de un punto para conectar el dibujo.
-La geometría de todos los circuitos se consume sin modificarla.
+Además, por coche: `beta` (deriva del chasis, + hacia la izquierda), `yawRate`, `understeer`, `oversteer`, `wheelspin`,
+`tyreSlip`, `lock` (0–1), `brakeBias`, `diff`, `wake` (aire sucio, 0–0,15), `towK` (resistencia con rebufo, 1 = aire limpio),
+`rideHeight`, `giveWay` (a quién le está dejando la curva). La geometría de todos los circuitos se consume sin modificarla.
 
 Cambios compartidos mínimos en `main.js`. El arranque elige semilla (o acepta
 `?seed=7`, con prioridad para la sala multijugador). El dibujo recuerda el acumulado
 de correcciones laterales en el objeto visual y deja de escribir en el coche.
 En Node, `new Sim(T)` sin semilla equivale a `seed: 7`.
+
+## Cómo está montado
+
+| Archivo | Qué lleva |
+|---|---|
+| `js/sim.js` | La clase `Sim`: coches, bucle y vecinos. Cada bloque de métodos vive en `js/sim/` |
+| `js/sim/driving.js` | Plan de velocidad, volante y pedales, límites de pista, trompos |
+| `js/sim/learning.js` | Qué prueba cada piloto en cada curva y qué se queda |
+| `js/sim/tactics.js` | Atacar, defender, ceder y de quién es la curva |
+| `js/sim/{timing,contacts,weather,sessions,strategy,pit}.js` | Lo que dice el nombre |
+| `js/physics/wheels.js` | Cargas de las cuatro ruedas, suspensión, pianos, baches |
+| `js/physics/dynamics.js` | Fuerzas de cada rueda y equilibrio del chasis |
+| `js/physics/tyres.js` | Superficie y carcasa, desgaste, graining, ampollas, planos |
+| `js/physics/trackstate.js` | Rejilla de goma, restos y agua: 20 m × 11 carriles |
+
+Plan del piloto → intención → volante y pedales → cuatro ruedas → movimiento. El piloto trabaja con el agarre que cree
+tener y el coche con el que hay. Subviraje, sobreviraje, bloqueos, patinazos y trompos salen de esa diferencia, no se sortean.
+
+### Lo que prueba cada piloto
+
+`car.trial = { kind, z, corner, delta, pred, imit, state, gain, t, t1 }`. `kind` es `trazada`, `frenada`, `paso` o `gas`;
+`state`, `va`, `mejor`, `peor`, `error` o `tráfico`; `gain`, segundos ganados en la curva; `imit`, el piloto al que copia.
+Cada vez que acaba una prueba se emite `{ type: 'trial', car, trial }`. `car.trials` lleva la cuenta por tipo.
+
+### Pista
+
+`sim.track` = `{ n, step, rub, marb, wat, lineGrip }`, con celdas `k * 11 + carril`. `sim.wx.air` y `sim.wx.road` son grados.
+`sim.wx.wet` y `sim.wx.line` siguen siendo las medias de pista y de trazada. `sim.evo` ya no existe: usar `sim.evoFactor()`.
+
+`urban` tiene trazado nuevo y no se usó para ajustar nada; las medidas de referencia son de los otros cinco.
+
+## Cambios en archivos de otros
+
+- `js/theo.js`: la vuelta teórica usa las constantes de `js/sim/const.js` y lo que cada piloto se atreve a frenar y a acelerar.
+- `js/ui.js`: la marcha se redondea al pintarla (en la repetición salía con decimales).
+- `js/teamsim.js`: copia la rejilla de goma en vez de `evo`.
+- `js/brain.js`: `brk` y `gas` por curva; los cerebros viejos se completan al cargarlos.
 
 ## Qué buscamos
 

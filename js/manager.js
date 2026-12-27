@@ -426,7 +426,7 @@ export class Manager {
       if (e.id === 'RACE') {
         sim.gridHold = true;
         for (const m of this.cars) m.mgr.plan0Wear = m.tyre.wear;
-        this.toggleGarage(true, 'strat');
+        this.toggleGarage(!this.app.choice?.direct, 'strat');
       } else this.toggleGarage(true, 'setup');
       return;
     }

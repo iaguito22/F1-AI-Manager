@@ -1,5 +1,5 @@
 // Multijugador: copia el estado de una simulación a otra nueva a mitad de sesión y comprueba que siguen idénticas.
-//   node tools/mpsnap.mjs
+//   node tools/mpsnap.mjs [circuito] [libres|carrera]     (sin mitad: las dos seguidas; por separado se pueden lanzar a la vez)
 import { buildTrack } from '../js/track.js';
 import { Sim } from '../js/sim.js';
 import { Manager } from '../js/manager.js';
@@ -23,29 +23,34 @@ let fails = 0;
 const check = (label, A, B) => { const a = hash(A.sim), b = hash(B.sim); if (a !== b) fails++; console.log(label.padEnd(26), a, b, a === b ? 'OK' : 'DISTINTO'); };
 const both = (f) => { f(A); f(B); };
 
-const A = make();
-const [a0] = A.app.managers[0].cars, [b0] = A.app.managers[1].cars;
-A.sim.startSession('FP');
-A.step(100); A.app.managers[0].exec({ a: 'go', i: a0.i }); A.app.managers[1].exec({ a: 'ntest', v: '1', i: b0.i }); A.app.managers[1].exec({ a: 'go', i: b0.i });
-A.step(15000);
-
+const half = process.argv[3];
+let A, B, a0, b0;
+const begin = () => { A = make(); [a0] = A.app.managers[0].cars; [b0] = A.app.managers[1].cars; };
 const copy = (label) => {
   const t0 = Date.now(), s = JSON.stringify(snapshot(A.sim)), t1 = Date.now();
   const B = make(); restore(B.sim, JSON.parse(s));
   console.log(`${label}: ${(s.length / 1e6).toFixed(2)} MB, copiar ${t1 - t0} ms, cargar ${Date.now() - t1} ms`);
   return B;
 };
-let B = copy('libres, a mitad');
-check('al copiar', A, B);
-both((X) => X.step(6000)); check('+100 s', A, B);
-both((X) => X.app.managers[0].exec({ a: 'box', i: a0.i })); both((X) => X.step(20000)); check('+433 s (box)', A, B);
+if (half !== 'carrera') {
+  begin();
+  A.sim.startSession('FP');
+  A.step(100); A.app.managers[0].exec({ a: 'go', i: a0.i }); A.app.managers[1].exec({ a: 'ntest', v: '1', i: b0.i }); A.app.managers[1].exec({ a: 'go', i: b0.i });
+  A.step(15000);
+  B = copy('libres, a mitad');
+  check('al copiar', A, B);
+  both((X) => X.step(6000)); check('+100 s', A, B);
+  both((X) => X.app.managers[0].exec({ a: 'box', i: a0.i })); both((X) => X.step(20000)); check('+433 s (box)', A, B);
 
-both((X) => X.sim.startSession('Q1')); both((X) => X.step(300));
-both((X) => { X.app.managers[0].exec({ a: 'go', i: a0.i }); X.app.managers[1].exec({ a: 'go', i: b0.i }); }); both((X) => X.step(20000)); check('Q1', A, B);
-
-A.sim.startSession('RACE'); A.step(200); A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(15000);
-B = copy('carrera, a mitad');
-check('al copiar', A, B);
-both((X) => X.app.managers[1].exec({ a: 'stop', i: b0.i })); both((X) => X.step(30000)); check('final carrera', A, B);
+  both((X) => X.sim.startSession('Q1')); both((X) => X.step(300));
+  both((X) => { X.app.managers[0].exec({ a: 'go', i: a0.i }); X.app.managers[1].exec({ a: 'go', i: b0.i }); }); both((X) => X.step(20000)); check('Q1', A, B);
+}
+if (half !== 'libres') {
+  if (!A) begin();
+  A.sim.startSession('RACE'); A.step(200); A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(15000);
+  B = copy('carrera, a mitad');
+  check('al copiar', A, B);
+  both((X) => X.app.managers[1].exec({ a: 'stop', i: b0.i })); both((X) => X.step(30000)); check('final carrera', A, B);
+}
 console.log(fails ? `FALLOS: ${fails}` : 'TODO IGUAL');
 process.exit(fails ? 1 : 0);
