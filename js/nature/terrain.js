@@ -96,14 +96,15 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
 }
 
 // Mapas de control de la rejilla de cerca (1024²): R suelo de bosque, G tierra/pisado, B humedad, A oclusión · y máscara de sol
-export function reliefMaps(g, sunDir) {
-  const { n, cell, h } = g, N = n * n, ao = new Float32Array(N), sun = new Float32Array(N).fill(1);
+// D: densidad de árboles; can: altura de copas (echan sombra larga). ray: altura a la que empieza el sol en cada punto
+export function reliefMaps(g, sunDir, D = null, can = 0) {
+  const { n, cell, h } = g, N = n * n, top = D ? h.map((v, k) => v + can * Math.min(1, D[k] * 1.3) * (D[k] > 0.25 ? 1 : 0)) : h, ao = new Float32Array(N), sun = new Float32Array(N).fill(1);
   // oclusión: cuánto sobresale el entorno a dos escalas (media por cajas)
   const box = (src, r) => { const a = new Float32Array(N), b = new Float32Array(N); for (let j = 0; j < n; j++) { let s = 0; for (let i = -r; i <= r; i++) s += src[j * n + clamp(i, 0, n - 1)]; for (let i = 0; i < n; i++) { a[j * n + i] = s / (2 * r + 1); s += src[j * n + Math.min(n - 1, i + r + 1)] - src[j * n + Math.max(0, i - r)]; } } for (let i = 0; i < n; i++) { let s = 0; for (let j = -r; j <= r; j++) s += a[clamp(j, 0, n - 1) * n + i]; for (let j = 0; j < n; j++) { b[j * n + i] = s / (2 * r + 1); s += a[Math.min(n - 1, j + r + 1) * n + i] - a[Math.max(0, j - r) * n + i]; } } return b; };
   const b1 = box(h, 3), b2 = box(h, 12); for (let k = 0; k < N; k++) ao[k] = clamp(1 - Math.max(0, b1[k] - h[k]) / (cell * 1.1) - Math.max(0, b2[k] - h[k]) / (cell * 5), 0.25, 1);
   // sol: barrido en la dirección de la luz guardando la altura del rayo que roza lo ya visto
   const az = Math.atan2(sunDir.z, sunDir.x), tan = sunDir.y / Math.hypot(sunDir.x, sunDir.z), cx = Math.cos(az), cz = Math.sin(az), ray = new Float32Array(N), majX = Math.abs(cx) > Math.abs(cz);
   const sx = Math.sign(cx) || 1, sz = Math.sign(cz) || 1, step = cell / Math.max(Math.abs(cx), Math.abs(cz)), k2 = majX ? cz / Math.abs(cx) : cx / Math.abs(cz);
-  for (let a = 0; a < n; a++) { const m = majX ? (sx > 0 ? n - 1 - a : a) : (sz > 0 ? n - 1 - a : a); for (let b = 0; b < n; b++) { const k = majX ? b * n + m : m * n + b, pm = m + (majX ? sx : sz), pb = b + k2; let r = -1e9; if (pm >= 0 && pm < n && pb >= 0 && pb < n - 1) { const f = Math.floor(pb), t = pb - f, q = majX ? f * n + pm : pm * n + f, q2 = majX ? q + n : q + 1; r = Math.max(ray[q], h[q]) * (1 - t) + Math.max(ray[q2], h[q2]) * t - step * tan; } ray[k] = r; sun[k] = clamp(1 - (r - h[k]) / (cell * 0.9)); } }
-  return { ao, sun };
+  for (let a = 0; a < n; a++) { const m = majX ? (sx > 0 ? n - 1 - a : a) : (sz > 0 ? n - 1 - a : a); for (let b = 0; b < n; b++) { const k = majX ? b * n + m : m * n + b, pm = m + (majX ? sx : sz), pb = b + k2; let r = -1e9; if (pm >= 0 && pm < n && pb >= 0 && pb < n - 1) { const f = Math.floor(pb), t = pb - f, q = majX ? f * n + pm : pm * n + f, q2 = majX ? q + n : q + 1; r = Math.max(ray[q], top[q]) * (1 - t) + Math.max(ray[q2], top[q2]) * t - step * tan; } ray[k] = r; sun[k] = clamp(1 - (r - h[k]) / (cell * 0.9)); } }
+  return { ao, sun, ray };
 }

@@ -51,7 +51,7 @@ function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.f
 
 export function buildWorld(T, scene, renderer, quality = 'high', nature = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.scene = scene; world.nature = nature;   // (mapas naturales: su terreno y su hierba, js/nature)
+  world.scene = scene; world.renderer = renderer; world.nature = nature;   // (mapas naturales: su terreno y su hierba, js/nature)
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const STEP = 2;
