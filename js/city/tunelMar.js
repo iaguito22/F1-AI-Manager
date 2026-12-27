@@ -5,6 +5,7 @@ import { Geo, M } from './geo.js';
 import { REFL } from './water.js';
 import { bakeTunnel } from '../render/tunnel.js';
 import { MAR, GALERIA } from './serena.js';
+import { clamp } from '../nature/noise.js';
 
 export const RH = 7.2, TECHO = 9.4;                    // gálibo que usan las cámaras y altura del suelo de encima
 const caliza = () => M('#eadfc6', { l: 'ashlar', r: 0.88 }), clara = () => M('#f3ecdc', { l: 'smooth', r: 0.8 }), zocalo = () => M('#cfc0a2', { l: 'rustic', r: 0.95 });
@@ -50,6 +51,11 @@ export function tunelMar(ctx, { stat }) {
     }
     // remates del muro hasta las bocas, cornisas y paseo de encima
     for (const [a, b] of [[GALERIA[0] - 5, g0], [g1, t1 + 0.5]]) for (let s = a; s < b - 0.01; s += 3) { const e = Math.min(b, s + 3); G.use(caliza()); band(G, s, e, dex, -5, -5, TECHO, TECHO, fuera(s, 2)); Gi.use(rev); if (s >= g1) { band(Gi, s, e, din, -0.4, -0.4, HS, HS, adent(s, 2)); } }
+    { const s = t0 + Math.floor((g0 - t0) / 4) * 4; if (s < g0) { Gi.use(rev); band(Gi, s, g0, din, -0.4, -0.4, HS, HS, adent(s, 2)); } }
+    // estribo donde la galería sale del acantilado: muro que sube con la ladera y garita en la esquina
+    { const s = GALERIA[0] - 3.4, w = 1.3, d1 = dex(s) + 2.6, y0 = T.y[T.idx(s)], hA = Math.min(TECHO + 13, Math.max(TECHO + 1, ...[-6, -3].map((k) => { const p = P(s + k, -1, 0); return world.meshY(p[0], p[2]) - y0 + 0.3; }))), alto = (d) => TECHO + 1 + (hA - TECHO - 1) * Math.pow(clamp((d1 - 1.5 - d) / (d1 + 0.5)), 0.4), n = 14; G.use(caliza());
+      for (let k = 0; k < n; k++) { const a = -2 + (d1 + 2) * k / n, b = -2 + (d1 + 2) * (k + 1) / n, h = alto(a), g = alto(b), lo = b < dex(s) ? TECHO - 0.5 : -5; cara(G, P(s + w, a, lo), P(s + w, b, lo), P(s + w, b, g), P(s + w, a, h), P(s + 30, a, 5)); cara(G, P(s, a, lo), P(s, b, lo), P(s, b, g), P(s, a, h), P(s - 30, a, 5)); G.bar(P(s + w / 2, a, h), P(s + w / 2, b, g), 0.85, 4); }
+      const c = P(s + w / 2, d1, 0), q = alto(d1 - 1); G.lathe(c[0], c[2], [[1.9, y0 - 5], [1.55, y0 + 4], [1.45, y0 + q + 0.2], [1.8, y0 + q + 0.5], [1.8, y0 + q + 0.9], [1.35, y0 + q + 0.9], [1.35, y0 + q + 3.1], [1.6, y0 + q + 3.3], [1.5, y0 + q + 3.55], [1.25, y0 + q + 4.2], [0.7, y0 + q + 4.85], [0.12, y0 + q + 5.1], [0.1, y0 + q + 5.9]], 14); }
     const s0 = GALERIA[0] - 5, S1 = t1 + 0.5, losa = M('#cdbf9f', { l: 'pavers', r: 0.88 });
     for (let s = s0; s < S1 - 0.01; s += 3.2) {
       const e = Math.min(S1, s + 3.2), o = (z) => dex(z) + 0.7, q = P(s, 0, 60); G.use(clara()); for (const [h, w, r] of [[4.65, 0.1, 0.2], [8.75, 0.12, 0.26], [9.15, 0.4, 0.3]]) G.bar(P(s, dex(s) + w, h), P(e, dex(e) + w, h), r, 4);

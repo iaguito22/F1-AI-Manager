@@ -89,7 +89,6 @@ export function dressSerena(ctx, { r, low, add, stat, city, pueblo, tunel, plan,
   for (let k = 0; k < 5; k++) movers.add('lancha', movers.path(loop(1560 + k * 20, 860, 130 + k * 25, 180 + k * 16), true), 9 + r() * 5, r() * 900, pick(BO), { bob: 0.2 });
   for (let k = 0; k < 60; k++) { const c = k % 4; movers.add('gull', movers.path(loop([1060, 700, 10, -920][c] + r() * 90, [560, 960, 1160, 860][c] + r() * 60, 40 + r() * 80, 30 + r() * 50, 24, [14, 16, 60, 40][c] + r() * 26), true), (r() < 0.5 ? 1 : -1) * (7 + r() * 4), r() * 300, 0, { flap: 6 + r() * 5, bank: 0.3, s: 1.5 }); }
   for (let s = GALERIA[0] - 2; s < T.meta.tunnel[1]; s += 2.1) if (noise2(s / 13, 7) > 0.42) V.add(r() < 0.65 ? 'flores' : 'seto', ...paso(s, world.barrier(s, 1) + 2.05, 9.1 - r() * 0.7), r() * 6, 1.1 + r() * 0.8);
-  for (const [x, y, z] of roca.repisas) V.add('seto', x, y, z, r() * 6, 0.6 + r() * 1.2);
   { const cr = put(LM.cruise(240, 31), 2350, MAR, 1500, 2.6, { noShadow: true }); void cr; }
   void ISLAS; void CARS; void stat;
   gen.finish(); for (const s of [S, V, PE, VI, CARS]) s.finish(); movers.finish();

@@ -4,6 +4,7 @@ import { Kit } from '../nature/kit.js';
 import { birds } from '../nature/life.js';
 import { noise2, sstep, rng } from '../nature/noise.js';
 import { planPueblo } from './pueblo.js';
+import { acantilados } from './costaMalla.js';
 import { PUEBLO, TEMPLO, FARO, CABO, playa } from './serena.js';
 
 export const VILLA = [-330, 640], MOLINOS = [[-508, 392], [-474, 378], [-438, 366]];
@@ -40,4 +41,6 @@ export function design(nat, ctx) {
 }
 export function decorate(nat, ctx, kitMat) {
   const k = new Kit(); nat.flagList ||= []; CORROS.forEach((c, i) => nat.smokes.push(...fanHill(nat, ctx, k, { ...c, seed: 40 + i, tents: 9, flagsN: 11 }))); if (!k.empty) nat.group.add(k.mesh(kitMat)); void birds;
+  // la roca va antes que el bosque: en las repisas del cortado crecen matas y algún pino torcido
+  nat.roca = acantilados(nat, ctx); const r = rng(6161); for (const [x, y, z, m] of nat.roca.repisas) nat.extraTrees.push([x, z, m > 14 && r() < 0.07 ? 'pinoJoven' : r() < 0.88 ? 'lentisco' : 'olivo', 0.4 + r() * r() * 0.75, y]);
 }

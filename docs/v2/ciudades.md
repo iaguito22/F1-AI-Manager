@@ -50,6 +50,8 @@ La pista no se toca. El sitio pasa a tener relieve de verdad (el de `js/nature`,
 - **Acantilados**: el relieve es una rejilla de 4 m y no puede hacer una pared; a menos de 13 m de la orilla se queda hundido
   y encima va una malla que sigue la costa, con estratos, grietas, bloques caídos y matas en las repisas.
 - **Túnel**: el relieve pasa por encima (`info.z` separa lo de encima del túnel y lo de fuera para que ningún triángulo cruce).
+- **Orden**: los acantilados se levantan en `serenaMap.decorate`, antes que el bosque, para que las matas de las repisas sean
+  árboles de `js/nature` (`nat.extraTrees` admite una quinta cifra: la altura).
 - **Hojas propias** (`tools/nature/foliage.py hojas`): olivo, ciprés, buganvilla, adelfa, limonero, maquia y retama, sin fotos.
 
 ## Peticiones
@@ -66,4 +68,10 @@ La pista no se toca. El sitio pasa a tener relieve de verdad (el de `js/nature`,
   de 108 triángulos y se dibujaban casi todos siempre.
 - `nature/terrain.js`, `terrainMat.js`, `index.js`, `plans.js` (naturaleza): plan `coast`; opción `mar` (costa, túnel, muelle), arena
   mojada, roca de acantilado, y `nat.ocupado(x, z)` para que no crezca hierba sobre calles y plazas. Con los otros planes no cambia nada.
-- `world.js`: con plan de naturaleza, `coast` ya no crea el terreno antiguo.
+- `world.js`, `scenery.js`: con plan de naturaleza, `coast` ya no crea el terreno antiguo; `js/coast.js` y `js/forest.js` (decorado
+  de la versión anterior, sin uso) se han borrado. `world.isSea(x, z, r)` sale de la línea de costa nueva.
+- `render/profiles.js`, `render/sky.js` (Luz): `coast` con bruma más limpia y dos opciones nuevas para cualquier circuito: `fog`
+  también de día y `azul`, tinte del cielo que se ve (no cambia la luz que da).
+- `world/road.js` (Luz): asfalto, hierba y grava de `coast`.
+- `nature/forestry.js`: altura propia en `extraTrees`.
+- `tools/tour.mjs modes=cams`: una foto desde cada cámara de TV hacia un punto que cubre.

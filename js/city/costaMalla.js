@@ -57,7 +57,7 @@ export function acantilados(nat, ctx) {
         }
         for (const [d, dy] of c.lib ? [[13.8, 0.16], [18, 0.12], [23, -0.8], [24, -3]] : [[13.8, 0.16], [15, 0.1], [16.4, -0.5], [17, -2]]) fila.push([c.x + c.nx * d, Y(c.x + c.nx * d, c.z + c.nz * d) + dy, c.z + c.nz * d, 1]);
         // repisas: donde la pared se echa atrás, sitio para una mata
-        for (let j = 2; j < R; j++) { const A = fila[j - 1], B = fila[j], dy = B[1] - A[1], ds = (B[0] - A[0]) * c.nx + (B[2] - A[2]) * c.nz; if (B[1] > MAR + 6 && ds > dy * 0.55 && r() < 0.16) repisas.push([B[0], B[1] - 0.35, B[2]]); }
+        for (let j = 2; j < R; j++) { const A = fila[j - 1], B = fila[j], dy = B[1] - A[1], ds = (B[0] - A[0]) * c.nx + (B[2] - A[2]) * c.nz; if (B[1] > MAR + 6 && ds > dy * 0.55 && r() < (B[1] > c.top - 5 ? 0.3 : 0.18)) repisas.push([B[0], B[1] - 0.3, B[2], c.H]); }
         rej.push(fila);
       }
       G.rejilla(rej.reverse());   // (la costa va dejando la tierra a la izquierda: así la cara mira al mar)
