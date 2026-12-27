@@ -26,8 +26,8 @@ export const CHALLENGES = [
   },
   {
     id: 'gomas', title: 'Con las gomas en las últimas', team: 'aur', track: 'night', laps: 8, seed: 88,
-    text: 'VER lidera con blandos muy gastados y el pelotón detrás. Parar cuesta casi treinta segundos. ¿Aguantas, cuidas o entras?',
-    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.52], HAD: ['M', 0.1] },
+    text: 'VER ya ha parado y lidera con blandos muy gastados y el pelotón detrás. Otra parada cuesta casi treinta segundos. ¿Aguantas, cuidas o entras?',
+    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.52], HAD: ['M', 0.1] }, usado: { VER: 'M' },
     metric: 'driver', driver: 'VER', stars: [6, 3, 1], goal: ['VER entre los 6 primeros', 'VER en el podio', 'VER gana'],
   },
   {
@@ -69,6 +69,7 @@ export function applyChallenge(sim, ch) {
     const half = Math.round(sim.raceLaps * 0.55), next = comp === 'H' ? 'M' : 'H';
     car.strategy.stints = comp === 'I' || comp === 'W' ? [{ c: comp, from: 0, to: sim.raceLaps }] : [{ c: comp, from: 0, to: half }, { c: next, from: half, to: sim.raceLaps }];
     car.tyre = null; mountTyre(car, comp, wear, BLANKET[comp]); car.stint = 0; car.lapW0 = car.tyre.wear;
+    if (ch.usado?.[code]) car.tyre.used.add(ch.usado[code]);   // ya cambió de compuesto antes de donde empieza el reto
     if (car.mgr) car.mgr.plan0 = car.strategy.stints.map((x) => ({ ...x }));
     sim.rebuildProfile(car);
   }

@@ -3,6 +3,8 @@ import { between } from '../track.js';
 import { gauss, addDeg } from '../brain.js';
 import { DT, CP_STEP, LEN, T0, live, isFP } from './const.js';
 
+export const owesCompound = (car) => { const u = car.tyre.used; return u.size < 2 && !u.has('I') && !u.has('W'); };
+
 export class Timing {
   // ---------------------------------------------------------------- cronometraje
   timing(car, prevS, prevDist, i) {
@@ -164,18 +166,24 @@ export class Timing {
     if (car.lap >= 0) car.hist.push(car.pos);
     if (car.lap === 0) car.lapKind = 'race';
     if (ss.phase === 'flag' && !car.finished && !car.retired) {
-      car.finished = true; car.finishT = this.t; car.finishPos = ++this.finishCount;
-      this.emit({ type: 'finish', car, pos: car.finishPos });
+      this.finishRace(car, ++this.finishCount);
       return;
     }
     if (car.lap >= this.raceLaps && ss.phase === 'green') {
       ss.phase = 'flag'; this.flagT = this.t; this.finishCount = 1;
-      car.finished = true; car.finishT = this.t; car.finishPos = 1;
       this.emit({ type: 'chequered', car });
-      this.emit({ type: 'finish', car, pos: 1 });
+      this.finishRace(car, 1);
       return;
     }
     this.pitDecision(car);
+  }
+
+  // bandera a cuadros para este coche. Reglamento en seco: quien no usa dos compuestos distintos queda descalificado
+  // (se clasifica el último); quien ha montado goma de agua queda libre
+  finishRace(car, pos) {
+    car.dsq = owesCompound(car);
+    car.finished = true; car.finishT = this.t; car.finishPos = pos;
+    this.emit({ type: 'finish', car, pos, dsq: car.dsq });
   }
 
   // ------------------------------------------------------------ orden y gaps
@@ -186,7 +194,7 @@ export class Timing {
     for (let i = 0; i < all.length; i++) {
       const c = all[i];
       if (!c.out) {
-        c._ordKey = c.retired ? -1e9 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
+        c._ordKey = c.retired ? -1e9 + c.dist : c.dsq ? -5e8 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
         cars.push(c);
       }
     }

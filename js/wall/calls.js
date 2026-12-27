@@ -3,6 +3,7 @@
 // simulación: cada máquina genera solo las tarjetas de su propio equipo.
 import { COMPOUNDS } from '../teams.js';
 import { rejoin, forecast, tyreLaps, rainWord, pitLoss } from './intel.js';
+import { owesCompound } from '../sim/timing.js';
 
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -107,6 +108,18 @@ export class Calls {
     const sts = c.strategy.stints, st = sts[c.stint], slick = !COMPOUNDS[c.tyre.c].wet;
     const toStop = c.stint < sts.length - 1 ? st.to - c.lap : null, R = rejoin(sim, c);
     const salida = R ? (R.traffic ? `sale P${R.pos} en tráfico` : `sale P${R.pos}`) : '';
+    // reglamento: en seco, dos compuestos o descalificado. Se avisa con margen y, en la última oportunidad, el ingeniero
+    // lo mete en boxes por su cuenta (nadie pierde una carrera por despiste; cancelarlo es cosa suya)
+    if (owesCompound(c) && !m.stopNow && !sim.autoMgr && (left === 3 || left === 2) && this.once(c, 'regla' + left)) {
+      const u = c.tyre.used, pref = left < sim.raceLaps * 0.42 ? ['S', 'M', 'H'] : ['H', 'M', 'S'], others = pref.filter((x) => !u.has(x));
+      if (left === 2) {
+        M.cmd({ a: 'op', op: ['stopNow', c.i, others[0]], i: c.i, txt: 'Parada obligatoria' });
+        M.say(c, [['e', `Box, box. Hay que usar dos compuestos: entras ahora al ${nm(others[0])}.`], ['d', 'Copiado.']], 4);
+        return;
+      }
+      return this.card(c, 'regla', 'Regla de gomas', `${c.code} solo ha usado el ${nm(c.tyre.c)}. Tiene que cambiar de compuesto: si no lo pides tú, el ingeniero lo mete en la próxima vuelta.`,
+        [this.stop(c, others[0], `Box: ${COMPOUNDS[others[0]].name}`, salida), this.stop(c, others[1], `Box: ${COMPOUNDS[others[1]].name}`, salida), { l: 'Aún no', s: 'entra en la siguiente' }], { urgent: true, ttl: 24, tone: 'pit', valid: () => !c.inPit && !m.stopNow });
+    }
     // parada del plan: la tarjeta (no entra si no se pide)
     if (toStop != null && toStop <= 1 && !m.stopNow && left > 0 && this.once(c, 'due' + c.stint + '-' + st.to)) {
       const nx = sts[c.stint + 1].c;

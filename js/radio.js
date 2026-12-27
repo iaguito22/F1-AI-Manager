@@ -118,7 +118,7 @@ export class Radio {
         if (!race && this.once(c, 'lim', 60)) this.say(c, [['e', 'Vuelta anulada por límites de pista. Hay que hacer otra.']], 2);
         break;
       case 'finish':
-        this.say(c, [['e', c.finishPos === 1 ? `¡Ganamos, ${eng}! ¡La estrategia ha funcionado!` : `P${e.pos}. ${e.pos <= 3 ? '¡Podio!' : e.pos <= 10 ? 'Puntos.' : 'Hoy no ha podido ser.'}`]], 4);
+        this.say(c, [['e', e.dsq ? `Has cruzado P${e.pos}, pero nos descalifican: no hemos usado dos compuestos.` : c.finishPos === 1 ? `¡Ganamos, ${eng}! ¡La estrategia ha funcionado!` : `P${e.pos}. ${e.pos <= 3 ? '¡Podio!' : e.pos <= 10 ? 'Puntos.' : 'Hoy no ha podido ser.'}`]], 4);
         break;
       case 'lap':
         if (race) this.raceLap(c); else if (s.session?.id?.startsWith('Q')) this.qualiLap(c, e);

@@ -18,7 +18,7 @@ export class Sessions {
     const active = this.activeCars(id);
     for (const car of this.cars) {
       car.best = Infinity; car.bestSec = [Infinity, Infinity, Infinity]; car.laps = []; car.lastLap = 0;
-      car.cpt = []; car.hist = []; car.finished = false; car.stops = 0; car.passedBy = null; car.giveWay = null; car.duelT = 0; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
+      car.cpt = []; car.hist = []; car.finished = false; car.dsq = false; car.stops = 0; car.passedBy = null; car.giveWay = null; car.duelT = 0; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
       car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
       car.wetEst = this.wx.wet; car.wxC = null; car.wxPit = false; car.wxBias = null; this.pickKB(car);
       car.sector = 0; car.sectorStart = this.t; car.curSectors = [0, 0, 0]; car.prevSectors = []; car.secCol = []; car.prevSecCol = []; car.delta = null; car.deltaOwn = null; car.bestCP = null;   // (antes arrastraba los sectores de la sesión anterior: S1 negativo)

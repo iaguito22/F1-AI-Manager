@@ -226,10 +226,23 @@ body.mgr #qlive { display: none; }
 .dc .say .e { color: var(--muted); } .dc .say .d { font-weight: 600; }
 .dc .say.empty { visibility: hidden; }
 @keyframes pulse { to { filter: brightness(.72); } }
+/* libres y clasificación: qué está probando el piloto */
+.dc .lrn { margin-top: 4px; border-top: 1px solid var(--hair); padding-top: 3px; font-size: 12px; font-weight: 600; color: var(--soft-ink); }
+.dc .lrn p { margin: 0; height: 18px; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.dc .lrn p span { overflow: hidden; text-overflow: ellipsis; } .dc .lrn i { font-style: normal; font-weight: 900; width: 10px; flex: none; text-align: center; }
+.dc .lrn i.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc); margin: 0 1px; animation: pulse .7s ease-in-out infinite alternate; }
+.dc .lrn b { color: var(--ink); font-weight: 800; } .dc .lrn .good, .dc .lrn i.ok { color: var(--green); } .dc .lrn .bad, .dc .lrn i.bad { color: var(--red); } .dc .lrn .muted, .dc .lrn i.muted { color: var(--muted); }
+.dc .lrn .cmp { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc .lv.fc .seg button.on { background: var(--acc); color: var(--on-acc); }
 
 .dm { display: flex; flex-direction: column; gap: 6px; justify-content: flex-end; }
 .dm .garage { border-radius: 8px; height: 32px; font: 700 12.5px var(--font); color: var(--ink); cursor: pointer; }
 .dm .garage.on { background: #eef4ff; color: #0c1422; }
+.dm .fpp { border-radius: 8px; padding: 6px 7px; display: flex; flex-direction: column; gap: 2px; }
+.dm .fpp span { font-size: 9.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.dm .fpp p { margin: 0; display: flex; gap: 5px; align-items: center; font-size: 11px; font-weight: 600; color: var(--soft-ink); white-space: nowrap; cursor: help; }
+.dm .fpp p i { font-style: normal; color: var(--muted); } .dm .fpp p em { font-style: normal; margin-left: auto; color: var(--muted); }
+.dm .fpp p.ok, .dm .fpp p.ok i { color: var(--green); } .dm .fpp.all { box-shadow: inset 0 0 0 1px var(--green); }
 .dm kbd { font: 700 10px var(--font); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: .5; margin-left: 4px; }
 .dm .ord { border-radius: 8px; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
 .dm .ord span { font-size: 9.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; text-align: center; }
@@ -318,6 +331,7 @@ body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.gara
   #dock { left: 6px; right: 6px; bottom: 6px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
   .dm { position: fixed; left: 142px; top: 6px; flex-direction: row; align-items: flex-start; gap: 4px; z-index: 3; }
   .dm .garage { height: 30px; padding: 0 9px; } .dm kbd, .dm .ord span { display: none; }
+  .dm .fpp { display: none; }
   .dm .ord { flex-direction: row; padding: 2px; } .dm .ord button { height: 24px; padding: 0 8px; }
   .dm .start { height: 30px; padding: 0 14px; font-size: 16px; }
   .dc { padding: 3px 5px 4px; border-radius: 8px; }
@@ -328,7 +342,7 @@ body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.gara
   .dc .lv { grid-template-columns: minmax(0, 1fr); } .dc .lv > span { display: none; }
   .dc .seg button { height: 22px; font-size: 10px; }
   .dc .box { min-height: 40px; } .dc .box b { font-size: 14px; } .dc .box small { font-size: 9px; } .dc .chips { display: none; }
-  .dc .say { display: none; }
+  .dc .say, .dc .lrn { display: none; }
   #calls { top: 42px; right: 6px; width: 250px; bottom: 124px; gap: 4px; }
   .call { padding: 4px 6px 5px; } .call p { font-size: 10.5px; margin: 2px 0 4px; line-height: 1.25; }
   .call .acts button { min-height: 28px; } .call .acts button b { font-size: 12px; } .call .acts button small { display: none; }

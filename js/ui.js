@@ -538,6 +538,7 @@ export class UI {
       let time;
       if (race) time = c.retired ? `<span class="pos-down">${c.retiredWhy === 'accidente' ? 'Accidente' : 'Abandono'}</span>` : p === 0 ? fmtLap(c.finishT - sim.raceStart) : (Math.floor((cls[0].dist - c.dist) / this.T.L) >= 1 ? `+${Math.floor((cls[0].dist - c.dist) / this.T.L)} v.` : fmtGap(c.finishT - cls[0].finishT));
       else time = isFinite(c.best) ? (p === 0 ? fmtLap(c.best) : fmtGap(c.best - best)) : 'Sin tiempo';
+      if (race && c.dsq) time = '<span class="pos-down" title="En seco hay que usar dos compuestos distintos">Descalificado</span>';
       const delta = race && c.gridPos ? c.gridPos - (p + 1) : 0;
       return `<tr><td class="num">${p + 1}</td><td><span class="bar" style="background:${c.team.c1}"></span><span class="code">${c.code}</span> ${esc(c.drv.first)} ${esc(c.drv.last)}</td><td>${esc(c.team.name)}</td><td class="num">${time}</td>
         ${race ? `<td class="num">${c.gridPos}</td><td class="num ${delta > 0 ? 'pos-up' : delta < 0 ? 'pos-down' : ''}">${delta > 0 ? '+' + delta : delta || '='}</td><td>${c.strategy.stints.slice(0, c.stint + 1).map((s) => tyreHTML(s.c)).join(' ')}</td><td class="num">${fmtLap(c.best)}</td>` : `<td class="num">${c.laps.length}</td><td class="num">${c.brain.acc}</td>`}</tr>`;
@@ -791,6 +792,18 @@ export class UI {
     }).join('') || `<li class="learn-feed-empty">Aún no hay registros de aprendizaje en ${wetC ? 'mojado' : 'seco'}.</li>`;
 
     const noWet = wetC && !sim.cars.some((c) => c.brain.wet && c.brain.wet.laps > 0);
+    // curva a curva: tu piloto (el enfocado) frente a su compañero y al mejor paso visto en la sesión
+    const mate = sim.cars.find((c) => c !== f && c.team.id === f.team.id), kb = kbOf(f), okb = mate && kbOf(mate), zb = wetC ? sim.zoneBestW : sim.zoneBest;
+    const zones = [];
+    for (let z = 0; kb?.zoneN && z < kb.zoneN.length; z++) {
+      if (!kb.zoneN[z]) continue;
+      zones.push({ name: this.T.corners[z]?.name || `T${z + 1}`, mate: okb?.zoneN[z] ? kb.zoneBase[z] - okb.zoneBase[z] : null, best: zb?.[z] ? kb.zoneBase[z] - zb[z].t : null, who: zb?.[z]?.code });
+    }
+    const dz = (d) => (d == null ? '<span class="muted">—</span>' : `<b class="${d > 0.02 ? 'bad' : d < -0.02 ? 'good' : ''}">${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2).replace('.', ',')}</b>`);
+    const worst = zones.filter((z) => z.best != null).sort((a, b) => b.best - a.best)[0];
+    const cornerBox = `<div class="learn-box wide"><div class="learn-box-head"><h3 class="learn-box-title">Curva a curva · ${fn}</h3><span class="learn-box-sub">Segundos frente a ${mate ? mate.code : 'su compañero'} y al mejor paso de la sesión (+ es perder)</span></div>
+      ${zones.length ? `<div class="corners">${zones.map((z) => `<div class="cz ${z.best != null && z === worst && z.best > 0.02 ? 'worst' : ''}" title="${z.who ? `Mejor paso: ${z.who}` : ''}"><small>${esc(z.name)}</small><span>${dz(z.mate)}</span><span>${dz(z.best)}</span></div>`).join('')}</div>
+      <p class="learn-lead">${worst && worst.best > 0.02 ? `Donde más se le escapa: <b>${esc(worst.name)}</b>, ${worst.best.toFixed(2).replace('.', ',')} s por detrás de ${worst.who}.` : 'No hay ninguna curva en la que se le escape tiempo de forma clara.'} Arriba de cada casilla, frente a ${mate ? mate.code : '—'}; abajo, frente al mejor.</p>` : '<p class="learn-lead">Aún no ha pasado limpio por ninguna curva en esta condición.</p>'}</div>`;
 
     const m = this.modal(`<header><span class="kicker">IA</span><h2>Aprendizaje y evolución en pista</h2>
         <div class="seg" id="lCond"><button data-c="d" class="${wetC ? '' : 'on'}">☀️ Seco</button><button data-c="w" class="${wetC ? 'on' : ''}">🌧️ Mojado</button></div>
@@ -821,6 +834,7 @@ export class UI {
 
         ${noWet ? '<div class="learn-lead wet-info">🌧️ <b>Aún no se ha rodado sobre mojado:</b> la memoria de lluvia partirá de una estimación prudente basada en seco hasta que los pilotos acumulen vueltas con agua en pista.</div>' : '<div class="learn-lead"><b>Dominio</b>: la vuelta que daría cada piloto con su trazada y su ataque de ahora, solo en pista (sin tráfico, gasolina, gomas ni errores), frente a la ideal del circuito. Lo que le falta se reparte entre <b>trazada</b> (por dónde va) y <b>ataque</b> (cuánto agarre se atreve a usar en cada curva). Seco y mojado se aprenden por separado.</div>'}
 
+        ${cornerBox}
         <div class="learn-grid">
           <div class="learn-box">
             <div class="learn-box-head"><h3 class="learn-box-title">Dominio del circuito · ${wetC ? 'Mojado' : 'Seco'}</h3><span class="learn-box-sub">${f.code} enfocado · — pelotón · % de la vuelta ideal</span></div>

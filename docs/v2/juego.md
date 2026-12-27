@@ -31,10 +31,22 @@ En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huell
 - `js/challenges.js`: seis situaciones con semilla fija (parrilla, gomas gastadas y guion de lluvia), tres umbrales de estrellas y botón de reintentar. La idea es la de los escenarios de F1 Manager: empezar con tiempo para leer la situación y una decisión cercana.
 - `js/hud/coach.js`: la primera carrera desde el muro enseña las órdenes de una en una, en un globo pegado a lo que toca (ver la charla de George Fan citada arriba). Se apunta en el navegador y no vuelve a salir.
 
+## Libres con propósito y reglamento
+
+- En libres cada piloto tiene «Aprende» (todo, frenar, curva, gas, línea): `car.mgr.focus` pesa x5 ese tipo de prueba en
+  `sim/learning.js` (sin encargo, todo igual que antes). Debajo de cada tarjeta se ve qué está probando (`car.trial`) y
+  dónde gana o pierde frente al compañero (mejores pasos por curva); la pantalla de aprendizaje añade «Curva a curva».
+- Plan de libres en la columna central: medir la goma (5 vueltas), dos alerones y cinco mejoras por piloto.
+- En seco hay que usar dos compuestos distintos o el coche queda **descalificado** (`car.dsq`). Nadie cae por
+  despiste: a falta de dos vueltas el ingeniero lo mete en boxes; cancelarlo es cosa del jugador. Sin esta regla no
+  parar nunca ganaba (el blando aguanta carreras cortas enteras). La IA siempre planifica dos compuestos.
+
 ## Cambios en archivos de otros hilos
 
 - `js/replay.js` (Espectáculo): la repetición automática pregunta `app.replayOk?.(P)` para no tapar una decisión abierta.
 - `server.js`: la lista blanca admite subcarpetas de `js/`.
+- Física: `sim/learning.js` (pesos con `car.mgr.focus`), `sim/timing.js` (`finishRace`, `owesCompound`, los
+  descalificados se clasifican los últimos), `sim/sessions.js` y `sim.js` (campo `car.dsq`).
 
 ## Peticiones
 

@@ -50,6 +50,7 @@ const rightTyre = (l) => { const w = waterOf(l); return w < 0.2 ? !COMPOUNDS[l.c
 const usable = (l) => l.ok && rightTyre(l);
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const PIT_LOSS = 22;
+export const FOCUS_N = { frenada: 'la frenada', paso: 'el paso por curva', gas: 'el gas a la salida', trazada: 'la trazada' };
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -195,6 +196,7 @@ export class Manager {
       case 'simnow': this.applySim(car); break;
       case 'nlaps': M.next.laps = Math.max(1, Math.min(30, (M.next.laps || 1) + +v)); break;
       case 'ntest': M.next.test = v === '1'; break;
+      case 'lfocus': M.focus = ['frenada', 'paso', 'gas', 'trazada'].includes(v) ? v : null; this.note(car, M.focus ? `Que trabaje ${FOCUS_N[M.focus]}` : 'Que aprenda de todo'); break;
       case 'stc': if (TYRES.includes(v)) this.setCompound(car, +c.x, v); break;
       case 'stadd': this.addStop(car); break;
       case 'stdel': this.delStop(car, +v); break;
