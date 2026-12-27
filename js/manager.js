@@ -817,7 +817,7 @@ export class Manager {
     if (this.pv === 'cmp') return head + this.compareTable();
     const laps = this.perfLaps();
     if (laps.length < 2) return head + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro. Sal a pista en libres (una tanda larga mide el desgaste de cada goma).</p>`;
-    const W = 720, H = 220, x0 = 46, xw = W - 64, yT = 10, yH = H - 40;
+    const W = 720, H = 220, x0 = 58, xw = W - 76, yT = 10, yH = H - 40;
     const ts = laps.map((l) => l.tf).sort((a, b) => a - b), tMin = ts[0] - 0.2, tMax = Math.min(ts[ts.length - 1], ts[Math.floor(ts.length * 0.92)] + 1) + 0.2;
     const wMax = Math.max(0.5, ...laps.map((l) => l.w0)) + 0.05;
     const X = (w) => x0 + (w / wMax) * xw, Y = (t) => yT + ((Math.min(tMax, t) - tMin) / (tMax - tMin)) * yH;

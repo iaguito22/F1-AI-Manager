@@ -28,7 +28,7 @@ const numCol = (t) => (t.c2 === '#FFFFFF' || lum(t.c1) > lum(t.c2) ? t.c1 : t.c2
 export class UI {
   constructor(app) {
     this.app = app; this.sim = app.sim; this.T = app.T; this.dir = app.director;
-    this.mode = prefs().towerMode; this.acc = 0; this.accCard = 0;
+    this.mode = prefs().towerMode; this.acc = this.accCard = 1;   // (el primer fotograma ya sale con datos)
     this.buildControls();
     this.buildMap();
     $('towerHead').onclick = () => this.nextMode();
@@ -99,6 +99,8 @@ export class UI {
     $('bAutoD').onclick = () => this.dir.setAutoDriver(!this.dir.lockFocus);
     $('qlive').onclick = (e) => { const q = e.target.closest('.ql'); if (q) this.dir.setFocus(this.sim.cars[+q.dataset.i]); };
     $('bPrev').onclick = () => this.cycle(-1); $('bNext').onclick = () => this.cycle(1);
+    // el garaje empieza debajo de la barra, tenga una fila o dos
+    new ResizeObserver(() => $('hud').style.setProperty('--toph', $('top').offsetHeight + 'px')).observe($('top'));
     $('bSkip').onclick = () => this.askSkip();
     $('bAdv').onclick = () => this.app.adv?.toggle();
     if (this.app.choice?.mode === 'mp') $('bAdv').classList.add('hidden');
@@ -630,7 +632,7 @@ export class UI {
     const head = race ? '<th class="num">Pos.</th><th>Piloto</th><th>Equipo</th><th class="num">Tiempo</th><th class="num">Salida</th><th class="num">±</th><th>Neumáticos</th><th class="num">Vuelta rápida</th>'
       : '<th class="num">Pos.</th><th>Piloto</th><th>Equipo</th><th class="num">Tiempo</th><th class="num">Vueltas</th><th class="num" title="Cambios en su forma de conducir que le han hecho ganar tiempo">Mejoras</th>';
     const cut = SESSIONS[id]?.cut;
-    const title = race ? `Resultado de la carrera` : `Resultado de ${SESSIONS[id].label}`;
+    const title = race ? `Resultado de la carrera` : `Resultado de ${SESSIONS[id].label.replace('Entrenamientos', 'Libres')}`;
     const lead = race ? `Vuelta rápida: <b>${sim.fastest ? sim.fastest.car.code + ' ' + fmtLap(sim.fastest.t) : '—'}</b>. `
       : cut ? `Quedan eliminados del ${cut + 1}.º al ${id === 'Q1' ? 22 : 16}.º.` : id === 'Q3' ? `Pole para <b>${cls[0].drv.first} ${cls[0].drv.last}</b>.` : 'Diferencias con el mejor tiempo de la sesión.';
     const table = `<div class="tw"><table class="cls"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;

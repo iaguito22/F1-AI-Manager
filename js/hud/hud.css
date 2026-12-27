@@ -208,7 +208,7 @@ body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed, body.gara
 @keyframes callIn { from { opacity: 0; transform: translateX(12px); } }
 
 /* ---------- menos sitio */
-@media (max-width: 1450px) { .hud { --tw: 218px; --mw: 168px; } #calls { width: 276px; } .grp button { padding: 0 7px; } }
+@media (max-width: 1450px) { #wx .l:has(~ .f) { display: none; } .hud { --tw: 218px; --mw: 168px; } #calls { width: 276px; } .grp button { padding: 0 7px; } }
 @media (max-width: 1250px) { .grp button.opt, #wx .f { display: none; } .hud { --tw: 202px; --mw: 150px; } #dock { grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1fr); } #calls { width: 260px; } }
 
 /* móvil tumbado */
