@@ -64,7 +64,9 @@ export class Tactics {
       // al que le acaba de pasar no le ataca enseguida salvo que sea claramente más rápido (nada de devolvérsela en la recta)
       const just = race && o === car.passedBy && this.t - car.passedT < 14 && faster < 4;
       // (libres/clasificación: con pelea agresiva del mánager se quita de encima a cualquiera algo más lento)
-      const want = just ? false : race ? (lap1 ? gapT < 0.4 && faster > 1.5 : gapT < 1.0 && (faster > -1 || gapT < 0.5)) : (car.lapKind === 'push' && o.lapKind !== 'push') || (gapT < 0.6 && faster > 2) || (car.mgr?.fight === 'hard' && gapT < 1.2 && faster > 0.3);
+      // en cola no se gana nada: si al rival le tapa otro coche y no hay hueco donde meterse, espera su momento
+      const room = race ? this.roomAhead(o) : 99, queue = room < LEN + 5 + o.v * 0.12;
+      const want = just || (queue && !(faster > 6 && room > LEN * 2.2)) ? false : race ? (lap1 ? gapT < 0.4 && faster > 1.5 : gapT < 1.0 && (faster > -1 || gapT < 0.5)) : (car.lapKind === 'push' && o.lapKind !== 'push') || (gapT < 0.6 && faster > 2) || (car.mgr?.fight === 'hard' && gapT < 1.2 && faster > 0.3);
       const zone = T.zones[nc.id];
       const ot = car.brain.ot[zone.id];
       const belief = (ot.w + 1) / (ot.t + 2);
@@ -74,8 +76,8 @@ export class Tactics {
       const willing = car.drv.agg * 0.55 + belief * 0.6 + (o.dmg > 0 ? 0.3 : 0) + (race && o.tyre.wear - car.tyre.wear) * 0.8 + Math.max(0, adv - 1) * 4 + fight.will;
       // en plena recta, con margen hasta la frenada y más velocidad que él: lo intenta ahí mismo aunque no se fíe de la curva
       // (las ganas dependían solo de cómo le había ido adelantando en la curva siguiente: se quedaba detrás toda la recta)
-      const straightPass = race && !lap1 && !just && onStraight && toCorner > brakeDist + 180 && faster > 0.3 && gapT < 0.8;
-      if ((want || (race && !lap1 && !just && adv > 1.06 && gapT < 1.2)) && (willing > 0.55 || !race || straightPass)) { car.mode = 'attack'; car.target = o; }
+      const straightPass = race && !lap1 && !just && !queue && onStraight && toCorner > brakeDist + 180 && faster > 0.3 && gapT < 0.8;
+      if ((want || (race && !lap1 && !just && !queue && adv > 1.06 && gapT < 1.2)) && (willing > 0.55 || !race || straightPass)) { car.mode = 'attack'; car.target = o; }
     }
     // plan de ataque para la próxima curva (se mantiene mientras se está en ella)
     const zNow = T.zoneOf[i];
@@ -175,7 +177,9 @@ export class Tactics {
               else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) c += 0.3; // paciencia: detrás hasta la salida
               else c += 7 * (1 - Math.min(rel, 110) / 130);
             } else {
-              c += (closing > 1.5 ? 4 : 0.4) * (1 - Math.min(rel, 130) / 140);
+              // (se queda en la fila y frena; solo se echa a un lado si ya no le da para frenar detrás)
+              const need = closing > 0 ? closing * closing / (2 * Math.max(0.5, rel - LEN - 1)) : 0;
+              c += (!race ? (closing > 1.5 ? 4 : 0.4) : need > 16 ? 4 : need > 9 ? 1.2 : 0.12) * (1 - Math.min(rel, 130) / 140);
             }
           }
         } else if (rel < 0 && rel > -45) {
@@ -201,18 +205,42 @@ export class Tactics {
     car.targetAbs = best;
     car.devTarget = Math.max(-2 * HALF_W, Math.min(2 * HALF_W, best - lineP));
 
-    // prioridad en la frenada: quien va por fuera y detrás, cede
-    for (const { o, rel } of near) {
-      if (Math.abs(rel) > LEN + 0.5) continue;
-      if (T.zoneOf[i] < 0 && toCorner > brakeDist + 40) continue;
-      const outside = Math.sign(car.d - o.d) === -inside;
-      if (outside && rel > 1.0 && !(car.mode === 'attack' && car.target === o && car.gripAdv > 1.06)) car.squeeze = 0.035 * (1.2 - car.drv.agg * 0.4);
-      if (!outside && rel > 2.5) car.squeeze = 0.02;
-      if (!outside && rel <= 2.5 && car.mode === 'attack') car.dive = (0.006 + 0.012 * car.drv.agg) * fight.dive;
-    }
+    this.rightOfWay(car, near, i, nc, toCorner, brakeDist, fight, race && !vsc);
     if (car.mode === 'attack' && car.target && !car.otTry) {
       car.otTry = { o: car.target, zone: car.atk?.z ?? nc.id, plan: car.atk?.type || 'inside', t: this.t, gap: T.rel(car.s, car.target.s) };
     }
+  }
+
+  // De quién es la curva cuando llegan en paralelo: del de dentro si ha metido al menos medio coche; si no, del que va
+  // delante. El otro levanta y se pone detrás, salvo que se juegue pasar por fuera o sea de los que aguantan un rato.
+  rightOfWay(car, near, i, nc, toCorner, brakeDist, fight, race) {
+    const T = this.T, z = T.zoneOf[i], c = z >= 0 ? T.corners[z] : nc, inside = c.dir;
+    const past = z >= 0 && T.ahead(c.apex, car.s) < T.ahead(c.apex, T.zones[z].b);
+    const old = car.giveWay; let give = null;
+    if (z < 0 && toCorner > brakeDist + 40) { car.giveWay = null; car.duelT = 0; return; }
+    for (const { o, rel } of near) {
+      if (Math.abs(rel) > LEN + 0.8 || o.inPit || o.retired || o.mistake) continue;
+      const lat = o.d - car.d, inner = Math.sign(-lat) === inside;             // voy por dentro
+      if (!race) { if (!inner && rel > 1) car.squeeze = 0.035 * (1.2 - car.drv.agg * 0.4); else if (inner && rel > 2.5) car.squeeze = 0.02; continue; }
+      const mine = past ? rel < 0 : inner ? rel < 2.4 : rel < -2.4;
+      if (mine) { if (inner && car.mode === 'attack' && car.target === o) car.dive = (0.006 + 0.012 * car.drv.agg) * fight.dive; continue; }
+      if (o.giveWay === car) continue;
+      // aguanta por fuera (o rueda con rueda): los que saben y se atreven, y no eternamente
+      const out = !inner && car.mode === 'attack' && car.target === o && (car.atk?.type === 'outside' || car.gripAdv > 1.06);
+      car.duelT = (car.duelT || 0) + 0.1;
+      const nerve = 0.8 + 5 * Math.max(0, car.drv.craft * 0.5 + car.drv.agg * 0.5 - 0.72) + (out ? 2.2 : 0);
+      if (Math.abs(rel) < (out ? 3.6 : 1.6) && car.duelT < nerve) { car.squeeze = 0.01; continue; }
+      if (!give || Math.abs(rel) < Math.abs(give.rel)) give = { o, rel };
+    }
+    if (give) { car.giveWay = give.o; car.giveT = this.t; if (car.atk && car.atk.o === give.o) car.atk = null; }
+    else if (old && this.t - car.giveT > 0.6) car.giveWay = null;
+  }
+
+  // metros libres por delante de un coche (hasta el siguiente que lleva delante)
+  roomAhead(o) {
+    let r = 99;
+    for (const { o: q, rel } of o.nb) if (rel > 0 && rel < r && !q.inPit && !q.retired && Math.abs(q.d - o.d) < 4.5) r = rel;
+    return r;
   }
 
   // ------------------------------------------------------------ planes de adelantamiento

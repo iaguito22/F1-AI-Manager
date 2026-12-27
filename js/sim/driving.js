@@ -262,11 +262,16 @@ export class Driving {
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
+      if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
       if (lat < SEP + 0.1 || (latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o)) {
         const gap0 = LEN + 1.0 + car.v * 0.05 + (o === car.target ? car.followGap || 0 : 0);
         const cap = o.v + (rel - gap0) * 1.4;
+        if (cap < target) target = Math.max(0, cap);
+      } else if (o === car.giveWay) {
+        // le deja la curva: se descuelga lo justo para meterse detrás
+        const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
         if (cap < target) target = Math.max(0, cap);
       } else if (this.flag !== 'GREEN' && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4 && rel < 40) {
         // neutralizado: prohibido adelantar; aunque vaya por otro carril se queda detrás
