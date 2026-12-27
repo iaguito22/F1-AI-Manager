@@ -225,6 +225,9 @@ export class RaceStories {
     const d = this.d, S = this.story, wet = this.sim.wx?.wet > 0.25;
     // con sitio entre los dos, la cámara de frente sigue al de delante: el que persigue llena el fondo del plano
     if (S?.kind === 'duel' && car === S.a && (type === 'heli' && wet || (type === 'track' || type === 'kerb') && S.rel > 18 && Math.random() < 0.7)) car = S.b;
+    // el dron detrás de otro coche en mojado solo ve agua: desde arriba o a bordo
+    if (type === 'heli' && wet && !car.inPit) { const o = this.sim.carAheadOnTrack(car); if (o && this.T.ahead(car.s, o.s) < 65) type = Math.random() < 0.6 ? 'aerial' : 'tcam'; }
+    if (type === 'chase' && wet) type = 'tcam';
     this.jit = 0.85 + Math.random() * 0.35; this.stage++; this.hist.push(type); if (this.hist.length > 6) this.hist.shift();
     d.aim = aim; d.focus = car; d.reason = reason; d.cutTo(type, LEN[type][1], line);
   }
