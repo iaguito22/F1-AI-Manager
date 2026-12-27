@@ -57,6 +57,19 @@ const BODY = /* glsl */`
   vec3 var = vec3(1.0) + (vec3(n1.g, n2.r, n1.b) - 0.5) * vec3(0.34, 0.26, 0.22) + (n2.a - 0.5) * 0.22;
   { Smp s = smp(0, P.xz, dx, dy); gAlb = s.c * uTint[0] * var; gNrm = gn(s.n) * uLay[0].y; gRough = uLay[0].z; H = s.h; }
   if (dry > 0.01) { Smp s = smp(1, P.xz, dx, dy); put(s, dry, 1, uTint[1] * var, gn(s.n), H); }
+  #ifdef FIELDS   // parcelas de cultivo (la misma rejilla que fieldEdge en layout.js)
+  float fm = 1.0 - c2.a; if (fm > 0.02) {
+    float fa = P.x + 38.0 * sin(P.z / 173.0) + 14.0 * sin(P.z / 61.0 + 1.3), fb = P.z + 34.0 * sin(P.x / 191.0 + 0.7) + 12.0 * sin(P.x / 73.0), fv = (-0.39 * fa + 0.92 * fb) / 128.0, fr = floor(fv), fu = (0.92 * fa + 0.39 * fb) / 182.0 + fract(fr * 0.618034), fc = floor(fu);
+    vec2 fq = vec2(fract(fu), fract(fv)); float ed = min(min(fq.x, 1.0 - fq.x) * 182.0, min(fq.y, 1.0 - fq.y) * 128.0), id = fract(fc * 0.7548777 + fr * 0.5698403 + 0.37 * fract(fc * fr * 0.318)), id2 = fract(id * 17.31);
+    float al = id2 < 0.5 ? fq.x * 182.0 : fq.y * 128.0, tl = clamp(px * 0.6, 0.0, 1.0), rw = mix(0.5 + 0.5 * sin(al * 8.4), 0.5, clamp(px * 5.0, 0.0, 1.0)), tr = smoothstep(0.55 + px, 0.2, abs(abs(fract(al / 21.0) - 0.5) * 21.0 - 0.9)) * (1.0 - clamp(px * 0.35, 0.0, 1.0));
+    float lum = dot(gAlb, vec3(0.3, 0.6, 0.1)) * 9.0; lum = mix(1.0, clamp(lum, 0.5, 1.6), 0.55) * (0.86 + 0.28 * n2.r); vec3 fcol; float amt = 1.0, sw = 0.0;
+    if (id < 0.24) { fcol = vec3(0.105, 0.155, 0.038); amt = 0.55; sw = 0.12 * step(0.5, id2); } else if (id < 0.44) { fcol = vec3(0.40, 0.285, 0.10); sw = 0.18; } else if (id < 0.60) { fcol = vec3(0.075, 0.135, 0.032); sw = 0.35; } else if (id < 0.69) { fcol = vec3(0.50, 0.40, 0.03); sw = 0.12; } else if (id < 0.80) { fcol = vec3(0.155, 0.10, 0.062); sw = 0.5; } else { fcol = vec3(0.19, 0.215, 0.07); sw = 0.1; fcol *= 0.9 + 0.22 * step(0.5, fract(al / 13.0)); }
+    fcol *= lum * (1.0 - sw * (0.7 - rw)); fcol = mix(fcol, vec3(0.16, 0.115, 0.07), tr * 0.55 * step(0.24, id)); float fw = fm * amt * smoothstep(3.0, 6.0, ed); gAlb = mix(gAlb, fcol, fw); gRough = mix(gRough, 0.95, fw);
+    #ifdef FARM
+      gAlb = mix(gAlb, vec3(0.035, 0.055, 0.018), fm * smoothstep(9.0, 3.0, ed) * 0.8);   // setos de las lindes, de lejos
+    #endif
+  }
+  #endif
   float rock = smoothstep(uRock.x, uRock.y, slope + (n2.g - 0.5) * 0.10 + (n3.r - 0.5) * 0.05), crag = smoothstep(uRock.z, uRock.w, slope + (n2.r - 0.5) * 0.16) * (1.0 - rock);
   float fl = smoothstep(0.25, 0.75, c1.r + (n2.b - 0.5) * 0.5 * step(0.01, c1.r));
   if (fl > 0.01) { Smp s = smp(2, P.xz, dx, dy); put(s, fl, 2, uTint[2] * var, gn(s.n), H); }
@@ -86,10 +99,10 @@ const BODY = /* glsl */`
   diffuseColor.rgb *= gAlb;
 }
 `;
-export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt }, kind = 'near') {
+export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt, fields }, kind = 'near') {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   const u = { tA: { value: tA }, tN: { value: tN }, tNoise: { value: noiseTex() }, tC1: { value: c1 }, tC2: { value: c2 }, uRect: { value: rect }, uLay: { value: layers.map((l) => new THREE.Vector4(l.scale, l.nrm ?? 1, l.rough ?? 0.95, 0)) }, uTint: { value: layers.map((l) => new THREE.Vector3(...(l.tint || [1, 1, 1]))) }, uRock: { value: new THREE.Vector4(...rock) }, uSnow: { value: new THREE.Vector4(...snow) }, uAlt: { value: new THREE.Vector4(...alt) } };
-  m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}) };
+  m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}), ...(fields ? { FIELDS: 1 } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;${kind === 'near' ? ' attribute vec4 trk;' : ''}`)
@@ -100,6 +113,6 @@ export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt 
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO;');
   };
-  m.customProgramCacheKey = () => 'nat-terreno-' + kind;
+  m.customProgramCacheKey = () => 'nat-terreno-' + kind + (fields ? 'c' : '');
   return m;
 }

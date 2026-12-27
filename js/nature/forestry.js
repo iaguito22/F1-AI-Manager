@@ -25,7 +25,7 @@ export function densityMap(nat, g, edge) {
     const k = j * n + i, y = h[k], x = c[0] - half + i * cell, z = c[1] - half + j * cell; if (ice[k] > 20 || (P.water && y < P.water.lake + 1.5)) continue; const e = near ? edge[k] : 90; if (e < 4) continue;
     const gx = (h[k + 1] - h[k - 1]) / (2 * cell), gz = (h[k + n] - h[k - n]) / (2 * cell), sl = Math.hypot(gx, gz); if (sl > F.steep) continue;
     const big = fbm(x / 520, z / 520, 4, 11), mid = noise2(x / 90, z / 90, 5), tl = F.treeline + noise2(x / 300, z / 300, 9) * 70 + gz * 0;
-    let d = sstep(F.clear[0], F.clear[1], big + 0.28 * mid + F.slope * sstep(0.12, 0.45, sl) + (F.bias ? F.bias(x, z, y, e) : 0)); d *= 1 - sstep(tl - 90, tl + 40, y); d *= 1 - 0.85 * sstep(60, 160, talus[k]); if (F.hollow) d = Math.max(d, 0.55 * sstep(90, 170, flow[k]) * (1 - sstep(tl - 90, tl, y)));
+    let d = sstep(F.clear[0], F.clear[1], big + 0.28 * mid + F.slope * sstep(0.12, 0.45, sl) + (F.bias ? F.bias(x, z, y, e) : 0)); if (F.hedge) d = Math.max(d, F.hedge(x, z)); d *= 1 - sstep(tl - 90, tl + 40, y); d *= 1 - 0.85 * sstep(60, 160, talus[k]); if (F.hollow) d = Math.max(d, 0.55 * sstep(90, 170, flow[k]) * (1 - sstep(tl - 90, tl, y)));
     d *= sstep(4, F.edge ?? 16, e); if (CL) d *= CL[k]; if (nat.openAt) d *= nat.openAt(x, z); D[k] = d < 0.06 ? 0 : d;
   }
   return D;

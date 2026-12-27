@@ -49,7 +49,7 @@ function motorhome(k, c1, c2, kind, sign, r) {
   sign(0, y2 + 0.55 - h * 0.08 - 0.62 + (kind === 0 ? 0.03 : 0), 7.02 + (kind === 1 ? 0.45 : kind === 0 ? -0.38 : 0.1), 9.6, 1.2, 0); sign(0, y2 + 0.4 - 0.4, -6.95, 9.6, 1.2, Math.PI);
 }
 function dish(k, x, y, z, yaw) { k.push(x, y, z, yaw); k.cyl(0, 0, 0, 0.09, 0.09, 1.2, 6, METAL, false); k.mul(new THREE.Matrix4().makeRotationX(-0.85).setPosition(0, 1.35, 0)); k.mul(new THREE.Matrix4().makeRotationX(Math.PI / 2)); for (let q = 0; q < 3; q++) { const f = [0.02, 0.5, 0.9, 1.15], h = f.map((v) => v * v * 0.28); k.cyl(0, h[q], 0, f[q], f[q + 1], h[q + 1] - h[q], 16, WHITE, false); } k.pop(); k.pop(); k.pop(); }
-function marquee(k, w, d, c) {   // carpa de lona con caída curva
+export function marquee(k, w, d, c) {   // carpa de lona con caída curva
   const e = 2.6, t = 5.2, n = 6, m = { c, r: 0.8 }; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box(a * (w / 2 - 0.1), -0.3, b * (d / 2 - 0.1), 0.12, e + 0.3, 0.12, ALU, 'nsew'); const P = (f, s, q) => { const y = e + (t - e) * Math.pow(f, 1.9), r = 1 - f; const x = s % 2 ? (s === 1 ? 1 : -1) * w / 2 * r : q * w / 2 * r, z = s % 2 ? q * d / 2 * r : (s ? -1 : 1) * d / 2 * r; return [x, y, z]; };
   for (let s = 0; s < 4; s++) { for (let j = 0; j < n; j++) out(k, [P(j / n, s, -1), P(j / n, s, 1), P((j + 1) / n, s, 1), P((j + 1) / n, s, -1)].filter((p, i, l) => i < 2 || j < n - 1 || i === 2), m, [0, 1, 0]); const a = P(0, s, -1), b = P(0, s, 1); out(k, [a, b, [b[0], e - 0.45, b[2]], [a[0], e - 0.45, a[2]]], m, [0, e, 0]); } k.box(0, -0.2, 0, w - 0.4, 0.3, d - 0.4, DECK);
 }

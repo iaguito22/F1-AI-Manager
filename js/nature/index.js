@@ -13,9 +13,10 @@ import { flags, smoke } from './life.js';
 import { paintWear } from './places.js';
 import * as MOUNT from './mount.js';
 import * as FOREST from './forest.js';
+import * as GP from './gp.js';
 import { buildForest, densityMap, edgeMap } from './forestry.js';
 
-const SCENES = { mount: MOUNT, forest: FOREST };
+const SCENES = { mount: MOUNT, forest: FOREST, gp: GP };
 
 export async function loadNature(id, quality = 'high') {
   const plan = PLANS[id]; if (!plan) return null; const hi = quality !== 'low', size = hi ? 1024 : 512;
@@ -24,7 +25,7 @@ export async function loadNature(id, quality = 'high') {
     loadArray(lf.map((l) => `leaf/${l}_a.jpg`), { size: lsz, aniso: 4 }), loadArray(lf.map((l) => `leaf/${l}_n.jpg`), { srgb: false, size: lsz, aniso: 4 })]);
   const n = relief.near.n, c1 = dataTex(new Uint8Array(n * n * 4), n), c2 = dataTex(new Uint8Array(n * n * 4), n), nf = relief.far.n, f1 = dataTex(new Uint8Array(nf * nf * 4), nf), f2 = dataTex(new Uint8Array(nf * nf * 4), nf);
   const rect = (g) => { const w = g.n * g.cell; return new THREE.Vector4(relief.c[0] - g.half - g.cell / 2, relief.c[1] - g.half - g.cell / 2, 1 / w, 1 / w); };
-  const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt };
+  const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt, fields: plan.fields };
   const mats = { near: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'near'), far: terrainMaterial({ ...base, c1: f1, c2: f2, rect: rect(relief.far) }, 'far'), lawn: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'lawn') };
   const nat = { id, plan, relief, mats, quality, hi, ctl: { c1, c2, f1, f2 }, leaf: { tFA, tFN }, leafNames: lf, kit, group: new THREE.Group(), flagList: [], smokes: [], uZoom: { value: 1 }, updates: [] };
   nat.build = (ctx) => build(nat, ctx);
@@ -36,12 +37,12 @@ export async function loadNature(id, quality = 'high') {
 
 // mapas de control: suelo de bosque, tierra pisada, sol y oclusión (con la sombra que echan los propios árboles)
 function paintControls(nat, sunDir) {
-  const { relief: R, plan, ctl } = nat, CAN = plan.forest?.canopy ?? 0;
+  const { relief: R, plan, ctl } = nat, c = R.c, FM = plan.fields ? SCENES[nat.id].fieldMask : null, CAN = plan.forest?.canopy ?? 0;
   for (const [g, a, b, D] of [[R.near, ctl.c1, ctl.c2, nat.dens], [R.far, ctl.f1, ctl.f2, nat.densF]]) {
     const { ao, sun, ray } = reliefMaps(g, sunDir, D, CAN), A = a.image.data, B = b.image.data, { n, h } = g; if (g === R.near) nat.ray = ray;
     for (let k = 0; k < n * n; k++) {
       A[k * 4] = 255 * clamp(D[k] * 1.15); A[k * 4 + 1] = 255 * (nat.wear && g === R.near ? nat.wear[k] : 0); A[k * 4 + 2] = 255 * sun[k]; A[k * 4 + 3] = 255 * ao[k] * (1 - 0.35 * D[k]);
-      B[k * 4] = g.ice[k]; B[k * 4 + 1] = g.talus[k]; B[k * 4 + 2] = g.flow[k]; B[k * 4 + 3] = 255;
+      B[k * 4] = g.ice[k]; B[k * 4 + 1] = g.talus[k]; B[k * 4 + 2] = g.flow[k]; B[k * 4 + 3] = FM ? 255 * (1 - FM(c[0] - g.half + (k % n) * g.cell, c[1] - g.half + Math.floor(k / n) * g.cell) * clamp(1 - D[k] * 5)) : 255;
     }
     a.needsUpdate = b.needsUpdate = true;
   }
@@ -55,6 +56,7 @@ function build(nat, ctx) {
   { const g = nat.relief.near, c = nat.relief.c; nat.edgeRaw = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.edge[j * g.n + i]; }; }
   const SC = SCENES[nat.id]; SC?.design(nat, ctx); nat.group.name = 'decorado'; nat.group.userData.dynamic = true; scene.add(nat.group); if (SC) { nat.mats.kit = kitMaterial(nat.kit); SC.decorate(nat, ctx, nat.mats.kit); flags(nat.group, nat.flagList); smoke(nat.group, nat.smokes); } paintWear(nat); mark('decorado');
   nat.blocked = (x, z) => (nat.blockR || []).some((b) => Math.hypot(x - b[0], z - b[1]) < b[2]) || (!!nat.waterY && world.meshY(x, z) < nat.waterY(x, z) + 0.15);
+  if (plan.fields) nat.farmAt = (x, z) => SCENES[nat.id].fieldMask(x, z) > 0.5 && nat.densAt(x, z) < 0.1;
   nat.dens = densityMap(nat, nat.relief.near, nat.edge); nat.densF = densityMap(nat, nat.relief.far, null); mark('densidad');
   paintControls(nat, world.sunDir); mark('luces');
   { const g = nat.relief.near, c = nat.relief.c; nat.shadeY = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.ray[j * g.n + i]; }; }
