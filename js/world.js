@@ -88,7 +88,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   const mat = {
     asphalt: roadMaterial('track', T.id, render.Q),
     tarmac: surface('asfalto', { color: 0x6a6a6c, rough: 1.5 }),   // asfalto corriente, para lo que no es la pista
-    pit: roadMaterial('pit', T.id, render.Q),
+    pit: roadMaterial('pit', T.id, render.Q, { offset: 2 }),   // (por encima de la escapatoria que pasa por debajo)
     white: roadMaterial('line', T.id, render.Q, { a: 0xd9d9d4, offset: 3 }),
     kerb: roadMaterial('kerb', T.id, render.Q, { a: 0xb3201c, b: 0xd6d4cc, offset: 2 }),
     kerbY: roadMaterial('kerb', T.id, render.Q, urban ? { a: 0x1f4fa0, b: 0xd6d4cc, offset: 2 } : { a: 0xd9a800, b: 0x23221f, offset: 2 }),

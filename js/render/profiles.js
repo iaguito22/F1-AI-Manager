@@ -6,14 +6,15 @@
 //  haze     bruma baja (1/m), alto de la bruma (m) y densidad del aire (1/m)
 //  shaft    polvo y humedad cerca del suelo (1/m): lo que se ve en los haces de sol entre árboles, tejados y túneles
 //  mist     niebla baja a jirones: densidad (1/m) y, en mistH, espesor (m); con lluvia la hay en todos
+//  heat     calor sobre el asfalto con sol, 0..1: aire que tiembla en los planos de teleobjetivo y espejismo al fondo de las rectas
 //  ground   color medio del suelo: es lo que rebota desde abajo
 //  grade    ev, contraste, saturación, temperatura (+ cálido), tinte de sombras y de luces, bloom, viñeta
 export const PROFILES = {
-  gp: { sky: 'cumulos', k: 0.85, az: 215, el: 47.9, sun: 1.0, soft: 1.1, clouds: 0.4, haze: [2.2e-5, 260, 3.2e-5], shaft: 1.5e-4, ground: [0.14, 0.14, 0.12],
+  gp: { sky: 'cumulos', k: 0.85, az: 215, el: 47.9, sun: 1.0, soft: 1.1, clouds: 0.4, haze: [2.2e-5, 260, 3.2e-5], shaft: 1.5e-4, heat: 0.7, ground: [0.14, 0.14, 0.12],
     grade: { ev: 0.5, contrast: 1.06, sat: 1.1, temp: 0.02, shadows: [0.99, 1.0, 1.03], lights: [1.02, 1.0, 0.98], bloom: 0.05, vig: 0.16 } },
-  urban: { sky: 'cumulos', k: 0.95, az: 128, el: 36, sun: 1.15, soft: 1.1, clouds: 0.35, haze: [5e-5, 160, 4.0e-5], shaft: 3e-4, ground: [0.2, 0.19, 0.18],
+  urban: { sky: 'cumulos', k: 0.95, az: 128, el: 36, sun: 1.15, soft: 1.1, clouds: 0.35, haze: [5e-5, 160, 4.0e-5], shaft: 3e-4, heat: 0.8, ground: [0.2, 0.19, 0.18],
     grade: { ev: 0.5, contrast: 1.06, sat: 1.08, temp: 0.03, shadows: [0.97, 1.0, 1.05], lights: [1.03, 1.0, 0.96], bloom: 0.05, vig: 0.16 } },
-  coast: { sky: 'mediodia', k: 0.8, az: -25, el: 60, sun: 1.0, soft: 1.0, clouds: 0, haze: [1.6e-5, 220, 2.4e-5], shaft: 1.2e-4, ground: [0.16, 0.17, 0.13],
+  coast: { sky: 'mediodia', k: 0.8, az: -25, el: 60, sun: 1.0, soft: 1.0, clouds: 0, haze: [1.6e-5, 220, 2.4e-5], shaft: 1.2e-4, heat: 1, ground: [0.16, 0.17, 0.13],
     grade: { ev: 0.5, contrast: 1.08, sat: 1.14, temp: 0.03, shadows: [0.97, 1.0, 1.05], lights: [1.02, 1.0, 0.97], bloom: 0.05, vig: 0.15 } },
   mount: { sky: 'atardecer', k: 2.0, az: 225, el: 9, sun: 1.5, soft: 1.5, clouds: 0, haze: [9e-5, 200, 4.5e-5], shaft: 7e-4, mist: 0.0012, mistH: 7, ground: [0.13, 0.125, 0.1],
     grade: { ev: 0.5, contrast: 1.07, sat: 1.12, temp: 0.06, shadows: [0.96, 0.99, 1.08], lights: [1.05, 1.0, 0.92], bloom: 0.08, vig: 0.2 } },

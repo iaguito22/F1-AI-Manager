@@ -128,6 +128,9 @@ if ( rLw > 0.001 ) {
   if ( uAtm[4].z > 0.05 ) { float mist = uAtm[4].z * uAtm[4].z * smoothstep( 12.0, 90.0, rDist ) * film; rAlb += mist * 0.075 * ( 0.5 + sfNoise( rP * vec2( 0.7 ) + uAtm[4].w * vec2( 3.1, 1.7 ) ) ); rRough += mist * 0.14; }
   ssrWet = max( film * 0.9, rPud );
 }
+if ( uAtm[5].x < -0.01 && rDist > 60.0 ) {   // espejismo: con sol fuerte, muy de refilón, el aire caliente refleja el cielo y parece agua
+  float gz = dot( normalize( vNormal ), normalize( vViewPosition ) ), mw = 0.0065 * ( 0.75 + 0.5 * sfNoise( vec2( rS * 0.02, uAtm[4].w * 0.35 ) ) + 0.35 * sfNoise( vec2( rS * 0.09 + uAtm[4].w * 0.8, rD * 0.1 ) ) );
+  float mg = - uAtm[5].x * smoothstep( mw * 1.5, mw * 0.75, abs( gz ) ) * smoothstep( 80.0, 180.0, rDist ); rAlb *= 1.0 - 0.6 * mg; rRough = mix( rRough, 0.05, mg ); rBump *= 1.0 - mg; rG *= 1.0 - mg; ssrWet = max( ssrWet, mg ); }
 `;
 // noche: el brillo de cada torre de focos en el suelo; con agua, estelas largas hacia la cámara (los reflejos de pantalla no ven las torres de fuera del encuadre)
 const LAMPS = `

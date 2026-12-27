@@ -62,7 +62,7 @@ export class Post {
         for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec3 q = texture2D( tA, vUv + uD * float( i ) ).rgb; float k = exp( - abs( q.g - c.g ) / ( 0.04 + c.g * 0.03 ) ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.rb * k; w += k; }
         s /= w; gl_FragColor = vec4( s.x, c.g, s.y, 1.0 ); }`);
     // aplica la oclusión (solo a la luz indirecta: alfa = parte directa) y limita los brillos sueltos
-    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()), uMOn: T(0), uMc: T(new THREE.Vector3()) }, `uniform float uMOn; uniform vec3 uMc; uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
+    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()), uMOn: T(0), uMc: T(new THREE.Vector3()), uHot: V2() }, `uniform vec2 uHot; uniform float uMOn; uniform vec3 uMc; uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
       vec3 airGlow( vec3 v, float len ) { vec3 o = uCW[ 3 ].xyz; float s = 0.0;
         for ( int i = 0; i < 8; i ++ ) { float I = uFlP[ i ].w; if ( I <= 0.0 ) continue; vec3 q = uFlP[ i ].xyz - o; float b = dot( q, v ), h2 = max( 0.0, dot( q, q ) - b * b ), h = sqrt( h2 + 0.9 );
           float a = ( atan( ( len - b ) / h ) + atan( b / h ) ) / h; vec3 n = ( o + v * clamp( b, 0.0, len ) - uFlP[ i ].xyz ); float c = dot( n / ( length( n ) + 1e-3 ), uFlD[ i ].xyz ), f = 0.12 + 0.88 * smoothstep( -0.1, 0.75, c + 0.9 * exp( - h2 * 0.35 ) ); s += I * a * f; }
@@ -70,6 +70,12 @@ export class Post {
       uniform sampler2D tC; uniform highp sampler2D tD; uniform highp sampler2D tA; uniform vec2 uTx; ${DEPTH}
       void main() { vec4 c = texelFetch( tC, ivec2( gl_FragCoord.xy ), 0 ); vec3 col = min( max( c.rgb, vec3( 0.0 ) ), vec3( 60.0 ) );
         float z = lin( texelFetch( tD, ivec2( gl_FragCoord.xy ), 0 ).r );
+        if ( uHot.x > 0.0 && z > 70.0 ) {   // el aire caliente dobla la luz: ondas que suben despacio, solo a ras de suelo y de lejos
+          vec3 hd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float hk = uHot.x * smoothstep( 70.0, 420.0, z ) * exp( - max( 0.0, abs( hd.y + 0.004 ) - 0.006 ) * 60.0 ) * uProj.y * 0.5 / uTx.y * 2.0;   // píxeles por radián
+          if ( hk > 1.0 ) { vec2 hq = vec2( hd.x / ( abs( hd.z ) + 1e-3 ), hd.y ) * 420.0; float ht = uHot.y; vec2 ho = vec2( sin( hq.y * 2.3 - ht * 7.0 + sin( hq.x * 1.7 + ht * 1.3 ) * 1.6 ) + 0.6 * sin( hq.y * 5.1 - ht * 11.0 + hq.x * 2.9 ), 0.7 * sin( hq.x * 2.1 + hq.y * 1.1 - ht * 5.0 ) ) * hk * 0.00022;
+            vec2 hp = gl_FragCoord.xy + ho - 0.5, hf = fract( hp ); ivec2 hi = ivec2( floor( hp ) ), hm = textureSize( tC, 0 ) - 1;
+            #define HC( a, b ) min( texelFetch( tC, clamp( hi + ivec2( a, b ), ivec2( 0 ), hm ), 0 ).rgb, vec3( 60.0 ) )
+            col = max( mix( mix( HC( 0, 0 ), HC( 1, 0 ), hf.x ), mix( HC( 0, 1 ), HC( 1, 1 ), hf.x ), hf.y ), vec3( 0.0 ) ); } }
         #ifdef AO
         vec2 q = vUv / uTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uTx; float s = 0.0, w = 1e-4;
         for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec2 a = texture2D( tA, b + o * uTx ).rg; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.03 + z * 0.02 ) ) + 1e-5; s += a.r * k; w += k; }
@@ -210,7 +216,7 @@ export class Post {
       this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlurV, { tA: this.vol[0].texture, uD: [vtx[0], 0] }), this.vol[1]); this.pass(set(this.mBlurV, { tA: this.vol[1].texture, uD: [0, vtx[1]] }), this.vol[0]);
       const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uMc.value.set(c.r, c.g, c.b).multiplyScalar(I * 0.2); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
     }
-    this.pass(set(this.mRes, { tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx, uAir: ATM[20] > 0.5 ? 2.2e-5 + 1.1e-4 * this.rain : 0 }), this.col);
+    this.pass(set(this.mRes, { uHot: [this.Q.ao ? Math.max(0, -ATM[20]) : 0, this.time], tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx, uAir: ATM[20] > 0.5 ? 2.2e-5 + 1.1e-4 * this.rain : 0 }), this.col);
     let col = this.col;
     if (this.Q.mb) {
       const vp = camera.matrixWorldInverse, u = this.mVel.uniforms, near = [];
