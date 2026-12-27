@@ -196,7 +196,7 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     const deflection=clamp(0.002+(data?.load??2200)*0.000002,0,0.019)+(data?.puncture?0.062:0);
     const travel=progress?0:(data?.susp??0)-deflection;
     w.steer.position.y=0.36+travel;
-    if(w.front)w.steer.rotation.y=clamp(steer*0.48,-0.395,0.395);
+    if(w.front)w.steer.rotation.y=clamp(steer/2.2,-0.395,0.395);
     const gradient=travel/(w.x-w.w-0.13);
     w.arms.matrix.elements[1]=gradient*w.s;
     w.arms.matrix.elements[13]=-0.13*gradient;

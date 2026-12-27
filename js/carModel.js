@@ -13,6 +13,8 @@ import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
 import { tread } from './car/rubber.js';
 
 const chassisCache=new Map();
+// steer = 2,2 × giro de las ruedas. Dirección 10:1, como un F1: 1° en la rueda son 10° en las manos.
+const STEER_RATIO=10/2.2;
 let lampGeo;
 export function buildCar(team,drv,quality='high') {
   const d=design(team), slot=Number(DRIVERS.find(p=>p.team===team.id)?.code!==drv.code);
@@ -39,7 +41,7 @@ export function buildCar(team,drv,quality='high') {
   const rain=mesh(hi,lampGeo,new THREE.MeshStandardMaterial({color:0x680007,emissive:0xff2109,emissiveIntensity:0}),false);
   const pilot=cockpit(hi,lo,d,drv,near);
   const V={
-    root,body,hi,lo,lod,levels,rain,pilot,signals,level:0,detailed:true,mid:false,opening:0,
+    root,body,hi,lo,lod,levels,rain,pilot,signals,level:0,detailed:true,mid:false,opening:0,gaze:0,
     ...makeWheels(hi,lo,d,near),
     // La portada usa la misma construcción, sin bucle de simulación.
     setCompound(c,fast=false) {
@@ -73,9 +75,11 @@ export function buildCar(team,drv,quality='high') {
       rain.material.emissiveIntensity=(car.inPit||opts.vsc||car.v<15)&&Math.floor(time*4)%2===0?4:opts.wet>0.15?3:0.03;
       pilot.head.visible=camera!=='cockpit';
       pilot.trim.visible=n===0;
-      pilot.head.rotation.set(0.095*(car.brake??0),clamp(steer*1.38,-0.49,0.49),clamp(steer*0.46,-0.13,0.13));
+      // La cabeza sigue a la curva con calma: no copia cada corrección de las manos.
+      this.gaze+=(steer-this.gaze)*(studio?1:1-Math.exp(-dt*5));
+      pilot.head.rotation.set(0.095*(car.brake??0),clamp(this.gaze*1.38,-0.49,0.49),clamp(this.gaze*0.46,-0.13,0.13));
       pilot.column.visible=n===0;
-      if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio,camera==='cockpit'||studio||(opts.distance??99)<8);
+      if(!n)pilot.turn(car,clamp(-steer*STEER_RATIO,-2.3,2.3),time,studio,camera==='cockpit'||studio||(opts.distance??99)<8);
       updateWheels(this,car,opts,n,progress,pit?nextCompound(car,opts.sim):null);
     }
   };

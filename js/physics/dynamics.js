@@ -60,6 +60,8 @@ function surfaceGrip(st, water) {
 // trasero y corrige el exceso de guiñada. Siente el agarre de cada eje, no su pico exacto.
 function steer(car, ax, ay, limitF, limitR, mass, dt, feel) {
   const v = Math.max(8, car.v), r0 = ay / v, turn = ay - G * car.bank;
+  // (nota los pedales por el cuerpo: modulan a cada paso y las manos no van detrás de cada toque)
+  ax = car.axFeel += (ax - car.axFeel) * Math.min(1, dt / 0.06);
   const usageF = ax < 0 ? ax * car.brakeBias / limitF : 0;
   const usageR = ax * (ax < 0 ? 1 - car.brakeBias : 1) / limitR;
   const lateralR = limitR * Math.sqrt(Math.max(0.1, 1 - usageR * usageR));
@@ -73,7 +75,8 @@ function steer(car, ax, ay, limitF, limitR, mass, dt, feel) {
   const alpha = PEAK_F * inverse(desired / lateralF);
   const goal = clamp(alpha - car.beta + A * car.yawRate / v, -0.46, 0.46);
   const maxStep = dt * (1.45 + rec);
-  car.deltaSteer += clamp(goal - car.deltaSteer, -maxStep, maxStep);
+  // brazos y columna: el volante tiene inercia, no salta a donde lo pide la cabeza
+  car.deltaSteer += clamp((goal - car.deltaSteer) * Math.min(1, dt / 0.035), -maxStep, maxStep);
   return car.deltaSteer;
 }
 
@@ -144,7 +147,7 @@ function substep(car, mass, mu, ax, ay, feel, pit, dt) {
   car.ay = ayReal + G * car.bank;
   car.axLoad += (fx / mass - car.axLoad) * Math.min(1, dt * 16);
   car.ayLoad += (fy / mass - car.ayLoad) * Math.min(1, dt * 20);
-  if (pit) { car.yawRate = car.deltaSteer = car.beta = 0; car.ay = ay; return; }
+  if (pit) { car.yawRate = car.beta = 0; car.ay = ay; return; }
   const r1 = r + dt * mz / (mass * INERTIA);
   car.yawRate = r1;
   car.beta += dt * ((r + r1) * 0.5 - car.ay / Math.max(v, 7));
@@ -175,5 +178,9 @@ export function spinForces(car, mass, mu, dt) {
   const r1 = clamp(r + dt * mz / (mass * INERTIA), -7, 7);
   car.yawRate = r1;
   car.beta += dt * ((r + r1) * 0.5 - car.ay / Math.max(v, 6));
-  car.deltaSteer *= 1 - Math.min(1, dt * 3); car.tyreSlip = 1; car.wheelspin = 0;
+  // mientras aún mira hacia delante intenta cazarlo: ruedas hacia donde va el coche. Pasado de largo, suelta el volante.
+  // (con las ruedas bloqueadas no cambia el trompo, pero sí cómo sale de él)
+  const goal = cos > 0.35 ? clamp(Math.atan2(vy + r * A, Math.max(4, vx)), -0.4, 0.4) : 0;
+  car.deltaSteer += clamp((goal - car.deltaSteer) * Math.min(1, dt / 0.09), -dt * 1.6, dt * 1.6);
+  car.axFeel = car.ax; car.tyreSlip = 1; car.wheelspin = 0;
 }
