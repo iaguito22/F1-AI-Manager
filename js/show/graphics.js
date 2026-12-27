@@ -30,12 +30,12 @@ export class StoryTitle {
   }
   hide() { this.el.classList.remove('on'); this.until = 0; }
   update() {
-    const { sim, S, dir } = this, t = sim.t; if (this.until && t > this.until) this.hide();
+    const { sim, S, dir } = this, t = sim.t; const f = dir.focus, o = this.shown; if (this.until && (t > this.until || o && dir.race.story?.id !== o.id && f !== o.a && f !== o.b)) this.hide();      // la imagen ya va con otros: fuera el rótulo
     if (t < this.last - 5) { this.last = -1e9; this.told.clear(); this.S = null; this.hide(); }                          // sesión nueva
     if (!S || t < this.at || !dir.auto || SHOW.now.replay || SHOW.now.photo || sim.session?.id !== 'RACE' || this.app.speed > 4) return;
     if (dir.race.story?.id !== S.id) { this.S = null; return; }
     if (t - this.last < 14 || t - (this.told.get(S.id) ?? -1e9) < 75) return;
     const x = this.text(dir.race.story); if (!x) return; this.S = null;
-    this.last = t; this.told.set(S.id, t); this.until = t + 6; const [i, b, s] = ['i', 'b', 'span'].map((q) => this.el.querySelector(q)); i.style.background = S.a.team.c1; b.textContent = x[0]; s.textContent = x[1]; this.el.classList.add('on');
+    this.last = t; this.shown = S; this.told.set(S.id, t); this.until = t + 6; const [i, b, s] = ['i', 'b', 'span'].map((q) => this.el.querySelector(q)); i.style.background = S.a.team.c1; b.textContent = x[0]; s.textContent = x[1]; this.el.classList.add('on');
   }
 }
