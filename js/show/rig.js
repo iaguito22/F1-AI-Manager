@@ -1,0 +1,479 @@
+// El operador trabaja en metros, segundos y ángulos. La cámara de TV, el dron y los
+// soportes del coche comparten el encuadre del motivo, pero responden con inercias distintas.
+import * as THREE from 'three';
+import { CAM_MOUNTS } from '../carModel.js';
+import { TEAMS } from '../teams.js';
+import { clamp, tyreSignals } from './tyres.js';
+
+const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const TAU = Math.PI * 2, DEG = 180 / Math.PI;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const angle = x => x - Math.round(x / TAU) * TAU;
+const isBoard = type => type === 'cockpit' || type === 'tcam' || type === 'nose' || type === 'rear';
+const lens = (width, dist, aspect) => 2 * DEG * Math.atan(width / (2 * Math.max(.1, dist) * aspect));
+
+export class CameraRig {
+  constructor(d) {
+    this.d = d; this.cam = d.cam; this.T = d.T;
+    this.p = [0, 0, 0]; this.signals = {};
+    for (const k of ['front', 'target', 'offset', 'future', 'side', 'test', 'goal', 'look', 'centre', 'lead', 'spring', 'path', 'vel', 'last', 'lastAim', 'dir', 'pan', 'right', 'top']) this[k] = new THREE.Vector3();
+    this.rotation = new THREE.Quaternion();
+    this.clock = 0; this.age = 0; this.lastSide = 0; this.serial = 0;
+    this.drone = new THREE.Vector3(); this.low = { pos: new THREE.Vector3() };
+    this.flight = { pos: new THREE.Vector3() };
+    this.safe = { pos: new THREE.Vector3() };
+    this.cache = new Map();
+    for (const station of d.trackCams) {
+      if (station.tag === 'boxes') continue;
+      for (const bin of station.cov) {
+        if (!this.cache.has(bin)) this.cache.set(bin, []);
+        this.cache.get(bin).push(station);
+      }
+    }
+  }
+
+  point(s, off, h, out) {
+    this.T.pos(s, off, this.p);
+    return out.set(this.p[0], this.p[1] + h, this.p[2]);
+  }
+
+  // Los cortes son discontinuidades reales. Luz puede invalidar su histórico y el audio
+  // puede descartar la velocidad radial del micrófono anterior.
+  cut() {
+    this.snap = true; this.age = 0;
+    this.cam.userData.cut = ++this.serial;
+    this.d.lastLensCut = this.clock;
+    this.cam.up.copy(UP);
+  }
+
+  update(dt) {
+    const d = this.d, T = this.T, sim = d.sim, car = d.focus, V = d.vis[car?.i];
+    if (!V) return;
+    const cam = this.cam, root = V.root, p = root.position;
+    root.updateMatrixWorld();
+    this.car = car; this.pos = p; this.V = V;
+    this.front.copy(Z).applyQuaternion(root.quaternion);
+    this.centre.copy(p); this.centre.y += .61;
+    this.clock += dt; this.age += dt;
+    // El filtro sigue al coche a velocidad de simulación. A 8× no puede ir ocho coches por detrás.
+    const delta = sim.t - (this.simT ?? sim.t);
+    this.step = clamp(delta > 0 ? delta : dt, 0, .15); this.simT = sim.t;
+    const race = sim.session?.id === 'RACE', launch = sim.t - (sim.raceStart ?? sim.t);
+    let kind = d.type;
+    if (kind !== 'free') {
+      if (car.state === 'garage' || car.out) kind = 'garage';
+      else if (car.inPit && car.pitPhase === 'stop' && !isBoard(kind)) kind = 'pit';
+      else if (kind === 'heli' && race && (car.state === 'grid' || launch < 3.1)) kind = 'grid';
+      else if (kind === 'heli' && race && launch < 10 && !d.lockFocus) kind = 'pack';
+      else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
+    }
+    const change = d.first || this.index !== car.i || this.request !== d.type || kind !== this.kind || delta < -.005 || delta > 3;
+    this.snap = false;
+    if (change) {
+      this.cut(); this.retry = 0; this.check = 0; this.pairWeight = 0;
+      this.index = car.i; this.request = d.type; this.kind = kind; this.safeMode = false;
+      d.trackCam = null; d.station = null;
+    }
+    cam.up.copy(UP);
+    this.dt = dt;
+    this.other = this.companion();
+    this.distance = 0;
+    let fov;
+    switch (kind) {
+      case 'garage': case 'pit': fov = this.boxes(kind); break;
+      case 'cockpit': case 'tcam': case 'rear': case 'nose': fov = this.onboard(kind); break;
+      case 'heli': case 'aerial': case 'wide': fov = this.fly(kind); break;
+      case 'grid': case 'pack': fov = this.start(kind, launch); break;
+      case 'kerb': case 'track': fov = this.tv(kind === 'kerb'); break;
+      case 'free': {
+        const c = d.controls;
+        this.offset.copy(p).sub(c.target);
+        c.target.add(this.offset); cam.position.add(this.offset); c.update();
+        fov = d.photoFov ?? 55; break;
+      }
+      default: fov = this.chase();
+    }
+    const actual = this.fallback || kind;
+    d.actualType = actual === 'pack' || actual === 'grid' ? 'heli' : actual === 'pit' || actual === 'garage' ? 'track' : actual;
+    this.fallback = null;
+    // La distancia publicada no añade otra pasada de render.
+    const range = this.distance || cam.position.distanceTo(this.centre);
+    cam.focus = this.snap ? range : cam.focus + ease(15, this.step) * (range - cam.focus);
+    const near = actual === 'wide' ? 1.8 : actual === 'aerial' ? .9 : actual === 'heli' ? .3 : actual === 'track' ? clamp(range * .008, .12, 1.2) : .064;
+    d.fov = fov;
+    if (Math.abs(cam.fov - fov) > .003 || near !== cam.near) {
+      cam.near = near; cam.fov = fov; cam.updateProjectionMatrix();
+    }
+    // El LOD de main se eligió antes del corte con la cámara anterior. En ese primer
+    // fotograma se llegaba a ver un coche sin volante ni halo delante del espectador.
+    if (this.snap && V.hi && V.lo && (isBoard(actual) || range < 28 || actual === 'track')) {
+      V.detailed = true; V.hi.visible = true; V.lo.visible = false;
+      if (V.mid) { V.mid = false; for (const mesh of V.midHide || []) mesh.visible = true; }
+    }
+    d.first = false;
+  }
+
+  companion() {
+    const d = this.d, c = this.car;
+    const fight = d.fight, b = fight && (c === fight.a ? fight.b : c === fight.b ? fight.a : null);
+    if (b && !b.out && !b.inPit && !b.retired && Math.abs(this.T.rel(c.s, b.s)) < 46) return b;
+    if (c.inPit || c.retired || c.mistake?.type === 'spin') return null;
+    let near = null, dist = 20;
+    for (const other of d.sim.cars) {
+      if (c === other || other.inPit || other.retired || other.out || other.state !== 'track') continue;
+      const gap = Math.abs(this.T.rel(c.s, other.s));
+      if (gap < dist) { near = other; dist = gap; }
+    }
+    return near;
+  }
+
+  boxes(kind) {
+    const c = this.car, d = this.d, T = this.T, cam = this.cam, pit = kind === 'pit';
+    const box = T.pit.boxes[Math.max(0, TEAMS.indexOf(c.team))];
+    const high = d.type === 'heli' || d.type === 'aerial';
+    const side = d.sim.cars.find(o => o.team === c.team)?.i === c.i ? 1 : -1;
+    if (pit) this.point(box.s + (high ? -5.3 : 7.7), T.pit.d + (high ? 1 : 3.4), high ? 8.6 : 1.46, cam.position);
+    else this.point(box.s + side * (isBoard(d.type) ? 7 : .8), isBoard(d.type) ? -43 : -30.5, isBoard(d.type) ? 3.6 : 2.6, cam.position);
+    cam.lookAt(this.centre);
+    return pit ? (high ? 42 : 38) : isBoard(d.type) ? 62 : 50;
+  }
+
+  start(kind, launch) {
+    const d = this.d, T = this.T, sim = d.sim, cam = this.cam;
+    if (kind === 'grid') {
+      const grid = T.grid, t = Math.min(13, sim.t);
+      this.point(grid[grid.length - 1].s - 62 + 1.64 * t, 1.4, 17.4 - .39 * t, cam.position);
+      this.point(grid[0].s - 64 + this.car.v * .5, 0, .7, this.look);
+      cam.lookAt(this.look);
+      return 28 - .27 * t;
+    }
+    // Salida: el eje lo define el pelotón, sin heredar los cambios de dirección del líder.
+    let n = 0;
+    this.target.set(0, 0, 0);
+    for (const c of sim.raceOrder || sim.cars) {
+      if (c.out || c.retired) continue;
+      this.target.add(d.vis[c.i].root.position);
+      if (++n === 9) break;
+    }
+    if (!n) return this.chase();
+    this.target.multiplyScalar(1 / n);
+    const s = this.car.s - 26, i = T.idx(s);
+    const yaw = Math.atan2(T.tx[i], T.tz[i]);
+    if (this.snap) this.heading = yaw;
+    this.heading += angle(yaw - this.heading) * ease(1.7, this.step);
+    const f = this.dir.set(Math.sin(this.heading), 0, Math.cos(this.heading));
+    const side = this.side.set(f.z, 0, -f.x);
+    const cross = clamp((launch - 3) / 7);
+    this.goal.copy(this.target).addScaledVector(f, -54 + cross * 16).addScaledVector(side, 9 + 12 * cross);
+    this.goal.y += 21 + 4 * cross;
+    cam.position.lerp(this.goal, this.snap ? 1 : ease(8, this.step));
+    this.look.copy(this.target).addScaledVector(f, 8);
+    cam.lookAt(this.look);
+    if (this.d.world.losBlocked(cam.position, this.centre)) return this.safety();
+    return 40 + 4 * cross;
+  }
+
+  chase() {
+    const c = this.car, cam = this.cam, f = this.front, T = this.T;
+    const spin = c.mistake?.type === 'spin', v = clamp(c.v / 88);
+    const yaw = Math.atan2(f.x, f.z) - (spin ? c.slide : 0);
+    if (this.snap || this.cyaw == null) this.cyaw = yaw;
+    this.cyaw += angle(yaw - this.cyaw) * ease(spin ? 4 : 9, this.step);
+    this.dir.set(Math.sin(this.cyaw), 0, Math.cos(this.cyaw));
+    const length = 6.28 + .66 * v;
+    cam.position.copy(this.pos).addScaledVector(this.dir, -length);
+    cam.position.y += 1.77 + .27 * (1 - v) + (T.lerp(T.y, c.s - length) - T.lerp(T.y, c.s));
+    this.look.copy(this.pos).addScaledVector(this.dir, 4.7);
+    this.look.y += .71 + 4.7 * f.y;
+    cam.lookAt(this.look);
+    cam.rotateZ(.18 * (c.roll || 0));
+    return 55 + 9 * v;
+  }
+
+  onboard(kind) {
+    const c = this.car, T = this.T, cam = this.cam, V = this.V;
+    const m = CAM_MOUNTS[kind], rear = kind === 'rear', driver = kind === 'cockpit', nose = kind === 'nose';
+    const body = V.body.matrixWorld, sig = tyreSignals(T, c, this.signals);
+    const v = clamp(c.v / 85), steer = Math.sign(T.k[T.idx(c.s)] || c.steer || 1);
+    const g = clamp((c.alat || 0) * steer / 43 + sig.transfer * .3, -1.2, 1.2);
+    const longitudinal = clamp((c.a || 0) / 42, -1.25, 1.25);
+    const mix = this.snap ? 1 : ease(driver ? 10 : 18, this.step);
+    this.lat = (this.lat || 0) * (1 - mix) + g * mix;
+    this.ax = (this.ax || 0) * (1 - mix) + longitudinal * mix;
+    const road = sig.kerb * .9 + sig.rough + sig.lock * .45 + clamp((c.tyre?.flat ?? 0) * 6) * .32;
+    this.shock = Math.max(road, this.snap ? 0 : (this.shock || 0) * Math.exp(-this.step * 13));
+    // Ondas ligadas a metros de pista y al tiempo de la grabación. La suspensión filtra
+    // el firme. Sobre el piano, la cámara del morro transmite más que el casco.
+    const s = c.s, t = this.d.sim.t, j = c.i * .47;
+    const wave = .55 * Math.sin(s * 1.37 + j) + .28 * Math.sin(s * 3.41 - .6) + .17 * Math.sin(t * 104 + j);
+    const strike = Math.sin(s * 4.81) * .6 + Math.sin(s * 2.23 + j) * .4;
+    const amp = (nose ? 1.42 : driver ? .74 : 1) * (.0037 * v * v + .0021 * v + .024 * this.shock * Math.sqrt(v) + .038 * sig.travel);
+    const y = amp * (wave + strike * this.shock), x = amp * .46 * (Math.cos(s * 1.71) + .5 * Math.sin(s * 3.72));
+    if (rear) {
+      // En la base de la aleta la vista la tapaba el alerón. Soporte en el borde superior.
+      cam.position.set(x, 1.115 + y, -2.37);
+      const ch = this.d.chaser(c, 58), point = ch && this.d.vis[ch.i]?.root.position;
+      let pan = 0, pitch = -.038;
+      if (point) {
+        const delta = this.offset.copy(point).sub(this.centre);
+        const dist = Math.max(1, delta.length());
+        delta.applyQuaternion(this.rotation.copy(V.root.quaternion).invert());
+        pan = clamp(delta.x / dist, -.47, .47) * .83;
+        pitch = clamp((delta.y - .54) / dist, -.19, .035);
+      }
+      const k = this.snap ? 1 : ease(8, this.step);
+      this.rearPan = (this.rearPan || 0) * (1 - k) + pan * k;
+      this.rearPitch = (this.rearPitch || 0) * (1 - k) + pitch * k;
+      this.look.copy(cam.position).add(this.offset.set(this.rearPan * 9, this.rearPitch * 9, -9));
+    } else {
+      cam.position.set(...m.pos);
+      cam.position.x += x - this.lat * (driver ? .025 : .002);
+      cam.position.y += y + (driver ? .009 * this.ax : 0);
+      cam.position.z -= this.ax * (driver ? .037 : .003);
+      this.look.set(...m.look);
+      this.look.x += (driver ? .36 : .045) * this.lat + 1.8 * x;
+      this.look.y += (driver ? .119 : .021) * this.ax + y * 1.72;
+    }
+    cam.position.applyMatrix4(body); this.look.applyMatrix4(body);
+    cam.up.copy(UP).applyQuaternion(V.body.getWorldQuaternion(this.rotation));
+    cam.lookAt(this.look);
+    cam.rotateZ((driver ? -.018 : -.0024) * this.lat + x * .49);
+    this.distance = rear ? 12 : 22 + 15 * v;
+    return driver ? 73 : rear ? 48 : nose ? 66 + 5.5 * v : 64 + v * 3.3;
+  }
+
+  // Vista de seguridad de una cámara solicitada sin línea de visión. Nunca se muestra
+  // el último fotograma del plano anterior ni se cambia el botón elegido por el usuario.
+  safety() {
+    if (!this.safeMode) { this.cut(); this.safeMode = true; }
+    this.fallback = 'chase';
+    return this.chase();
+  }
+  clearSafety() {
+    if (this.safeMode) { this.cut(); this.safeMode = false; }
+  }
+
+  // Colocación de vuelo en coordenadas del mundo. En las zonas estrechas se prueba
+  // también la vertical de la propia calzada. Los ensayos se hacen por tiempo, no por FPS.
+  fly(kind) {
+    const d = this.d, T = this.T, c = this.car, cam = this.cam, wide = kind === 'wide', heli = kind === 'aerial';
+    const step = this.step, yaw = Math.atan2(this.front.x, this.front.z);
+    const side = this.lastSide || (T.k[T.idx(c.s + 40)] >= 0 ? 1 : -1);
+    const span = wide ? 152 : heli ? 66 : 19;
+    const h = wide ? 93 : heli ? 49 : T.meta.urban || T.meta.night ? 13 : 8.6;
+    const world = d.world;
+    if (this.snap) {
+      this.heading = yaw; this.flightSide = side;
+      this.check = 0; this.flank = 0; this.boom = 1; this.lift = 0;
+      this.vel.set(0, 0, 0);
+    }
+    const s = this.flightSide;
+    this.heading += clamp(angle(yaw - this.heading), -1.5, 1.5) * ease(wide ? .22 : heli ? .39 : .94, step);
+    const orbit = s * (heli ? 1.18 : wide ? 1.54 : 1.78 + .48 * Math.cos(this.age * .49));
+    const azimuth = this.heading + orbit;
+    const radius = span * (1 + .11 * Math.sin(this.age * .65));
+    const target = this.target.copy(this.centre);
+    const candidate = (az, r, lift) => {
+      this.goal.set(target.x + Math.sin(az) * r, target.y + h + lift, target.z + Math.cos(az) * r);
+      this.goal.y = Math.max(this.goal.y, world.groundY(this.goal.x, this.goal.z) + 3);
+    };
+    this.check -= this.dt;
+    if (this.check <= 0) {
+      this.check = wide ? .25 : .13;
+      const prev = this.flank;
+      this.point(c.s + .35 * c.v, c.d * .75, .76, this.future);
+      // Se conserva una solución válida antes de cambiar de lado. Evita la oscilación
+      // entre fachadas al bordear una manzana o atravesar una pasarela.
+      let found = false;
+      for (let k = -1; k < 7; k++) {
+        const mode = k < 0 ? prev : k;
+        if (k === prev) continue;
+        const offset = [0, .63, -.65, .05, .86, -1.3, .12][mode] * s;
+        const boom = [1, .84, .93, .53, .42, .69, .14][mode];
+        const rise = [0, 3, 5, 8, 7, 9, 4][mode];
+        candidate(azimuth + offset, radius * boom, rise);
+        if (world.losBlocked(this.goal, target)) continue;
+        if (mode < 6) {
+          this.test.copy(this.goal).add(this.offset.copy(this.future).sub(target));
+          if (world.losBlocked(this.test, this.future)) continue;
+        }
+        this.flank = mode; this.boom = boom; this.lift = rise; this.azOff = offset;
+        if (prev !== mode && !this.snap && world.losBlocked(cam.position, target)) this.cut();
+        found = true; break;
+      }
+      this.flightOK = found;
+    }
+    if (!this.flightOK) return this.safety();
+    this.clearSafety();
+    candidate(azimuth + this.azOff, radius * this.boom, this.lift + .92 * Math.sin(this.age * .58));
+    // Muelle amortiguado con anticipación de la trayectoria. Solución analítica estable
+    // incluso al acelerar el juego. El helicóptero tarda más en cambiar de rumbo.
+    const omega = wide ? 1.42 : heli ? 2.52 : 5.35;
+    if (this.snap) {
+      this.drone.copy(this.goal);
+      this.vel.copy(this.front).multiplyScalar(c.v * (wide ? .22 : heli ? .62 : .94));
+    } else {
+      this.point(c.s + c.v / omega * (wide ? .82 : 1.65), c.d, .61, this.lead);
+      this.goal.add(this.lead.sub(this.centre));
+      const decay = Math.exp(-omega * step);
+      this.offset.copy(this.drone).sub(this.goal);
+      this.spring.copy(this.vel).addScaledVector(this.offset, omega);
+      this.drone.copy(this.goal).addScaledVector(this.offset, decay).addScaledVector(this.spring, step * decay);
+      this.vel.addScaledVector(this.spring, -omega * step).multiplyScalar(decay);
+      const max = span * 1.7;
+      if (this.drone.distanceTo(this.pos) > max + h) { this.drone.lerp(this.goal, .8); this.cut(); }
+    }
+    this.drone.y = Math.max(this.drone.y, this.pos.y + h * .7);
+    cam.position.copy(this.drone);
+    if (this.check + this.dt >= (wide ? .25 : .13) && world.losBlocked(cam.position, target)) {
+      candidate(azimuth + this.azOff, radius * this.boom, this.lift);
+      this.drone.copy(this.goal); cam.position.copy(this.goal); this.cut();
+    }
+    const frame = this.compose(wide ? 195 : heli ? 46 : 20.5, wide ? 0 : .46, .06, false);
+    if (!wide && !heli) {
+      const turn = clamp(angle(yaw - this.heading), -.9, .9);
+      cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));
+    }
+    return frame;
+  }
+
+  // Tamaño de plano en el plano focal: un coche longitudinal y uno de perfil ocupan
+  // anchos distintos. Proyectar también el rival en vertical resuelve horquillas y peraltes.
+  compose(baseWidth, amount, anticipation, fixed) {
+    const d = this.d, c = this.car, cam = this.cam, p = cam.position;
+    const dist = p.distanceTo(this.centre), step = this.step;
+    this.dir.copy(this.centre).sub(p).normalize();
+    this.right.crossVectors(this.dir, UP).normalize();
+    this.top.crossVectors(this.right, this.dir);
+    const lateral = Math.abs(this.right.dot(this.front));
+    let width = baseWidth + (fixed ? 4.1 * lateral : 0), minWidth = fixed ? 6.8 + lateral * 3.8 : 10;
+    const otherPos = this.other && d.vis[this.other.i]?.root.position;
+    this.offset.set(0, 0, 0);
+    if (otherPos && amount) {
+      this.offset.copy(otherPos).sub(this.pos);
+      // Un coche muy por delante en un teleobjetivo no se encuadra promediando su
+      // posición: la separación longitudinal no equivale a la separación en pantalla.
+      const len = this.offset.length();
+      const depth = this.offset.dot(this.dir);
+      const weight = clamp((48 - len) / 18) * clamp((dist + depth - 3) / Math.max(2, dist * .35));
+      const spread = Math.max(Math.abs(this.offset.dot(this.right)), cam.aspect * Math.abs(this.offset.dot(this.top)));
+      const ext = spread * weight * Math.min(1.7, dist / Math.max(2, dist + depth * .65));
+      minWidth = Math.max(minWidth, (6.2 + lateral * 3.8) + ext * 1.38);
+      width = Math.max(width, minWidth + 1.8);
+      this.offset.multiplyScalar(amount * weight);
+    }
+    this.pan.lerp(this.offset, this.snap ? 1 : ease(7, step));
+    const lead = Math.min(width * .085, c.v * anticipation);
+    this.target.copy(this.centre).add(this.pan).addScaledVector(this.front, lead);
+    this.target.y += fixed ? .18 : .05;
+    // Cabeza fluida: retardo corto con velocidad aprendida y límite de error en el
+    // visor. No arrastra el plano en las frenadas ni se adelanta en la salida de curva.
+    if (this.snap) {
+      this.look.copy(this.target); this.lastAim.copy(this.target); this.path.copy(this.front).multiplyScalar(c.v);
+    }
+    this.test.copy(this.target).sub(this.lastAim).multiplyScalar(1 / Math.max(.002, step)).clampLength(0, 110);
+    this.path.lerp(this.test, ease(11, step)); this.lastAim.copy(this.target);
+    this.look.addScaledVector(this.path, step * .88).lerp(this.target, ease(17, step));
+    this.look.sub(this.target).clampLength(0, width * .046).add(this.target);
+    cam.lookAt(this.look);
+    this.distance = Math.max(1, p.distanceTo(this.look));
+    const aim = lens(width, this.distance, cam.aspect);
+    const safe = lens(minWidth, this.distance, cam.aspect);
+    const prediction = fixed ? clamp(this.dir.dot(this.front) * c.v * -.085 / Math.max(6, dist), -.2, .22) : 0;
+    const target = Math.log(clamp(aim * (1 + prediction), 2.65, 78));
+    this.zoom = this.snap ? Math.log(aim) : this.zoom + clamp((target - this.zoom) * ease(10, step), -step * 2.6, step * 3.25);
+    return clamp(Math.max(safe, Math.exp(this.zoom)), 2.65, 78);
+  }
+
+  visible(cam, lead, kerb = false) {
+    const c = this.car, T = this.T;
+    if (this.d.world.losBlocked(cam.pos, this.centre)) return false;
+    // A partir del punto de giro predecir la trazada, sin prolongar en recta el volante actual.
+    const ds = Math.min(lead, Math.max(0, T.rel(c.s, cam.s) + (kerb ? 0 : 14)));
+    if (ds < 3 || c.inPit) return true;
+    const future = c.s + ds, offset = c.line?.[T.idx(future)] ?? c.d;
+    this.point(future, c.d + (offset - c.d) * clamp(ds / 46), .74, this.future);
+    return !this.d.world.losBlocked(cam.pos, this.future);
+  }
+
+  // Cámaras a ras de piano y soportes en las vallas llenan huecos entre torres.
+  // El punto de anclaje se conserva inmóvil durante toda la pasada.
+  fixed(low, preferred) {
+    const c = this.car, T = this.T, station = low ? this.low : this.safe;
+    const corner = T.corners[T.nextCorner[T.idx(c.s)]];
+    const apex = T.ahead(c.s, corner.apex);
+    const reach = clamp(c.v * (low ? 1.53 : 2.4), low ? 37 : 68, low ? 106 : 168);
+    const apexOK = low && apex > reach * .52 && apex < reach * 1.33;
+    const side = apexOK ? corner.dir : preferred || Math.sign(c.d) || corner.dir;
+    for (let k = 0; k < 8; k++) {
+      const dir = k % 2 ? -side : side;
+      const s = T.wrap(c.s + (k < 2 && apexOK ? apex + 2.4 : reach * (1 - .22 * (k >> 1))));
+      let off = dir * Math.min(T.hwAt(s) + (low ? .4 : 2.5), T.wall(s, dir) - .8);
+      let h = low ? .34 : T.inTunnel(s) ? 4.65 : k >= 4 ? 5.3 : 7.7;
+      if (c.inPit) { off = T.pit.wallD - 1.1; h = low ? .61 : 3.75; }
+      this.point(s, off, h, station.pos);
+      station.s = s; station.side = dir; station.tag = low ? 'piano' : 'muro';
+      if (!this.visible(station, reach * .55, low)) continue;
+      return station;
+    }
+    return null;
+  }
+
+  choose(low, avoid) {
+    const d = this.d, T = this.T, c = this.car;
+    const preferred = this.clock - (this.axisTime || -100) < 14 ? this.lastSide : 0;
+    if (low) return this.fixed(true, preferred);
+    const bin = Math.floor(T.wrap(c.s) / d.BIN) % d.NB;
+    const list = c.inPit ? d.trackCams : this.cache.get(bin) || [];
+    const toLine = T.ahead(c.s, 0), finish = d.wantLine && (toLine < 245 || toLine > T.L - 18);
+    let best = null, top = -Infinity;
+    for (const cam of list) {
+      if (cam === avoid || (cam.tag === 'boxes') !== !!c.inPit) continue;
+      const a = T.rel(c.s, cam.s);
+      if (a < -8 || a > 248) continue;
+      const remain = c.inPit ? a + 15 : d.covLeft(cam, c.s);
+      if (!finish && remain < Math.max(20, c.v * .83)) continue;
+      const score = Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
+        + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
+        + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
+      if (score <= top || !this.visible(cam, .73 * c.v)) continue;
+      best = cam; top = score;
+    }
+    return best || this.fixed(false, preferred);
+  }
+
+  tv(low) {
+    const d = this.d, c = this.car, T = this.T, cam = this.cam;
+    let station = d.trackCam;
+    this.check -= this.dt;
+    if (station) {
+      const a = T.rel(c.s, station.s);
+      const lost = a < (low ? -1.2 : -Math.max(14, c.v * .47)) || a > 270 ||
+        (c.inPit !== !!station.pit) || (this.check <= 0 && !this.visible(station, c.v * .16, low));
+      if (this.check <= 0) this.check = .11;
+      if (lost) {
+        // Si un decorado acaba de tapar la posición, sostener el siguiente ángulo
+        // y no encadenar dos o tres intentos de teleobjetivo en un segundo.
+        if (!low && this.age < .92 && d.auto) this.retry = this.clock + 2.1;
+        station = null;
+      }
+    }
+    if (!station) {
+      if (this.clock < this.retry) return this.safety();
+      station = this.choose(low, d.trackCam);
+      if (!station) { d.trackCam = null; this.retry = this.clock + 1.6; return this.safety(); }
+      station.pit = !!c.inPit;
+      d.trackCam = station;
+      this.check = .13; this.safeMode = false;
+      if (!this.snap) this.cut();
+      this.lastSide = station.side; this.axisTime = this.clock;
+    }
+    cam.position.copy(station.pos);
+    const dist = cam.position.distanceTo(this.pos);
+    let width = (low ? 8.7 : 10.7) + Math.max(0, dist - 56) * .023;
+    if (c.inPit) width *= .87;
+    if (d.wantLine) width *= 1.14;
+    return this.compose(width, low ? .25 : .45, low ? .026 : .055, true);
+  }
+}
+
