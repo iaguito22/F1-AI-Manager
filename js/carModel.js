@@ -105,41 +105,56 @@ function tyreGeo(radius, width, rimR) {
   return geo;
 }
 
+let sharedMats = null;
+const teamMatCache = new Map();
 const matCache = new Map();
-function mats(team, drv) {
-  const key = team.id + drv.code;
-  if (matCache.has(key)) return matCache.get(key);
+function getSharedMats() {
+  if (sharedMats) return sharedMats;
   const carbonTex = TX.carbon();
-  const m = {
-    // (ajuste de visibilidad c: más reflejo; d: barniz, que marca la forma de los coches oscuros con brillos)
-    paint: TX.LOOK === 'd' ? new THREE.MeshPhysicalMaterial({ map: TX.livery(team, drv.num), metalness: 0.2, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.3 })
-      : new THREE.MeshStandardMaterial({ map: TX.livery(team, drv.num), metalness: 0.25, roughness: TX.LOOK === 'c' ? 0.18 : 0.22, envMapIntensity: TX.LOOK === 'c' ? 1.25 : 0.85 }),
-    c1: new THREE.MeshStandardMaterial({ color: team.c1, metalness: 0.25, roughness: 0.22, envMapIntensity: 0.75 }),
-    c2: new THREE.MeshStandardMaterial({ color: team.c2, metalness: 0.25, roughness: 0.25, envMapIntensity: 0.70 }),
-    c3: new THREE.MeshStandardMaterial({ color: team.c3, metalness: 0.30, roughness: 0.28, envMapIntensity: 0.70 }),
+  const s = {
     carbon: new THREE.MeshStandardMaterial({ color: 0x222428, map: carbonTex, metalness: 0.45, roughness: 0.38 }),
     carbonGloss: new THREE.MeshStandardMaterial({ color: 0x1e2024, map: carbonTex, metalness: 0.55, roughness: 0.22 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0a0b0d, metalness: 0.15, roughness: 0.70 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x16171a, metalness: 0.0, roughness: 0.88 }),
     rim: new THREE.MeshStandardMaterial({ color: 0x22252c, metalness: 0.85, roughness: 0.30, side: THREE.DoubleSide }),
     brake: new THREE.MeshStandardMaterial({ color: 0x3b3431, metalness: 0.6, roughness: 0.5 }),
-    caliper: new THREE.MeshStandardMaterial({ color: team.c2, metalness: 0.3, roughness: 0.4 }),
-    cover: new THREE.MeshStandardMaterial({ map: TX.wheelCover(team.c2), metalness: 0.50, roughness: 0.35 }),
-    helmet: new THREE.MeshStandardMaterial({ map: TX.helmet(drv.helmet, team.c2), metalness: 0.35, roughness: 0.20 }),
     visor: new THREE.MeshStandardMaterial({ color: 0x0d1014, metalness: 0.95, roughness: 0.05 }),
     chrome: new THREE.MeshStandardMaterial({ color: 0xa5b0bc, metalness: 1.0, roughness: 0.15 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.90, roughness: 0.25 }),
-    light: new THREE.MeshStandardMaterial({ color: 0x440000, emissive: 0xff1515, emissiveIntensity: 0 }),
     screen: new THREE.MeshStandardMaterial({ color: 0x050507, emissive: 0x1e88e5, emissiveIntensity: 0.7 }),
+    tyre: {}, tyreFast: {}, lowTyre: {},
+  };
+  for (const c of 'SMHIW') s.tyre[c] = new THREE.MeshStandardMaterial({ map: TX.tyreSide(COMPOUNDS[c].color), emissiveMap: TX.tyreSide(COMPOUNDS[c].color), emissive: 0xffffff, emissiveIntensity: 0.14, metalness: 0, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const c of 'SMHIW') s.tyreFast[c] = new THREE.MeshStandardMaterial({ map: TX.tyreSide(COMPOUNDS[c].color, true), emissiveMap: TX.tyreSide(COMPOUNDS[c].color, true), emissive: 0xffffff, emissiveIntensity: 0.14, metalness: 0, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const c of 'SMHIW') s.lowTyre[c] = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.9, emissive: new THREE.Color(COMPOUNDS[c].color), emissiveIntensity: 0.25 });
+  return (sharedMats = s);
+}
+function getTeamMats(team) {
+  if (teamMatCache.has(team.id)) return teamMatCache.get(team.id);
+  const tm = {
+    c1: new THREE.MeshStandardMaterial({ color: team.c1, metalness: 0.25, roughness: 0.22, envMapIntensity: 0.75 }),
+    c2: new THREE.MeshStandardMaterial({ color: team.c2, metalness: 0.25, roughness: 0.25, envMapIntensity: 0.70 }),
+    c3: new THREE.MeshStandardMaterial({ color: team.c3, metalness: 0.30, roughness: 0.28, envMapIntensity: 0.70 }),
+    caliper: new THREE.MeshStandardMaterial({ color: team.c2, metalness: 0.3, roughness: 0.4 }),
+    cover: new THREE.MeshStandardMaterial({ map: TX.wheelCover(team.c2), metalness: 0.50, roughness: 0.35 }),
+  };
+  teamMatCache.set(team.id, tm);
+  return tm;
+}
+function mats(team, drv) {
+  const key = team.id + drv.code;
+  if (matCache.has(key)) return matCache.get(key);
+  const S = getSharedMats(), TM = getTeamMats(team);
+  const m = {
+    ...S, ...TM,
+    // (ajuste de visibilidad c: más reflejo; d: barniz, que marca la forma de los coches oscuros con brillos)
+    paint: TX.LOOK === 'd' ? new THREE.MeshPhysicalMaterial({ map: TX.livery(team, drv.num), metalness: 0.2, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.3 })
+      : new THREE.MeshStandardMaterial({ map: TX.livery(team, drv.num), metalness: 0.25, roughness: TX.LOOK === 'c' ? 0.18 : 0.22, envMapIntensity: TX.LOOK === 'c' ? 1.25 : 0.85 }),
+    helmet: new THREE.MeshStandardMaterial({ map: TX.helmet(drv.helmet, team.c2), metalness: 0.35, roughness: 0.20 }),
+    light: new THREE.MeshStandardMaterial({ color: 0x440000, emissive: 0xff1515, emissiveIntensity: 0 }),
     tcam: new THREE.MeshStandardMaterial({ color: drv.num % 2 ? 0x111111 : 0xffd400, metalness: 0.35, roughness: 0.35 }),
     num: new THREE.MeshBasicMaterial({ map: TX.numberTex(drv.num, '#ffffff'), transparent: true, depthWrite: false }),
   };
-  m.tyre = {};
-  for (const c of 'SMHIW') m.tyre[c] = new THREE.MeshStandardMaterial({ map: TX.tyreSide(COMPOUNDS[c].color), emissiveMap: TX.tyreSide(COMPOUNDS[c].color), emissive: 0xffffff, emissiveIntensity: 0.14, metalness: 0, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
-  m.tyreFast = {};
-  for (const c of 'SMHIW') m.tyreFast[c] = new THREE.MeshStandardMaterial({ map: TX.tyreSide(COMPOUNDS[c].color, true), emissiveMap: TX.tyreSide(COMPOUNDS[c].color, true), emissive: 0xffffff, emissiveIntensity: 0.14, metalness: 0, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
-  m.lowTyre = {};
-  for (const c of 'SMHIW') m.lowTyre[c] = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.9, emissive: new THREE.Color(COMPOUNDS[c].color), emissiveIntensity: 0.25 });
   matCache.set(key, m);
   return m;
 }
@@ -212,7 +227,9 @@ function sidepodStations(side) {
   ];
 }
 
-// Junta en una malla las hijas directas de grp con el mismo material (y la misma sombra), con su transformación aplicada
+// Junta en una malla las hijas directas de grp con el mismo material (y la misma sombra), con su transformación aplicada.
+// Cachea las geometrías fusionadas entre los 22 coches (son idénticas): evita 286 fusiones y ~800 geometrías duplicadas en VRAM.
+const bakedGeoCache = new Map();
 function bake(grp, keep) {
   const sets = new Map();
   for (const m of grp.children) {
@@ -222,32 +239,43 @@ function bake(grp, keep) {
     sets.get(k).push(m);
   }
   const nm = new THREE.Matrix3();
+  const v = new THREE.Vector3();
   for (const list of sets.values()) {
     if (list.length < 2) continue;
-    let nv = 0, ni = 0;
-    for (const m of list) { const gm = m.geometry; nv += gm.attributes.position.count; ni += gm.index ? gm.index.count : gm.attributes.position.count; }
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = new Uint32Array(ni);
-    let v0 = 0, i0 = 0; const v = new THREE.Vector3();
+    let sig = '';
     for (const m of list) {
-      m.updateMatrix(); nm.getNormalMatrix(m.matrix);
-      const gm = m.geometry, pa = gm.attributes.position, na = gm.attributes.normal, ua = gm.attributes.uv, n = pa.count;
-      for (let k = 0; k < n; k++) {
-        v.fromBufferAttribute(pa, k).applyMatrix4(m.matrix); P.set([v.x, v.y, v.z], (v0 + k) * 3);
-        if (na) { v.fromBufferAttribute(na, k).applyMatrix3(nm).normalize(); N.set([v.x, v.y, v.z], (v0 + k) * 3); }
-        if (ua) U.set([ua.getX(k), ua.getY(k)], (v0 + k) * 2);
-      }
-      const flip = m.matrix.determinant() < 0;
-      const ix = gm.index ? gm.index.array : null, cnt = ix ? ix.length : n;
-      for (let k = 0; k < cnt; k += 3) {
-        const a = ix ? ix[k] : k, b = ix ? ix[k + 1] : k + 1, c = ix ? ix[k + 2] : k + 2;
-        I[i0 + k] = v0 + a; I[i0 + k + 1] = v0 + (flip ? c : b); I[i0 + k + 2] = v0 + (flip ? b : c);
-      }
-      v0 += n; i0 += cnt;
-      grp.remove(m);
+      m.updateMatrix();
+      sig += m.geometry.uuid + ':' + m.matrix.elements.join(',') + '|';
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-    geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingSphere();
+    let geo = bakedGeoCache.get(sig);
+    if (!geo) {
+      let nv = 0, ni = 0;
+      for (const m of list) { const gm = m.geometry; nv += gm.attributes.position.count; ni += gm.index ? gm.index.count : gm.attributes.position.count; }
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = new Uint32Array(ni);
+      let v0 = 0, i0 = 0;
+      for (const m of list) {
+        nm.getNormalMatrix(m.matrix);
+        const gm = m.geometry, pa = gm.attributes.position, na = gm.attributes.normal, ua = gm.attributes.uv, n = pa.count;
+        for (let k = 0; k < n; k++) {
+          v.fromBufferAttribute(pa, k).applyMatrix4(m.matrix);
+          const p3 = (v0 + k) * 3; P[p3] = v.x; P[p3 + 1] = v.y; P[p3 + 2] = v.z;
+          if (na) { v.fromBufferAttribute(na, k).applyMatrix3(nm).normalize(); N[p3] = v.x; N[p3 + 1] = v.y; N[p3 + 2] = v.z; }
+          if (ua) { const u2 = (v0 + k) * 2; U[u2] = ua.getX(k); U[u2 + 1] = ua.getY(k); }
+        }
+        const flip = m.matrix.determinant() < 0;
+        const ix = gm.index ? gm.index.array : null, cnt = ix ? ix.length : n;
+        for (let k = 0; k < cnt; k += 3) {
+          const a = ix ? ix[k] : k, b = ix ? ix[k + 1] : k + 1, c = ix ? ix[k + 2] : k + 2;
+          I[i0 + k] = v0 + a; I[i0 + k + 1] = v0 + (flip ? c : b); I[i0 + k + 2] = v0 + (flip ? b : c);
+        }
+        v0 += n; i0 += cnt;
+      }
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+      geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingSphere();
+      bakedGeoCache.set(sig, geo);
+    }
+    for (const m of list) grp.remove(m);
     const mm = new THREE.Mesh(geo, list[0].material); mm.castShadow = list[0].castShadow; mm.receiveShadow = list[0].receiveShadow;
     grp.add(mm);
   }
@@ -522,12 +550,12 @@ export function buildCar(team, drv) {
     disc.position.x = -sd * (sp.w / 2 - 0.06);
     const cal = add(steer, g('caliper', () => box(0.07, 0.16, 0.08)), M.caliper, false);
     cal.position.set(-sd * (sp.w / 2 - 0.06), 0.1, sp.front ? -0.1 : 0.1); cal.rotation.x = sp.front ? 0.6 : -0.6;
-    const up = add(steer, g('upright', () => box(0.05, 0.34, 0.1)), M.carbon);
+    const up = add(steer, g('upright', () => box(0.05, 0.34, 0.1)), M.carbon, false);
     up.position.x = -sd * (sp.w / 2 - 0.02);
     // conducto de freno (tambor de carbono hacia el chasis)
     const duct = add(steer, g('duct', () => new THREE.CylinderGeometry(0.16, 0.16, 0.12, 16)), M.carbon, false);
     duct.rotation.z = Math.PI / 2; duct.position.x = -sd * (sp.w / 2 + 0.04);
-    wheels.push({ steer, spin, tyre: side, tyreIn: sideIn, front: sp.front });
+    wheels.push({ steer, spin, tyre: side, tyreIn: sideIn, nut, rimIn, front: sp.front });
     // triángulos de suspensión
     const hub = [sd * (sp.x - sp.w / 2 + 0.02), sp.r, sp.z];   // la mangueta
     const inY = sp.front ? 0.34 : 0.3;
@@ -546,24 +574,25 @@ export function buildCar(team, drv) {
   const fwLo = add(lo, g('fwLo', () => box(1.92, 0.05, 0.45)), M.carbon); fwLo.position.set(0, 0.16, 2.85);
   const rwLo = add(lo, g('rwLo', () => box(1.05, 0.28, 0.40)), M.carbon); rwLo.position.set(0, 0.88, -2.45);
   const flLo = add(lo, g('flLo', () => box(1.64, 0.03, 3.35)), M.carbon); flLo.position.set(0, 0.08, -0.40);
-  const hLo = add(lo, g('hLo', () => new THREE.SphereGeometry(0.14, 10, 8)), M.helmet); hLo.position.set(0, 0.80, 0.02);
-  const loWheels = [];
+  const hLo = add(lo, g('hLo', () => new THREE.SphereGeometry(0.14, 10, 8)), M.helmet, false); hLo.position.set(0, 0.80, 0.02);
+  const loWheelsGrp = new THREE.Group(); lo.add(loWheelsGrp);
   for (const sp of specs) for (const sd of [1, -1]) {
-    const w = add(lo, g('wLo' + sp.w, () => {
+    const w = add(loWheelsGrp, g('wLo' + sp.w, () => {
       const c = new THREE.CylinderGeometry(sp.r, sp.r, sp.w, 18);
       c.rotateZ(Math.PI / 2); return c;
     }), M.lowTyre.M);
-    w.position.set(sd * sp.x, sp.r, sp.z); loWheels.push(w);
+    w.position.set(sd * sp.x, sp.r, sp.z);
   }
 
   // piezas fijas fusionadas por material dentro de su grupo (lo que se mueve sigue suelto): eran ~170 mallas por coche,
-  // ~6000 llamadas de dibujo con la parrilla entera en pantalla
-  const keep = new Set([rain, ...wheels.flatMap((w) => [w.tyre, w.tyreIn])]);
-  for (const grp of [hi, fw, rw, flapPivot, swheel, ...wheels.flatMap((w) => [w.steer, w.spin])]) bake(grp, keep);
+  // ~6000 llamadas de dibujo con la parrilla entera en pantalla. También horneamos lo y sus 4 ruedas juntas.
+  const keep = new Set([rain, fwLo, rwLo, ...wheels.flatMap((w) => [w.tyre, w.tyreIn])]);
+  for (const grp of [hi, lo, loWheelsGrp, fw, rw, flapPivot, swheel, ...wheels.flatMap((w) => [w.steer, w.spin])]) bake(grp, keep);
+  const loWheels = loWheelsGrp.children.filter((o) => o.isMesh);
 
   const car = {
-    // (detalle medio: lo que de lejos no se distingue: el volante dentro del cockpit y disco, pinza y mangueta tras la llanta)
-    midHide: [swheel, ...wheels.flatMap((w) => w.steer.children.filter((o) => o.isMesh))], mid: false,
+    // (detalle medio: lo que de lejos no se distingue: disco, pinza, mangueta, tuerca, aro interior y flanco interior)
+    midHide: wheels.flatMap((w) => [w.tyreIn, w.nut, w.rimIn, ...w.steer.children.filter((o) => o.isMesh)]), mid: false,
     root, body, lod, hi, lo, detailed: true, wheels, loWheels, flap: flapPivot, rain, fw, rw, fwLo, rwLo, M, compound: 'M', fast: false, swheel,
     setCompound(c, fast = false) {
       if (c === this.compound && fast === this.fast) return;

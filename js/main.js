@@ -51,6 +51,7 @@ async function main(choice) {
   const world = buildWorld(T, scene, renderer, quality, R3);
   msg('Plantando bosques y montando el paddock…'); await frame();
   const scenery = buildScenery(T, scene, world, quality, world.sunDir);
+  world.mergeStatic(scene);
   msg('Preparando los 22 monoplazas…'); await frame();
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
   world.autoOccluders(scene);
@@ -151,6 +152,8 @@ async function main(choice) {
     else if (!V.detailed && eff < 85) { V.detailed = true; V.hi.visible = true; V.lo.visible = false; }
     const mid = V.mid ? eff > 26 : eff > 32;
     if (mid !== V.mid) { V.mid = mid; for (const o of V.midHide) o.visible = !mid; }
+    // el volante dentro del cockpit solo se ve en planos muy cercanos (onboard / chase cercano)
+    if (V.swheel) V.swheel.visible = V.detailed && eff < 14;
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -190,8 +193,7 @@ async function main(choice) {
     const spin = Math.min((car.v * dt) / 0.36, 0.9);
     for (const w of V.wheels) { w.spin.rotation.x += spin; if (w.front) w.steer.rotation.y = THREE.MathUtils.clamp(V.visSteer * 0.5, -0.38, 0.38); }
     // volante: unas 6 veces el ángulo de las ruedas (hasta ~130°), con el contravolante de las derrapadas
-    if (V.swheel && V.detailed) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
-    for (const w of V.loWheels) w.rotation.x += spin;
+    if (V.swheel && V.swheel.visible) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
     V.flap.rotation.x += ((car.drs ? -0.55 : 0) - V.flap.rotation.x) * Math.min(1, dt * 12);
     // luz trasera: parpadea en el pit lane, con VSC o despacio; con pista mojada, encendida siempre
     const blink = (car.inPit || sim.flag === 'VSC' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;

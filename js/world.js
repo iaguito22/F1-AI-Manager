@@ -190,14 +190,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         if (uWet > 0.001) {
-          vec2 wPos = vWorldPos.xz * 0.028;
-          float n = aspuddleFbm(wPos);
-          float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
-          float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
-
-          float wetRoughness = mix(0.84, 0.04, puddle);
+          float wetRoughness = mix(0.84, 0.04, asPuddle);
           roughnessFactor = mix(roughnessFactor, wetRoughness, uWet);
         }`
       );
@@ -205,35 +198,27 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        if (uWet > 0.001) {
-          vec2 wPos = vWorldPos.xz * 0.028;
-          float n = aspuddleFbm(wPos);
-          float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
-          float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
-
-          if (puddle > 0.01) {
-            vec3 flatNormal = vec3(0.0, 0.0, 1.0);
-            float ripple = sin((vWorldPos.x + vWorldPos.z) * 14.0 + uTime * 6.0) * 0.025 * uWet;
-            flatNormal.xy += vec2(ripple);
-            normal = normalize(mix(normal, flatNormal, puddle * 0.90));
-          }
+        if (uWet > 0.001 && asPuddle > 0.01) {
+          vec3 flatNormal = vec3(0.0, 0.0, 1.0);
+          float ripple = sin((vWorldPos.x + vWorldPos.z) * 14.0 + uTime * 6.0) * 0.025 * uWet;
+          flatNormal.xy += vec2(ripple);
+          normal = normalize(mix(normal, flatNormal, asPuddle * 0.90));
         }`
       );
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        float asPuddle = 0.0;
         if (uWet > 0.001) {
           vec2 wPos = vWorldPos.xz * 0.028;
           float n = aspuddleFbm(wPos);
           float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
           float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
+          asPuddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
+          asPuddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
 
-          diffuseColor.rgb *= mix(1.0, 0.48 - 0.15 * puddle, uWet);
+          diffuseColor.rgb *= mix(1.0, 0.48 - 0.15 * asPuddle, uWet);
         }`
       );
     };
@@ -875,7 +860,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const b = new THREE.Mesh(bodyG, suit); b.castShadow = true; m.add(b); m.add(new THREE.Mesh(headG, hel));
         m.userData.base = [x, z]; grp.add(m); men.push(m);
       }
-      grp.visible = false; scene.add(grp);
+      grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
       world.crews.push({ grp, men, s: T.pit.boxes[k].s });
     });
   }
@@ -900,7 +885,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     // 5 columnas de luces mirando a la parrilla
     const lampOff = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0x000000, roughness: 0.3 });
     for (let k = 0; k < 5; k++) {
-      const pod = new THREE.Group();
+      const pod = new THREE.Group(); pod.userData.dynamic = true;
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.4), dark); pod.add(back);
       const lamps = [];
       for (let j = 0; j < 4; j++) {
@@ -974,9 +959,11 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     grandstand(T.wrap(cT(1).sIn - 60), 140, -Math.sign(cT(1).dir) || 1, 12, false, 6);
   }
 
-  // ---------- pantallas gigantes
+  // ---------- pantallas gigantes (comparten 1 sola textura dinámica en vez de 3 copias de 1024×512)
+  const sharedScr = TX.screenTex('F1 AI MANAGER');
+  const sharedScrMat = new THREE.MeshBasicMaterial({ map: sharedScr.tex, toneMapped: false });
+  world.screens.push(sharedScr);
   const screen = (s, side, w = 16) => {
-    const scr = TX.screenTex('F1 AI MANAGER');
     // si cae junto a una grada de ese lado, detrás de ella y por encima de su tejado (antes se metía dentro)
     let off = world.barrier(s, side) + 26, legH = 9;
     for (const st of stands) if (st.side === side && between(T, s, T.wrap(st.s0 - w), T.wrap(st.s0 + st.len + w))) {
@@ -987,12 +974,12 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     (world.screenSpots ||= []).push({ x: p[0], z: p[2], r: w / 2 + 2 });
     const yaw = Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
     const g = new THREE.Group(); g.position.set(p[0], p[1], p[2]); g.rotation.y = yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + 0.5 * side;
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: scr.tex, toneMapped: false }));
-    panel.position.y = legH + w / 4; g.add(panel);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), sharedScrMat);
+    panel.position.y = legH + w / 4; panel.userData.dynamic = true; g.add(panel);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, w / 2 + 0.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x15171a }));
     frame.position.set(0, legH + w / 4, -0.3); g.add(frame);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, legH + 1, 0.8), new THREE.MeshStandardMaterial({ color: 0x3a3d42 })); leg.position.y = (legH - 1) / 2; g.add(leg);
-    scene.add(g); world.screens.push(scr);
+    scene.add(g);
   };
   screen(T.wrap(-150), 1); screen(T.wrap(cT(0).apex), -Math.sign(cT(0).dir) || 1); screen(T.wrap(cT(7).sIn - 60), -Math.sign(cT(7).dir) || 1);
 
@@ -1009,6 +996,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       const r = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 2.6), roofM); r.position.set(p[0], p[1] + 2.5, p[2]); scene.add(r);
       const lm = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x00ff55, emissiveIntensity: 0.0, toneMapped: false });
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), lm);
+      panel.userData.dynamic = true;
       const yaw = Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
       panel.position.set(p[0], p[1] + 3.3, p[2]); panel.rotation.y = yaw + Math.PI + (side > 0 ? -0.8 : 0.8); scene.add(panel);
       world.marshal.push({ s, mat: lm });
@@ -1267,6 +1255,92 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         });
         scr.tex.needsUpdate = true;
       }
+    }
+  };
+  // Fusiona mallas estáticas del circuito y decorado por material y celda espacial (reduce 300-600 draw calls a ~40-60)
+  world.mergeStatic = (scn) => {
+    scn.updateMatrixWorld(true);
+    const isDyn = (o) => { for (let p = o; p; p = p.parent) if (p.userData?.dynamic) return true; return false; };
+    const matKey = (m) => {
+      if (m.isMeshStandardMaterial && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.alphaMap && !m.aoMap && !m.onBeforeCompile) {
+        const d = m.defines ? Object.keys(m.defines).sort().join(',') : '';
+        return `S|${m.color.getHex()}|${m.emissive.getHex()}|${m.emissiveIntensity.toFixed(2)}|${m.roughness.toFixed(2)}|${m.metalness.toFixed(2)}|${m.side}|${m.envMapIntensity.toFixed(2)}|${m.polygonOffset ? m.polygonOffsetFactor : 0}|${m.flatShading ? 1 : 0}|${m.vertexColors ? 1 : 0}|${d}`;
+      }
+      return 'U|' + m.uuid;
+    };
+    const CELL = 1000, groups = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    const candidates = [];
+    scn.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible || isDyn(o)) return;
+      const m = o.material;
+      if (!m || Array.isArray(m) || m.isShaderMaterial || m.transparent) return;
+      const g = o.geometry;
+      if (!g || !g.attributes.position || !g.attributes.normal || g.attributes.position.count > 25000) return;
+      candidates.push(o);
+    });
+    for (const o of candidates) {
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+      const cx = Math.floor(v.x / CELL), cz = Math.floor(v.z / CELL);
+      const hasUV = !!g.attributes.uv, hasCol = !!g.attributes.color;
+      const k = `${matKey(o.material)}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.layers.mask}|${hasUV ? 1 : 0}|${hasCol ? 1 : 0}|${cx},${cz}`;
+      let list = groups.get(k); if (!list) groups.set(k, list = []);
+      list.push(o);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      let nv = 0, ni = 0;
+      const hasUV = !!list[0].geometry.attributes.uv, hasCol = !!list[0].geometry.attributes.color;
+      const colSize = hasCol ? list[0].geometry.attributes.color.itemSize : 0;
+      let ok = true;
+      for (const o of list) {
+        const g = o.geometry;
+        if (hasCol && g.attributes.color.itemSize !== colSize) { ok = false; break; }
+        nv += g.attributes.position.count;
+        ni += g.index ? g.index.count : g.attributes.position.count;
+      }
+      if (!ok) continue;
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
+      const U = hasUV ? new Float32Array(nv * 2) : null;
+      const C = hasCol ? new Float32Array(nv * colSize) : null;
+      const I = new Uint32Array(ni);
+      let v0 = 0, i0 = 0;
+      for (const o of list) {
+        const mw = o.matrixWorld; nm.getNormalMatrix(mw);
+        const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, ca = g.attributes.color, n = pa.count;
+        for (let k = 0; k < n; k++) {
+          v.fromBufferAttribute(pa, k).applyMatrix4(mw);
+          const p3 = (v0 + k) * 3; P[p3] = v.x; P[p3 + 1] = v.y; P[p3 + 2] = v.z;
+          v.fromBufferAttribute(na, k).applyMatrix3(nm).normalize();
+          N[p3] = v.x; N[p3 + 1] = v.y; N[p3 + 2] = v.z;
+          if (U) { const u2 = (v0 + k) * 2; U[u2] = ua.getX(k); U[u2 + 1] = ua.getY(k); }
+          if (C) {
+            const c0 = (v0 + k) * colSize;
+            C[c0] = ca.getX(k); C[c0 + 1] = ca.getY(k); C[c0 + 2] = ca.getZ(k);
+            if (colSize === 4) C[c0 + 3] = ca.getW(k);
+          }
+        }
+        const flip = mw.determinant() < 0;
+        const ix = g.index ? g.index.array : null, cnt = ix ? ix.length : n;
+        for (let k = 0; k < cnt; k += 3) {
+          const a = ix ? ix[k] : k, b = ix ? ix[k + 1] : k + 1, c = ix ? ix[k + 2] : k + 2;
+          I[i0 + k] = v0 + a; I[i0 + k + 1] = v0 + (flip ? c : b); I[i0 + k + 2] = v0 + (flip ? b : c);
+        }
+        v0 += n; i0 += cnt;
+        o.parent?.remove(o);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+      if (U) geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+      if (C) geo.setAttribute('color', new THREE.BufferAttribute(C, colSize));
+      geo.setIndex(new THREE.BufferAttribute(I, 1));
+      geo.computeBoundingSphere();
+      const mm = new THREE.Mesh(geo, list[0].material);
+      mm.castShadow = list[0].castShadow; mm.receiveShadow = list[0].receiveShadow;
+      mm.layers.mask = list[0].layers.mask;
+      scn.add(mm);
     }
   };
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;

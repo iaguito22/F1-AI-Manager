@@ -1133,7 +1133,7 @@ export function buildCoast(ctx) {
     for (const [x, z] of mills) {
       const yaw = Math.atan2(-x, -400 - z);                                     // de cara al viento del mar (norte)
       const hub = new THREE.Group(); hub.position.set(x + Math.sin(yaw) * 3.6, G(x, z) + 9.6, z + Math.cos(yaw) * 3.6); hub.rotation.y = yaw;
-      const rot = new THREE.Group(); hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; hub.add(rot);
       for (let k = 0; k < 8; k++) {
         const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 4;
         const sp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 9, 0.12), spokeM); sp.position.y = 4.5; arm.add(sp);
@@ -1537,7 +1537,7 @@ export function buildCoast(ctx) {
     const wakeM = new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, opacity: 0.75, side: THREE.DoubleSide });
     const sailWhite = new THREE.MeshStandardMaterial({ color: 0xfbfbf8, roughness: 0.8, side: THREE.DoubleSide });
     const mk = (kind, path, speed, scale = 1, wake = 0) => {
-      const g = new THREE.Group();
+      const g = new THREE.Group(); g.userData.dynamic = true;
       const hull = new THREE.Mesh(BG[kind === 'yacht' ? 'motor' : kind === 'sail' ? 'sail' : 'fish'], boatMat); hull.castShadow = true; g.add(hull);
       if (kind === 'sail') { const sl = new THREE.Mesh(BG.sails, sailWhite); g.add(sl); }
       if (wake) { const w = new THREE.Mesh(new THREE.PlaneGeometry(wake * 0.35, wake), wakeM); w.rotation.x = Math.PI / 2; w.position.set(0, 0.06 / scale, -wake / 2 - 6); g.add(w); }
@@ -1552,7 +1552,7 @@ export function buildCoast(ctx) {
     mk('fish', [1600, 200, 300, 260], 4, 1.2, 25); mk('fish', [-1200, 1200, 260, 200], 4, 1.2, 25);
     mk('yacht', [80, 1110, 70, 35], 13, 0.22, 18); mk('yacht', [-700, -240, 80, 30], 12, 0.22, 18);   // motos de agua
     // ferry lejano: va y vuelve por el horizonte del sur
-    const ferry = new THREE.Group();
+    const ferry = new THREE.Group(); ferry.userData.dynamic = true;
     const fm = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })); m.position.set(x, y, z); ferry.add(m); };
     fm(22, 8, 110, 0, 1, 0, 0x1d3f72); fm(21, 12, 80, 0, 11, -8, 0xf4f4f4); fm(21.2, 1.4, 78, 0, 9, -8, 0x1f2a33); fm(21.2, 1.4, 78, 0, 13, -8, 0x1f2a33); fm(5, 7, 8, 0, 20, -20, 0xd32f2f);
     scene.add(ferry); movers.push({ g: ferry, path: [400, 3300, 4200, 160], w: 7 / 2180, ph: 1, heel: 0, bob: 0 });

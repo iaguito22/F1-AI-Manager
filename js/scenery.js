@@ -197,7 +197,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
       if (!free(x, z, 40)) continue;
       claim(x, z, 40);
-      const fw = new THREE.Group(); const gy = G(x, z);
+      const fw = new THREE.Group(); fw.userData.dynamic = true; const gy = G(x, z);
       const wm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.3 });
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(26, 0.6, 6, 48), wm));
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(22, 0.3, 6, 48), wm));
@@ -248,7 +248,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 62, 10), tm); tower.position.set(x, gy + 31, z); scene.add(tower);
       const hub = new THREE.Group(); hub.position.set(x, gy + 62, z); hub.rotation.y = -0.6;
       const nac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6), tm); nac.position.z = -2; hub.add(nac);
-      const rot = new THREE.Group(); rot.position.z = 1.2; hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; rot.position.z = 1.2; hub.add(rot);
       for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(blade, tm); bl.rotation.z = (b * Math.PI * 2) / 3; rot.add(bl); }
       scene.add(hub); turbines.push({ rot, sp: 0.6 + r() * 0.3 });
     }
@@ -322,7 +322,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
 
   // -------------------------------------------------------------- helicóptero de la tele
   {
-    const heli = new THREE.Group();
+    const heli = new THREE.Group(); heli.userData.dynamic = true;
     const hm = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.4, metalness: 0.3 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), hm); body.scale.set(1, 0.9, 1.7); heli.add(body);
     const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 7, 6), hm); tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.3, -5); heli.add(tail);
