@@ -30,7 +30,7 @@ export function newBrain(T, drv, rng) {
   const commit = new Float32Array(nz);
   for (let z = 0; z < nz; z++) commit[z] = 0.885 + 0.035 * drv.know + gauss(rng) * 0.008;
   return {
-    v: 3, nodes: Array.from(nodes), commit: Array.from(commit),
+    v: 3, nodes: Array.from(nodes), commit: Array.from(commit), ...pedals(nz, drv, rng),
     zoneBase: new Array(nz).fill(0), zoneN: new Array(nz).fill(0),
     exp: 0, acc: 0, laps: 0, mistakes: 0,
     deg: { S: { n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0 }, M: { n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0 }, H: { n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0 } },
@@ -38,6 +38,13 @@ export function newBrain(T, drv, rng) {
     bestHist: [],   // [{w: weekend, sess, t}]
     lapHist: [],    // últimas vueltas limpias (para la gráfica)
   };
+}
+
+// pedales por curva: fracción del agarre que usa frenando (brk: cuánto apura la frenada) y abriendo gas (gas)
+function pedals(nz, drv, rng) {
+  const brk = [], gas = [];
+  for (let z = 0; z < nz; z++) { brk.push(0.6 + 0.05 * drv.know + gauss(rng) * 0.015); gas.push(0.465 + 0.03 * drv.know + gauss(rng) * 0.01); }
+  return { brk, gas };
 }
 
 // Trazada por muestra a partir de los nodos (Catmull-Rom uniforme). i0/n: tramo a recalcular.
@@ -143,11 +150,14 @@ export function addDeg(brain, c, age, t) {
 // Nace de lo de seco (pero más prudente); luego cada uno aprende en sus condiciones y pasa un poco al otro.
 // feel: tacto con el coche deslizando (d seco, w mojado): sube cazando derrapes y con vueltas.
 export function ensureWet(brain, drv, rng) {
+  if (!brain.brk) Object.assign(brain, pedals(brain.commit.length, drv, rng));
+  if (brain.wet && !brain.wet.brk) { brain.wet.brk = brain.brk.map((x) => x - 0.03); brain.wet.gas = brain.gas.map((x) => x - 0.03); }
   if (!brain.feel) brain.feel = { d: 0.5, w: 0.15 + 0.4 * rng() };
   if (brain.wet && brain.wet.nodes.length === brain.nodes.length) return brain.wet;
   const nz = brain.commit.length;
   brain.wet = {
     nodes: brain.nodes.slice(), commit: brain.commit.map((c) => c - 0.03 - 0.025 * (1 - drv.know)),
+    brk: brain.brk.map((x) => x - 0.03), gas: brain.gas.map((x) => x - 0.03),
     zoneBase: new Array(nz).fill(0), zoneN: new Array(nz).fill(0), laps: 0,
   };
   return brain.wet;

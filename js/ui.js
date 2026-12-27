@@ -263,7 +263,7 @@ export class UI {
     const kmh = Math.round(car.v * 3.6);
     const drs = car.drs ? 'on' : car.drsOk ? 'ok' : '';
     $('tele').innerHTML = `
-      <div class="spd"><b>${kmh}</b><span>KM/H</span><div class="gear">${car.gear === 0 ? 'N' : car.gear}</div></div>
+      <div class="spd"><b>${kmh}</b><span>KM/H</span><div class="gear">${car.gear < 0.5 ? 'N' : Math.round(car.gear)}</div></div>
       <div class="rpm"><i style="clip-path: inset(0 ${100 - Math.max(0, Math.min(100, (car.rpm - 6500) / 58))}% 0 0)"></i></div>
       <div class="pedals"><span>Acel.</span><div class="ped thr"><i style="width:${Math.round(car.throttle * 100)}%"></i></div><span>Freno</span><div class="ped brk"><i style="width:${Math.round(car.brake * 100)}%"></i></div></div>
       <div class="row"><span class="pill ${drs}">DRS</span>${car.inPit ? '<span class="pill pit">Limitador</span>' : ''}<span class="pill">${car.tyre.age} vtas</span><span class="pill">${Math.round(car.fuel)} kg</span></div>`;

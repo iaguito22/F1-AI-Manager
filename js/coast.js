@@ -559,7 +559,7 @@ export function buildCoast(ctx) {
     const colAt = (x, z, out) => { const i = Math.max(0, Math.min(gr.nx, Math.round((x - gr.x0) / cs))), j = Math.max(0, Math.min(gr.nz, Math.round((z - gr.z0) / cs))), k = j * (gr.nx + 1) + i; out.push(gcol.getX(k), gcol.getY(k), gcol.getZ(k)); };
     const [tq0, tq1] = T.meta.tunnel, [qa, qb] = T.meta.quay;
     const stoneW = new THREE.MeshStandardMaterial({ map: stoneTex(), roughness: 0.95, side: THREE.DoubleSide });
-    const footM = world.mat.verge;
+    const footM = world.mat.tarmac;
     const OFF = [0.45, 3, 6, 10, 15];
     for (const side of [1, -1]) {
       const pos = [], uv = [], colr = [], idx = []; let rows = 0;
@@ -640,7 +640,7 @@ export function buildCoast(ctx) {
       return q2.d > world.barrier(s2, sd2) + hw + (town ? 5 : 8);
     };
     // (una pizca de desplazamiento distinto por carretera: donde se cruzan, el asfalto de una no parpadea con el de la otra)
-    const roadMs = [0, 1, 2, 3].map((k) => new THREE.MeshStandardMaterial({ map: world.mat.asphalt.map, color: 0x9a9da2, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 - k, polygonOffsetUnits: -4 - 2 * k }));
+    const roadMs = [0, 1, 2, 3].map((k) => new THREE.MeshStandardMaterial({ map: world.mat.tarmac.map, color: 0x9a9da2, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 - k, polygonOffsetUnits: -4 - 2 * k }));
     const townM = new THREE.MeshStandardMaterial({ map: pavingTex(), color: 0xc9c0ae, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     const lineM = new THREE.MeshStandardMaterial({ color: 0xf2f2ea, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -12 });
     const paths = [];

@@ -1,10 +1,14 @@
 // Montaje del render: motor, sol con cascadas, cielo + entorno y posprocesado. API corta y ejemplos en docs/v2/luz.md.
 import * as THREE from 'three';
-import { ATM } from './chunks.js';
+import { ATM, SSR } from './chunks.js';
 import { QUALITY } from './quality.js';
 import { Sun, CAR_LAYER } from './light.js';
 import { createSky } from './sky.js';
 import { Post } from './post.js';
+import { setAnisotropy, surfacesReady } from './materials.js';
+import { CarShadows, PROXY_LAYER } from './static.js';
+export { bakeStatic } from './static.js';
+export { surface, surf, SURF, surfacesReady } from './materials.js';
 
 export { ATM, CAR_LAYER };
 
@@ -13,6 +17,7 @@ export function createRenderer(canvas, quality) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, stencil: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.dpr));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
+  setAnisotropy(Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy()));
   return { renderer, Q };
 }
 
@@ -20,10 +25,10 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
   scene.fog = new THREE.Fog(0xffffff, 1, 10000);                    // solo enciende la niebla: el color y la densidad salen de chunks.js
   const sky = await createSky(id, renderer, scene, Q), P = sky.profile;
   const sun = new Sun(scene, Q, sky.sunDir, P.soft), E = sky.sunE, I = Math.max(E.x, E.y, E.z), col = new THREE.Color(E.x / I, E.y / I, E.z / I), grey = new THREE.Color(1, 1, 1);
-  const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(), prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color();
-  camera.layers.enable(CAR_LAYER);
+  const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(), prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color(), pv = new THREE.Matrix4(), pp = new THREE.Matrix4();
+  camera.layers.enable(CAR_LAYER); const blobs = new CarShadows(scene);
   const R = {
-    renderer, Q, sky, sun, post, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1,
+    renderer, Q, scene, sky, sun, post, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1,
     // tiempo: nublado, lluvia ahora, agua en el suelo y en la trazada (0..1). weather.js lo llama en cada fotograma
     setWeather(dt, { cloud = 0, rain = 0, wet = 0, line = 0 }) {
       sky.update(dt, cloud, rain, wet);
@@ -33,19 +38,25 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       ATM[13] = P.clouds * (1 - cloud); ATM[14] += dt * 7; ATM[15] += dt * 4;
       ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : 0; ATM[22] = k;
     },
-    addCar(root) { root.traverse((o) => { if (o.isMesh) o.layers.set(CAR_LAYER); }); R.cars.push(root); },
+    // lo: el modelo lejano del coche; con él, la cascada media dibuja los 22 en una llamada
+    addCar(root, lo) {
+      if (blobs.add(root, lo)) { const L = sun.lights[1].shadow.camera.layers; L.disable(CAR_LAYER); L.enable(PROXY_LAYER); }
+      root.traverse((o) => { if (o.isMesh) o.layers.set(CAR_LAYER); }); R.cars.push(root);
+    },
     resize() { renderer.getDrawingBufferSize(sz); post.setSize(sz.x, sz.y); },
     render(dt, focus) {
       R.resize(); renderer.info.reset();
       ATM[21] = R.tunnel; scene.environmentIntensity = R.tunnel;
       // corte de plano: sin desenfoque ni exposición arrastrada
       const cut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93; prev.copy(camera.position); prevQ.copy(camera.quaternion);
-      camera.updateMatrixWorld(); sun.update(camera, focus);
-      renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera);
+      camera.updateMatrixWorld(); blobs.update(); sun.update(camera, focus);
+      // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
+      SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && ATM[16] > 0 ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
+      if (!R._skip) { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
       post.run(camera, dt, R.cars, cut);
     },
     // compila todo contra el destino de verdad (si no, el primer fotograma lo compila otra vez)
-    warm() { R.resize(); renderer.setRenderTarget(post.hdr); renderer.compile(scene, camera); R.render(1 / 60, null); },
+    async warm() { await surfacesReady(); R.resize(); renderer.setRenderTarget(post.hdr); renderer.compile(scene, camera); R.render(1 / 60, null); },
   };
   R.setWeather(0, {});
   return R;
