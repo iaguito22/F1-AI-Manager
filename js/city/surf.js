@@ -70,7 +70,7 @@ export function paletteTexture() {
 export const LEAF = { ancha: 0, palma: 1, flor: 2, pino: 3, olivo: 4, seto: 5, buganvilla: 6, cipres: 7 };
 let leafTex = null;
 export function leafTexture() {
-  if (leafTex) return leafTex; const T = 512, cv = document.createElement('canvas'); cv.width = T * 4; cv.height = T * 2; const g = cv.getContext('2d'); let a = 5; const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  if (leafTex) return leafTex; const T = 512, cv = document.createElement('canvas'); cv.width = T * 4; cv.height = T * 2; const g = cv.getContext('2d', { willReadFrequently: true }); let a = 5; const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
   const leaf = (x, y, an, l, w, v) => { g.save(); g.translate(x, y); g.rotate(an); const q = Math.round(v * 255); g.fillStyle = `rgb(${q},${q},${q})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(w, -l * 0.45, 0, -l); g.quadraticCurveTo(-w, -l * 0.45, 0, 0); g.fill(); g.strokeStyle = `rgba(255,255,255,${0.12 + 0.15 * r()})`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -l * 0.9); g.stroke(); g.restore(); };
   const clip = (k, fn) => { g.save(); g.translate((k % 4) * T, (k >> 2) * T); g.beginPath(); g.rect(2, 2, T - 4, T - 4); g.clip(); fn(); g.restore(); };
   const blob = (n, l, w, R = 0.40) => { for (let k = 0; k < n; k++) { const an = r() * 6.28, d = Math.sqrt(r()) * T * R * (0.8 + 0.2 * Math.sin(an * 3)); leaf(T / 2 + Math.cos(an) * d, T / 2 + Math.sin(an) * d, an + 1.57 + (r() - 0.5) * 1.6, l * (0.7 + 0.6 * r()), w * (0.7 + 0.6 * r()), 0.45 + 0.55 * (k / n) * (0.7 + 0.3 * r())); } };

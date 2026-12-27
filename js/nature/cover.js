@@ -14,19 +14,28 @@ class Scatter {
   constructor(group, size, R, types, gen) { this.size = size; this.R = R; this.types = types; this.gen = gen; this.cells = new Map(); this.tick = 0; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(); this.last = '';
     for (const t of types) { t.m = new THREE.InstancedMesh(t.geo, t.mat, t.cap); t.geo.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(t.cap * 4), 4)); t.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); t.geo.attributes.aI.setUsage(THREE.DynamicDrawUsage); t.m.frustumCulled = false; t.m.castShadow = !!t.cast; t.m.receiveShadow = true; t.m.customDepthMaterial = t.mat.userData.depth; t.m.userData.noOcclude = true; t.m.matrixAutoUpdate = false; t.m.count = 0; if (t.cast) t.m.onBeforeShadow = (_r, o, _c, s) => { o.count = s.right > 160 ? 0 : t.n; }; if (t.cast) t.m.onAfterShadow = (_r, o) => { o.count = t.n; }; group.add(t.m); } }
   cell(i, j) {
-    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made > 3) return null; this.made++;
-    const L = this.types.map(() => []); let lo = 1e9, hi = -1e9; const S = this.size, r = rng((i * 73856093) ^ (j * 19349663));
-    this.gen(i * S, j * S, S, r, (t, x, y, z, s, yaw, sh, tilt = 0, sy = 1) => { const c2 = Math.cos(yaw) * s, s2 = Math.sin(yaw) * s, l = L[t]; l.push([c2, 0, -s2, 0, tilt * s * 0.5, s * sy, tilt * s * 0.3, 0, s2, 0, c2, 0, x, y, z, 1, 0, sh, 1, r()]); lo = Math.min(lo, y); hi = Math.max(hi, y); });
-    c = { t: this.tick, y: (lo + hi) / 2, h: hi > lo ? (hi - lo) / 2 : 0, any: hi >= lo, m: L.map((l) => { const a = new Float32Array(l.length * 16); l.forEach((q, n) => { for (let e = 0; e < 16; e++) a[n * 16 + e] = q[e]; }); return a; }), a: L.map((l) => { const a = new Float32Array(l.length * 4); l.forEach((q, n) => { for (let e = 0; e < 4; e++) a[n * 4 + e] = q[16 + e]; }); return a; }) };
+    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made > 3 || (this.made && performance.now() - this.t0 > 2.5)) { this.made = 4; return null; } this.made++;
+    // se escribe directamente en matrices de trabajo que se reutilizan: con una lista por mata eran 8 MB de basura por fotograma
+    const L = this.tmp ||= this.types.map(() => ({ n: 0, m: new Float32Array(16 * 512), a: new Float32Array(4 * 512) })); for (const l of L) l.n = 0; let lo = 1e9, hi = -1e9; const S = this.size, r = rng((i * 73856093) ^ (j * 19349663));
+    this.gen(i * S, j * S, S, r, (t, x, y, z, s, yaw, sh, tilt = 0, sy = 1) => {
+      const c2 = Math.cos(yaw) * s, s2 = Math.sin(yaw) * s, l = L[t]; if (l.n * 4 === l.a.length) { const m = new Float32Array(l.m.length * 2), a = new Float32Array(l.a.length * 2); m.set(l.m); a.set(l.a); l.m = m; l.a = a; }
+      const m = l.m, a = l.a, o = l.n * 16, q = l.n * 4; l.n++; m[o] = c2; m[o + 1] = 0; m[o + 2] = -s2; m[o + 3] = 0; m[o + 4] = tilt * s * 0.5; m[o + 5] = s * sy; m[o + 6] = tilt * s * 0.3; m[o + 7] = 0; m[o + 8] = s2; m[o + 9] = 0; m[o + 10] = c2; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1; a[q] = 0; a[q + 1] = sh; a[q + 2] = 1; a[q + 3] = r(); if (y < lo) lo = y; if (y > hi) hi = y; });
+    c = { t: this.tick, y: (lo + hi) / 2, h: hi > lo ? (hi - lo) / 2 : 0, any: hi >= lo, m: L.map((l) => l.m.slice(0, l.n * 16)), a: L.map((l) => l.a.slice(0, l.n * 4)) };
     this.cells.set(k, c); if (this.cells.size > 1400) for (const [q, v] of this.cells) if (v.t < this.tick - 600) this.cells.delete(q); return c;
   }
   update(cam, zoom) {
-    this.tick++; this.made = 0; const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
+    this.tick++; this.made = 0; this.t0 = performance.now(); const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
     const step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * 12)},${Math.round(e[6] * 12)},${Math.round(e[10] * 12)},${zoom.toFixed(1)}`;
     if (key === this.last && !this.more) return; this.last = key;
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const t of this.types) t.n = 0;
     const i0 = Math.floor((p.x - R) / S), i1 = Math.floor((p.x + R) / S), j0 = Math.floor((p.z - R) / S), j1 = Math.floor((p.z + R) / S), list = [];
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const x = (i + 0.5) * S, z = (j + 0.5) * S, d = Math.hypot(x - p.x, z - p.z); if (d > R + S * 0.7) continue; this.sph.center.set(x, this.yAt(x, z), z); this.sph.radius = S * 0.75 + 5; if (Math.hypot(d, this.sph.center.y - p.y) > R + S || !this.fr.intersectsSphere(this.sph)) continue; list.push([d, i, j]); }
+    // (con teleobjetivo se miran miles de celdas: la altura de cada una se guarda, y sin Math.hypot, que deja basura)
+    const ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center, px = p.x, py = p.y, pz = p.z; sp.radius = S * 0.75 + 5;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const x = (i + 0.5) * S, z = (j + 0.5) * S, dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz; if (d2 > far2) continue;
+      const q = ((i & 1023) << 10) | (j & 1023); let y = ys[q]; if (y !== y) y = ys[q] = this.yAt(x, z);
+      if (d2 + (y - py) * (y - py) > top2) continue; C.set(x, y, z); if (this.fr.intersectsSphere(sp)) list.push([Math.sqrt(d2), i, j]);
+    }
     list.sort((a, b) => a[0] - b[0]);
     for (const [, i, j] of list) { const c = this.cell(i, j); if (!c || !c.any) continue; this.types.forEach((t, k) => { const n = Math.min(c.a[k].length / 4, t.cap - t.n); if (n <= 0) return; t.m.instanceMatrix.array.set(n * 16 === c.m[k].length ? c.m[k] : c.m[k].subarray(0, n * 16), t.n * 16); t.geo.attributes.aI.array.set(n * 4 === c.a[k].length ? c.a[k] : c.a[k].subarray(0, n * 4), t.n * 4); t.n += n; }); }
     this.more = this.made > 3;
