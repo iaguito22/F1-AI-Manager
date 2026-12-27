@@ -68,3 +68,13 @@ Los números incluyen los cambios de escena y cámara entre revisiones. El turno
 - Retrovisores con dos rivales colocados a ambos lados en `shots/reflections/cockpit.png`.
 - Cuatro ruedas retiradas en `shots/lastpit/parada-0.4.png`. La prueba `node --test tools/car-replay.test.mjs` verifica la interpolación del reloj de parada y la restauración de los datos en directo.
 - GT colocado a nueve metros en `shots/escort/gp-RACE-tcam.png` y lluvia en calidad baja en `shots/wetlast/gp-RACE-chase.png`.
+
+## Segunda pasada de cámaras y ruedas con referencias de 2026
+
+La [vuelta de Leclerc en el sprint de China](https://www.formula1.com/en/video/2026-chinese-gp-sprint-ride-onboard-with-charles-leclerc-as-he-sets-the-fastest-lap-in-the-sprint.1859615442586700600) sirvió para ajustar cuánto ocupan el casco, los espejos y el halo en la T-Cam. El encuadre es fijo a 49° verticales y tiene 52 mm de desplazamiento lateral. La cámara del piloto usa 71° para conservar ambos espejos en recta a 16:9. En apoyo lateral puede recortarse el extremo de uno de ellos. El estudio y la realización leen las mismas monturas en `CAM_MOUNTS`.
+
+La [foto del volante de Cadillac](https://www.jornada.com.mx/noticia/2026/09/28/deportes/checo-perez-paseara-su-monoplaza-cadilac-por-paseo-de-la-reforma-previo-al-gp) orientó el diseño de los mandos. El volante usa una capa de serigrafía compartida, rodillos de pulgar y tres selectores. El display individual sigue recibiendo telemetría. Las manos se construyen por secciones de muñeca, dorso y nudillos, con pulgares, puños y costuras independientes.
+
+El [primer plano de la rueda de Ferrari](https://it.motorsport.com/f1/news/f1-ferrari-i-nuovi-cerchi-posteriori-bbs-japan-utili-a-controllare-lusura-delle-gomme-/10830726/) guio el cambio del perfil del flanco, la garganta de la llanta y el cierre. La textura del neumático incluye marcas de molde, testigos y variación de rugosidad. Los surcos de lluvia siguen siendo texturizados. Se mantienen los puntos de contacto, la batalla y los compuestos de la simulación.
+
+Durante esta revisión, en carrera en GP a 1600 × 900 con el comando anterior limitado a cockpit y tcam, se midieron 152,2 y 133,1 FPS respectivamente, con percentiles 95 de 11,2 y 11,6 ms. Esta tanda precede al último ajuste de los pontones y los filetes del morro. Los resultados dependen del tráfico, la parte del circuito y la carga del equipo.

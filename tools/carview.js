@@ -136,7 +136,7 @@ function setView(id, v, t, fov) {
   const [, eye, target, f] = views[preset];
   cam.position.set(...(v || m?.pos || eye));
   controls.target.set(...(t || m?.look || target));
-  cam.fov = +(fov || f || (preset === 'rear' ? 55 : preset === 'cockpit' ? 74 : 68));
+  cam.fov = +(fov || m?.fov || f || (preset === 'rear' ? 55 : preset === 'cockpit' ? 74 : 68));
   if (!m && !v && !fov && cam.aspect < 1.65) cam.fov = 360 / Math.PI * Math.atan(1.65 / cam.aspect * Math.tan(cam.fov * Math.PI / 360));
   cam.updateProjectionMatrix();
   controls.update();

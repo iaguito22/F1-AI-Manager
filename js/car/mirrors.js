@@ -120,7 +120,7 @@ function mirrorGlass(texture){
   for(const s of [-1,1]){
     for(let j=0;j<=1;j++)for(let i=0;i<=8;i++){
       const u=i/8, x=u-0.5, k=vertices.length/3;
-      vertices.push(0.487*s-x*0.141,0.702+(j-0.5)*0.038,0.615+0.006*x*x);
+      vertices.push(0.602*s-x*0.141,0.755+(j-0.5)*0.038,0.658+0.006*x*x);
       tex.push((s>0?1:0.61)-0.61*u,j);
       if(!j&&i<8)ix.push(k,k+1,k+9,k+1,k+10,k+9);
     }

@@ -265,6 +265,19 @@ function nose(g, d, num) {
     g.rotate(Math.PI);
     word(g, d.name, ink, 0, 0, 88, 17, 0.1, '#1013274d');
   });
+  axial(762,()=>{
+    g.rotate(Math.PI);
+    word(g,d.partner,ink,0,0,104,19,.05,'#0b0c1655');
+  });
+  for(const side of [-1,1]){
+    g.save();g.translate(0,160);g.scale(1,side);
+    line(g,'#0f111877',1.3,592,42,726,49,783,69,892,74);
+    line(g,c,2,606,38,729,45,787,65,892,70);
+    for(const x of [607,675,741,824]){
+      g.fillStyle='#1a1d23';g.beginPath();g.arc(x,x<740?35:54,1.9,0,7);g.fill();
+    }
+    g.restore();
+  }
   for (const x of [248, 694]) {
     g.strokeStyle = '#090c185e'; g.lineWidth = 2; g.beginPath();
     g.roundRect(x, 125, 29, 70, 7); g.stroke();

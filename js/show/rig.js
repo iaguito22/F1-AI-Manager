@@ -281,7 +281,7 @@ export class CameraRig {
     cam.lookAt(this.look);
     cam.rotateZ((driver ? -.018 : -.0024) * this.lat + x * .49);
     this.distance = rear ? 12 : 22 + 15 * v;
-    return driver ? 73 : rear ? 48 : nose ? 66 + 5.5 * v : 64 + v * 3.3;
+    return rear ? 48 : nose ? 66 + 5.5 * v : m.fov;
   }
 
   // Vista de seguridad de una cámara solicitada sin línea de visión. Nunca se muestra

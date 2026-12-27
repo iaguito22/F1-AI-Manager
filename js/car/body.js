@@ -1,6 +1,7 @@
 import { skin, surface, spline, mix, smooth } from './surface.js';
 import { panel } from './livery.js';
-import { Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
+import { CatmullRomCurve3 } from 'three';
+import { v3, Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
 
 // Secciones transversales abiertas por el habitáculo. El interior queda por debajo de las manos.
 function monocoque(b, d, level) {
@@ -47,7 +48,8 @@ function pod(b,d,s,l) {
     [-0.62,0.735,0.108,0.468,d.trough*0.85,0],[-0.93,d.tail,0.091,0.309,0.041,0],
     [-1.29,d.tail*0.72,0.091,0.19,0.016,0],[-1.53,0.327,0.106,0.166,0,0],[-1.76,0.19,0.131,0.152,0,0]
   ].map(([z,w,bottom,top,q,lip])=>{
-    const inner=mix(0.12,0.254,lip);
+    // Mantener el conducto fuera del hueco de los brazos al girar.
+    const inner=mix(mix(0.12,0.241,smooth(-0.65,-0.16,z)),0.254,lip);
     return [[0,0.95],[0.16,1.04],[0.43,1],[0.7,1],[0.91,1.02],[0.995,0.961],
       [1,0.83],[0.991,0.56],[0.915,0.23],[0.77,0.02],[0.54,-0.01],[0.15,0],[0,0.09],[0,0.5]]
       .map(([u,v],i)=>[s*mix(inner,w,u),mix(bottom,top,v)-q*(i===2?1:i===3||i===1?0.34:0),
@@ -136,19 +138,52 @@ function surround(b,d,l) {
   const rail=[[0.267,0.64,-0.23],[0.302,0.848,-0.055],[0.294,0.92,0.164],[0.223,0.951,0.384],[0,0.963,0.513],
     [-0.223,0.951,0.384],[-0.294,0.92,0.164],[-0.302,0.848,-0.055],[-0.267,0.64,-0.23]];
   b.add(tube(rail,0.025,l?20:52,l?6:14),CF,'gloss');
-  b.add(tube(rail.map(([x,y,z])=>[x,y+0.023,z]),0.006,l?20:52,5),d.b,'paint');
-  b.add(arm([0,0.631,0.746],[0,0.961,0.503],0.0145,0.041,l?6:16),CF,'gloss');
+  // Carenado aerodinámico del aro y visera superior con ranura de aire.
+  if(!l){
+    const lip=Array.from({length:19},(_,i)=>{
+      const x=(i-9)*0.024;
+      return [x,0.998-x*x*0.26,0.492-x*x*2.35];
+    });
+    b.add(tube(lip,0.009,36,9),CF,'gloss');
+    b.add(tube(lip.map(([x,y,z])=>[x,y+0.003,z-0.007]),0.002,36,6),d.b,'paint');
+    for(const i of [1,9,17]){
+      const [x,y,z]=lip[i];
+      b.add(rod([x,y-0.022,z+0.012],[x,y,z],0.006),DARK);
+    }
+    for(const s of [-1,1]){
+      const path=rail.slice(0,5).map(([x,y,z])=>[s*x,y,z]);
+      const curve=new CatmullRomCurve3(path.map(v3));
+      b.add(surface(26,6,(u,v)=>{
+        const p=curve.getPointAt(0.35+0.36*(s>0?u:1-u));
+        const a=(v-0.5)*1.13, r=0.026;
+        const t=curve.getTangentAt(0.35+0.36*(s>0?u:1-u));
+        return [p.x+s*r*t.z*Math.sin(a),p.y+r*Math.cos(a)+0.001,p.z-s*r*t.x*Math.sin(a)];
+      },{uv:(_,u,v)=>panel('halo',u,1-v)}),0xffffff,'satin',true);
+    }
+    const rim=[[-0.215,0.627,0.29],[-0.218,0.64,0.495],[-0.177,0.653,0.601],
+      [-0.092,0.665,0.635],[0,0.668,0.644],[0.092,0.665,0.635],[0.177,0.653,0.601],[0.218,0.64,0.495],[0.215,0.627,0.29]];
+    b.add(tube(rim,0.019,48,12),DARK,'rubber');
+    b.add(tube(rim.map(([x,y,z])=>[x,y+0.017,z]),0.004,48,7),CF,'gloss');
+    for(const s of [-1,1]){
+      b.add(tube([[s*0.215,0.624,0.23],[s*0.22,0.635,0.456],[s*0.191,0.646,0.561]],0.003),TI,'metal');
+      for(const z of [0.39,0.47,0.55]){
+        b.add(rod([s*0.248,0.602,z],[s*0.248,0.642,z],0.006,14),CF);
+        b.add(rod([s*0.248,0.642,z],[s*0.248,0.644,z],0.0035,6),STEEL,'metal');
+      }
+    }
+  }
+  b.add(arm([0,0.631,0.746],[0,0.961,0.503],0.0115,0.041,l?6:16),CF,'gloss');
   for(const s of [-1,1]){
     b.add(tube([[s*0.22,0.628,0.322],[s*0.224,0.68,0.12],[s*0.198,0.705,-0.114],[s*0.11,0.72,-0.196],[0,0.72,-0.21]],0.05,l?7:22,l?5:12),DARK,'rubber');
     b.add(ball(0.05,0.051,0.055,l?6:14,l?4:10).translate(s*0.22,0.628,0.322),DARK,'rubber');
     b.add(ball(0.052,0.07,0.072,l?6:14,l?4:10).translate(s*0.258,0.656,-0.203),d.a,'paint');
-    b.add(arm([s*0.224,0.584,0.638],[s*0.49,0.696,0.671],0.011,0.029));
-    b.add(rod([s*0.542,0.524,0.62],[s*0.516,0.682,0.653],0.01),d.b,'paint');
-    b.add(box(0.171,0.063,0.077,l?0:0.024).translate(s*0.487,0.702,0.662),d.a,'paint');
-    b.add(box(0.153,0.048,0.01,l?0:0.004).translate(s*0.487,0.702,0.622),DARK,'rubber');
-    b.add(surface(l?2:10,3,(u,v)=>[s*0.487+(u-0.5)*0.142,0.702+(v-0.5)*0.039,
-      0.616+0.005*(u-0.5)**2+0.001*(v-0.5)**2]),0xa3bdd5,'glass');
-    if (!l) b.add(arm([s*0.375,0.665,0.657],[s*0.593,0.668,0.654],0.005,0.041),CF,'gloss');
+    b.add(arm([s*0.224,0.584,0.638],[s*0.604,0.739,0.709],0.011,0.029));
+    b.add(rod([s*0.542,0.566,0.564],[s*0.637,0.734,0.707],0.01),d.b,'paint');
+    b.add(box(0.171,0.063,0.077,l?0:0.024).translate(s*0.602,0.755,0.705),d.a,'paint');
+    b.add(box(0.153,0.048,0.01,l?0:0.004).translate(s*0.602,0.755,0.665),DARK,'rubber');
+    b.add(surface(l?2:10,3,(u,v)=>[s*0.602+(u-0.5)*0.142,0.755+(v-0.5)*0.039,
+      0.659+0.005*(u-0.5)**2+0.001*(v-0.5)**2]),0xa3bdd5,'glass');
+    if (!l) b.add(arm([s*0.492,0.718,0.699],[s*0.697,0.721,0.699],0.005,0.041),CF,'gloss');
   }
 }
 
