@@ -16,6 +16,7 @@ import { Replay } from './replay.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
+import { loadNature } from './nature/index.js';
 import { MP } from './net.js';
 import { startScreen, configureGame } from './paddock.js';
 
@@ -48,11 +49,13 @@ async function main(choice) {
   const lmark = (k) => { const n = performance.now(); lp[k] = +(n - _lt).toFixed(0); _lt = n; };
   // empieza a descargar/decodificar el cielo en paralelo mientras se traza el circuito
   const R3p = createRender(RR, scene, camera, trackId);
+  const natP = loadNature(trackId, quality);   // (mapas naturales: relieve y texturas; null en los demás)
   msg('Trazando el circuito…'); await frame(); lmark('frame0');
   const T = buildTrack(trackId); lmark('buildTrack');
   msg('Levantando gradas, boxes y escapatorias…');
   const R3 = await R3p; lmark('createRender');
-  const world = buildWorld(T, scene, renderer, quality, R3); lmark('buildWorld');
+  const nature = await natP; lmark('loadNature');
+  const world = buildWorld(T, scene, renderer, quality, R3, nature); lmark('buildWorld');
   msg('Plantando bosques y montando el paddock…');
   world.camera = camera;
   const scenery = buildScenery(T, scene, world, quality, world.sunDir); await scenery.city?.ready; lmark('buildScenery');
@@ -246,6 +249,7 @@ async function main(choice) {
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
+    nature?.update(dt, camera, focusPos, sim);
     R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);

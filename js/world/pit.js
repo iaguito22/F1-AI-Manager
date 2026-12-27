@@ -138,7 +138,7 @@ export function buildPit({ T, scene, world, pos, quality, night, sunset }) {
     for (const y of [6, 12, 18]) ring('accent', 5.05, y, 5.05, y + 0.25);
     const m = pos(ts, d, 29); K.bar('metal', m, [m[0], m[1] + 9, m[2]], 0.1, 0xc0c4c7, 8); for (const y of [2.5, 4.5, 6.5]) K.box('metal', ts, d, 29 + y, 1.6, 0.05, 0.05, 0xc0c4c7); K.box('glow', ts, d, 38.1, 0.25, 0.25, 0.25, 0xff2a18); K.cyl('matte', ts + 3, d + 2, 29.9, 0.9, 0.25, 0xd9dcde, { rx: 0.9, n: 18 }); }
   Object.assign(mats, {}); const no = ['glow', 'led', 'scr', 'sign', 'floor', 'rail', 'epoxy', 'deck']; W.build(scene, mats, { noCast: no }); K.build(scene, mats, { noCast: no });
-  return { bA, bB, crews: buildCrews(scene, T) };
+  return { bA, bB, crews: [] };
 }
 
 // mecánico de la parada: mono, brazos, casco con visera (una malla por equipo, 14 copias que se colocan en cada parada)

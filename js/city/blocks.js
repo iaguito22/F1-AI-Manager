@@ -28,7 +28,7 @@ export function bakeModules(renderer) {
         else if (pass == 2) o = vec4(s == 1 ? 1.0 : 0.0, s == 2 ? 1.0 : 0.0, s == 3 ? 1.0 : 0.0, T.w / 255.0);
         else o = vec4(Z, 0.0, 0.0, 1.0); }`,
   });
-  const rt = new THREE.WebGLRenderTarget(R, R, { samples: 8 }), rh = new THREE.WebGLRenderTarget(R, R, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const rt = new THREE.WebGLRenderTarget(R, R, { samples: 4 }), rh = new THREE.WebGLRenderTarget(R, R, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.frustumCulled = false; scene.add(mesh);
   const keep = { t: renderer.getRenderTarget(), c: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha(), tm: renderer.toneMapping, cs: renderer.outputColorSpace, ac: renderer.autoClear, sh: renderer.shadowMap.enabled };
   renderer.setClearColor(0, 0); renderer.autoClear = true; renderer.shadowMap.enabled = false;
@@ -104,7 +104,7 @@ export class DynSet {
     this.types.forEach((ty, t) => {
       let m = this.mesh[t]; if (!n[t]) { if (m) { m.visible = false; for (const w of m.userData.tw) w.visible = false; } return; }
       if (!m || m.userData.cap < n[t]) {
-        const cap = Math.ceil(n[t] * 1.4) + 16; if (m) { this.scene.remove(m, ...m.userData.tw); m.geometry.dispose(); m.dispose(); }
+        const cap = Math.max(96, Math.ceil(n[t] * 1.6) + 32); if (m) { this.scene.remove(m, ...m.userData.tw); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
         m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true, tw: [] }; m.frustumCulled = false; m.raycast = () => {};

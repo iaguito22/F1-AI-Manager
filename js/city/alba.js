@@ -10,9 +10,23 @@ export const ISLA = [1790, 690], CASTILLO = [-486, 1150];
 
 export function albaTerrain(T) {
   const paseo = []; for (let s = PROM.s0; s <= PROM.s1; s += 14) { const p = T.pos(s, PROM.d); paseo.push([p[0], p[2]]); }
-  const LAND = [[-9000, -420], ...QUAY, ...paseo, ...SUR, [9000, 9000], [-9000, 9000]], sd = polySD(LAND), E = cityPlane(T, -2300, -1600, 2900, 2700);
+  const LAND = [[-9000, -420], ...QUAY, ...paseo, ...SUR, [9000, 9000], [-9000, 9000]], rawSd = polySD(LAND), E = cityPlane(T, -2300, -1600, 2900, 2700);
+  // rejilla gruesa bilineal de 24 m para sd(x,z): O(1) lejos de la orilla, polySD exacto a <=45 m de la costa
+  const SC = 24, sx0 = -2400, sz0 = -1700, sNx = Math.ceil(5800 / SC) + 1, sNz = Math.ceil(4500 / SC) + 1;
+  const sGrid = new Float32Array(sNx * sNz);
+  for (let j = 0; j < sNz; j++) for (let i = 0; i < sNx; i++) sGrid[j * sNx + i] = rawSd(sx0 + i * SC, sz0 + j * SC);
+  const sd = (x, z) => {
+    const u = (x - sx0) / SC, v = (z - sz0) / SC;
+    if (u >= 0 && v >= 0 && u < sNx - 1 && v < sNz - 1) {
+      const ix = u | 0, iz = v | 0, fu = u - ix, fv = v - iz, k = iz * sNx + ix;
+      const a = (sGrid[k] * (1 - fu) + sGrid[k + 1] * fu) * (1 - fv) + (sGrid[k + sNx] * (1 - fu) + sGrid[k + sNx + 1] * fu) * fv;
+      if (a > 45 || a < -45) return a;
+    }
+    return rawSd(x, z);
+  };
   // punto de la playa: metros desde el borde del paseo (t > 0: hacia el agua) y posición a lo largo
-  const beach = (x, z) => { const q = T.nearest(x, z, 6); if (q.i < 0) return null; const s = q.i * T.ds; if (s < PROM.s0 - 2 || s > PROM.s1 + 2 || (x - T.x[q.i]) * T.lx[q.i] + (z - T.z[q.i]) * T.lz[q.i] < 0) return null; return { t: q.d - PROM.d, s, y: T.y[q.i] }; };
+  const beachAt = (x, z, q) => { if (q.i < 0) return null; const s = q.i * T.ds; if (s < PROM.s0 - 2 || s > PROM.s1 + 2 || (x - T.x[q.i]) * T.lx[q.i] + (z - T.z[q.i]) * T.lz[q.i] < 0) return null; return { t: q.d - PROM.d, s, y: T.y[q.i] }; };
+  const beach = (x, z) => beachAt(x, z, T.nearest(x, z, 6));
   const width = (s) => PROM.w * sstep(PROM.s0, PROM.s0 + 190, s) * (1 - sstep(PROM.s1 - 150, PROM.s1, s)) * (0.86 + 0.14 * Math.sin(s * 0.011));
   const sand = (s, t, yT) => { const w = width(s), y0 = SEA + (yT - 2.4 - SEA) * Math.min(1, w / 30); return t < w ? y0 + (SEA - y0) * Math.pow(Math.max(0, t) / Math.max(w, 1), 0.85) : Math.max(-7, SEA - (t - w) * (w > 8 ? 0.055 : 0.6)); };
   const bump = (x, z, c, r) => Math.hypot(x - c[0], z - c[1]) / r;
@@ -28,11 +42,12 @@ export function albaTerrain(T) {
   const natural = (x, z) => (x > 1000 && z > 1200) || x > 1500;
   const top = (x, z) => E(x, z) - 0.45 + hill(x, z);      // suelo de la ciudad
   const G = (x, z) => {
-    const b = beach(x, z); if (b && b.t > -9) return Math.max(sand(b.s, b.t, b.y), isla(x, z)) - 0.3;
+    const q = T.nearest(x, z, 6);
+    const b = beachAt(x, z, q); if (b && b.t > -9) return Math.max(sand(b.s, b.t, b.y), isla(x, z)) - 0.3;
     const s = sd(x, z);
     if (s < 0 || (s < 17 && !natural(x, z))) return Math.max(-7, far(x, z), isla(x, z), natural(x, z) ? SEA + s * 0.3 : -7);
     let y = top(x, z); if (natural(x, z)) return Math.min(y, SEA + s * 0.42 + 3 * fbm(x * 0.03, z * 0.03, 3) * sstep(0, 12, s)); y -= 0.55 * (1 - sstep(29, 34, s));
-    const q = T.nearest(x, z, 4); if (q.i >= 0) { const e = sstep(26, 90, q.d - T.hw[q.i]); y = (T.y[q.i] - 0.47) * (1 - e) + y * e; }
+    if (q.i >= 0 && q.d < 110) { const e = sstep(26, 90, q.d - T.hw[q.i]); y = (T.y[q.i] - 0.47) * (1 - e) + y * e; }
     return y;
   };
   return { G, sd, top, hill, far, E, SEA, beach, width, sand, natural, isla };

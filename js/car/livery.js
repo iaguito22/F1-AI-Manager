@@ -22,7 +22,7 @@ export function paintCanvas(width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  return canvas.getContext('2d');
+  return canvas.getContext('2d', { willReadFrequently: true });
 }
 export function texture(g, anisotropy = 4) {
   const t = new THREE.CanvasTexture(g.canvas);

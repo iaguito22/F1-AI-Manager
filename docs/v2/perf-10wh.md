@@ -1,63 +1,46 @@
 # 10WH · 10x Win Hunt — Ranking y Mediciones (`v2-perf-10wh`)
 
 Máquina de referencia: **RTX 3050 Laptop (4 GB VRAM)**, 16 GB RAM, 1600×900, ANGLE D3D11, Three.js r188 (WebGL2).
-Rama de trabajo: `v2-perf-10wh` (integrada sobre `v2` con `listo-v2-luz` + `listo-v2-fisica`; sin tocar `js/track.js` ni `js/idealNodes.js`; 100 % determinista en `tools/mpsync.mjs`; cero recortes visuales; 100 % JS puro sin build ni WASM).
+Rama de trabajo: `v2-perf-10wh` (integrada sobre `v2` `bb44968` con el salto visual completo: `v2-luz` + `v2-coches` + `v2-ciudades` + `v2-naturaleza` + `v2-juego` + `v2-sonido`; sin tocar `js/track.js` ni `js/idealNodes.js`; 100 % determinista en `tools/mpsync.mjs`; cero recortes visuales; 100 % JS puro sin build ni WASM).
 
 ---
 
-## Comparativa Bloque 4 — Los 6 circuitos + condiciones malas (`tools/shot.mjs ... perf=1`, salida `t=4` con 22 coches)
+## Comparativa Bloque 6 sobre `v2` completo (`b95805c` → Bloque 5 → Bloque 6 final)
 
-### Carga inicial y memoria GPU (`v2` / base Bloque 4 → Bloque 4 final)
+Medido con `tools/shot.mjs ... start=RACE t=4 cam=chase,heli perf=1` (salida vuelta 1 con los 22 coches nuevos):
 
-| Circuito | Carga (antes → después) | `totalMs` (antes → después) | `buildScenery` | `autoOccluders` | `compile` (FXC) | Texturas GPU (`tex`) |
-|---|---:|---:|---:|---:|---:|---:|
-| `gp` (`q=high`) | 6.2 s → **5.5 s** (**−0.7 s**) | 4,608 → **4,639 ms** | 107 → **111 ms** | 50 → **15 ms** | 2,118 → **1,984 ms** | 190 → **117** (**−73**) |
-| `forest` (`q=high`) | **11.5 s → 6.6 s** (**−4.9 s, 1.74×**) | 9,997 → **6,048 ms** | 3,038 → **967 ms** (**3.1×**) | 1,215 → **295 ms** (**4.1×**) | 3,238 → **2,018 ms** (**−1.2 s**) | 192 → **119** (**−73**) |
-| `coast` (`q=high`) | **10.9 s → 8.1 s** (**−2.8 s, 1.35×**) | 9,983 → **6,639 ms** | 3,045 → **728 ms** (**4.2×**) | 134 → **121 ms** | 3,444 → **2,380 ms** (**−1.1 s**) | 202 → **129** (**−73**) |
-| `urban` (`q=high`) | **6.6 s → 6.2 s** (**−0.4 s**) | 6,125 → **5,269 ms** | 359 → **332 ms** | 27 → **16 ms** | 3,307 → **2,302 ms** (**−1.0 s**) | 190+ → **131** |
-| `night` (`q=high`) | **6.9 s → 5.5 s** (**−1.4 s**) | 5,449 → **4,915 ms** | 84 → **92 ms** | 18 → **13 ms** | 3,039 → **2,176 ms** (**−0.9 s**) | 190 → **117** (**−73**) |
-| `mount` (`wx=wet`, `q=high`) | 6.7 s → **6.5 s** | — → **5,927 ms** | — → **688 ms** | — → **35 ms** | — → **2,441 ms** | 190+ → **116** |
-| `gp` (`q=ultra` / `q=low`) | — → **5.6 s / 4.7 s** | — | — | — | — | **117 / 108** |
+| Circuito / Condición | Carga (`v2` → B5 → **B6**) | `chase` FPS (`v2` → B5 → **B6**) | `heli` FPS (`v2` → B5 → **B6**) | Calls B6 (`chase`/`heli`) | `tris` B6 (`chase`/`heli`) |
+|---|---:|---:|---:|---|---|
+| **`gp`** (Neural Park) | 11.6 → 11.0 → **8.5 s** (**−3.1 s**) | 52.1 → 56.7 → **133.3** (**2.56×**) | 43.3 → 51.1 → **160.9** (**3.72×**) | **465 / 442** | 2.58 M / 2.49 M |
+| **`forest`** (Val d'Ambre) | 12.2 → 11.0 → **8.8 s** (**−3.4 s**) | 54.6 → 60.1 → **121.6** (**2.23×**) | 48.9 → 53.7 → **143.9** (**2.94×**) | **449 / 343** | 3.15 M / 2.73 M |
+| **`mount`** (Monte Alto) | 11.7 → 10.4 → **9.0 s** (**−2.7 s**) | 48.4 → 59.3 → **108.3** (**2.24×**) | 44.7 → 57.1 → **115.6** (**2.59×**) | **489 / 629** | 3.36 M / 3.68 M |
+| **`mount` `wx=wet`** | — → 10.3 → **8.3 s** (**−2.0 s**) | — → 56.1 → **95.2** (**+70 %**) | — → 52.3 → **99.8** (**+91 %**) | **491 / 456** | 3.54 M / 3.51 M |
+| **`urban`** (Puerto Alba) | 15.1 → 10.1 → **10.3 s** (**−4.8 s**) | 48.4 → 69.3 → **96.9** (**2.00×**) | 62.1 → 69.5 → **127.9** (**2.06×**) | **548 / 368** | 4.27 M / 2.95 M |
+| **`coast`** (Punta Serena) | 9.7 → 9.5 → **8.6 s** (**−1.1 s**) | — → 121.3 → **138.3** (**+14 %**) | — → 125.8 → **149.1** (**+19 %**) | **435 / 361** | 3.13 M / 2.98 M |
+| **`night`** | — → 7.4 → **7.1 s** | — → 157.1 → **215.3** (**+37 %**) | — → 154.4 → **227.1** (**+47 %**) | **310 / 258** | 2.16 M / 1.88 M |
+| **`gp` `q=low`** | **7.8 s** | **160.6** (`p95 8.7 ms`) | **150.9** (`p95 9.4 ms`) | **407 / 496** | 1.88 M / 2.32 M |
 
-### Rendimiento en carrera (`chase` / `heli`, salida vuelta 1 `t=4`, 22 coches)
-
-| Circuito / Condición | `chase` FPS (antes → después) | `chase` p95 / calls | `heli` FPS (antes → después) | `heli` p95 / calls |
-|---|---:|---|---:|---|
-| `gp` dry `q=high` | 138.5 → **182.0** (**+31 %**) | **7.8 ms** / 716→**477** | 122.9 → **178.7** (**+45 %**) | **9.4 ms** / 1,192→**360** |
-| `coast` dry `q=high` | 106.6 → **122.6** (**+15 %**) | **10.4 ms** / 868→**744** | 109.8 → **130.6** (**+19 %**) | **9.9 ms** / 573→**598** |
-| `urban` dry `q=high` | 131.2 → **152.1** (**+16 %**) | **8.5 ms** / 663→**571** | 144.4 → **152.0** (**+5 %**) | **10.9 ms** / 504→**408** |
-| `night` dry `q=high` | 160.2 → **164.6** (**+3 %**) | **8.2 ms** / 502→**523** | 161.3 → **178.3** (**+11 %**) | **7.8 ms** / 360→**434** |
-| `forest` dry `q=high` | 128.3 → **126.0** | 22.2 ms / 822→**723** | 133.0 → **128.9** | 15.2 ms / 602→**437** |
-| `mount` `wx=wet` `q=high` | 146.0 → **172.5** (**+18 %**) | **9.2 ms** / 758→**540** | 142.7 → **165.0** (**+16 %**) | **12.5 ms** / 799→**476** |
-| `gp` `q=ultra` / `q=low` (heli) | — | — | **164.0 / 165.7** | **10.3 ms** (755) / **8.1 ms** (605) |
-
-En `tools/render/prof.mjs` (`gp`): las draw calls exclusivas de los **22 monoplazas** (pase principal + 3 cascadas de sombra) bajaron de **726 (v2) → 187 (Bloque 3) → 75 (`chase`) / 104 (`heli`) (7–10× menos)**; los 22 coches completos ya solo cuestan **+0.4–0.6 ms** sobre la escena vacía (`gp chase` total **8.0 ms**, JS **3.8 ms**).
-
-### Simulación 4 ruedas y determinismo (Node headless)
-
-| Prueba | Base `v2-fisica` | Después (Bloque 4) | Estado |
-|---|---:|---:|---|
-| `node tools/mpsync.mjs 12345 gp` (`n=144580`) | 15.2 s | **13.1 s** (**−14 %**) | **100 % determinista bit a bit** (`FP 3959ac51`, `FP2 c840d07c`, `Q1 11c37b4b`, `grid 53903f0d`, `RACE 69e9fc63`) |
-| `node tools/weekend.mjs track=gp laps=10 only=RACE` | 6.7 s | **6.3 s** | **Clasificación y tiempos 100 % idénticos** (`simT=982s`, 22 coches) |
+- **`buildScenery` en mapas naturales:** `gp` **2,910 → 1,431 ms (2.03× más rápido)**; `mount` **1,282 ms** (`terreno 284 · decorado 221 · densidad 186 · luces 104 · bosque 419 · suelo 3 ms`).
+- **`node tools/mpsync.mjs 12345 gp`:** **100 % determinista bit a bit** (`FP 3959ac51`, `FP2 c840d07c`, `Q1 11c37b4b`, `grid 53903f0d`, `RACE 69e9fc63`, `MURO 93c56234`, `n=192580`, `wall=15.9 s`).
+- **Trazado intacto:** `git diff v2 -- js/track.js js/idealNodes.js` vacío.
 
 ---
 
-## Ranking de mejoras (ordenado por tamaño de mejora y riesgo)
+## Ranking de mejoras del Bloque 6 (por tamaño de mejora y riesgo)
 
-### Implementadas y verificadas en `listo-v2-perf`
+| # | Mejora | Área | Riesgo | Resultado medido |
+|---:|---|---|---|---|
+| 1 | **Volumetría a 1/4 de resolución (`js/render/post.js`):** render targets `vol` en `w>>2 × h>>2` (4× menos píxeles en raymarch de 14 pasos contra cascadas `tS1`/`tS2` y en los 2 pases de desenfoque bilateral `mBlur`), upsample bilateral consciente de profundidad con `uVTx` en `mRes`, y distribución `f * sqrt(f)` en lugar de `pow(f, 1.4)` | Render GPU (todos los circuitos diurnos) | **Bajo** | **+40 a +100 % FPS** en los 6 circuitos (`gp` 56→133 / 51→161, `urban` 69→97 / 70→128, `mount` 59→108 / 57→116, `forest` 60→122 / 54→144) con haces de sol visualmente idénticos |
+| 2 | **Impostores y horneado sin resoluciones redundantes (`js/nature/flora.js`, `forestry.js`):** `bakeImpostors` llama `setRenderTarget(t)` 1 vez por atlas en lugar de 864 veces (evita cientos de resolves MSAA + `generateMipmap` sobre 3072×3456), hornea desde `g1` con `samples: 2`; `impostorMaterial` salta la doble lectura cuando `vMix < 0.01` o `> 0.99` (50 % de los árboles); `receiveShadow = false` en bloques de impostores lejanos (ya llevan `vSh` horneado) | Render GPU / Carga (`gp`/`mount`/`forest`) | **Bajo** | **−160 a −380 draw calls** en mapas naturales; gran salto en `heli` (`forest` 53.7→143.9, `gp` 51.1→160.9) y menor tiempo de horneado |
+| 3 | **Ruido de gradiente LUT 256 + `reliefMaps`/`reliefSampler` (`js/nature/noise.js`, `terrain.js`, `relief.js`, `forestry.js`):** tabla precalculada `GX`/`GZ` de 256 gradientes en `noise2` (elimina 12.6M closures y ~100M `Math.cos`/`Math.sin` en `densityMap`), `reliefMaps` con bucles planos y buffer reutilizado (sin `Float32Array.map`), `bilinear` en el relieve lejano, `Math.sqrt` en `edgeMap`/`densityMap` | Carga CPU (`gp`/`mount`/`forest`) | **Bajo** | `buildScenery` **2,910 → 1,431 ms (−1.48 s)**; carga total **−2.0 a −2.5 s** en los 3 mapas naturales |
+| 4 | **Sombras de cascada en terreno y decorado lejano (`js/nature/terrain.js`, `campus.js`, `cover.js`, `paddock.js`):** `castShadow = false` en losetas de terreno (la sombra solar del relieve ya está horneada en `reliefMaps` / `c1.b`), en elementos dinámicos lejanos sin frustum culling (`bigWheel`, `windFarm`, `solarFarm`, `sailboats`, `traffic`), en props pequeños del suelo (`roca`/`tronco`/`tocon` en LOD1) y coches aparcados del paddock | Render GPU (`mount`/`gp`/`forest`) | **Bajo** | **−1.0 M tris** en `mount` (`4.31 → 3.36 M`); `mount` sube de **59.7 → 108.3 FPS** (`chase`) y `mount wx=wet` de **57.5 → 95.2 / 99.8 FPS** |
 
-| # | Mejora | Área | Riesgo | Bloque | Resultado medido |
-|---:|---|---|---|---|---|
-| 1 | **`CarPool` v2 con `DataArrayTexture` (WebGL2 `sampler2DArray`) para libreas 1024², cascos 256×128, tapacubos 512² y dorsales 128² + división `cockpitBody` (`carModel.js`, `textures.js`, `main.js`)** | Render / VRAM | **Medio** | Bloque 4 | Coches en `prof.mjs`: **726 → 187 → 75–104 llamadas (7–10× menos)**; **−73 texturas GPU (~120 MB VRAM)**; libreas/números 100 % nítidos; `gp` **182 FPS**, `coast` **+15–19 % FPS**, `urban` **+16 % FPS** |
-| 2 | **Aceleración de mapas y carga (`world.js`, `scenery.js`, `decor.js`, `forest.js`, `coast.js`): rejilla gruesa bilineal 40 m en `trackDist`/`autoOccluders`, hash espacial `ctx.occFree`, `fitTerrain` precomputado + `world.meshY`, `rawSD` en 1 pase, `POW22` LUT, caché `stoneTex`/`pavingTex`, `chunked` cells** | Carga / Render | **Bajo** | Bloque 4 | `forest` carga **11.5 → 6.6 s (−4.9 s)** (`buildScenery` **3.1×**, `autoOccluders` **4.1×**); `coast` carga **10.9 → 8.1 s (−2.8 s)** (`buildScenery` **4.2×**); −100 a −165 draw calls en `forest`/`coast` |
-| 3 | **Compilación de shaders y arranque WebGL2 (`render/chunks.js`, `render/materials.js`, `render/index.js`, `render/sky.js`, `world/road.js`, `world/stands.js`, `world/crowd.js`, `main.js`): `uSurf` booleano, `road.js` 3-en-1 (`track`/`pit`/`verge`), `compileAsync`, `POOL_MASK` sin compilar ni subir texturas, `lluvia.webp` en paralelo, `addFlags` compartido** | Carga inicial | **Bajo** | Bloque 4 | `compile` FXC **−0.9 a −1.2 s** en `forest`/`coast`/`urban`/`night`; `night` carga **6.9 → 5.5 s**; cero pérdida visual (comprobado en seco, `wx=wet`, `night`, `urban`, `coast`, `forest`) |
-| 4 | **`CarPool` v1 GPU instanciado + vallas transparentes fusionadas (`barriers.js`, 35→2) + 22 sombras de contacto en 1 `InstancedMesh` (`world.js`) + `bakeStatic` `cell=640` (`static.js`)** | Render / Carga | **Medio** | Bloque 2–3 | `gp` heli **1,192→354 draw calls (3.4× menos)**, **122.9→176.4 FPS (+44 %)** |
-| 5 | **`carModel.js` materiales/geometrías compartidas + `lo` horneado + `midHide` + `swheel` (`eff < 14`) + `fx.js` guardas GPU y sin DOM reflow** | Render / VRAM | **Medio** | Bloque 1–2 | **−50 % `geo`** (1,078→448), sin subidas vacías de 228 KB/frame |
-| 6 | **`v2-fisica` (`sim.js`, `sim/*`, `physics/*`, `brain.js`, `theo.js`): `nbPool`, `layRubber` desenrollado, `pairsArr`, `MUA` hoist, hidden-class `contactV`/`flat`, `roadData` cacheado y helpers inline en `driving.js`** | Sim / Física | **Bajo** | Bloque 1–3 | `mpsync.mjs` **15.2→13.1 s (−14 %)**, `weekend.mjs` **6.7→6.3 s**, 100 % determinista |
+---
 
-### Diagnóstico de límites restantes
+## Ranking acumulado del Bloque 5 (integrado en `v2` `bb44968`)
 
-| Área | Techo medido actual | Cuello de botella dominante |
-|---|---|---|
-| **Carga inicial (<2 s)** | **5.5–8.1 s** (`compile`: **2.0–2.4 s** para 68–87 programas FXC en ANGLE D3D11) | El compilador HLSL FXC de ANGLE en Windows tarda ~2.0–2.4 s en compilar ~40 variantes de `MeshStandardMaterial` con `sunShadow()` (3 cascadas × 9 PCF taps + `csmNoise`) y 6 programas `ROAD`+`SSR`. Bajar de 2 s en arranque en frío sin caché de disco requiere reducir variantes de shader (`flatShading`/`vertexColors`/`side`/`receiveShadow`) o diferir la compilación de materiales no visibles en el frame 0. |
-| **Simulación (`weekend.mjs`)** | Perfil V8 plano (~20 funciones, mayor `modelRun` 19.5 %) | En JS puro sin paso de build ni WASM, ya está cerca del techo de V8 manteniendo determinismo bit a bit. |
+| # | Mejora | Área | Riesgo | Resultado medido |
+|---:|---|---|---|---|
+| 1 | **Puerto Alba (`js/city/alba.js`, `water.js`, `blocks.js`, `buildAlba.js`, `dressAlba.js`, `urban.js`, `surf.js`):** rejilla SDF bilineal de 24 m para `L.sd()`, mapa de profundidad `Water` `1024→384`, `waves(192, 42)`, espejo `Water.mirror()` cada 3 frames + `reflect: 0.35`, `bakeModules` `samples: 4` + `aniso: 4`, `city.dyn` `shadow: false`, `far` `far: false`, celdas público `110→360 m`, `room()`/`surfaceAt` acotados por distancia | Render / Carga (`urban`) | **Bajo-Medio** | `urban` carga **15.1 → 10.1 s (−5.0 s)** (`buildScenery` **2.35×**), `chase` **48.4 → 69.3 FPS**, **−1.33 M tris**, **−325 `geo`** |
+| 2 | **`CarPool` v3 sobre los 11 chasis paramétricos nuevos (`js/carModel.js`, `js/car/materials.js`, `cockpit.js`, `wheels.js`, `livery.js`) + `pit.js` + `furniture.js`:** instanciado de `carPaint`, `carTread` (88→2), `carDisc` (88→1), geometrías cacheadas, dashboard bajo visibilidad, eliminados 11 equipos de boxes muertos (`pit.js`), 1 sola `lensGeo` en semáforo (`furniture.js`) | Render / Carga / VRAM (todos) | **Medio** | **−121 a −325 `geo`** en los 6 circuitos; `carPool` **526 → 251 ms**; `compile` **−0.7 a −1.0 s** |
+| 3 | **Mapas naturales y césped (`js/nature/terrainMat.js`, `terrain.js`, `forestry.js`, `flora.js`, `cover.js`, `index.js`, `js/world/blades.js`):** `blades.js` `instanceCount` acotado, `cover.js` histéresis + streaming `made<=3`, `forestry.js` `CH=640` + `ctx.occFree` + histéresis, `floraMaterial` con `uniform uCover` (−4 FXC), `terrainMat.js` 1 escala en capas secundarias + `tN` <180 m + `aniso 8→4` | Render / Carga (`gp`/`mount`/`forest`) | **Bajo** | `compile` **−0.75 a −1.03 s**; **−295 a −313 `geo`** |

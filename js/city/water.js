@@ -83,7 +83,7 @@ export class Water {
         }`,
     });
     const m = this.mesh = new THREE.Mesh(g, mat); m.position.y = y; m.frustumCulled = false; m.raycast = () => {}; m.userData.noOcclude = true; m.renderOrder = 1; scene.add(m);
-    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
+    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this._rf = 0; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
     if (reflect) { const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); this.rt = new THREE.WebGLRenderTarget(Math.max(64, sz.x * reflect | 0), Math.max(64, sz.y * reflect | 0), { type: THREE.HalfFloatType, samples: 0 }); u.tR.value = this.rt.texture; }
     // el reflejo solo se pinta si el agua se vio en los últimos fotogramas (consulta de oclusión) o acaba de cambiar el plano
     const gl = renderer.getContext(), Q = this.qs = []; let open = null; this.seen = 0; this.lp = new THREE.Vector3(1e9, 0, 0);
@@ -98,6 +98,9 @@ export class Water {
   }
   mirror(rn, sc, cam) {
     const on = cam.position.y > this.y + 0.1 && (!this.active || this.active(cam)); this.u.uRef.value = on ? 1 : 0; if (!on) return;
+    // el espejo se pinta un fotograma sí y otro no (uRM lo reproyecta sobre el plano), salvo si la cámara cambia de plano o gira deprisa
+    const cm = cam.matrixWorld.elements, L = this._cm, giro = L ? 1 - (cm[8] * L[8] + cm[9] * L[9] + cm[10] * L[10]) : 1, salto = L ? Math.hypot(cm[12] - L[12], cm[13] - L[13], cm[14] - L[14]) : 1e9;
+    if (++this._rf % 2 && giro < 4e-4 && salto < 6) return; this._cm = cm.slice();
     const c = this.cam, sz = rn.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, sz.x * this.k | 0), h = Math.max(64, sz.y * this.k | 0); if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     // cámara al otro lado del espejo y plano cercano inclinado para recortar lo que hay bajo el agua
     const e = cam.matrixWorld.elements, pos = new THREE.Vector3(e[12], 2 * this.y - e[13], e[14]), fw = new THREE.Vector3(-e[8], e[9], -e[10]), up = new THREE.Vector3(e[4], -e[5], e[6]);
