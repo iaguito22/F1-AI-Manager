@@ -14,3 +14,19 @@ export const RIVERS = {
     wid: [[0, 16], [0.2, 9], [0.32, 7], [0.5, 9], [0.66, 7], [0.8, 10], [1, 40]],
   },
 };
+// Neural Park: el lago del interior (discos [x, z, radio] fundidos), su isla, la meseta del campus y las lomas con nombre
+const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const PARK = {
+  level: -5, lake: [[196, 338, 58], [300, 392, 84], [420, 440, 96], [540, 424, 96], [452, 566, 92], [334, 548, 70], [500, 664, 66]], isle: [408, 492, 25],
+  campus: [1190, 348, 235, 150], turbines: [1330, 1420, 560, 105], dishes: [-930, 760, 330, 88], town: [-1050, -620, 260],
+  // distancia con signo a la orilla (negativa: agua), con la isla
+  shore(x, z) { let s = 0; for (const [a, b, r] of this.lake) s += Math.exp(-(Math.hypot(x - a, z - b) - r) / 16); const d = -16 * Math.log(Math.max(1e-9, s)), i = this.isle, q = i[2] - Math.hypot(x - i[0], z - i[1]); return Math.max(d, q); },
+  // 1 en la meseta del campus, 0 fuera
+  flat(x, z) { const [a, b, u, v] = this.campus; return S(1.35, 1.0, Math.hypot((x - a) / u, (z - b) / v)); },
+};
+// parcelas de cultivo: rejilla torcida con hileras desplazadas. Devuelve la distancia a la linde (m). La misma cuenta está en
+// el sombreador del terreno (terrainMat.js, FIELD): si cambias una, cambia la otra
+export function fieldEdge(x, z) {
+  const a = x + 38 * Math.sin(z / 173) + 14 * Math.sin(z / 61 + 1.3), b = z + 34 * Math.sin(x / 191 + 0.7) + 12 * Math.sin(x / 73), f = (v) => v - Math.floor(v), v = (-0.39 * a + 0.92 * b) / 128, u = (0.92 * a + 0.39 * b) / 182 + f(Math.floor(v) * 0.618034), p = f(u), q = f(v);
+  return Math.min(Math.min(p, 1 - p) * 182, Math.min(q, 1 - q) * 128);
+}

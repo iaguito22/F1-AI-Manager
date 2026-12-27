@@ -1,6 +1,6 @@
 // Diseño del relieve de cada circuito (lo que luego talla la erosión)
 import { clamp, sstep, lerp, fbm, ridged, noise2, polyDist, curve } from '../../js/nature/noise.js';
-import { RIVERS } from '../../js/nature/layout.js';
+import { RIVERS, PARK } from '../../js/nature/layout.js';
 
 const NZ = { noise2, fbm, ridged, sstep };
 export const DESIGNS = {
@@ -111,6 +111,34 @@ export const DESIGNS = {
         log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 6, K: 0.07, m: 0.42, fixed, mask: K, talus: 1.0 }); E.thermal(h, n, cell, 0.9, 4, fixed, t);
         for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), gorge[k]); h[k] = lerp(h[k], h0[k], w); }
         E.strata(h, n, cell, X, Z, { P: [17, 6], rough: 8, scale: 90, s0: 0.62, s1: 1.0, mask: K.map((_, k) => sstep(50, 140, dT[k])) }, NZ); const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+    };
+  },
+  // Neural Park: campiña de lomas suaves; dentro, lago con isla; al este, la meseta del campus; colinas con aerogeneradores y antenas
+  gp(T, c, track) {
+    const G = (d, s) => Math.exp(-(d * d) / (2 * s * s)), wavy = (x, z) => 0.5 + 0.5 * fbm(x / 900 + 5, z / 900, 4, 9), [tx, tz, ts, th] = PARK.turbines, [dx, dz, ds, dh] = PARK.dishes;
+    const poly = []; for (let i = 0; i < T.N; i += 25) poly.push([T.x[i], T.z[i]]); const pip = (x, z) => { let q = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) q ^= 1; } return q; };
+    const macro = (x, z) => { const r = Math.hypot(x - c[0], (z - c[1]) * 1.1), up = 170 * sstep(1500, 6500, r) + 330 * sstep(6500, 11500, r); return 6 + (46 + up) * Math.pow(wavy(x, z), 1.35) * sstep(500, 1700, r) + up * 0.35 * ridged(x / 2300, z / 2300, 4, 7) + th * G(Math.hypot(x - tx, (z - tz) * 1.35), ts * 0.62) + dh * G(Math.hypot(x - dx, z - dz), ds * 0.75) + 34 * G(Math.hypot(x - 500, z + 900), 420); };
+    return {
+      far: { n: 520, cell: 44, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = X(i), z = Z(j), k = j * n + i; h[k] = macro(x, z) + 9 * fbm(x / 420, z / 420, 4, 31); K[k] = 0.6 + 0.6 * (0.5 + 0.5 * fbm(x / 900, z / 900, 3, 40)); }
+        log('lejos: base'); const t = new Float32Array(N); E.fluvial(h, n, cell, { it: 9, K: 0.3, m: 0.42, fixed, mask: K, talus: 0.6 }); E.smooth(h, n, 0.8, 6); const A = E.fluvial(h, n, cell, { it: 1, K: 0.05, m: 0.42, fixed, mask: K, talus: 0.6 }); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+      near: { n: 1024, cell: 5, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N), dT = new Float32Array(N), keep = new Float32Array(N);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const x = X(i), z = Z(j), k = j * n + i, t = track(x, z); dT[k] = t.d; const inside = pip(x, z), bay = sstep(1560, 1400, x) * sstep(700, 800, x) * sstep(-60, 130, z) * sstep(580, 520, z), dn = t.d + 70 * fbm(x / 300, z / 300, 3, 55) * sstep(40, 180, t.d);
+          const F = up.at(x, z), roll = 4.5 * fbm(x / 230, z / 230, 4, 21) + 1.0 * fbm(x / 60, z / 60, 3, 22); let y = lerp(t.y - 1 + roll * sstep(15, 170, t.d), F + roll + 5 * fbm(x / 140, z / 140, 3, 33) * sstep(20, 90, F), sstep(60, lerp(560, 2600, inside), dn));
+          // lomas de afición: arrancan detrás de las vallas por fuera; al norte, tras las gradas, más suaves
+          const cam = PARK.flat(x, z), hill = 30 * sstep(38, 300, dn) * (0.25 + 1.0 * (0.5 + 0.5 * fbm(x / 270, z / 270, 3, 57))) * sstep(1300, 480, dn) * lerp(1, 0.5, sstep(60, -120, z)); y += (1 - inside) * (1 - Math.max(cam, bay * 0.8)) * hill; y = lerp(y, 5.5, cam * sstep(28, 80, t.d));
+          // lago: orilla tendida, fondo a 5 m, isla que asoma
+          const d = PARK.shore(x, z) + 3 * noise2(x / 34, z / 34, 61); if (d < 140 && t.d > 20) { const y00 = y; const q = d < 0 ? Math.max(-5, d * 0.16) : 0.5 * sstep(0, 5, d) + Math.max(0, d - 3) * 0.07 + 0.0009 * d * d, isle = Math.hypot(x - PARK.isle[0], z - PARK.isle[1]) < PARK.isle[2] + 4; const g = PARK.level + (isle ? Math.min(2.2, q * 2.2) : q); y = isle || d < 0 ? g : Math.min(y, lerp(g, y, sstep(25, 140, d))); keep[k] = sstep(150, 90, d); if (d > 0 && y < PARK.level + 0.6) y = PARK.level + 0.6 * sstep(0, 5, d); y = lerp(y00, y, sstep(20, 58, t.d)); }
+          else y = Math.max(y, PARK.level + 2.4);
+          h[k] = y; keep[k] = Math.max(keep[k], cam); K[k] = (0.3 + 0.7 * sstep(60, 400, t.d)) * (0.7 + 0.6 * (0.5 + 0.5 * fbm(x / 180, z / 180, 3, 41)));
+        }
+        log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 4, K: 0.05, m: 0.42, fixed, mask: K, talus: 0.7 }); E.smooth(h, n, 0.6, 2);
+        for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), keep[k]); h[k] = lerp(h[k], h0[k], w); if (keep[k] < 0.01) h[k] = Math.max(h[k], PARK.level + 2.2); }
+        const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice: new Float32Array(N) };
       } },
     };
   },

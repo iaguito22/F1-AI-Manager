@@ -33,7 +33,7 @@ class Scatter {
 }
 
 export function buildCover(nat, ctx) {
-  const { world, scene } = ctx, P = nat.plan, C = P.cover, hi = nat.hi, g = nat.relief.near, c = nat.relief.c, { n, cell, half } = g, L = (nm) => nat.leafNames.indexOf(nm), Y = world.meshY, group = new THREE.Group(); group.name = 'suelo'; scene.add(group);
+  const { world, scene } = ctx, P = nat.plan, C = P.cover, hi = nat.hi, g = nat.relief.near, c = nat.relief.c, { n, cell, half } = g, L = (nm) => nat.leafNames.indexOf(nm), Y = world.meshY, group = new THREE.Group(); group.name = 'suelo'; group.userData.dynamic = true; scene.add(group);
   const kOf = (x, z) => { const i = Math.round((x - c[0] + half) / cell), j = Math.round((z - c[1] + half) / cell); return i < 1 || j < 1 || i > n - 2 || j > n - 2 ? -1 : j * n + i; };
   const eAt = (x, z) => { const u = (x - c[0] + half) / cell, w = (z - c[1] + half) / cell, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i > n - 2 || j > n - 2) return 90; const a = u - i, b = w - j, k = j * n + i, E = nat.edge; return (E[k] * (1 - a) + E[k + 1] * a) * (1 - b) + (E[k + n] * (1 - a) + E[k + n + 1] * a) * b; };
   const slope = (x, z) => Math.hypot(Y(x + 1.5, z) - Y(x - 1.5, z), Y(x, z + 1.5) - Y(x, z - 1.5)) / 3; nat.edgeAt = eAt;

@@ -57,7 +57,7 @@ export function fitTrack(T, relief, plan) {
 // Losetas: árbol cuadrante fijo según la distancia a la pista; cada una con índices a 1×, 2× y 4× (elige la cámara) y faldón
 export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, quality) {
   const fit = fitTrack(T, relief, plan), { G, info } = fit, c = relief.c, near = relief.near, Q = 40, hi = quality !== 'low';
-  const HALF = Math.floor(near.half / 1280) * 1280, x0 = c[0] - HALF, z0 = c[1] - HALF, tiles = [], look = new Map(), group = new THREE.Group(); group.name = 'terreno';
+  const HALF = Math.floor(near.half / 1280) * 1280, x0 = c[0] - HALF, z0 = c[1] - HALF, tiles = [], look = new Map(), group = new THREE.Group(); group.name = 'terreno'; group.userData.dynamic = true;   // (dynamic: con detalle por distancia, que nadie lo junte)
   const dTrack = (x, z) => world.trackDist(x, z);
   const idx = [1, 2, 4].map((st) => {
     const W = Q + 1, a = [], q = Q / st; const at = (i, j) => j * W + i;

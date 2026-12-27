@@ -64,9 +64,9 @@ export function kitMaterial([tA, tN], o = {}) {
   m.customProgramCacheKey = () => 'nat-kit'; return m;
 }
 // cinta pegada al suelo: caminos, calles, carreteras. pts: [[x, z]…]; m: capa del kit
-export function ribbon(kit, Y, pts, w, m, lift = 0.05, step = 3) {
-  const cv = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), L = cv.getLength(), n = Math.max(2, Math.round(L / step)), s = 1 / (m.s || SIZE[m.l] || 3), cols = Math.max(2, Math.ceil(w / 2.2)); let prev = null; const a = new THREE.Vector3(), t = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), base = kit.p.length / 3;
-  for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); const row = []; for (let q = 0; q <= cols; q++) { const d = (q / cols - 0.5) * w, x = a.x - t.z * d, z = a.z + t.x * d; row.push(kit.vert(new THREE.Vector3(x, Y(x, z) + lift - (q === 0 || q === cols ? lift + 0.06 : 0), z), up, d * s, (k / n) * L * s, m)); } if (prev) for (let q = 0; q < cols; q++) kit.i.push(prev[q], row[q], prev[q + 1], prev[q + 1], row[q], row[q + 1]); prev = row; }
+export function ribbon(kit, Y, pts, w, m, lift = 0.05, step = 2) {
+  const cv = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), L = cv.getLength(), n = Math.max(2, Math.round(L / step)), s = 1 / (m.s || SIZE[m.l] || 3), cols = Math.max(3, Math.ceil(w / 1.6)); lift += 0.1; let prev = null; const a = new THREE.Vector3(), t = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), base = kit.p.length / 3;
+  for (let k = 0; k <= n; k++) { cv.getPointAt(k / n, a); cv.getTangentAt(k / n, t); const row = []; for (let q = 0; q <= cols; q++) { const d = (q / cols - 0.5) * w, x = a.x - t.z * d, z = a.z + t.x * d; row.push(kit.vert(new THREE.Vector3(x, Y(x, z) + lift - (q === 0 || q === cols ? lift + 0.12 : 0), z), up, d * s, (k / n) * L * s, m)); } if (prev) for (let q = 0; q < cols; q++) kit.i.push(prev[q], prev[q + 1], row[q], prev[q + 1], row[q + 1], row[q]); prev = row; }
   // normales del terreno
   for (let k = base; k < kit.p.length / 3; k++) { const x = kit.p[k * 3], z = kit.p[k * 3 + 2], e = 1.5; N.set(Y(x - e, z) - Y(x + e, z), 2 * e, Y(x, z - e) - Y(x, z + e)).normalize(); kit.n[k * 3] = N.x; kit.n[k * 3 + 1] = N.y; kit.n[k * 3 + 2] = N.z; } return cv;
 }
