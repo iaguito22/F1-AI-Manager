@@ -267,7 +267,7 @@ function nose(g, d, num) {
   });
   axial(762,()=>{
     g.rotate(Math.PI);
-    word(g,d.partner,ink,0,0,104,19,.05,'#0b0c1655');
+    word(g,d.partner,ink,0,0,84,17,.05,'#0b0c1655');
   });
   for(const side of [-1,1]){
     g.save();g.translate(0,160);g.scale(1,side);

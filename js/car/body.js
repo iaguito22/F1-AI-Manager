@@ -8,23 +8,26 @@ function monocoque(b, d, level) {
   const shape = [
     [d.reach,0.008,0.19,0.2], [d.reach-0.012,d.tip*0.82,0.165,0.224],
     [d.reach-0.058,d.tip,0.14,0.25], [2.67,d.tip+0.009,0.137,0.303],
-    [2.32,0.141,0.175,0.397], [1.8,0.177,0.185,d.bridge], [1.32,0.218,0.125,0.6],
-    [0.89,0.267,0.087,0.643], [0.705,0.29,0.075,0.653], [0.59,0.305,0.07,0.642,0.202],
+    [2.32,0.141,0.175,0.397], [1.8,0.184,0.185,d.bridge], [1.32,0.233,0.125,0.6],
+    [0.89,0.278,0.087,0.642], [0.705,0.298,0.075,0.649], [0.59,0.305,0.07,0.642,0.202],
     [0.37,0.312,0.066,0.632,0.236], [0.07,0.32,0.066,0.645,0.231],
     [-0.172,0.326,0.07,0.692,0.21], [-0.289,0.301,0.073,0.73], [-0.46,0.26,0.075,0.65],
     [-0.79,0.202,0.085,0.45], [-1.22,0.148,0.093,0.3],
   ];
-  const rows = shape.map(([z,w,y,t,gap=0]) => {
-    const h=t-y;
-    const half = [[gap,t],[mix(gap,w,0.65),t-0.005],[w*0.97,t-h*0.06],[w,t-h*0.22],
-      [w*0.995,y+h*0.28],[w*0.82,y],[w*0.45,y],[0,y]];
-    return [...half.map(([x,y])=>[-x,y,z]).reverse(),...half.map(([x,y])=>[x,y,z])];
-  });
-  // Las dos mitades comparten el eje hasta el inicio del hueco.
+  // Techo plano y hombro biselado entre el habitáculo y el eje delantero.
+  // El radio crece hacia el extremo del morro y detrás de la abertura.
   for (const sign of [-1,1]) {
-    const net = rows.map(r => sign > 0 ? r.slice(8) : r.slice(0,8).reverse());
-    b.add(skin(net,[14,8,5][level],[46,24,16][level], {flip:sign<0,
-      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-0.48),0.5+sign*u*0.54)
+    const net=shape.map(([z,w,y,t,gap=0])=>{
+      const h=t-y;
+      const flat=smooth(0.06,0.65,z)*(1-smooth(1.82,2.67,z));
+      const x=u=>sign*mix(gap,w,u);
+      const r=mix(0.13,0.026,flat);
+      return [[x(0),t,z],[x(0.42),t,z],[x(0.79),t-h*0.008*(1-flat),z],
+        [x(0.915),t-h*r*0.14,z],[x(0.989),t-h*r,z],[x(1),t-h*r*1.6,z],
+        [x(1),t-h*0.26,z],[sign*w*0.995,y+h*0.28,z],[sign*w*0.82,y,z],[sign*w*0.45,y,z],[0,y,z]];
+    });
+    b.add(skin(net,[20,10,7][level],[46,24,16][level], {flip:sign<0,
+      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-0.48),0.5+sign*(u<0.2?u:0.2+(u-0.2)*0.42))
     }),0xffffff,'paint',true, (x,y)=>0.44+0.56*smooth(0.09,0.35,y));
     b.add(skin(net.map(r=>[r[0],[r[0][0]*0.89,0.31,r[0][2]]]).slice(8,15),1,12),DARK,'rubber');
   }
