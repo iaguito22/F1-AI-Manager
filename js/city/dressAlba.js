@@ -15,12 +15,12 @@ import * as LM from './landmarks.js';
 const PUENTE = -1165, NORIA = [848, -28], CONCHA = [-862, -26], TORRE = [912, 1217];
 export function dressAlba(ctx, C) {
   const { T, world, scene } = ctx, { L, trk, low, quay, occ } = C, r = rng(777), cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), pick = (l) => l[Math.floor(r() * l.length)];
-  const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
-  const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
+  const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL, far: false });
+  const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 120 * big }), TH = new Scatter(near, id, { cell: 44, near: 68 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 140 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 145 * big });
   const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
   const POSE = { pie: [], anda: [], anima: [], apoya: [], sienta: [] }; PEOPLE.forEach(([p], k) => POSE[p].push('p' + k));
   // de pie: el público recortado de world/crowd.js en grupos de 110 m, con una sombra propia; sentados y tumbados, de bulto
-  const GE = new Map(), man = (pose, x, y, z, yaw) => { if (pose === 'sienta') { PE.add(pick(POSE.sienta), x, y, z, yaw, 0.94 + r() * 0.12, pick(PP)); return; } const k = Math.floor(x / 110) * 1009 + Math.floor(z / 110); let l = GE.get(k); if (!l) GE.set(k, l = []); l.push({ p: [x, y, z], yaw }); };
+  const GE = new Map(), man = (pose, x, y, z, yaw) => { if (pose === 'sienta') { PE.add(pick(POSE.sienta), x, y, z, yaw, 0.94 + r() * 0.12, pick(PP)); return; } const k = Math.floor(x / 360) * 1009 + Math.floor(z / 360); let l = GE.get(k); if (!l) GE.set(k, l = []); l.push({ p: [x, y, z], yaw }); };
   const stat = cityMaterial('static'), put = (g, x = 0, y = 0, z = 0, yaw = 0, o = {}) => [].concat(g).map((G) => {
     if (!G.a.length) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4);
     const m = new THREE.Mesh(G.build(), stat); m.position.set(x, y, z); m.rotation.y = yaw; if (o.s) m.scale.setScalar(o.s); m.castShadow = !o.noShadow; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.updateMatrix(); m.matrixAutoUpdate = !!o.turn; scene.add(m); return m;
