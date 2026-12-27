@@ -38,15 +38,15 @@ def needles(g, P, L, step, ang, wid, cols, rad=5, flat=.75, t0=0):
             a = base + i * 2.4 + 2 * math.pi * k / rad; o = nrm(u * math.cos(a) + w * math.sin(a) * flat); l = L * R.uniform(.75, 1.1) * (1 - .45 * max(0, t - .8) / .2); q = nrm(d * math.cos(ang) + o * math.sin(ang)); s = nrm(np.cross(q, V(0, 0, 1) + V(R.gauss(0, .4), R.gauss(0, .4), 0))) * wid; tip = p + q * l + V(0, -.1 * l, 0)
             c = cols[R.randrange(len(cols))]; f = R.uniform(.8, 1.2); c = tuple(min(1, x * f) for x in c); g.quad(p - s, p + s, tip + s * .25, tip - s * .25, c)
 def spruce(g, dens=1, droop=.02, cols=((.04, .085, .03), (.055, .11, .035), (.032, .066, .032)), tipc=(.13, .21, .06), L=.92, wide=.5):
-    main = bend((0, -.47, 0), (0, 1, 0), L, 10, 0, .03); bark = (.11, .075, .05); tube(g, main, .011, .004, bark); needles(g, main, .05, .006, .95, .0022, cols, 5)
-    n = int(13 * dens)
+    main = bend((0, -.47, 0), (0, 1, 0), L, 10, 0, .03); bark = (.11, .075, .05); tube(g, main, .011, .004, bark); needles(g, main, .034, .006, .95, .0022, cols, 5)
+    n = int(9 * dens)
     for i in range(n):
         t = .06 + .9 * i / n; p, d = along(main, t)
         for sd in (-1, 1):
-            l = wide * (1 - t) ** .75 * R.uniform(.75, 1.05) * min(1, .45 + t * 3) + .05; tw = bend(p, (sd * .8, .62 + .3 * t, R.uniform(-.25, .12)), l, 6, droop, .05); tube(g, tw, .005, .002, bark, 4); needles(g, tw, .034, .0056, .95, .0019, cols, 5)
-            m = int(l / .07)
+            l = wide * (1 - t) ** .75 * R.uniform(.75, 1.05) * min(1, .45 + t * 3) + .05; tw = bend(p, (sd * .8, .62 + .3 * t, R.uniform(-.25, .12)), l, 6, droop, .05); tube(g, tw, .005, .002, bark, 4); needles(g, tw, .03, .0052, .95, .0019, cols, 5)
+            m = int(l / .115)
             for j in range(m):
-                q, e = along(tw, .2 + .75 * j / max(1, m)); ll = l * .34 * (1 - j / max(1, m) * .6) * R.uniform(.7, 1.1)
+                q, e = along(tw, .2 + .75 * j / max(1, m)); ll = l * .3 * (1 - j / max(1, m) * .6) * R.uniform(.7, 1.1)
                 for s2 in (-1, 1): st = bend(q, nrm(e * .75 + V(-e[1], e[0], 0) * s2 * .75 + V(0, 0, R.uniform(-.2, .1))), ll, 4, droop, .05); needles(g, st, .027, .0055, .9, .0018, cols if R.random() < .5 else cols + (tipc, tipc), 4)
 def pine(g):
     bark = (.16, .1, .07); cols = ((.05, .1, .05), (.06, .12, .05), (.075, .13, .06), (.05, .09, .055)); main = bend((0, -.47, 0), (0, 1, 0), .8, 8, 0, .06); tube(g, main, .014, .006, bark)

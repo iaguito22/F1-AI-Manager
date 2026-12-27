@@ -87,7 +87,7 @@ const BODY = /* glsl */`
 }
 `;
 export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt }, kind = 'near') {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.6 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   const u = { tA: { value: tA }, tN: { value: tN }, tNoise: { value: noiseTex() }, tC1: { value: c1 }, tC2: { value: c2 }, uRect: { value: rect }, uLay: { value: layers.map((l) => new THREE.Vector4(l.scale, l.nrm ?? 1, l.rough ?? 0.95, 0)) }, uTint: { value: layers.map((l) => new THREE.Vector3(...(l.tint || [1, 1, 1]))) }, uRock: { value: new THREE.Vector4(...rock) }, uSnow: { value: new THREE.Vector4(...snow) }, uAlt: { value: new THREE.Vector4(...alt) } };
   m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}) };
   m.onBeforeCompile = (sh) => {

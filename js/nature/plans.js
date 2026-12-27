@@ -6,8 +6,8 @@ export const PLANS = {
     layers: [
       { tex: 'grass', scale: 2.6, tint: [0.92, 1.02, 0.72], rough: 0.95 }, { tex: 'meadow', scale: 3.4, tint: [0.62, 0.62, 0.42], rough: 0.96 },
       { tex: 'needles', scale: 2.4, tint: [0.52, 0.5, 0.42], rough: 0.97 }, { tex: 'path', scale: 2.6, tint: [0.62, 0.58, 0.52], rough: 0.95 },
-      { tex: 'strata', scale: 7, tint: [0.74, 0.79, 0.86], rough: 0.88, nrm: 1.3 }, { tex: 'scree', scale: 3.6, tint: [0.72, 0.7, 0.68], rough: 0.92 },
-      { tex: 'snow', scale: 6, tint: [2.0, 2.04, 2.12], rough: 0.7, nrm: 0.5 }, { tex: 'crag', scale: 9, tint: [0.95, 1.05, 0.98], rough: 0.93, nrm: 1.2 }],
+      { tex: 'strata', scale: 7, tint: [0.52, 0.55, 0.6], rough: 0.88, nrm: 1.3 }, { tex: 'scree', scale: 3.6, tint: [0.72, 0.7, 0.68], rough: 0.92 },
+      { tex: 'snow', scale: 6, tint: [1.45, 1.48, 1.55], rough: 0.7, nrm: 0.5 }, { tex: 'crag', scale: 9, tint: [0.75, 0.84, 0.76], rough: 0.93, nrm: 1.2 }],
     rock: [0.26, 0.38, 0.13, 0.24], snow: [420, 700, 620, 1], alt: [140, 520, 0.8, 0],
     leaves: ['spruceA', 'spruceB', 'larch', 'larchgreen', 'pine', 'bush', 'grassA', 'grassB', 'grassDry', 'flowers', 'fern', 'barkSpruce', 'barkPine', 'rocaMusgoA', 'rocaMusgoB', 'troncoA', 'troncoB', 'toconA', 'toconB'],
     species: {

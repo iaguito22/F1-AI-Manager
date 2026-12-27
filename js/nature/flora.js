@@ -37,7 +37,7 @@ export function conifer(o, lod, seed) {
   const g = new Geo(), r = rng(seed), { H, R } = o, lean = V((r() - 0.5) * 0.04, 1, (r() - 0.5) * 0.04), tr = path(V(0, -0.5, 0), lean, H + 0.4, lod ? 3 : 7, 0, 0.03, r), r0 = o.trunk ?? H * 0.016;
   g.tube(tr, r0, 0.03, lod ? 5 : 9, o.bark, 2, (p) => 0.35 + 0.65 * clamp(1 - (p.y / H - o.y0) * 3), 0);
   const at = (y) => { const f = clamp((y + 0.5) / (H + 0.4)) * (tr.length - 1), i = Math.min(tr.length - 2, Math.floor(f)); return tr[i].clone().lerp(tr[i + 1], f - i); };
-  const step = o.step * (lod ? 2.7 : 1), per = lod ? Math.max(4, o.per - 1) : o.per, cw = lod ? 1.45 : 1; let az = r() * 6;
+  const step = o.step * (lod ? 1.9 : 1.25), per = lod ? Math.max(4, o.per - 1) : o.per, cw = lod ? 1.15 : 1; let az = r() * 6;
   const prof = o.prof || ((t) => Math.pow(1 - t, 0.82) * (0.55 + 0.45 * sstep(0, 0.16, t)));
   const nrm = (q, y, n) => { const l = Math.hypot(q.x, q.z) + 0.3; n.set(q.x / l * 0.85 + y.x * 0.35, 0.42 + Math.abs(y.y) * 0.25, q.z / l * 0.85 + y.z * 0.35).normalize(); };
   const ao = (q) => { const t = clamp((q.y / H - o.y0) / (1 - o.y0)), e = Math.hypot(q.x, q.z) / (R * prof(t) + 0.25); return clamp(0.3 + 0.75 * e, 0, 1) * (0.72 + 0.28 * t); };
@@ -47,7 +47,10 @@ export function conifer(o, lod, seed) {
     for (let k = 0; k < n; k++) {
       if (r() < (o.gap || 0)) continue; const a = az + (k / n) * 6.283 + (r() - 0.5) * 0.7, L = L0 * (0.78 + r() * 0.4), pit = lerp(o.low ?? -0.12, o.high ?? 0.75, t) + (r() - 0.5) * 0.2;
       const P = path(at(y + (r() - 0.5) * step * 0.7), V(Math.cos(a), Math.tan(pit), Math.sin(a)), L, lod ? 1 : 3, (o.sag ?? 0.1) * (1 - t) * (lod ? 0.4 : 1), 0.12, r); if (!lod && o.lift) P[3].y += L * o.lift * (1 - t);
-      const lf = o.leaf[Math.floor(r() * o.leaf.length)]; g.card(P, L * (o.wide ?? 0.95) * cw + 0.15, lf, (r() - 0.5) * 0.7, o.fold ?? 0.55, nrm, ao, 0.5 + t * 0.3);
+      const lf = o.leaf[Math.floor(r() * o.leaf.length)], W = L * (o.wide ?? 0.95), ro = (r() - 0.5) * 0.7; if (lod || L < 0.9) { g.card(P, W * cw + 0.15, lf, ro, o.fold ?? 0.55, nrm, ao, 0.5 + t * 0.3); continue; }
+      // de cerca: la rama central, estrecha, y ramas menores alternas a los lados (silueta dentada, sin «palas»)
+      g.card([P[1], P[2], P[3]], W * 0.62, lf, ro, 0.4, nrm, ao, 0.5 + t * 0.3); const sd0 = r() < 0.5 ? 1 : -1;
+      for (let q = 0; q < 5; q++) { const f = 0.22 + 0.15 * q, u = f * 3, i = Math.min(2, Math.floor(u)), b = P[i].clone().lerp(P[i + 1], u - i), dir = P[i + 1].clone().sub(P[i]).normalize(), s = q % 2 ? sd0 : -sd0, sx = V(-dir.z * s, -0.22 - 0.2 * r(), dir.x * s), l2 = L * (0.62 - 0.36 * f) * (0.85 + r() * 0.35); dir.multiplyScalar(0.75).add(sx).normalize(); g.card([b, b.clone().addScaledVector(dir, l2)], l2 * 0.95, lf, (r() - 0.5) * 0.9, 0.35, nrm, ao, 0.6 + t * 0.3); }
     }
   }
   { const top = at(H - 0.9); for (let k = 0; k < (lod ? 1 : 2); k++) g.card([top, top.clone().setY(H * 0.5 + top.y * 0.5 + 0.3), V(top.x, H + 0.25, top.z)], 1.0, o.leaf[0], k * 1.57, 0.2, nrm, ao, 0.8, 0.8); }
@@ -121,7 +124,7 @@ void RE_Direct_Leaf(const in IncidentLight dl, const in vec3 gp, const in vec3 g
 `;
 const SUNK = 'smoothstep(-1.2, 1.2, vLH - vI.y)';
 export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.75 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const u = { tFA: { value: tA }, tFN: { value: tN }, uTime: SHARED.uTime, uWind: SHARED.uWind, uZoom: zoom || { value: 1 } }; m.userData.u = u;
   const VP = `uniform float uZoom; attribute vec4 aT; attribute vec4 aI; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; ${WIND}`;
   const VB = `#include <begin_vertex>
@@ -133,9 +136,9 @@ export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT)
       .replace('#include <map_fragment>', `{
         if (vI.z < 1.0) { float d = ign(gl_FragCoord.xy); if (vI.z >= 0.0 ? d > vI.z : d < 1.0 + vI.z) discard; }
-        vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-        if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.13) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
-        vec3 a = texture(tFA, uvl).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75);
+        vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl, -1.3).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 1.3);
+        if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.10) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
+        vec3 a = texture(tFA, uvl, -0.7).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75);
         diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vT.w > 0.5 ? 0.62 : 0.92;')
       .replace('#include <normal_fragment_maps>', `{ vec3 n0 = normalize(vNormal); vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, n0), q0p = cross(n0, q0); vec3 Tn = q1p * s0.x + q0p * s1.x, Bn = q1p * s0.y + q0p * s1.y; float dt = max(dot(Tn, Tn), dot(Bn, Bn)); float sc = dt == 0.0 ? 0.0 : inversesqrt(dt);
@@ -181,7 +184,7 @@ export function impostorMaterial(B, sunDir, uLod) {
       iR = normalize(vec3(d.z, 0.0, -d.x)); iU = cross(d, iR); vec2 q = uv; vec2 p = q * 2.0 - 1.0; vA = vec2((e * 8.0 + a0 + q.x) / ${B.cols}.0, (float(k) + q.y) / ${B.rows}.0); vB = vec2((e * 8.0 + a1 + q.x) / ${B.cols}.0, vA.y);
       vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp((dist * uLod.z - uLod.x) / (uLod.y - uLod.x), 0.0, 1.0)'};
       iC += (iR * p.x * dm.x + iU * p.y * dm.y) * step(0.001, vFade); iC.xz += uWind.xy * uWind.z * 0.02 * q.y * q.y * dm.z * (0.6 + 0.4 * sin(uTime * 1.3 + aQ.w * 6.28)); }`;
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, envMapIntensity: 0.75, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS(false)).replace('#include <beginnormal_vertex>', 'impo(); vec3 objectNormal = iD;').replace('#include <begin_vertex>', 'vec3 transformed = iC;');
