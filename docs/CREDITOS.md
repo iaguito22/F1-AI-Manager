@@ -15,6 +15,31 @@
 
 Los cielos se convierten con `tools/render/bakeSky.py`.
 
+## Superficies (`assets/surf`)
+
+Cada juego son dos imágenes: `<nombre>.webp` (color) y `<nombre>_n.webp` (normal y rugosidad). Se preparan con `tools/render/bakeSurf.py`.
+
+| Qué | Origen | Licencia |
+|---|---|---|
+| `asfalto` | ambientCG, https://ambientcg.com/view?id=Asphalt031 | CC0 |
+| `cesped` | ambientCG, https://ambientcg.com/view?id=Grass005 | CC0 |
+| `hierba` | ambientCG, https://ambientcg.com/view?id=Grass004 | CC0 |
+| `grava` | ambientCG, https://ambientcg.com/view?id=Gravel041 | CC0 |
+| `arena` | ambientCG, https://ambientcg.com/view?id=Ground054 | CC0 |
+| `hormigon` | ambientCG, https://ambientcg.com/view?id=Concrete034 | CC0 |
+| `asfalto_viejo` | Poly Haven, https://polyhaven.com/a/asphalt_pit_lane | CC0 |
+| `tierra` | Poly Haven, https://polyhaven.com/a/sand_01 | CC0 |
+| `hormigon_panel` | Poly Haven, https://polyhaven.com/a/concrete_wall_008 | CC0 |
+| `suelo_hormigon` | Poly Haven, https://polyhaven.com/a/concrete_floor_02 | CC0 |
+| `losa` | Poly Haven, https://polyhaven.com/a/concrete_pavement | CC0 |
+| `yeso` | Poly Haven, https://polyhaven.com/a/white_plaster_02 | CC0 |
+| `chapa` | Poly Haven, https://polyhaven.com/a/corrugated_iron_02 | CC0 |
+| `panel_metal` | Poly Haven, https://polyhaven.com/a/box_profile_metal_sheet | CC0 |
+| `goma` | Poly Haven, https://polyhaven.com/a/rubber_tiles | CC0 |
+| `roca` | Poly Haven, https://polyhaven.com/a/rock_face_03 | CC0 |
+
+El público (`assets/crowd`) es propio: figuras hechas y fotografiadas con Blender por `tools/render/crowdSprites.py`.
+
 ## Interfaz
 
 - [Figtree](https://github.com/erikdkennedy/figtree), de The Figtree Project Authors. [SIL Open Font License 1.1](../vendor/fonts/Figtree-OFL.txt). Versión latina variable normal de [Fontsource](https://www.npmjs.com/package/@fontsource-variable/figtree/v/6.0.0).

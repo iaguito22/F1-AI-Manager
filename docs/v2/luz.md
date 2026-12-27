@@ -41,6 +41,70 @@ Todo `MeshStandardMaterial` / `MeshPhysicalMaterial` / `Lambert` que añadas a l
   `uniforms: { ...UniformsUtils.clone(UniformsLib.fog), … }` y los cuatro `#include <fog_…>` de siempre. En el vértice hace falta `mvPosition`.
 - **Transparentes** que salgan sobre objetos cercanos: `transparent: true` y `depthWrite: false`, como siempre.
 
+## Biblioteca de materiales: `surface()`
+
+`surface('hormigon', { size: 3, color: 0xd8d4cc, macro: 0.15 })` devuelve un `MeshStandardMaterial` con color, relieve y rugosidad de
+foto. Nombres en `SURF` (`js/render/materials.js`). Las coordenadas son de mundo y en metros: no hace falta desplegar nada. En lo que
+se mueve o va instanciado con giro, `uv: true`. Las texturas se comparten: pide las que quieras.
+
+Si le cambias el `onBeforeCompile` a uno de estos, llama antes al suyo (`const base = m.onBeforeCompile`), porque ahí va su uniform
+`uSurf`, y dale tu propia `customProgramCacheKey`. Si no, sale un color plano o el sombreador de otro. Su `color` interno
+está multiplicado para compensar la foto: no lo uses para teñir otra textura.
+
+`defines` que entiende cualquier material estándar:
+
+| | |
+|---|---|
+| `SSS: '0.8'` | luz que atraviesa: hojas, hierba, telas, orejas de peluche. A contraluz brillan |
+| `SSR: '', SSR_N: Q.ssr` | reflejos de pantalla; tu código escribe `ssrWet` (0–1) antes de las luces. Con `SSR_NRM`, además, `ssrNrm` |
+| `NO_WET: ''` | sin mojado automático |
+| `PACK`, `WUV`, `MACRO` | los pone `surface()` |
+
+En los sombreadores hay `sfHash(ivec2)` y `sfNoise(vec2)`, declarados en `<common>`: lo tuyo que los use, después de esa línea.
+
+## Agua, lluvia y luz de noche para la espuma
+
+- Cuánta agua hay donde pisa un coche: `waterAt(T, sim.track, s, d)` (`js/physics/trackstate.js`). El suelo dibuja ese mismo dato.
+- Lluvia ahora: `ATM[18]`. Viento: `world.render` lo acumula en `ATM[14]` y `ATM[15]` (metros).
+- De noche, la luz de los focos en un punto: en un `ShaderMaterial`, `uniforms: { ...FLOODS }`, el texto `FLOOD_GLSL` (`js/render/floods.js`)
+  y `floodAt(p)`, que da la irradiancia; `floodRain(p, v)` es la que devuelve una gota o una nube de agua hacia la cámara `v`.
+- De día, el color del sol es `sun.lights[0].color` por su `intensity`, y el del cielo nublado ronda `ATM[0..2]`.
+- Las gotas de la lente: `post.lens` y `post.lensAir`, las lleva `js/weather.js`. Una salpicadura gorda puede subir `post.lens` un momento.
+
+**Focos nuevos**: `world.floods.push({ x, y, z, dx, dy, dz, k: 1000 })` antes de `world.bake()`. Con eso ya iluminan la lluvia, el humo y
+el aire (el halo que se ve alrededor sale de ahí). No pintes halos con `Points`: se suman a este.
+
+## Haces de sol
+
+Los calcula el posprocesado mirando las sombras: salen solos entre árboles, bajo los tejados y a la entrada de un túnel, si lo que
+tapa tiene `castShadow`. Cuánto polvo hay es `shaft` en `js/render/profiles.js`.
+
+## Público y gente
+
+`addCrowd(scene, [{ p: [x, y, z], yaw, sit, cell, color }], { seed, fans, colors })` (`js/world/crowd.js`): toda la gente que quieras en una
+llamada, de cerca con volumen y luz correctos. `yaw` es hacia dónde miran. Con `cell` eliges postura: de pie tranquilos 7, 9 (haciendo
+una foto), 11, 13 y 14; sentados 0, 2, 4 y 5; sin ella, animando. Sirve para laderas, balcones, paddock y playa.
+
+## Edificios y mobiliario en pocas mallas: `js/world/kit.js`
+
+- `new Kit(T, pos)`: cajas, cilindros, tubos y rótulos con color por vértice; `build(scene, mats)` los deja en una malla por material.
+- `new Sweep(pos)`: barre un perfil a lo largo de la pista, con coordenadas en metros.
+- `glassMaterial({ night, room, bay, lit, frame })`: muro cortina con despachos y gente detrás, sin geometría. Necesita lo que da `Sweep`.
+
+Ejemplos: `js/world/pit.js` (boxes) y `js/world/furniture.js` (pórtico, puente, comisarios, pantallas, carteles, torres de cámara).
+
+## Lo quieto se junta: `world.bake()`
+
+`main.js` lo llama con todo montado. Une por zona y material lo que no se mueve. Marca con `userData.dynamic = true` lo que se
+mueve, se oculta o cambia, y con `material.userData.live = true` los materiales a los que les cambias el color o la emisión en marcha.
+
+`world.render.onBefore.push((cámara, foco, corte) => …)`: se llama justo antes de dibujar, con la cámara ya puesta.
+
+## Pantallas gigantes
+
+Enseñan el fotograma anterior de la retransmisión con la torre de tiempos encima. Para otra pantalla, `SHOT` de `js/render/chunks.js`
+(`tShot`, `uShot`) es esa imagen, en lineal HDR.
+
 ## Datos del ambiente en tus shaders
 
 Cualquier material de three tiene ya declarado `uniform vec4 uAtm[6]` (en vértice y fragmento). En un `ShaderMaterial` propio con niebla
@@ -65,7 +129,7 @@ Un `MeshPhysicalMaterial` necesita conservar sus propios `defines`, por eso el `
 `createRender()` devuelve el objeto que está en `world.render` (y en `window.__render`):
 
 - `sunDir` (hacia el sol), `profile` (el del circuito, `js/render/profiles.js`), `Q` (nivel de calidad), `sky`, `sun`, `post`.
-- `addCar(root)`: el coche va en la capa 1 (sombra propia y desenfoque de movimiento propio). Lo que añadas al coche después
+- `addCar(root, lejano)`: el coche va en la capa 1 (sombra propia y desenfoque de movimiento propio). Lo que añadas al coche después
   de esa llamada, con `malla.layers.set(CAR_LAYER)`.
 - `post.exposure`: multiplicador para fundidos. No lo uses para compensar materiales.
 
@@ -81,13 +145,18 @@ pasa nada: su sombra va a saltos. Si es pequeño y se mueve, `castShadow = false
 
 `node tools/render/look.mjs track=gp,night views="chase;heli;1200,25,6,1270" [wx=wet] [q=low] [t=15] [out=shots/x]`: un solo navegador
 para varios circuitos y vistas, enseña los errores de shader y pide el turno de GPU como `shot.mjs`.
-Una vista fija es `s,d,h[,s de la mira,d,h,fov]`.
+Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al sol girada 20°, y `#screen.0.40.30` enfoca un mueble de `world.spots`.
+`node tools/render/prof.mjs track=gp views="chase;heli"`: en qué se va el tiempo de un fotograma, quitando piezas una a una.
 
 ## Cambios pequeños en ficheros de otros
 
 - `js/scenery.js` (naturaleza): fuera la cúpula de cielo y las nubes de sprites; el cielo es el de `js/render/sky.js`.
 - `js/forest.js` (naturaleza): `vColor` pasa a `vec4` por la versión de three.
 - `js/decor.js`, `buildNight` (ciudades): los paneles de los focos emiten de verdad y sus halos pintados bajan de opacidad.
+- `js/decor.js`, `buildNight` (ciudades): cada foco se apunta en `world.floods` y desaparece la nube de halos. **Al llevarlo a `js/city/night.js`, conservad
+  las dos cosas**: sin `world.floods` la lluvia de noche no brilla y el aire no se ilumina.
+- `js/coast.js` (ciudades): la roca llama al `onBeforeCompile` del terreno y no se multiplica por su tinte (salía morada).
+- `js/scenery.js` (naturaleza): las torres de televisión las hace `buildCameraTowers` de `js/world/furniture.js`.
 - `tools/build-exe.mjs`: copia también `assets`. `tools/carview.html`: usa el three del repo.
 - Quitado `vendor/three/examples/jsm/objects/Sky.js`: ya no lo usa nadie.
 
