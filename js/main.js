@@ -1,4 +1,5 @@
 // Arranque: pista, mundo 3D, coches, simulación, director de cámaras, HUD y flujo del fin de semana.
+import { createRenderer, createRender } from './render/index.js';   // (el primero: parchea los shaders antes de crear materiales)
 import * as THREE from 'three';
 import { buildTrack, HALF_W, CIRCUITS } from './track.js';
 import { Sim, DT } from './sim.js';
@@ -40,14 +41,10 @@ async function main(choice) {
   const quality = choice.quality, trackId = choice.track;
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('ngp-brains')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
   const canvas = document.getElementById('view');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 0.85 : 1.25));
+  const RR = createRenderer(canvas, quality), renderer = RR.renderer;
   // (el tamaño sale del propio lienzo: en vertical solo ocupa la parte de arriba, ver body.portrait)
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = CIRCUITS[trackId].night ? 1.05 : CIRCUITS[trackId].sunset ? 0.95 : CIRCUITS[trackId].autumn ? 0.9 : CIRCUITS[trackId].coast ? 0.7 : 0.82;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  TX.setAnisotropy(Math.min(RR.Q.aniso, renderer.capabilities.getMaxAnisotropy()));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight), 0.08, 14000);
 
@@ -55,10 +52,8 @@ async function main(choice) {
   const T = buildTrack(trackId);
   msg('Levantando gradas, boxes y escapatorias…'); await frame();
   const nature = await loadNature(trackId, quality);   // (mapas naturales: relieve y texturas; null en los demás)
-  const world = buildWorld(T, scene, renderer, quality, nature);
-  // ajuste de visibilidad (ver LOOK en textures.js): b más luz; c y d algo más de luz y de relleno en las sombras
-  { const L = TX.LOOK; if (L !== 'a') { renderer.toneMappingExposure *= L === 'b' ? 1.28 : 1.1; if (world.hemi) world.hemi.intensity *= L === 'b' ? 1.3 : 1.2; } }
-  const exposure0 = renderer.toneMappingExposure;   // (el túnel la sube y la baja: el ojo se adapta; ver coast.js)
+  const R3 = await createRender(RR, scene, camera, trackId);
+  const world = buildWorld(T, scene, renderer, quality, R3, nature);
   msg('Plantando bosques y montando el paddock…'); await frame();
   const scenery = buildScenery(T, scene, world, quality, world.sunDir);
   msg('Preparando los 22 monoplazas…'); await frame();
@@ -69,7 +64,7 @@ async function main(choice) {
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); return v; });
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root); return v; });
   const fx = buildFx(scene, T, sim, visuals, world);
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
@@ -86,8 +81,7 @@ async function main(choice) {
     });
     scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
     camera.position.set(0, 300, 0); camera.lookAt(0, 0, 0);
-    renderer.compile(scene, camera);
-    renderer.render(scene, camera);
+    R3.warm();
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
   }
@@ -258,13 +252,13 @@ async function main(choice) {
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
     nature?.update(dt, camera, focusPos);
-    if (world.exposureK) renderer.toneMappingExposure = exposure0 * world.exposureK;
+    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
     radio.update(dt, app.skipping ? 99 : app.speed);
     app.manager?.update(dt);
     ui.update(dt);
-    renderer.render(scene, camera);
+    R3.render(dt, focusPos);
   }
 
   // --- empieza
@@ -304,7 +298,7 @@ async function main(choice) {
   if (!params.get('autostart')) startSession(params.get('start') || 'FP');
   if (params.get('autostart')) { ui.closeModal(); startSession(params.get('autostart')); }
   requestAnimationFrame(loop);
-  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__fx = fx;
+  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx;
 }
 
 // --- pantalla de inicio: sale al momento, sin construir nada (el circuito elegido se carga al empezar)
@@ -334,7 +328,7 @@ async function startScreen() {
     iFP: [[60, '1 h'], [30, '30 min'], [15, '15 min']],
     iWx: [['random', 'Aleatorio'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['wet', 'Lluvia']],
     iMode: [['watch', 'Espectador'], ['mgr', 'Mánager'], ['mp', 'Multijugador']],
-    iQ: [['high', 'Alta'], ['low', 'Baja']],
+    iQ: [['ultra', 'Ultra'], ['high', 'Alta'], ['medium', 'Media'], ['low', 'Baja']],
   };
   const rejoin = pendingRejoin();
   const HINT = {
