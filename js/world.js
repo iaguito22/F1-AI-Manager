@@ -6,6 +6,7 @@ import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
 import { surface, surf, SURF } from './render/materials.js';
+import { bakeStatic } from './render/static.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
@@ -57,6 +58,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   world.scene = scene; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
+  const first = scene.children.length;
   const STEP = 2;
   const M = Math.floor(T.L / STEP);
   const P = [0, 0, 0];
@@ -660,7 +662,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const b = new THREE.Mesh(bodyG, suit); b.castShadow = true; m.add(b); m.add(new THREE.Mesh(headG, hel));
         m.userData.base = [x, z]; grp.add(m); men.push(m);
       }
-      grp.visible = false; scene.add(grp);
+      grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
       world.crews.push({ grp, men, s: T.pit.boxes[k].s });
     });
   }
@@ -683,7 +685,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const ban = new THREE.Mesh(new THREE.PlaneGeometry(2 * HW + 4, 1.5), new THREE.MeshBasicMaterial({ map: bt }));
     ban.position.set(...pos(s - 0.5, 0, 9.3)); ban.rotation.y = yaw + Math.PI; scene.add(ban);
     // 5 columnas de luces mirando a la parrilla
-    const lampOff = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0x000000, roughness: 0.3 });
+    const lampOff = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0x000000, roughness: 0.3 }); lampOff.userData.live = true;
     for (let k = 0; k < 5; k++) {
       const pod = new THREE.Group();
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.4), dark); pod.add(back);
@@ -987,6 +989,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
     }
   };
+  // (las decoraciones de otros módulos no entran: cada una puede llamar a bakeStatic con lo suyo)
+  const own = scene.children.slice(first); world.bake = () => bakeStatic(scene, own);
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }

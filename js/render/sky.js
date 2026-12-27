@@ -39,6 +39,7 @@ void main() {
   if ( uCloud < 0.999 ) c = sky( uA, uPA, d );
   if ( uCloud < 0.999 && uEnv < 0.5 && uNight < 0.5 ) c += uSunC * smoothstep( 0.99994, 0.99998, cs ) * ( 1.0 - uCloud );
   if ( uCloud > 0.001 ) c = mix( c, sky( uB, uPB, d ) * uTB, smoothstep( 0.0, 1.0, uCloud ) );
+  if ( uEnv < 0.5 && uNight < 0.5 ) c *= 1.32;   // el fondo, un punto más claro que la luz que da: como lo ve una cámara de televisión
   float a = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) ); vec3 fogC = mix( uAtm[1].rgb, uAtm[0].rgb, a * a * a );
   float hz = clamp( ( uAtm[0].w / max( 1e-6, uAtm[2].w ) ) / max( d.y, 0.012 ) + 9000.0 * uAtm[1].w * exp( - d.y * 14.0 ), 0.0, 12.0 );   // bruma acumulada mirando al horizonte
   c = mix( fogC, c, exp( - hz ) );
@@ -74,6 +75,7 @@ export async function createSky(id, renderer, scene, Q) {
   if (P.fog) { fogA[0].fromArray(P.fog[0]); fogA[1].fromArray(P.fog[1]); }
   const fogB = P.night ? v3([0.06, 0.055, 0.052]) : v3(B.info.horSide, rainK * 1.15).multiply(tint);
   const S = { profile: P, dome, sunDir, sunE, cloud: -1, envCloud: -9, envT: 0, fogA, fogB };
+  if (!P.night) { for (const f of fogA) f.multiplyScalar(1.32); fogB.multiplyScalar(1.32); }
   const f0 = new THREE.Vector3(), f1 = new THREE.Vector3();
   S.buildEnv = () => {
     const c = S.cloud, E = (lum(sunE) * sunDir.y * (1 - c) + lum(skyE) * (1 - c) + lum(v3(B.info.skyE, rainK)) * c), g = P.ground;
