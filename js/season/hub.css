@@ -89,7 +89,7 @@
 .sPage .mates b { font: 700 18px/1 var(--title); color: var(--ink); min-width: 38px; }
 .sPage .rv { font-style: normal; color: #ffb454; }
 .sPage .newsList li { font-size: 13px; line-height: 1.35; color: var(--soft-ink); padding: 4px 0 4px 10px; border-left: 2px solid var(--line); margin-bottom: 4px; }
-.sPage .sFoot { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; background: #0d1624f5; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px; }
+.sPage .sFoot { grid-column: 1 / -1; position: sticky; bottom: calc(-1 * clamp(10px,2.6vh,40px)); z-index: 2; display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; background: #0d1624f5; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 14px; }
 .sPage .sFoot .fmt { margin-right: auto; }
 .sPage .sFoot small { margin: 0 0 6px; }
 .sPage .sFoot.end { justify-content: flex-end; }
@@ -227,3 +227,6 @@
   .sPage .cal span { font-size: 14px; }
   .sPage .sFoot { padding: 6px 10px; bottom: -10px; }
 }
+.sPage .recap { margin-bottom: 12px; } .sPage .recap .hint { margin: 0 0 10px; } .sPage .recap .cal span { display: block; font-size: 12px; } .sPage .recap .cal li.pod { border-color: var(--acc); }
+@media (max-width: 840px), (orientation: portrait) { .sPage .recap .cal { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.sPage .market td small { color: var(--muted); font-size: 11px; font-weight: 700; }

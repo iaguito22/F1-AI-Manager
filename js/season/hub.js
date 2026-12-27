@@ -160,6 +160,16 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
     showCar?.(S.team);
   }
 
+  // lo vivido: cada gran premio con lo que hicieron los dos coches
+  function recap() {
+    const H = S.history.filter((h) => h.y === S.year); if (!H.length) return '';
+    const all = H.flatMap((h) => h.my.map(([c, p]) => ({ c, p, h }))).filter((x) => x.p);
+    const wins = all.filter((x) => x.p === 1).length, pods = all.filter((x) => x.p <= 3).length, top = all.sort((a, b) => a.p - b.p)[0];
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const resumen = [n(wins, 'victoria', 'victorias'), n(pods, 'podio', 'podios'), top ? `mejor: ${top.c} P${top.p} en ${CIRCUITS[top.h.track].name}` : 'sin terminar ninguna', n(H.reduce((a, h) => a + h.pts, 0), 'punto', 'puntos')].join(' · ');
+    return `<section class="sCard recap"><h3>Tu temporada</h3><p class="hint">${resumen}</p><ol class="cal">${H.map((h) => `<li class="done ${h.my.some(([, p]) => p && p <= 3) ? 'pod' : ''}"><small>GP ${h.r + 1} · ${h.pts} ${h.pts === 1 ? 'punto' : 'puntos'}</small><b>${CIRCUITS[h.track].name}</b>${h.my.map(([c, p]) => `<span>${c} ${p ? 'P' + p : 'DNF'}</span>`).join('')}</li>`).join('')}</ol></section>`;
+  }
+
   // ------------------------------------------------------------ fin de temporada / cese
   function ending() {
     const V = G.seasonVerdict(S), myCodes = G.mine(S);
@@ -167,14 +177,15 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
       paint(`<div class="sPage">${head('Te han cesado', S.news[0]?.text || '')}<div class="endWrap"><p>${team(S.team).name} busca a alguien nuevo para su muro. Puedes empezar otra temporada con el equipo que quieras.</p><button class="btn go" data-hub="fresh">Nueva temporada</button></div></div>`);
       return;
     }
-    const market = Object.keys(S.drivers).filter((c) => S.drivers[c].team !== S.team).sort((a, b) => G.overall(S.drivers[b]) - G.overall(S.drivers[a]))
+    // primero quienes pueden venir; después, los que se miran desde lejos, con el motivo
+    const market = Object.keys(S.drivers).filter((c) => S.drivers[c].team !== S.team).sort((a, b) => G.canSign(S, b) - G.canSign(S, a) || G.overall(S.drivers[b]) - G.overall(S.drivers[a]))
       .slice(0, 12).map((c) => {
         const d = S.drivers[c], can = G.canSign(S, c);
         return `<tr class="${can ? '' : 'off'}"><td>${badge(d.team)}<b>${c}</b> ${drv(c).last}</td><td class="num">${Math.round(G.overall(d) * 100)}</td><td class="num">${money(G.fee(d))}</td>
-          <td>${myCodes.map((m) => `<button data-hub="sign" data-in="${c}" data-out="${m}" ${can ? '' : 'disabled'}>por ${m}</button>`).join('')}</td></tr>`;
+          <td>${can ? myCodes.map((m) => `<button data-hub="sign" data-in="${c}" data-out="${m}">por ${m}</button>`).join('') : `<small>${G.fee(d) > S.money ? 'no hay caja' : 'no quiere venir'}</small>`}</td></tr>`;
       }).join('');
     paint(`<div class="sPage">${head(`Fin de la temporada ${S.year}`, `Campeón: ${V.champion} · Constructores: ${team(V.constructor).name}`)}
-      <div class="endGrid"><section class="sCard verdict ${V.ok ? 'ok' : 'no'}"><h2>${ordinal(V.pos)} de constructores</h2><p>${V.ok ? `Objetivo cumplido (${ordinal(V.goal)} o mejor). La directiva está contenta.` : `La directiva esperaba el ${ordinal(V.goal)} puesto o mejor.`}</p><p>Premio por el campeonato: <b>+${money(V.prize)}</b></p>
+      ${recap()}<div class="endGrid"><section class="sCard verdict ${V.ok ? 'ok' : 'no'}"><h2>${ordinal(V.pos)} de constructores</h2><p>${V.ok ? `Objetivo cumplido (${ordinal(V.goal)} o mejor). La directiva está contenta.` : `La directiva esperaba el ${ordinal(V.goal)} puesto o mejor.`}</p><p>Premio por el campeonato: <b>+${money(V.prize)}</b></p>
           <div class="myEnd">${myCodes.map((c) => driverCard(c, true)).join('')}</div></section>
         <section class="sCard"><h3>Mercado de fichajes</h3><p class="hint">Fichar cuesta un traspaso. Los equipos pequeños no atraen a las estrellas.</p><table class="market"><thead><tr><th>Piloto</th><th class="num">Nivel</th><th class="num">Traspaso</th><th>Sale</th></tr></thead><tbody>${market}</tbody></table></section></div>
       <footer class="sFoot end"><button class="btn go" data-hub="nextYear">Temporada ${S.year + 1}</button></footer></div>`);
