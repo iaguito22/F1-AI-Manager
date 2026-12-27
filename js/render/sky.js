@@ -42,6 +42,7 @@ void main() {
   float a = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) ); vec3 fogC = mix( uAtm[1].rgb, uAtm[0].rgb, a * a * a );
   float hz = clamp( ( uAtm[0].w / max( 1e-6, uAtm[2].w ) ) / max( d.y, 0.012 ) + 9000.0 * uAtm[1].w * exp( - d.y * 14.0 ), 0.0, 12.0 );   // bruma acumulada mirando al horizonte
   c = mix( fogC, c, exp( - hz ) );
+  if ( uEnv > 0.5 ) c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 0.72 );   // (la sombra pura del cielo sale demasiado azul en pantalla)
   if ( uEnv > 0.5 ) c = mix( c, uGround, smoothstep( 0.0, -0.06, d.y ) );
   gl_FragColor = vec4( c, 1.0 );
 }`;

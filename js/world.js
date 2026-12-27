@@ -8,6 +8,7 @@ import { coastTerrain } from './coast.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
+import { buildStand, standMaterials } from './world/stands.js';
 
 const HW = HALF_W;
 
@@ -700,46 +701,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
 
   // ---------- gradas
   const stands = [];
-  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => {
-    const B = (s) => world.barrier(s, side) + 6;
-    const seatMat = new THREE.MeshStandardMaterial({ map: TX.crowd(seed), roughness: 0.9 });
-    seatMat.map.repeat.set(len / 40, 1);
-    const depth = rows * 0.85, H = rows * 0.5;
-    const d0 = (s) => side * B(s), d1 = (s) => side * (B(s) + depth);
-    const baseY = 1.5;
-    // asientos inclinados
-    const r = new Ribbon(); const rs = [];
-    const n = Math.ceil(len / 4);
-    for (let k = 0; k <= n; k++) {
-      const s = s0 + (len * k) / n;
-      const a = pos(s, d0(s), baseY), b = pos(s, d1(s), baseY + H);
-      rs.push(side > 0 ? [[...a, (s - s0) / len * (len / 40), 0], [...b, (s - s0) / len * (len / 40), 1]] : [[...b, (s - s0) / len * (len / 40), 1], [...a, (s - s0) / len * (len / 40), 0]]);
-    }
-    r.strip(rs); const sm = new THREE.Mesh(r.geo(), seatMat); sm.receiveShadow = true; scene.add(sm);
-    const struct = new THREE.MeshStandardMaterial({ color: 0xcfd3d8, roughness: 0.7 });
-    along(s0, len, d0, d0, (s, e) => (e ? baseY : -0.5), struct, 1, 10);
-    along(s0, len, d1, d1, (s, e) => (e ? -0.5 : baseY + H + 0.6), standBack(seed), 1, 24);
-    // laterales: tapan el hueco bajo los asientos (de lado se veía a través de la grada) con un pretil por encima
-    {
-      const cap = new Ribbon(), sideM = new THREE.MeshStandardMaterial({ color: 0xc4c9cf, roughness: 0.75, side: THREE.DoubleSide });
-      for (const s of [s0, s0 + len]) {
-        const a0 = d0(s), a1 = d1(s);
-        cap.quad(pos(s, a0, -0.5), pos(s, a1, -0.5), pos(s, a1, baseY + H + 0.6), pos(s, a0, baseY + 1.1));
-      }
-      const cm = new THREE.Mesh(cap.geo(), sideM); cm.castShadow = cm.receiveShadow = true; scene.add(cm);
-    }
-    if (roof) {
-      const rr = new THREE.MeshStandardMaterial({ map: TX.roofTex(), roughness: 0.6, side: THREE.DoubleSide });
-      along(s0, len, (s) => side * (B(s) - 2), (s) => side * (B(s) + depth + 0.5), (s, e) => (baseY + H + 5.5) - (e ? 0 : 1.2) * (side > 0 ? 1 : -1) * 0 + (e ? 0.8 : -0.4), rr, 8, 8);
-      const cg = new THREE.CylinderGeometry(0.18, 0.18, 1, 8); cg.translate(0, 0.5, 0);
-      const cols = []; for (let s = s0; s <= s0 + len; s += 12) cols.push(s);
-      const inst = new THREE.InstancedMesh(cg, struct, cols.length);
-      const m4 = new THREE.Matrix4();
-      cols.forEach((s, k) => { const p = pos(s, side * (B(s) + depth + 0.3), -0.5); m4.compose(new THREE.Vector3(...p), new THREE.Quaternion(), new THREE.Vector3(1, baseY + H + 6.5, 1)); inst.setMatrixAt(k, m4); });
-      inst.castShadow = true; scene.add(inst);
-    }
-    stands.push({ s0, len, side, depth, h: 1.5 + H + (roof ? 6.5 : 1) });
-  };
+  const standM = standMaterials(T.id, night);
+  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => stands.push(buildStand({ T, scene, pos, barrier: (s) => world.barrier(s, side), mats: standM, quality }, { s0, len, side, rows, roof, seed }));
   grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
   const cT = (i) => T.corners[i % T.corners.length];
   grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
@@ -1030,31 +993,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
 
 // trasera de una grada (24 m por repetición): pilares de acero, paneles de hormigón, escaleras de evacuación y una lona
 // de patrocinador arriba (antes era una pared lisa de 500 m que desde lejos parecía un muro blanco)
-const standBackCache = new Map();
-function standBack(seed) {
-  if (standBackCache.has(seed % 4)) return standBackCache.get(seed % 4);
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = '#b9bdc2'; g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 64) { g.fillStyle = y % 128 ? '#c3c7cc' : '#aeb3b9'; g.fillRect(0, y + 2, 512, 60); }      // paneles
-  g.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 512, 2);
-  // franja de ventilación (rejilla) a media altura
-  g.fillStyle = '#4a4f55'; g.fillRect(0, 300, 512, 40); g.fillStyle = '#6a7077'; for (let x = 0; x < 512; x += 8) g.fillRect(x, 300, 3, 40);
-  // pilares
-  for (const x of [0, 256]) { g.fillStyle = '#6d737a'; g.fillRect(x, 0, 26, 512); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 3, 0, 4, 512); }
-  // escalera en zigzag entre pilares
-  g.strokeStyle = '#3d4248'; g.lineWidth = 5;
-  g.beginPath(); for (let k = 0; k < 6; k++) { const y0 = 470 - k * 72; g.moveTo(60, y0); g.lineTo(200, y0 - 60); } g.stroke();
-  g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 6; k++) { const y0 = 455 - k * 72; g.moveTo(60, y0); g.lineTo(200, y0 - 60); } g.stroke();
-  // lona de patrocinador arriba
-  const [name, bg, fg] = [['NEURAL', '#0B1B3A', '#5CE1E6'], ['APEX OIL', '#D40000', '#FFFFFF'], ['GRIDLINE', '#111111', '#FFD400'], ['ORBITAL', '#0D47A1', '#FFFFFF']][seed % 4];
-  g.fillStyle = bg; g.fillRect(0, 18, 512, 92); g.fillStyle = fg; g.font = 'bold 64px sans-serif'; g.textAlign = 'center';
-  // (al revés en el lienzo: la trasera se ve desde fuera, por la otra cara del muro, que está hecho para leerse desde la pista)
-  g.save(); g.scale(-1, 1); g.fillText(name, -256, 88); g.restore();
-  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, 108, 512, 4);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide });
-  standBackCache.set(seed % 4, m); return m;
-}
 
 function checkTex() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d');

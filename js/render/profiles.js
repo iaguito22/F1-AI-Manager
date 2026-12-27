@@ -7,7 +7,7 @@
 //  ground   color medio del suelo: es lo que rebota desde abajo
 //  grade    ev, contraste, saturación, temperatura (+ cálido), tinte de sombras y de luces, bloom, viñeta
 export const PROFILES = {
-  gp: { sky: 'cumulos', k: 0.85, az: 215, el: 47.9, sun: 1.0, soft: 1.1, clouds: 0.4, haze: [2.2e-5, 260, 3.2e-5], ground: [0.145, 0.15, 0.11],
+  gp: { sky: 'cumulos', k: 0.85, az: 215, el: 47.9, sun: 1.0, soft: 1.1, clouds: 0.4, haze: [2.2e-5, 260, 3.2e-5], ground: [0.14, 0.14, 0.12],
     grade: { ev: 0.5, contrast: 1.06, sat: 1.1, temp: 0.02, shadows: [0.99, 1.0, 1.03], lights: [1.02, 1.0, 0.98], bloom: 0.05, vig: 0.16 } },
   urban: { sky: 'altocumulos', k: 1.3, az: 215, el: 38, sun: 1.15, soft: 1.1, clouds: 0.35, haze: [5e-5, 160, 4.0e-5], ground: [0.2, 0.19, 0.18],
     grade: { ev: 0.5, contrast: 1.06, sat: 1.08, temp: 0.03, shadows: [0.97, 1.0, 1.05], lights: [1.03, 1.0, 0.96], bloom: 0.05, vig: 0.16 } },

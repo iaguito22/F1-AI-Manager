@@ -103,6 +103,10 @@ float sunShadow( vec3 vp ) {
   getDirectionalLightInfo( directionalLight, directLight );
   if ( receiveShadow ) directLight.color *= sunShadow( geometryPosition );
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #ifdef SSS   // hojas, hierba, telas: el sol las atraviesa y a contraluz brillan (defines: { SSS: '0.8' })
+  { float sB = saturate( - dot( geometryNormal, directLight.direction ) ), sV = pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 5.0 );
+    reflectedLight.directDiffuse += directLight.color * pow( diffuseColor.rgb, vec3( 0.75 ) ) * ( sB * 0.55 + sV * 0.5 ) * float( SSS ) * RECIPROCAL_PI; }
+  #endif
 #else
 ` + src.slice(a, b) + '#endif\n' + src.slice(b);
 }
@@ -120,6 +124,7 @@ if ( uAtm[4].x > 0.0 ) {
 
 // ---------------------------------------------------------------- materiales de la biblioteca (materials.js)
 //   PACK      la textura de normales lleva la rugosidad en el azul       WUV m  coordenadas de mundo: la textura mide m metros,
+//   SSS k     luz a través (hojas, telas)
 //   MACRO k   manchas grandes y segunda escala: rompe la repetición             proyectada por el eje que más mira la cara
 C.uv_pars_fragment += `
 #ifdef WUV
