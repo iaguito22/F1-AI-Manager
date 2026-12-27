@@ -1,23 +1,66 @@
-<!doctype html><meta charset="utf-8"><title>Coche</title>
-<style>html,body{margin:0;background:#8a8f96;overflow:hidden}</style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
-<script type="module">
-// Visor del monoplaza aislado para revisar el modelo: ?v=x,y,z&t=x,y,z (cámara y objetivo, en metros del coche)
-import * as THREE from 'three';
-import { buildCar, CAM_MOUNTS } from '../js/carModel.js';
-import { TEAMS, DRIVERS } from '../js/teams.js';
-const q = new URLSearchParams(location.search);
-const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
-const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9fb4c8);
-sc.add(new THREE.HemisphereLight(0xdfe8f5, 0x55504a, 1.2));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(4, 8, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); sc.add(sun);
-const gr = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x3a3c40, roughness: 0.9 })); gr.rotation.x = -Math.PI / 2; gr.receiveShadow = true; sc.add(gr);
-const d = DRIVERS[+(q.get('d') || 0)], car = buildCar(TEAMS.find((t) => t.id === d.team), d); sc.add(car.root);
-if (q.get('lo')) { car.hi.visible = false; car.lo.visible = true; }
-for (const w of car.wheels) if (w.front) w.steer.rotation.y = +(q.get('steer') || 0);
-const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 40), innerWidth / innerHeight, 0.02, 200);
-const m = q.get('mount');
-if (m) { const M = CAM_MOUNTS[m]; cam.position.set(...M.pos); cam.lookAt(new THREE.Vector3(...M.look)); cam.fov = +(q.get('fov') || 60); cam.updateProjectionMatrix(); }
-else { cam.position.set(...(q.get('v') || '4,2,4').split(',').map(Number)); cam.lookAt(new THREE.Vector3(...(q.get('t') || '0,0.4,0').split(',').map(Number))); }
-r.render(sc, cam); document.title = 'ok';
-</script>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio de monoplazas</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--txt:#f5f7fb;--team:#fc4;--accent:#bcf643;--line:#ffffff2b}
+body{margin:0;overflow:hidden;background:#262b34;color:var(--txt);font:500 14px/1.3 "Segoe UI",Arial,sans-serif}
+canvas{display:block;touch-action:none}
+header,footer,aside{position:fixed;left:0;right:0;pointer-events:none}
+header{padding:18px 24px;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(#080b12b3,transparent)}
+button,select{background:#121721dc;padding:8px 13px;border:1px solid var(--line);font:inherit;color:inherit;cursor:pointer;border-radius:4px;pointer-events:auto}
+button:hover,select:hover{border-color:white}
+button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+h1{font-size:clamp(18px,1.8vw,34px);line-height:1;font-style:italic;letter-spacing:-.04em;margin:4px 0 0;font-weight:850}
+header small{font-size:10px;font-weight:700;letter-spacing:.23em;text-transform:uppercase}
+#driver{font-variant-numeric:tabular-nums;font-weight:700}
+aside{top:90px;left:auto;right:24px;width:232px;background:#0c1018ed;border:1px solid var(--line);border-radius:8px;padding:14px;max-height:calc(100vh - 220px);overflow:auto;pointer-events:auto}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0}
+label+label{border-top:1px solid #ffffff0f}
+select{max-width:135px}
+input{width:98px;accent-color:var(--accent);cursor:pointer}
+input[type=checkbox]{width:auto;margin:5px}
+footer{bottom:0;padding:24px;display:grid;gap:12px;background:linear-gradient(transparent,#070a10dd)}
+#teams{display:grid;grid-template-columns:repeat(11,1fr);gap:5px}
+#teams button{position:relative;text-align:left;padding:13px 10px 8px;overflow:hidden;white-space:nowrap;letter-spacing:.04em;font-size:clamp(9px,.8vw,13px);font-weight:750}
+#teams button:before{content:'';position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(110deg,var(--a) 63%,var(--b) 63% 84%,var(--c) 84%)}
+#teams button[aria-pressed=true]{border-color:white;background:#f4f6fb;color:#0d1219}
+#strut{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#d4d7de;text-shadow:0 1px 3px #000}
+#stats{font:12px/1.3 Consolas,monospace}
+body.clean header,body.clean footer,body.clean aside,[hidden]{display:none}
+@media(max-width:1050px){header{flex-wrap:wrap;padding:12px 14px}nav button{font-size:12px;padding:6px 8px}#teams{grid-template-columns:repeat(6,1fr)}aside{top:120px;right:12px}footer{padding:12px}#teams button{padding:10px 6px 5px}}
+@media(max-width:650px){header{gap:6px}#strut span:first-child{display:none}nav button{font-size:11px;padding:5px 6px}#teams{grid-template-columns:repeat(4,1fr)}aside{top:144px;max-height:calc(100vh - 300px)}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+<div><small>Estudio de monoplazas</small><h1 id="name"></h1></div>
+<nav id="views" aria-label="Ángulo de cámara"></nav>
+<nav><button id="driver" title="Cambiar al otro piloto del equipo"></button><button id="options" aria-expanded="false" aria-controls="adjust">Ajustes</button></nav>
+</header>
+<aside id="adjust" hidden>
+<label>Iluminación<select id="light"><option value="day">Plató</option><option value="dark">Grafito</option><option value="flat">Neutra</option></select></label>
+<label>Detalle<select id="lod"><option value="0">Cerca</option><option value="1">Medio</option><option value="2">Lejos</option></select></label>
+<label>Compuesto<select id="compound"><option value="S">Blando</option><option value="M">Medio</option><option value="H">Duro</option><option value="I">Intermedio</option><option value="W">Lluvia</option></select></label>
+<label>Dirección<input id="steer" type="range" min="-0.6" max="0.6" step="0.01" value="0"></label>
+<label>Velocidad<input id="speed" type="range" min="0" max="350" value="0"></label>
+<label>Frenada<input id="brake" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label>Desgaste<input id="wear" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label>Suciedad<input id="dirt" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label>Daños<input id="damage" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label>DRS abierto<input id="drs" type="checkbox"></label>
+<label>Girar cámara<input id="rotate" type="checkbox"></label>
+</aside>
+<footer>
+<div id="strut"><span>Arrastra para girar · Rueda para acercar · Botón derecho para desplazar · H oculta los controles</span><span id="stats"></span></div>
+<div id="teams" role="group" aria-label="Equipo"></div>
+</footer>
+<script type="module" src="./carview.js"></script>
+</body></html>
