@@ -123,7 +123,8 @@ export class Pit {
       }
       // parada adelantada más de 3 vueltas a lo previsto (y no por el tiempo): se rehace el plan desde aquí
       const was = car.strategy.stints[car.stint - 1];
-      if (!car.wxC && was && car.lap + 3 < was.to && this.raceLaps - car.lap > 2) this.replan(car);
+      // (en carreras largas, también si se adelanta dos: la última goma ya no llegaría y pararía otra vez)
+      if (!car.wxC && was && car.lap + (this.raceLaps > 16 ? 2 : 3) < was.to && this.raceLaps - car.lap > 2) this.replan(car);
       let next = car.strategy.stints[car.stint] || { c: car.tyre.c === 'H' ? 'M' : 'H' };
       if (car.wxC) {
         // cambio por el tiempo: el resto de la carrera con ese neumático (a lisos: el que aguante hasta el final)

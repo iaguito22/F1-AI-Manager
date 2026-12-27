@@ -53,7 +53,7 @@ export const idealTyre = (w) => (w < CROSS ? null : w < 0.78 ? 'I' : 'W');
 // agarra más pero se gasta mucho más), k = límite que se pone, wear = desgaste, sd = variación de una curva a otra (errores).
 // (solo subir el límite, sin más agarre, hacía que atacar fuese más lento: se pasaba en las frenadas) Motor: pw = potencia; ers = batería por vuelta (− gasta, + recarga). Pelea: ganas de atacar y de defender.
 export const MGR = {
-  pace: { push: { g: 1.018, k: 1, wear: 2.75, sd: 1.45 }, normal: { g: 1, k: 1, wear: 1, sd: 1 }, save: { g: 0.985, k: 0.985, wear: 0.5, sd: 0.75 } },
+  pace: { push: { g: 1.018, k: 1, wear: 1.25, sd: 1.45 }, normal: { g: 1, k: 1, wear: 1, sd: 1 }, save: { g: 0.99, k: 0.99, wear: 0.6, sd: 0.75 } },
   ers: { boost: { pw: 1.06, ers: -0.5 }, normal: { pw: 1, ers: 0.04 }, charge: { pw: 0.955, ers: 0.4 } },
   fight: { calm: { will: -0.35, dive: 0.4, def: false }, normal: { will: 0, dive: 1, def: true }, hard: { will: 0.3, dive: 1.6, def: true } },
   WEAR_K: 1,      // desgaste medio por vuelta en carrera = compuesto.wear × WEAR_K / vueltas (tools/wearlap.mjs)

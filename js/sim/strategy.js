@@ -1,7 +1,7 @@
 // Estrategia y decisiones de parada.
 import { COMPOUNDS } from '../teams.js';
 import { gauss, degSlope } from '../brain.js';
-import { PIT, WARM, stintTable, slickFor } from './goma.js';
+import { PIT, WARM, stintTable, slickFor, siteWear, wearPerLap, lapLoss } from './goma.js';
 
 export class Strategy {
   // lo que cuesta una tanda con cada compuesto: lo que sabe el equipo, algo corregido por la caída que ha medido el piloto
@@ -110,6 +110,14 @@ export class Strategy {
     sts[sts.length - 1].to = this.raceLaps;
   }
 
+  // segundos que se ganan de aquí a meta con goma nueva (sin contar la parada)
+  freshGain(car, left) {
+    const T = this.T, N = this.raceLaps, c = car.tyre.c, wat = this.wx.line, n = slickFor(T, left, N), a = COMPOUNDS[c].wet ? c : n;
+    const rc = wearPerLap(c, N, siteWear(T, c), wat), ra = wearPerLap(a, N, siteWear(T, a), wat); let g = 0;
+    for (let k = 0; k < left; k++) g += lapLoss(T, c, Math.min(1.2, car.tyre.wear + rc * (k + 0.5)), wat) - lapLoss(T, a, ra * (k + 0.5), wat);
+    return g - WARM[a];
+  }
+
   // ¿parar esta vuelta? plan + desgaste real + reacción al rival + VSC barato
 
   pitDecision(car) {
@@ -122,7 +130,7 @@ export class Strategy {
     if (this.mgrHand(car)) return this.mgrPit(car);
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
-    if (car.tyre.wear > 0.8 && lapsLeft > 2) want = true;
+    if (car.tyre.wear > 0.72 && lapsLeft > 1 && this.freshGain(car, lapsLeft) > PIT) want = true;
     if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
     // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)
