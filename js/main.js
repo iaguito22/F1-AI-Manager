@@ -11,6 +11,7 @@ import { Director } from './director.js';
 import { UI, NEXT } from './ui.js';
 import * as TX from './textures.js';
 import { EngineAudio } from './audio.js';
+import { presence } from './focus.js';
 import { Radio } from './radio.js';
 import { Manager } from './manager.js';
 import { SafetyCar } from './safetycar.js';
@@ -254,8 +255,10 @@ async function main(choice) {
 
   // --- bucle
   const fit = () => { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
-  window.addEventListener('resize', fit); window.addEventListener('portrait', fit);
+  let resized = false;
+  for (const type of ['resize', 'portrait']) window.addEventListener(type, () => { fit(); resized = true; });
   let last = performance.now(), acc = 0, skipFrame = 0;
+  presence.onChange(away => { if (!away && !app.mp) last = performance.now(); });
   const focusPos = new THREE.Vector3();
   let lastFrame = performance.now(), lastCut = null;
   function loop(now) {
@@ -264,7 +267,11 @@ async function main(choice) {
     try { tick(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+    // en solitario, sin foco no avanza nada (ni reloj, ni repetición, ni avisos); app.speed no cambia, así que una pausa
+    // manual sigue siéndolo al volver. Cambiar el tamaño borra el lienzo: solo entonces se redibuja
+    if (presence.away && !app.mp) { if (resized) R3.render(1 / 60, focusPos); resized = false; return; }
+    resized = false;
     if (app.mp) {
       // multijugador: el ritmo lo marca el anfitrión (ver net.js)
       acc = app.mp.drive(dt);
