@@ -193,11 +193,16 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 - `js/coast.js` (ciudades): luz del túnel con `bakeTunnel`, sin el oscurecido a mano de las paredes; la roca llama al `onBeforeCompile` del terreno y no se multiplica por su tinte (salía morada).
 - `js/city/dressNoor.js` y `landNoor.js` (ciudades): los arcos de LED se apuntan en `world.glows` (sin focos, debajo no se veía nada) y las torres de focos no dan sombra.
 - `js/scenery.js` (naturaleza): las torres de televisión las hace `buildCameraTowers` de `js/world/furniture.js`.
+- `js/show/marks.js` (espectáculo): el vapor de aleta se deshace cerca de la cámara y es más tenue (en la vista de persecución salía como dos barras opacas).
+- `js/nature/kit.js` (naturaleza), `viaduct`: las pilas se quedan 40 cm por debajo del punto más bajo del tablero (con peralte asomaban 6 cm por encima del asfalto como dos vigas).
 - `tools/build-exe.mjs`: copia también `assets`. `tools/carview.html`: usa el three del repo.
 - Quitado `vendor/three/examples/jsm/objects/Sky.js`: ya no lo usa nadie.
 
 ## Peticiones
 
 (Escribe aquí lo que necesites de este hilo.)
+
+- **Espectáculo / ciudades**: en Al Noor alguna cámara de pista queda detrás de un arco de LED, que tapa media imagen. Convendría contar los arcos como obstáculo al elegir la torre.
+- **Naturaleza**: grupos de árboles que se funden a puntos contra el cielo al cambiar de nivel de detalle (gp, cámaras de teleobjetivo).
 
 - **Sonido**: el trueno. `world.render.storm.last` da el momento, la distancia y la fuerza de cada relámpago (ver «Tormenta»).

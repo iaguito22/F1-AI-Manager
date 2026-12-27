@@ -237,13 +237,15 @@ C.lights_fragment_maps = C.lights_fragment_maps.replace('radiance += iblRadiance
   if ( tn.k > 0.0 ) iblRadiance = mix( iblRadiance, tnRad( tn, ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz, material.roughness ), tn.k );
   #endif
   #ifdef SSR
-  if ( ssrWet > 0.01 ) {
+  vec4 sC = vec4( 0.0 ); if ( ssrWet > 0.01 ) {
     #ifdef SSR_NRM
     vec3 sR = reflect( normalize( vFogW ), ssrNrm );
     #else
     vec3 sR = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz;
     #endif
-    sR.y = max( sR.y, 0.015 ); vec4 sC = ssr( cameraPosition + vFogW, normalize( sR ), material.roughness ); iblRadiance = mix( iblRadiance, sC.rgb, sC.a * ssrWet ); }
+    sR.y = max( sR.y, 0.015 ); sC = ssr( cameraPosition + vFogW, normalize( sR ), material.roughness ); sC.rgb *= sC.a; }
+  { vec2 qf = 0.5 - mod( floor( gl_FragCoord.xy ), 2.0 ); sC += dFdx( sC ) * qf.x; sC += dFdy( sC ) * qf.y; sC = max( sC, 0.0 ); }   // media de cada bloque de 2x2 píxeles: el tramado de los rayos no se ve
+  iblRadiance = iblRadiance * ( 1.0 - min( 1.0, sC.a ) * ssrWet ) + sC.rgb * ssrWet;
   #endif
   radiance += iblRadiance;`).replace('clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );', `vec3 ccR = getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );
     #ifdef NIGHT_ON

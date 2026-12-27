@@ -104,9 +104,10 @@ const GRASS = `
 `;
 const GRAVEL = `
 { vec3 a = det( rU ), b = det( rU.yx * 0.43 + 0.6 ); rAlb = uColA * mix( vec3( 1.0 ), a, 0.9 ) * mix( vec3( 1.0 ), b, 0.35 ) * ( 0.78 + 0.24 * rN1 + 0.2 * rN2 );
-  float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.55, fade = 1.0 - smoothstep( 0.2, 0.7, fwidth( ph ) );   // surcos del rastrillo
-  float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.34 * fade * dist; rAlb *= 1.0 + 0.2 * sin( ph * 6.2831853 ) * dist * fade;
-  float lump = sfNoise( rP * 2.3 ); rG += ( vec2( sfNoise( rP * 2.3 + vec2( 0.2, 0.0 ) ), sfNoise( rP * 2.3 + vec2( 0.0, 0.2 ) ) ) - lump ) * 0.8 * rNear;
+  float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.3, fade = 1.0 - smoothstep( 0.12, 0.45, fwidth( ph ) );   // surcos del rastrillo
+  float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.2 * fade * dist; rAlb *= ( 1.0 + 0.09 * sin( ph * 6.2831853 ) * dist * fade ) * ( 0.95 + 0.1 * dist );
+  vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
+  rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear;
   rAlb = mix( rAlb, uTone, smoothstep( 1.2, 0.0, abs( rD ) - rHw - 3.0 + 1.4 * ( rN3 - 0.5 ) ) * 0.4 ); rRough = 0.93; rBump = 1.6; }
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca

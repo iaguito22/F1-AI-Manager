@@ -53,7 +53,7 @@ export function buildPit({ T, scene, world, pos, quality, night, sunset }) {
     deck: surface('losa', { color: 0x9b958b, side: DS }), shut: surface('chapa', { color: 0xa9adb0, size: 1.7, side: DS, macro: 0.05 }), roof: surface('chapa', { color: 0xb9bdc0, size: 3.4, side: DS }), accent: new THREE.MeshStandardMaterial({ color: ACC[id] || ACC.gp, roughness: 0.35, metalness: 0.2, side: DS }),
     glass: glassMaterial({ night }), rail: new THREE.MeshStandardMaterial({ color: 0x9fb4bb, transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0.2, depthWrite: false, side: DS }),
     epoxy: new THREE.MeshStandardMaterial({ color: 0x8b8f93, roughness: 0.16, side: DS }), wall: new THREE.MeshStandardMaterial({ color: 0xc9ccce, roughness: 0.55, side: DS }),
-    paint: vc({ roughness: 0.4 }), matte: vc({ roughness: 0.85 }), metal: vc({ roughness: 0.32, metalness: 0.85 }), rubber: vc({ roughness: 0.9 }), floor: vc({ roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), glow: glow(night ? 7 : 5), led: glow(night ? 3 : 1.6), sign: signM, scr: scrM,
+    paint: vc({ roughness: 0.4 }), matte: vc({ roughness: 0.85 }), metal: vc({ roughness: 0.32, metalness: 0.85 }), rubber: vc({ roughness: 0.9 }), floor: vc({ roughness: 0.5, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), glow: glow(night ? 7 : 5), led: glow(night ? 3 : 1.6), sign: signM, scr: scrM,
   };
   // ---- suelo, fachada de garajes y forjados
   W.strip('deck', bA, bLen, [-34, 0.02], [-52, 0.02]);
@@ -113,7 +113,7 @@ export function buildPit({ T, scene, world, pos, quality, night, sunset }) {
     K.box('paint', b, -25.75, 4.42, 6.4, 0.22, 0.22, dark); K.box('matte', b + 3.4, -25.75, 3.75, 0.5, 1.0, 0.24, 0x101214, { r: 0.05 }); K.box('led', b + 3.14, -25.75, 3.5, 0.03, 0.2, 0.16, 0x28ff6a); K.box('glow', b, -25.7, 4.28, 5.8, 0.04, 0.08, 0xffffff);
     // la plaza pintada: contorno, rayas de parada de los ejes y número de cables
     const m = pit.d - 3.5; for (const o of [-1.15, 1.15]) K.box('floor', b, m + o, 0.022, 7.2, 0.012, 0.09, c1); for (const o of [-3.55, 3.55]) K.box('floor', b + o, m, 0.022, 0.1, 0.012, 2.4, c1); for (const o of [-1.8, 1.8]) for (const q of [-0.95, 0.95]) { K.box('floor', b + o + 0.42, m + q, 0.022, 0.07, 0.012, 0.5, 0xf2f2ee); K.box('floor', b + o - 0.42, m + q, 0.022, 0.07, 0.012, 0.5, 0xf2f2ee); }
-    K.box('floor', b + 4.6, m, 0.021, 1.1, 0.01, 2.6, c2); for (let i = 0; i < 4; i++) for (const o of [-1.1, 1.1]) K.cyl('rubber', b - 4.4 + i * 0.02, m - 3.1 + o * 0.7 - i * 0.0, 0.2 + i * 0.36, 0.36, 0.34, 0x151517, { n: 18 });
+    for (let i = 0; i < 4; i++) K.box('floor', b + 4.18 + i * 0.27, m, 0.021, 0.11, 0.01, 2.4, c2); for (let i = 0; i < 4; i++) for (const o of [-1.1, 1.1]) K.cyl('rubber', b - 4.4 + i * 0.02, m - 3.1 + o * 0.7 - i * 0.0, 0.2 + i * 0.36, 0.36, 0.34, 0x151517, { n: 18 });
     // gente del garaje (cara a la pista)
     const face = K.yaw(b) + Math.PI / 2; for (const [u, d] of [[-6.4, -35.6], [-2.2, -37], [0.4, -35.2], [2.4, -41.5], [6.2, -36.2], [-5.6, -42.2], [5.1, -42.3], [1.1, -38.4]]) crew.push({ p: pos(b + u + r() * 0.4, d - r() * 0.4, 0.04), yaw: face + (r() - 0.5) * 2.6, sit: false, cell: [7, 11, 13, 14, 14, 13][(r() * 6) | 0], color: r() < 0.8 ? c1 : c2 });
     // ---- puesto del muro: plataforma, mesa de pantallas, taburetes y techo con el nombre
