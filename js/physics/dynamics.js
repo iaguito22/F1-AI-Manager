@@ -95,7 +95,7 @@ function substep(car, mass, mu, ax, ay, feel, pit, dt) {
   let limF = 0, limR = 0, total = 0;
   for (let j = 0; j < 4; j++) {
     const w = W[j];
-    w.limit = mu * w.load * w.grip * LOADK(w.load) * (w.surf === ROAD || w.surf === PIT ? 1 : surfaceGrip(w.surf, w.water)) * (w.puncture ? 0.3 : 1);
+    w.limit = mu * w.load * w.grip * LOADK(w.load) * (w.surf === ROAD || w.surf === PIT ? 1 : surfaceGrip(w.surf, w.water)) * (w.puncture ? 0.45 : 1);
     if (j < 2) limF += w.limit; else limR += w.limit;
     total += w.load;
   }
@@ -121,7 +121,7 @@ function substep(car, mass, mu, ax, ay, feel, pit, dt) {
     fx += xx;
     fy += yy; mz += yy * w.x - xx * w.y;
     if (w.surf === GRAVEL) drag += 2.25; else if (w.surf === GRASS) drag += 0.625;
-    if (w.puncture) drag += 1.3;
+    if (w.puncture) drag += 0.45;
     // (la rueda interior sin apenas carga puede bloquearse: ni frena ni echa humo como la apoyada)
     if (w.lock > 0) { const share = Math.min(1, 4.2 * w.load / total), l = w.lock * share; if (l > lock) lock = l; }
     if (w.slip > spin) spin = w.slip;
