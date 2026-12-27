@@ -324,8 +324,8 @@ export class Learning {
     }
     // ¿salió el adelantamiento?
     if (car.otTry && car.otTry.zone === z) {
-      // el plan "a la salida" se resuelve en la recta siguiente: se da por perdido una zona después
-      if (car.otTry.plan === 'exit' && !car.otTry.late) car.otTry.late = true;
+      // el plan "a la salida" (y el cruce) se resuelve en la recta siguiente: se da por perdido una zona después
+      if ((car.otTry.plan === 'exit' || car.otTry.plan === 'cutback') && !car.otTry.late) car.otTry.late = true;
       else { this.planResult(car, car.otTry, false); car.otTry = null; }
     } else if (car.otTry && car.otTry.late) { this.planResult(car, car.otTry, false); car.otTry = null; }
     car.zoneIn = -1;

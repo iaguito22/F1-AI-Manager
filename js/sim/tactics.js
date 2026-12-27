@@ -74,7 +74,7 @@ export class Tactics {
       // ventaja clara de agarre (sobre todo en mojado: intermedios contra lisos): en curva va mucho más rápido y lo sabe
       const adv = race ? this.tyreGrip(car, true) / Math.max(0.3, this.tyreGrip(o, true)) : 1;
       car.gripAdv = adv;
-      const willing = car.drv.agg * 0.55 + belief * 0.6 + (o.dmg > 0 ? 0.3 : 0) + (race && o.tyre.wear - car.tyre.wear) * 0.8 + Math.max(0, adv - 1) * 4 + fight.will + (car.ersPlan === 'asalto' ? 0.25 : 0);
+      const willing = car.drv.agg * 0.55 + belief * 0.6 + (o.dmg > 0 ? 0.3 : 0) + (race && o.tyre.wear - car.tyre.wear) * 0.8 + Math.max(0, adv - 1) * 4 + fight.will + (car.ersPlan === 'asalto' ? 0.25 : 0) + (race && car.stuckO === o ? Math.min(0.3, car.stuckT * 0.006) * (0.4 + car.drv.agg) : 0);   // cuanto más rato detrás, más ganas
       // en plena recta, con margen hasta la frenada y más velocidad que él: lo intenta ahí mismo aunque no se fíe de la curva
       // (las ganas dependían solo de cómo le había ido adelantando en la curva siguiente: se quedaba detrás toda la recta)
       const straightPass = race && !lap1 && !just && !queue && onStraight && toCorner > brakeDist + 180 && faster > 0.3 && gapT < 0.8;
@@ -308,12 +308,15 @@ export class Tactics {
       const st = ot.p[k];
       const learned = (st.w + prior[k] * 2) / (st.t + 2);
       const sc = learned + (this.rng() - 0.5) * 0.25 * (1.2 - car.drv.craft) + (k === 'inside' ? car.drv.agg * 0.08 : 0) + (k === 'cutback' || k === 'exit' ? car.drv.craft * 0.06 : 0);
-      if (sc > bs) { bs = sc; best = k; }
+      // lo que no le salió contra este rival en esta curva no lo repite tal cual (los listos, menos)
+      const fp = car.failP, again = fp && fp.o === tgt && fp.type === k ? (fp.z === nc.id ? 0.2 : 0.07) * (0.5 + car.drv.craft) : 0;
+      if (sc - again > bs) { bs = sc - again; best = k; }
     }
     return { type: best, z: nc.id, o: tgt };
   }
 
   planResult(car, tr, win) {
+    car.failP = win ? null : { o: tr.o, z: tr.zone, type: tr.plan };
     const ot = car.brain.ot[tr.zone]; if (!ot) return;
     ot.t++; if (win) ot.w++;
     if (!ot.p) ot.p = { inside: { t: 0, w: 0 }, outside: { t: 0, w: 0 }, cutback: { t: 0, w: 0 }, exit: { t: 0, w: 0 } };

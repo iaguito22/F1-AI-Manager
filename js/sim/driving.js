@@ -107,9 +107,9 @@ export class Driving {
     for (const { o, rel } of car.nb) {
       if (o.inPit || rel <= 0 || rel > 95) continue;
       const lat = Math.abs(o.d - car.d);
-      if (rel < 60 && lat < 3) wake = Math.max(wake, 0.15 * (1 - rel / 60) * (1 - lat / 3));
+      if (rel < 60 && lat < 3) wake = Math.max(wake, 0.12 * (1 - rel / 60) * (1 - lat / 3));
       // (no detrás del que le acaba de pasar: con rebufo y DRS se lo devolvía en la recta siguiente)
-      if (lat < 2.4 && !(o === car.passedBy && this.t - car.passedT < 10)) tow = Math.min(tow, 1 - 0.2 * Math.pow(1 - rel / 95, 1.15));
+      if (lat < 2.4 && !(o === car.passedBy && this.t - car.passedT < 10)) tow = Math.min(tow, 1 - 0.25 * Math.pow(1 - rel / 95, 1.15));
     }
     car.wake = wake;
     // rebufo con inercia: al salir de detrás para pasar no se pierde de golpe sino en ~1,5 s (el «tirachinas»)
@@ -287,6 +287,7 @@ export class Driving {
         if (cap < target) target = Math.max(0, cap);
       }
     }
+    if (this.obst.length && !car.inPit) for (const o of this.obst) { const rel = T.rel(car.s, o.s); if (rel > 0 && rel < 130) target = Math.min(target, car.vprof[i] * 0.85); }
     if (car.state === 'grid') target = 0;
     I.target = target; I.mult = mult;
   }
@@ -308,6 +309,11 @@ export class Driving {
       if (rel > LEN + 2.5 || rel < -LEN - 1.5 || o.inPit || o.state === 'grid') continue;
       const left = o.d > car.d, vo = o.v * Math.sin(o.psi), g = Math.abs(o.d - car.d) - SEP - 0.12, vc = g > 0 ? Math.sqrt(2 * 5 * g) : g * 3;
       if (left) { goal = Math.min(goal, o.d - SEP - 0.2); vHi = Math.min(vHi, vo + vc); } else { goal = Math.max(goal, o.d + SEP + 0.2); vLo = Math.max(vLo, vo - vc); }
+    }
+    // coche averiado al borde de la pista: se pasa por el otro lado
+    if (this.obst.length && !car.inPit) for (const o of this.obst) {
+      const rel = T.rel(car.s, o.s); if (rel < -LEN || rel > Math.max(45, v * 1.7)) continue;
+      if (o.d > 0) { goal = Math.min(goal, o.d - SEP - 0.6); vHi = Math.min(vHi, Math.sqrt(10 * Math.max(0, o.d - car.d - SEP - 0.3))); } else { goal = Math.max(goal, o.d + SEP + 0.6); vLo = Math.max(vLo, -Math.sqrt(10 * Math.max(0, car.d - o.d - SEP - 0.3))); }
     }
     const err = Math.max(-lim, Math.min(lim, goal)) - car.d;
     car.laneErr = err;
@@ -410,10 +416,15 @@ export class Driving {
   // abandonado: se aparta rodando y se queda en la escapatoria
   rollOut(car) {
     const T = this.T;
-    car.v = Math.max(0, car.v - 14 * DT); car.s = T.wrap(car.s + car.v * DT); car.dist += car.v * DT;
+    car.v = Math.max(0, car.v - (car.retiredWhy === 'avería' ? 7 : 14) * DT);   // sin motor se deja rodar
+    car.s = T.wrap(car.s + car.v * DT); car.dist += car.v * DT;
     car.vs = car.v; car.dPrev = car.d; car.slide = car.slide || 0; car.lock = 0; car.throttle = 0; car.brake = car.v > 0 ? 0.6 : 0;
     coastWheels(T, car, MASS + car.fuel, AERO, DT);
     if (car.inPit) { car.parked = true; return; }
+    if (car.lift) {                                                // la grúa lo pasa al otro lado de la barrera
+      const out = car.parkSide * (T.wallIn(car.s, car.parkSide) + 3), dd = Math.max(-0.9 * DT, Math.min(0.9 * DT, out - car.d));
+      car.d += dd; car.dev += dd; return;
+    }
     const side = car.parkSide || (car.parkSide = car.d >= 0 ? 1 : -1);
     const goal = side * Math.min(T.hwAt(car.s) + 9, T.wallIn(car.s, side) - 1.2);
     car.d += Math.max(-3 * DT, Math.min(3 * DT, goal - car.d));
@@ -462,12 +473,18 @@ export class Driving {
     else if (car.excursion && ad < hwS) car.excursion = false;
   }
 
+  // ¿se acabó? En carrera, según lo fuerte que haya dado; en libres y clasificación solo con un golpe enorme (perdería el
+  // resto del fin de semana de aprendizaje)
+  wrecked(vn, max, from) {
+    if (this.session.id !== 'RACE') return vn > max || (vn > max - 7 && this.rng() < 0.3);
+    return vn > max - 4 || (vn > from && this.rng() < (vn - from) / 11);
+  }
   hitWall(car, side) {
     // (el tecpro amortigua: el mismo golpe hace menos daño que contra el hormigón)
     const T = this.T, soft = T.soft(car.s, side) && T.wall(car.s, side) === T.barrier(car.s, side);
     const vn = (car.v * Math.abs(Math.sin(car.psi)) + 0.4) * (soft ? 0.8 : 1);
     if (vn > 3) { this.emit({ type: 'contact', car, wall: true, sev: vn }); this.barrierHit(car, side, vn); }
-    if (vn > 22 || (vn > 15 && this.rng() < 0.35)) { this.damage(car, 'susp', 1); this.damage(car, 'fw', 0.8); car.v = 0; car.mistake = null; this.retire(car, 'accidente'); return; }
+    if (this.wrecked(vn, 22, 9)) { this.damage(car, 'susp', 1); this.damage(car, 'fw', 0.8); car.v = 0; car.mistake = null; this.retire(car, 'accidente'); return; }
     if (vn > 6) { this.damage(car, 'susp', vn > 10 ? 0.35 : 0.15); if (Math.abs(car.psi) > 0.25) this.damage(car, 'fw', vn * 0.04); }
     car.v *= 1 - Math.min(0.35, vn * 0.025);
     car.psi = -side * Math.abs(car.psi) * 0.25;
@@ -524,7 +541,7 @@ export class Driving {
         if (vn > 3) { this.emit({ type: 'contact', car, wall: true, sev: vn }); this.barrierHit(car, side, vn); }
         // de lado o de culo contra el muro: trasero y suspensión; de frente, el alerón delantero
         const tail = Math.cos(car.beta) < 0;
-        if (vn > 24 || (vn > 17 && this.rng() < 0.3)) { this.damage(car, 'susp', 1); this.damage(car, tail ? 'rw' : 'fw', 1); car.v = 0; m.phase = 'stop'; this.retire(car, 'accidente'); car.mistake = null; return; }
+        if (this.wrecked(vn, 24, 10)) { this.damage(car, 'susp', 1); this.damage(car, tail ? 'rw' : 'fw', 1); car.v = 0; m.phase = 'stop'; this.retire(car, 'accidente'); car.mistake = null; return; }
         if (vn > 7) { this.damage(car, 'susp', 0.25); this.damage(car, tail ? 'rw' : 'fw', vn * 0.05); }
         car.v *= 0.35; car.psi *= -0.3; car.yawRate *= 0.5;
       }

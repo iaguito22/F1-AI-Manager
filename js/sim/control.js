@@ -6,7 +6,7 @@ export const SECTOR = 220;       // largo de cada sector de banderas (m)
 
 export class Control {
   resetControl() {
-    this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false; this.sc = null; this.drsLap = 0;
+    this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false; this.sc = null; this.drsLap = 0; this.obst = [];
     this.yellow = new Uint8Array(Math.ceil(this.T.L / SECTOR)); this.yelT = 0;
   }
   // ¿amarilla aquí o justo delante?
@@ -17,10 +17,10 @@ export class Control {
 
   // coche parado: ¿virtual o coche de seguridad? Según dónde y cómo se ha quedado y lo que falta de carrera
   neutralize(car, why) {
-    const left = this.raceLaps - Math.max(0, this.raceOrder?.[0]?.lap ?? 0), dur = 55 + this.rng() * 25;
-    if (this.flag === 'SC') { this.sc.crane = Math.max(this.sc.crane, this.t + 45); return; }
+    const left = this.raceLaps - Math.max(0, this.raceOrder?.[0]?.lap ?? 0), dur = (why === 'restos' ? 35 : 55) + this.rng() * 25;
+    if (this.flag === 'SC' && this.sc) { this.sc.crane = Math.max(this.sc.crane, this.t + 45); return; }
     const bad = why === 'accidente' || why === 'daños';
-    if (left > 2.5 && this.session.phase === 'green' && this.rng() < (bad ? 0.75 : 0.4)) return this.callSC(dur);
+    if (left > 2.5 && this.session.phase === 'green' && this.rng() < (bad ? 0.75 : why === 'restos' ? 0.3 : 0.4)) return this.callSC(dur);
     if (this.flag === 'GREEN') { this.flag = 'VSC'; this.vscT = dur; this.vscEnd = false; this.emit({ type: 'flag', flag: 'VSC' }); this.cheapStops(); }
     else { this.vscT = Math.max(this.vscT, dur); this.vscEnd = false; }     // (con otro VSC en marcha se alarga)
   }
@@ -44,7 +44,20 @@ export class Control {
       if (this.vscT <= 0) { this.flag = 'GREEN'; this.emit({ type: 'flag', flag: 'GREEN' }); }
     }
     if (this.sc) this.safetyCar();
-    if ((this.yelT -= DT) <= 0) { this.yelT = 0.5; this.yellows(); }
+    if ((this.yelT -= DT) <= 0) { this.yelT = 0.5; this.obstacles(); this.yellows(); }
+  }
+
+  // coches averiados que se han quedado donde estorban (no hay escapatoria): los comisarios los sacan con la grúa, y la
+  // carrera sigue neutralizada hasta que terminan
+  obstacles() {
+    const T = this.T, O = this.obst; O.length = 0;
+    for (const c of this.cars) {
+      if (!c.retired || c.out || c.inPit || c.state !== 'track' || Math.abs(c.d) > T.hwAt(c.s) + 2.4) continue;
+      O.push(c);
+      if (c.parked && this.t - c.retiredT > 22) c.lift = true;
+    }
+    if (!O.length || this.session.id !== 'RACE') return;
+    if (this.sc) this.sc.crane = Math.max(this.sc.crane, this.t + 3); else if (this.vscT > 0 && !this.vscEnd) this.vscT = Math.max(this.vscT, 13);
   }
 
   yellows() {

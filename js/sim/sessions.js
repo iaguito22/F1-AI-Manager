@@ -18,12 +18,12 @@ export class Sessions {
     const active = this.activeCars(id);
     for (const car of this.cars) {
       car.best = Infinity; car.bestSec = [Infinity, Infinity, Infinity]; car.laps = []; car.lastLap = 0;
-      car.cpt = []; car.hist = []; car.finished = false; car.stops = 0; car.passedBy = null; car.wary.fill(0); car.giveWay = null; car.duelT = 0; car.feint = null; car.feintT = -99; car.cover = 0; car.move = null; car.attacker = null; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
+      car.cpt = []; car.hist = []; car.finished = false; car.stops = 0; car.passedBy = null; car.wary.fill(0); car.failP = null; car.giveWay = null; car.duelT = 0; car.feint = null; car.feintT = -99; car.cover = 0; car.move = null; car.attacker = null; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
       car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
       car.wetEst = this.wx.wet; car.wxC = null; car.wxPit = false; car.wxBias = null; this.pickKB(car);
       car.sector = 0; car.sectorStart = this.t; car.curSectors = [0, 0, 0]; car.prevSectors = []; car.secCol = []; car.prevSecCol = []; car.delta = null; car.deltaOwn = null; car.bestCP = null;   // (antes arrastraba los sectores de la sesión anterior: S1 negativo)
       car.ers = 1; car.ersMode = 'normal'; car.ersWhy = ''; car.ersPlan = null; car.stuckT = 0; car.stuckO = null; car.pressT = 0; car.stress = 0; car.nerve = 1; car.lastContact = -9; car.lapW0 = 0;
-      car.stats = { ot: 0, lost: 0 }; car.runLaps = 0; car.pitReq = false; car.devTarget = 0; car.retired = false; car.otTry = null; car.parked = false; car.parkSide = 0;
+      car.stats = { ot: 0, lost: 0 }; car.runLaps = 0; car.pitReq = false; car.devTarget = 0; car.retired = false; car.otTry = null; car.parked = false; car.lift = false; car.parkSide = 0;
       car.out = !active.includes(car);
       if (isRace) {
         // la parrilla la marca el orden de clasificación
@@ -121,7 +121,7 @@ export class Sessions {
       if (car.retired) {
         // en libres/clasificación la grúa lo devuelve al garaje
         if (this.t - car.retiredT > 25) {
-          car.retired = false; car.parked = false; car.parkSide = 0; this.enterGarage(car);
+          car.retired = false; car.parked = false; car.lift = false; car.parkSide = 0; this.enterGarage(car);
           if (!isFP(ss.id) && car.plan) car.plan.idx = 99;
         }
         continue;
