@@ -29,6 +29,8 @@ const MODES = {
 };
 const icon = d => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${d}" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
 const arrow = icon('M4 12h16m-7-7 7 7-7 7');
+const scenes = { quick: 'gp', season: 'mount', weekend: 'urban', challenges: 'night', watch: 'coast', mp: 'forest' };
+const photo = id => `<img class="racePhoto" src="assets/menu/${id}.webp" alt="" width="320" height="180">`;
 const settings = () => { try { return JSON.parse(localStorage.getItem(SETTINGS)) || {}; } catch { return {}; } };
 function save(data) {
   try { localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...data })); } catch { /* En modo privado se puede jugar igualmente. */ }
@@ -73,7 +75,7 @@ function trackButtons(track) {
   return `<div class="tcards">${Object.values(CIRCUITS).map(c => {
     const m = circuitCard(c.id);
     return `<button data-track="${c.id}" class="tcard ${c.id === track ? 'on' : ''}" aria-pressed="${c.id === track}">
-      ${m.svg}<span><b>${c.name}</b>${m.length}<br>${m.corners} curvas</span></button>`;
+      <div class="trackPhoto">${photo(c.id)}${m.svg}</div><span><b>${c.name}</b>${m.length}<br>${m.corners} curvas</span></button>`;
   }).join('')}</div><p class="trackHint">${CIRCUITS[track].place.replace(' · ', ', ')}</p>`;
 }
 
@@ -177,7 +179,7 @@ export async function startScreen(params) {
     paint('home', `<div class="homeWrap">${emblem}
       <nav class="modes" aria-label="Modos de juego">
         ${r ? `<div class="row cont"><button data-resume><b>Seguir donde lo dejaste</b><small>${r.where}${r.team ? `, con ${teamById[r.team].short}` : ''}</small></button></div>` : ''}
-        ${order.map((id) => `<div class="row ${newbie && id === 'quick' ? 'cont' : ''}"><button data-mode="${id}">${icon(MODES[id][2])}<span><b>${MODES[id][0]}</b><small>${text[id] || MODES[id][1]}</small></span>${arrow}</button>${id === 'quick' && again ? `<button class="again" data-again title="${CIRCUITS[last.track].name}, ${last.raceLaps} vueltas, con ${teamById[last.team].short}">Repetir la última</button>` : ''}</div>`).join('')}</nav>
+        ${order.map((id) => `<div class="row ${newbie && id === 'quick' ? 'cont' : ''}"><button data-mode="${id}">${icon(MODES[id][2])}<span><b>${MODES[id][0]}</b><small>${text[id] || MODES[id][1]}</small></span>${photo(scenes[id])}${arrow}</button>${id === 'quick' && again ? `<button class="again" data-again title="${CIRCUITS[last.track].name}, ${last.raceLaps} vueltas, con ${teamById[last.team].short}">Repetir la última</button>` : ''}</div>`).join('')}</nav>
       <div class="homeTools"><button data-keys>Teclas</button><button data-prefs>Ajustes</button></div>
       <div class="carSelector"><button data-spin="-1" aria-label="Equipo anterior">‹</button><div class="carLabel" aria-live="polite">${carLabel()}</div>
         <button data-spin="1" aria-label="Equipo siguiente">›</button></div>

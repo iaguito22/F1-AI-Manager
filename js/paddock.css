@@ -15,7 +15,17 @@
 .modes [data-mode], .modes [data-resume] { flex: 1; min-width: 0; } .modes button:hover { background: var(--fill2); }
 .modes [data-mode] { display: flex; align-items: center; gap: 13px; }
 .modes [data-mode] > svg { flex: none; width: 25px; height: 25px; pointer-events: none; }
-.modes [data-mode] > svg:last-child { margin-left: auto; width: 17px; height: 17px; opacity: .55; }
+.modes [data-mode] > svg:last-child { width: 17px; height: 17px; opacity: .55; }
+.racePhoto { display: block; object-fit: cover; border-radius: 4px; pointer-events: none; }
+.modes .racePhoto { margin-left: auto; width: 80px; height: 45px; flex: none; }
+.modes .row:has(.again) .racePhoto { display: none; }
+.trackPhoto { position: relative; }
+.trackPhoto .racePhoto { width: 100%; height: auto; }
+.trackPhoto .layout { position: absolute; bottom: 4px; left: 4px; width: 52%; color: white; filter: drop-shadow(0 1px 2px #000); }
+.trackPhoto .layout path { stroke-width: 6; }
+@media (max-width: 520px), (max-height: 520px) {
+  .modes .racePhoto { width: 64px; height: 38px; }
+}
 .modes [data-mode]:is(:hover, :focus-visible) > svg:last-child { opacity: 1; }
 .modes .row:has(.again) [data-mode] > svg:last-child { display: none; }
 @media (max-width: 520px) {
