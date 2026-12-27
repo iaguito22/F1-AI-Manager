@@ -53,6 +53,10 @@ export function surface(name, { size, color, macro = 0.12, normal = 1, rough = 1
   const S = SURF[name], t = surf(name), M = physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const m = new M({ map: t.map, normalMap: t.nr, normalScale: new THREE.Vector2(normal, normal), roughness: rough, ...rest });
   if (color != null) { const c = new THREE.Color(color); m.color.setRGB(c.r / S.mean[0], c.g / S.mean[1], c.b / S.mean[2]); }
-  m.defines = { ...m.defines, PACK: '', USE_PACKED_NORMALMAP: '', ...(macro ? { MACRO: macro.toFixed(3) } : {}), ...(uv ? {} : { WUV: (size || S.size).toFixed(3) }), ...defines };
+  // WUV y MACRO como defines booleanos + uniform uSurf: evita compilar ~15-20 programas FXC duplicados en el arranque
+  const uSurf = new THREE.Vector2(1 / (size || S.size), macro || 0);
+  m.defines = { ...m.defines, PACK: '', USE_PACKED_NORMALMAP: '', ...(macro ? { MACRO: '' } : {}), ...(uv ? {} : { WUV: '' }), ...defines };
+  m.onBeforeCompile = (sh) => { sh.uniforms.uSurf = { value: uSurf }; };
+  m.customProgramCacheKey = () => 'surf';
   return m;
 }

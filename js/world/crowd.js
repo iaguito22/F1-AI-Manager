@@ -52,20 +52,26 @@ export function addCrowd(scene, items, { seed = 1, fans = 0.45, colors = null } 
 }
 
 /** Banderas que ondean: items { p, yaw, w, h, c1, c2, pole } (p: pie del mástil). */
+let flagMat = null, poleMat = null, poleGeo = null;
 export function addFlags(scene, items) {
   if (!items.length) return;
   const g = new THREE.InstancedBufferGeometry(), pl = new THREE.PlaneGeometry(1, 1, 10, 3); pl.translate(0.5, -0.5, 0); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, pl.attributes[k]); g.setIndex(pl.index); g.instanceCount = items.length;
-  const A = [], B = [], C1 = [], C2 = [], c = new THREE.Color(), box = new THREE.Box3(), v = new THREE.Vector3(), pm = new THREE.Matrix4(), poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.03, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xb9bdc1, metalness: 0.6, roughness: 0.4 }), items.length);
+  if (!poleGeo) poleGeo = new THREE.CylinderGeometry(0.02, 0.03, 1, 5).translate(0, 0.5, 0);
+  if (!poleMat) poleMat = new THREE.MeshStandardMaterial({ color: 0xb9bdc1, metalness: 0.6, roughness: 0.4 });
+  if (!flagMat) {
+    flagMat = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }); flagMat.defines = { ...flagMat.defines, SSS: '1.0', NO_WET: '' };
+    flagMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute vec4 aA, aB; attribute vec3 aC1, aC2; varying vec3 vC1, vC2; varying vec2 vQ;\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', `float fT = uAtm[4].w * ( 3.4 + aB.w ) + aB.w * 50.0, fA = aA.w + 0.25 * sin( fT * 0.21 ), fx = position.x, fP = fx * 5.2 - fT + position.y * 0.9; vec3 fD = vec3( cos( fA ), 0.0, - sin( fA ) ), fN = vec3( - fD.z, 0.0, fD.x ); vQ = vec2( fx, - position.y ); vC1 = aC1; vC2 = aC2;
+        vec3 objectNormal = normalize( fN - fD * cos( fP ) * 0.85 * smoothstep( 0.0, 0.35, fx ) );`)
+        .replace('#include <begin_vertex>', `vec3 transformed = aA.xyz + vec3( 0.0, aB.z, 0.0 ) + fD * fx * aB.x * 0.94 + fN * sin( fP ) * 0.13 * aB.x * smoothstep( 0.0, 0.5, fx ) + vec3( 0.0, position.y * aB.y - 0.12 * aB.x * fx * fx, 0.0 );`);
+      sh.fragmentShader = 'varying vec3 vC1, vC2; varying vec2 vQ;\n' + sh.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb *= mix( vC1, vC2, smoothstep( 0.62, 0.64, vQ.y ) + smoothstep( 0.02, 0.0, abs( vQ.y - 0.3 ) - 0.05 ) ) * 0.85;`);
+    };
+    flagMat.customProgramCacheKey = () => 'crowd-flags';
+  }
+  const A = [], B = [], C1 = [], C2 = [], c = new THREE.Color(), box = new THREE.Box3(), v = new THREE.Vector3(), pm = new THREE.Matrix4(), poles = new THREE.InstancedMesh(poleGeo, poleMat, items.length);
   items.forEach((f, i) => { A.push(...f.p, f.yaw || 0); B.push(f.w, f.h, f.pole, (i * 0.618) % 1); c.set(f.c1); C1.push(c.r, c.g, c.b); c.set(f.c2); C2.push(c.r, c.g, c.b); box.expandByPoint(v.set(...f.p)); poles.setMatrixAt(i, pm.makeScale(f.pole > 4 ? 2 : 1, f.pole, f.pole > 4 ? 2 : 1).setPosition(...f.p)); });
   g.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4)); g.setAttribute('aC1', new THREE.InstancedBufferAttribute(new Float32Array(C1), 3)); g.setAttribute('aC2', new THREE.InstancedBufferAttribute(new Float32Array(C2), 3));
   g.boundingSphere = box.expandByScalar(9).getBoundingSphere(new THREE.Sphere()); g.boundingBox = box;
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }); m.defines = { ...m.defines, SSS: '1.0', NO_WET: '' };
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute vec4 aA, aB; attribute vec3 aC1, aC2; varying vec3 vC1, vC2; varying vec2 vQ;\n' + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', `float fT = uAtm[4].w * ( 3.4 + aB.w ) + aB.w * 50.0, fA = aA.w + 0.25 * sin( fT * 0.21 ), fx = position.x, fP = fx * 5.2 - fT + position.y * 0.9; vec3 fD = vec3( cos( fA ), 0.0, - sin( fA ) ), fN = vec3( - fD.z, 0.0, fD.x ); vQ = vec2( fx, - position.y ); vC1 = aC1; vC2 = aC2;
-        vec3 objectNormal = normalize( fN - fD * cos( fP ) * 0.85 * smoothstep( 0.0, 0.35, fx ) );`)
-      .replace('#include <begin_vertex>', `vec3 transformed = aA.xyz + vec3( 0.0, aB.z, 0.0 ) + fD * fx * aB.x * 0.94 + fN * sin( fP ) * 0.13 * aB.x * smoothstep( 0.0, 0.5, fx ) + vec3( 0.0, position.y * aB.y - 0.12 * aB.x * fx * fx, 0.0 );`);
-    sh.fragmentShader = 'varying vec3 vC1, vC2; varying vec2 vQ;\n' + sh.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb *= mix( vC1, vC2, smoothstep( 0.62, 0.64, vQ.y ) + smoothstep( 0.02, 0.0, abs( vQ.y - 0.3 ) - 0.05 ) ) * 0.85;`);
-  };
-  const f = new THREE.Mesh(g, m); f.receiveShadow = true; poles.castShadow = true; for (const o of [f, poles]) { o.userData.noOcclude = true; scene.add(o); } poles.computeBoundingSphere();
+  const f = new THREE.Mesh(g, flagMat); f.receiveShadow = true; poles.castShadow = true; for (const o of [f, poles]) { o.userData.noOcclude = true; scene.add(o); } poles.computeBoundingSphere();
 }

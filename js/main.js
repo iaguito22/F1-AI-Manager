@@ -1,5 +1,5 @@
 // Arranque: pista, mundo 3D, coches, simulación, director de cámaras, HUD y flujo del fin de semana.
-import { createRenderer, createRender } from './render/index.js';   // (el primero: parchea los shaders antes de crear materiales)
+import { createRenderer, createRender, sunDirOf } from './render/index.js';   // (el primero: parchea los shaders antes de crear materiales)
 import * as THREE from 'three';
 import { buildTrack, HALF_W, CIRCUITS } from './track.js';
 import { Sim, DT } from './sim.js';
@@ -44,44 +44,51 @@ async function main(choice) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight), 0.08, 14000);
 
-  msg('Trazando el circuito…'); await frame();
-  const T = buildTrack(trackId);
-  msg('Levantando gradas, boxes y escapatorias…'); await frame();
-  const R3 = await createRender(RR, scene, camera, trackId);
-  const world = buildWorld(T, scene, renderer, quality, R3);
-  msg('Plantando bosques y montando el paddock…'); await frame();
-  const scenery = buildScenery(T, scene, world, quality, world.sunDir);
-  msg('Preparando los 22 monoplazas…'); await frame();
-  const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
-  world.autoOccluders(scene);
-  world.bake();   // (lo que no se mueve, en pocas mallas)
+  const lp = {}, _lt0 = performance.now(); let _lt = _lt0;
+  const lmark = (k) => { const n = performance.now(); lp[k] = +(n - _lt).toFixed(0); _lt = n; };
+  // empieza a descargar/decodificar el cielo en paralelo mientras se traza el circuito
+  const R3p = createRender(RR, scene, camera, trackId);
+  msg('Trazando el circuito…'); await frame(); lmark('frame0');
+  const T = buildTrack(trackId); lmark('buildTrack');
+  msg('Levantando gradas, boxes y escapatorias…');
+  const R3 = await R3p; lmark('createRender');
+  const world = buildWorld(T, scene, renderer, quality, R3); lmark('buildWorld');
+  msg('Plantando bosques y montando el paddock…');
+  const scenery = buildScenery(T, scene, world, quality, world.sunDir); lmark('buildScenery');
+  msg('Preparando los 22 monoplazas…');
+  const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality); lmark('buildWeather');
+  world.autoOccluders(scene); lmark('autoOccluders');
+  world.bake(); lmark('worldBake');   // (lo que no se mueve, en pocas mallas)
   // (multijugador: la misma semilla en todas las máquinas -> el mismo fin de semana)
-  const sim = configureGame(Sim, T, choice);
+  const sim = configureGame(Sim, T, choice); lmark('configureGame');
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; });
-  const carPool = createCarPool(scene, visuals);
-  const fx = buildFx(scene, T, sim, visuals, world);
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
+  const carPool = createCarPool(scene, visuals); lmark('carPool');
+  const fx = buildFx(scene, T, sim, visuals, world); lmark('buildFx');
 
-  const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
-  scenery.addCameraTowers(director.trackCams);
+  const director = new Director(camera, renderer.domElement, T, sim, world, visuals); lmark('director');
+  scenery.addCameraTowers(director.trackCams); lmark('camTowers');
 
   // precarga en la GPU: todo (geometrías, texturas, shaders, las dos versiones de cada coche) se sube ahora, en la
   // pantalla de carga; si no, cada plano nuevo que descubría otra zona del circuito daba un tirón de 50-180 ms
-  msg('Cargando en la tarjeta gráfica…'); await frame();
+  msg('Cargando en la tarjeta gráfica…'); await frame(); lmark('frame4');
   {
-    const culled = [], hidden = [];
+    const culled = [], hidden = [], hiddenPool = [], POOL_MASK = (1 << 31) >>> 0;
     scene.traverse((o) => {
+      if (o.layers.mask === POOL_MASK) { if (o.visible) { hiddenPool.push(o); o.visible = false; } return; }
       if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }
       if (!o.visible) { hidden.push(o); o.visible = true; }
     });
-    scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
     camera.position.set(0, 300, 0); camera.lookAt(0, 0, 0);
-    await R3.warm();
+    await R3.warm(); lmark('warm');
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
+    for (const o of hiddenPool) o.visible = true;
   }
+  lp.totalMs = +(performance.now() - _lt0).toFixed(0);
+  window.__loadProf = lp;
   const app = {
     sim, T, choice, director, speed: 1, lastSpeed: 1, skipping: false, audio: new EngineAudio(),
     setSpeed(s) { if (s > 0) this.lastSpeed = s; this.speed = s; ui.syncButtons(); this.mp?.renderPlayers(); },

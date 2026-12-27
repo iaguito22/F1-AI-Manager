@@ -127,6 +127,9 @@ if ( uAtm[4].x > 0.0 ) {
 //   SSS k     luz a través (hojas, telas)
 //   MACRO k   manchas grandes y segunda escala: rompe la repetición             proyectada por el eje que más mira la cara
 C.uv_pars_fragment += `
+#if defined( WUV ) || defined( MACRO )
+uniform vec2 uSurf;
+#endif
 #ifdef WUV
 vec2 sfUv = vec2( 0.0 );
 #define vMapUv sfUv
@@ -136,14 +139,14 @@ vec2 sfUv = vec2( 0.0 );
 C.clipping_planes_fragment += `
 #ifdef WUV
 { vec3 sfP = cameraPosition + vFogW, sfN = abs( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz;
-  sfUv = ( sfN.y > max( sfN.x, sfN.z ) ? sfP.xz : sfN.x > sfN.z ? sfP.zy : sfP.xy ) / float( WUV ); }
+  sfUv = ( sfN.y > max( sfN.x, sfN.z ) ? sfP.xz : sfN.x > sfN.z ? sfP.zy : sfP.xy ) * uSurf.x; }
 #endif
 `;
 C.map_fragment += `
 #if defined( MACRO ) && defined( USE_MAP )
 { vec2 mU = vMapUv; vec3 mB = texture2D( map, mU.yx * 0.23 + 0.37 ).rgb / max( vec3( 0.02 ), textureLod( map, vec2( 0.5 ), 12.0 ).rgb );
   float mN = sfNoise( mU * 0.071 ) * 0.6 + sfNoise( mU * 0.29 + 3.1 ) * 0.4;
-  diffuseColor.rgb *= mix( vec3( 1.0 ), mB, 0.45 ) * ( 1.0 + float( MACRO ) * ( mN - 0.5 ) * 2.0 ); }
+  diffuseColor.rgb *= mix( vec3( 1.0 ), mB, 0.45 ) * ( 1.0 + uSurf.y * ( mN - 0.5 ) * 2.0 ); }
 #endif
 `;
 C.roughnessmap_fragment += `
