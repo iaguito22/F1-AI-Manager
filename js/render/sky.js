@@ -117,7 +117,7 @@ export async function createSky(id, renderer, scene, Q) {
     S.cloud = U.uCloud.value = cloud; U.uBow.value = P.night || P.el > 40 ? 0 : Math.min(1, wet * 1.6) * Math.min(1, Math.max(0, (1 - cloud) * 1.5 - 0.25));   // (sale el sol con todo aún mojado)
     S.envT += dt;
     f0.copy(fogA[0]).lerp(fogB, cloud); f1.copy(fogA[1]).lerp(fogB, cloud);
-    ATM[0] = f0.x; ATM[1] = f0.y; ATM[2] = f0.z; ATM[3] = P.haze[0] + cloud * 1.2e-4 + rain * rain * (P.night ? 1.0e-3 : 1.25e-3) + rain * 2e-4 + wet * 1.5e-4;
+    ATM[0] = f0.x; ATM[1] = f0.y; ATM[2] = f0.z; ATM[3] = P.haze[0] + cloud * 1.2e-4 + rain * rain * 0.9e-3 + rain * 2e-4 + wet * 1.5e-4;
     ATM[4] = f1.x; ATM[5] = f1.y; ATM[6] = f1.z; ATM[7] = P.haze[2] * (1 + 0.6 * cloud);
     ATM[8] = sunDir.x; ATM[9] = sunDir.y; ATM[10] = sunDir.z; ATM[11] = 1 / (P.haze[1] * (1 - 0.35 * rain));
     if (Math.abs(cloud - S.envCloud) > 0.12 || (Math.abs(cloud - S.envCloud) > 0.012 && S.envT > 1.5) || S.envCloud < 0) S.buildEnv();
