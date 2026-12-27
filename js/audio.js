@@ -102,6 +102,7 @@ function revs(c, lights, t, launch = 0) {
   if (c.pitPhase === 'stop' || (c.v < .5 && !c.throttle)) return 4000;
   const rpm = clamp(c.rpm || 4800, 3600, 12800);
   const floor = gearFloor[Math.round(c.gear)] ?? 7000;
+  if (classic && rpm < 7000) return 3600 + (rpm - 3600) * (floor - 3600) / 3400;
   return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
 }
 
@@ -215,7 +216,9 @@ export class EngineAudio {
     this.ignition = gain(ctx, this.air, 1);
     this.exhaustBus = grave ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition;
     this.motor = gain(ctx, this.exhaustBus, 1);
-    this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), grave ? .78 : .55);
+    // El escape grabado aporta el timbre. Reservar la sintesis para el pulso del bloque.
+    const block = classic ? filter(ctx, this.motor, 'lowpass', 285) : this.motor;
+    this.dsp = gain(ctx, filter(ctx, block, 'highpass', 32), classic ? .61 : grave ? .78 : .55);
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
     this.createTrack();
@@ -406,19 +409,19 @@ export class EngineAudio {
         set(ignition, 1, this.cut, .016);
       } else this.blip = t + .148;
       this.hit(this.car, t, up ? .35 : .23, .12, 144, 48);
-      this.hit(this.car, t, .24, .12, 1250, 370, true);
+      this.hit(this.car, t, classic ? .09 : .24, .12, 1250, 370, true);
     }
-    if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, .22, .42, 4600, 1100, true);
+    if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, classic ? .07 : .22, .42, 4600, 1100, true);
     this.prevGas = throttle;
     this.prevGear = gear;
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
-    const gas = Math.max(throttle, classic ? .34 * blip * blip : .49 * blip);
-    const rpm = Math.min(15000, revs(c, lights, t, launch) + (classic ? 520 : 780) * blip);
+    const gas = Math.max(throttle, classic ? .11 * blip * blip : .49 * blip);
+    const rpm = Math.min(15000, revs(c, lights, t, launch) + (classic ? 230 : 780) * blip);
     // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
     const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
       const p = this.v6.parameters;
-      set(p.get('rpm'), pitch, t, .013);
+      set(p.get('rpm'), pitch, t, classic ? .026 : .013);
       set(p.get('load'), gas, t, .016);
       const gate = p.get('cut');
       if (this.gated !== cut) {
@@ -428,21 +431,23 @@ export class EngineAudio {
         if (cut) set(gate, 0, this.cut, .004);
       }
     } else if (this.v6) Object.assign(this.v6, { rpm: pitch, load: gas, cut: +cut });
-    if (classic) set(this.exhaustBus.frequency, (onboard ? 1450 : 2400) + gas * 1150, t);
+    if (classic) set(this.exhaustBus.frequency, (onboard ? 1350 : 2500) + gas * 1300, t);
     set(this.motor.gain, .85 + .15 * gas, t, .015);
     const mid = ramp(rpm, 5100, 8600), high = ramp(rpm, 8200, 12400);
     const layer = (name, base, level) => {
       const l = this.layers[name];
       if (!l) return;
       const ratio = classic ? (base >= 8000 ? .9 : 1.35) : grave ? (base >= 8000 ? .5 : 1) : v8 ? (base >= 8000 ? .9 : 1.35) : 1;
-      set(l.rate, clamp(pitch / base * ratio, .25, 2.8), t, .013);
-      set(l.level, grave && base >= 8000 ? level * .48 : level, t, .024);
+      set(l.rate, clamp(pitch / base * ratio, .25, 2.8), t, classic ? .026 : .013);
+      const weight = classic ? (base >= 10000 ? 1.03 : base === 8000 ? .74 : 1.25) : grave && base >= 8000 ? .48 : 1;
+      set(l.level, level * weight, t, classic ? .045 : .024);
     };
-    // Afinar el escape a una bancada (1,35 ? 4 / 3 / 2) deja el registro alto al DSP.
-    // V8: el cig?e?al gira 1,35 veces m?s r?pido y hay cuatro encendidos por vuelta.
+    // Afinar el escape a una bancada (1.35 x 4 / 3 / 2) para seguir el giro del motor.
+    // V8: el motor gira un 35 % por encima del V6 y hay cuatro encendidos por vuelta.
     // V6: 67 y 85 Hz siguen al cigüeñal. A 400, 500 y 560 Hz seguimos las tres explosiones por vuelta.
     layer('bloque', 4020, (.52 - .27 * gas) * (1 - mid));
-    layer('admision', 5100, (.16 + .14 * (1 - gas)) * (1 - .86 * high) * (onboard ? 1 : .65));
+    const intake = classic ? (.39 - .23 * gas) * (1 - .38 * high) : (.16 + .14 * (1 - gas)) * (1 - .86 * high);
+    layer('admision', 5100, intake * (onboard ? 1 : .65));
     layer('gas', 8000, (.25 + .50 * gas) * Math.sqrt(1 - high) * (.24 + .76 * mid));
     layer('escape', 10000, Math.sqrt(mid) * (.19 + .27 * gas) * (1 - .78 * high));
     layer('recta', 11200, Math.sqrt(high) * (.16 + .42 * gas) * (onboard ? .85 : 1.1));
