@@ -127,10 +127,15 @@ async function main(choice) {
       for (const car of sim.cars) {
         const p = previous[car.i];
         p.s = car.s; p.d = car.d; p.v = car.v;
-        p.yaw = car.yaw; p.slide = car.slide; p.roll = car.roll;
+        p.yaw = car.yaw; p.steer = car.steer; p.slide = car.slide; p.roll = car.roll;
         p.jump = car.jumpD; p.hidden = car.state === 'garage' || car.out;
       }
       sim.step();
+      // golpes y toques cambian el rumbo de golpe (ningún giro normal pasa de ~1,5 rad/s): se reparte en ~0,1 s al dibujar
+      for (const car of sim.cars) {
+        const p = previous[car.i], jump = car.yaw - p.yaw;
+        if (Math.abs(jump) > 2.5 * DT) { p.yaw = car.yaw; visuals[car.i].offYaw = (visuals[car.i].offYaw || 0) - jump; }
+      }
       for (const m of this.managers) m.tickLogic();
     },
     // (multijugador) se ha cargado la copia del estado del anfitrión: coches y paneles, a lo nuevo
@@ -230,16 +235,16 @@ async function main(choice) {
     V.trackD += V.offD || 0;
     T.pos(sv, V.trackD, P);
     const trackYaw = Math.atan2(T.lerp(T.tx, sv), T.lerp(T.tz, sv));
-    // el rumbo relativo y el giro de volante se suavizan (la física trabaja a pasos discretos)
-    const k = 1 - Math.exp(-realDt * 10);
-    if (V.visYaw == null || V.teleport) { V.visYaw = yaw; V.visSteer = car.steer; V.teleport = false; }
-    V.visYaw = angleMix(V.visYaw, yaw, k);
-    V.visSteer += (car.steer - V.visSteer) * (1 - Math.exp(-realDt * 8));
+    // Rumbo y volante, en el mismo instante que la posición. Filtrarlos aquí los dejaba ~0,1 s por detrás de la
+    // trayectoria: el coche entraba en la curva de lado y las manos giraban cuando ya había girado.
+    if (V.teleport || !V.offYaw || Math.abs(V.offYaw) < 0.0005) V.offYaw = 0; else V.offYaw *= Math.exp(-realDt * 14);
+    V.teleport = false;
+    V.visSteer = interpolate ? mix(p.steer, car.steer, alpha) : car.steer;
     T.pos(sv + 2, V.trackD, P2); const yA = P2[1]; T.pos(sv - 2, V.trackD, P2);
     const grade = (yA - P2[1]) / 4;
     const bank = Math.abs(V.trackD) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
     root.position.set(P[0], P[1], P[2]);
-    root.rotation.set(-Math.atan(grade), trackYaw + V.visYaw + slide, -bank, 'YXZ');
+    root.rotation.set(-Math.atan(grade), trackYaw + yaw + V.offYaw + slide, -bank, 'YXZ');
     updateCar(V.visSteer);
   }
 
