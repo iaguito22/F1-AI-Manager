@@ -71,6 +71,8 @@ Dos pasadas alternadas en gp seco y una en lo demás, con la máquina compartida
 
 Comprobado: `tools/e2e.mjs` en modo ver (60 de 60) y mánager (75 de 75); una carrera de tres vueltas en cada circuito con el director automático, repeticiones de accidente en gp y urban, coche de seguridad en gp y forest, y la meta en gp, urban y night.
 
+Repetido con la segunda fusión de `v2` (811777b): los dos recorridos completos, sin fallos, y cuatro carreras de tres vueltas (urban y coast en seco, night y forest en mojado; nota de encuadre de 9,49 a 9,67). Los FPS de gp son anteriores a esa fusión; los de urban, posteriores.
+
 Sin comprobar: repeticiones en multijugador.
 
 ## Peticiones
