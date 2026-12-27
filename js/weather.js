@@ -79,45 +79,18 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
   const fitCanvas = () => { cv.width = Math.round(window.innerWidth / 2); cv.height = Math.round(window.innerHeight / 2); };
   fitCanvas(); window.addEventListener('resize', fitCanvas);
 
-  // ---------------------------------------------------------------- valores de partida (para volver a seco)
-  const m = world.mat;
-  const base = {
-    sun: world.sun.intensity, hemi: world.hemi?.intensity ?? 0, fogC: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far,
-    env: scene.environmentIntensity,
-  };
-  const wetMats = [
-    [m.asphalt, 0x44464a, night ? 0.2 : 0.22, night ? 1.7 : 1.1], [m.verge, 0x6a6c70, 0.3, 1.1], [m.kerb, 0xa0a0a0, 0.22, 1.1], [m.kerbY, 0xa0a0a0, 0.22, 1.1],
-    [m.white, 0xc8c8c8, 0.25, 1.0], [m.paint, 0x9a9a9a, 0.35, 0.9], [m.check, 0xb0b0b0, 0.3, 0.9], [m.rubber, 0x808080, 0.3, 1.0],
-    [m.grass, 0xa6b0a4, 0.75, 0.5], [m.gravel, 0x8c8a86, 0.6, 0.6], [m.terrain, 0xb4bcb0, 0.85, 0.4],
-  ].filter((x) => x[0]).map(([mt, col, rough, env]) => ({ mt, c0: mt.color.clone(), c1: new THREE.Color(col).multiply(mt.color), r0: mt.roughness, r1: rough, e0: mt.envMapIntensity ?? 1, e1: env }));
-  const fogWet = new THREE.Color(night ? 0x0b0d12 : 0x8b939b);
-  const cloudCol = new THREE.Color(0x70757c), white = new THREE.Color(0xffffff);
-
-  let cloud = 0, wetV = -1, tt = 0;
+  let cloud = 0, tt = 0;
   const camPrev = new THREE.Vector3(), camVel = new THREE.Vector3(), tmp = new THREE.Vector3(), fwd = new THREE.Vector3();
   let first = true;
 
   function update(dt, sim, camType, visuals) {
     const wx = sim.wx; if (!wx) return;
     let rainAmt = wx.rain; const wet = wx.line * 0.6 + wx.wet * 0.4;
-    // --- cielo y luz: nubla antes de que empiece a llover y se abre despacio (en el bosque siempre está cubierto)
-    const cTarget = Math.max(world.autumn ? 0.6 : 0, Math.min(1, rainAmt * 1.7 + (wx.target > 0.05 ? 0.35 : 0) + wx.wet * 0.25));
+    // --- cielo y luz: nubla antes de que empiece a llover y se abre despacio
+    const cTarget = Math.max(0, Math.min(1, rainAmt * 1.7 + (wx.target > 0.05 ? 0.35 : 0) + wx.wet * 0.25));
     cloud += (cTarget - cloud) * Math.min(1, dt / 6);
     if (first) cloud = cTarget;
-    world.sun.intensity = base.sun * (1 - (night ? 0.18 : 0.8) * cloud);
-    // (world.tunnelDim: dentro del túnel apenas llega luz de fuera; ver coast.js)
-    if (world.hemi) world.hemi.intensity = base.hemi * (1 + (night ? 0 : 0.35) * cloud) * (world.tunnelDim ?? 1);
-    scene.fog.color.copy(base.fogC).lerp(fogWet, cloud * 0.9);
-    scene.fog.near = lerp(base.fogN, night ? 160 : 170, Math.min(1, rainAmt * 1.3));
-    scene.fog.far = lerp(base.fogF, night ? 1500 : 2100, Math.min(1, rainAmt * 1.2));
-    scene.environmentIntensity = base.env * (1 - 0.35 * cloud * (night ? 0 : 1)) * (world.tunnelDim ?? 1);
-    if (scenery.dome) scenery.dome.material.uniforms.cloud.value = cloud;
-    if (scenery.cloudMat) { scenery.cloudMat.color.copy(white).lerp(cloudCol, cloud); scenery.cloudMat.opacity = 0.9 * (1 - 0.5 * cloud); }
-    // --- suelo mojado (solo se tocan los materiales si ha cambiado algo)
-    if (Math.abs(wet - wetV) > 0.004) {
-      wetV = wet; const k = Math.min(1, wet * 1.6);
-      for (const w of wetMats) { w.mt.color.copy(w.c0).lerp(w.c1, k); w.mt.roughness = lerp(w.r0, w.r1, k); w.mt.envMapIntensity = lerp(w.e0, w.e1, k); }
-    }
+    world.render.setWeather(dt, { cloud, rain: rainAmt, wet: Math.min(1, wx.wet * 1.4), line: Math.min(1, wx.line * 1.4) });
     // --- gotas cayendo
     const cam = camera.position;
     if (first) camPrev.copy(cam);
@@ -199,5 +172,5 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
     }
     first = false;
   }
-  return { update, reset() { first = true; wetV = -1; live = 0; } };
+  return { update, reset() { first = true; live = 0; } };
 }
