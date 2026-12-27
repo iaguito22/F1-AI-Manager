@@ -58,6 +58,9 @@ En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huell
 - `server.js`: la lista blanca admite subcarpetas de `js/`.
 - Física: `sim/learning.js` (pesos con `car.mgr.focus`), `sim/timing.js` (`finishRace`, `owesCompound`, los
   descalificados se clasifican los últimos), `sim/sessions.js` y `sim.js` (campo `car.dsq`).
+- Física: `sim/const.js`, `MGR.pace.push` pasa de ×1,8 de goma y 1,02 de agarre a ×2,75 y 1,018. Antes dejar
+  «Atacar» puesto toda la carrera ganaba 1,9 puestos de media; ahora queda como «Normal» (+0,3) y sirve para tramos
+  cortos (undercut, salida de boxes, ataque). Se mide con `node tools/levers-balance.mjs`.
 
 ## Peticiones
 

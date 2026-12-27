@@ -10,7 +10,7 @@ const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 export const tyre = (c) => `<span class="ty" style="--tc:${COMPOUNDS[c].color}" title="${COMPOUNDS[c].name}">${c}</span>`;
 const LEVERS = [
-  ['pace', 'Ritmo', [['save', 'Cuidar', '+1,3 s/v · media goma'], ['normal', 'Normal', ''], ['push', 'Atacar', '−0,9 s/v · goma ×1,8']]],
+  ['pace', 'Ritmo', [['save', 'Cuidar', '+1,3 s/v · media goma'], ['normal', 'Normal', ''], ['push', 'Atacar', '−0,6 s/v · casi el triple de goma']]],
   ['ers', 'Motor', [['charge', 'Recargar', '+0,6 s/v · llena batería'], ['normal', 'Normal', ''], ['boost', 'Ataque', '−0,6 s/v · gasta batería']]],
   ['fight', 'Pelea', [['calm', 'Prudente', 'no arriesga'], ['normal', 'Normal', ''], ['hard', 'Agresivo', 'más riesgo de toque']]],
 ];

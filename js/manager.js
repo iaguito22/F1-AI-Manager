@@ -21,7 +21,7 @@ const LEVERS = [
 ];
 // lo que cuesta cada opción (medido solo en pista y sin aprender, media de 4 circuitos): [en el botón, debajo al elegirla]
 const COST = {
-  pace: { save: ['+1,3 s/v', 'Gasta la mitad de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,9 s/v', 'Goma ×1,8 y más errores: salidas y trompos.'] },
+  pace: { save: ['+1,3 s/v', 'Gasta la mitad de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,6 s/v', 'Casi el triple de goma y más errores: para unas vueltas, no para toda la carrera.'] },
   ers: { charge: ['+0,6 s/v', 'Menos potencia; recarga la batería (40 % por vuelta).'], normal: ['—', 'Batería estable.'], boost: ['−0,6 s/v', 'Más potencia en recta; vacía la batería en 2 vueltas.'] },
   fight: { calm: ['no defiende', 'Ni cierra la puerta ni se tira. En libres y clasificación se aparta en cuanto llega alguien lanzado.'], normal: ['—', 'Ataca y defiende según su carácter.'], hard: ['+riesgo', 'Ataca antes y se tira más en la frenada. En libres y clasificación no cede y se quita de encima a los lentos: aire libre.'] },
 };
