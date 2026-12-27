@@ -54,7 +54,8 @@ async function main(choice) {
   const R3 = await R3p; lmark('createRender');
   const world = buildWorld(T, scene, renderer, quality, R3); lmark('buildWorld');
   msg('Plantando bosques y montando el paddock…');
-  const scenery = buildScenery(T, scene, world, quality, world.sunDir); lmark('buildScenery');
+  world.camera = camera;
+  const scenery = buildScenery(T, scene, world, quality, world.sunDir); await scenery.city?.ready; lmark('buildScenery');
   msg('Preparando los 22 monoplazas…');
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality); lmark('buildWeather');
   world.autoOccluders(scene); lmark('autoOccluders');

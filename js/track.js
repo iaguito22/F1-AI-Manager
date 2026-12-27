@@ -28,12 +28,16 @@ export const CORNER_NAMES = [];
 
 // Circuitos urbano y nocturno: polígono de vértices [x, z, radio]. La pista sale de (0,0) hacia +x (recta de meta),
 // redondea cada vértice con su radio y vuelve por la última recta. El lado +z (derecha) es el interior: boxes y paddock.
-// Urbano estilo Yeda: curvas enlazadas de ángulos variados (ninguna en L), dos horquillas tras rectas largas para adelantar
+// Urbano (Puerto Alba): frenada tras la recta del puerto, avenida rápida en curva a lo largo de la bahía, horquilla que rodea
+// la Plaza del Faro, eses de subida entre las casas viejas con cresta, horquilla del castillo, bajada con una derecha
+// ciega y un curvón final de 130° que devuelve a la recta. Elegido entre tres (tools/ciudad/trazados.json, docs/v2/ciudades.md)
 const URBAN = [
-  [1150, 0, 24], [1000, 210, 70], [1080, 430, 150], [1300, 560, 110], [1330, 820, 60], [1150, 1010, 60],
-  [900, 1000, 200], [700, 900, 80], [480, 960, 80], [250, 880, 90], [60, 960, 150], [-560, 960, 20],
-  [-330, 780, 55], [-420, 560, 100], [-700, 420, 120], [-900, 210, 90], [-760, 0, 60],
-]
+  [700, 0, 32], [815, 175, 120], [1030, 215, 300], [1230, 560, 460], [1190, 930, 330], [925, 1262, 38], [868, 1240, 38],
+  [930, 985, 60], [742, 872, 75], [600, 955, 75], [455, 870, 85], [235, 968, 170], [-20, 880, 130], [-345, 985, 30],
+  [-262, 725, 75], [-478, 618, 150], [-552, 369, 120], [-736, 185, 150], [-660, 0, 150],
+];
+// altimetría: el agua a nivel del mar hasta la plaza, subida al casco viejo con cresta en la 9, castillo a 48 m y bajada
+const URBAN_Y = [[0, 5.5], [600, 5.5], [950, 4.5], [1700, 4.5], [2150, 6], [2330, 7], [2560, 11], [2900, 20], [3040, 23], [3270, 40], [3480, 47], [3570, 44], [3800, 48.5], [3980, 43], [4290, 22], [4560, 12], [4760, 8], [5000, 5.8]];
 const DESERT = [
   [980, 0, 70], [1320, 260, 95], [1380, 660, 24], [1260, 740, 24], [1020, 470, 60], [760, 540, 45],
   [620, 820, 85], [180, 930, 160], [-260, 820, 60], [-380, 560, 40], [-160, 410, 32], [-420, 250, 50],
@@ -72,7 +76,11 @@ const COAST_LAND = [[-9000, -1300], [-2700, -420], [-1700, -250], [-900, -190], 
 
 export const CIRCUITS = {
   gp: { id: 'gp', name: 'Neural Park', place: 'Circuito permanente · de día', laps: 20 },
-  urban: { id: 'urban', name: 'Porto Cidade', place: 'Urbano rápido junto al puerto · de día', urban: true, poly: URBAN, elev: 0.35 },
+  urban: { id: 'urban', name: 'Puerto Alba', place: 'Ciudad entre la bahía y el castillo · de día', urban: true, poly: URBAN, yProf: URBAN_Y,
+    narrow: [[2620, 3400, 7.8]],                            // eses del casco viejo: una calle
+    runoff: [[1, 8], [3, 6], [10, 8]],                      // las tres frenadas fuertes
+    // gradas: [s, largo, lado, filas, techo]
+    stands: [[-300, 560, 1, 22, true], [556, 260, 1, 16, true], [2205, 230, 1, 16, true], [3840, 170, 1, 14, true], [4850, 250, 1, 14, false]] },
   night: { id: 'night', name: 'Al Noor', place: 'Desierto · carrera de noche', night: true, poly: DESERT, elev: 0.7 },
   mount: { id: 'mount', name: 'Monte Alto', place: 'Montaña · al atardecer', sunset: true, poly: MOUNT, elev: 2.4 },
   forest: { id: 'forest', name: "Val d'Ambre", place: 'Bosque en otoño · nublado', autumn: true, poly: FOREST, yProf: FOREST_Y, pitK: 0.72, cornerKerbs: true,
