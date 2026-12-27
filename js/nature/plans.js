@@ -1,6 +1,7 @@
 // Ajustes de cada mapa natural: capas del terreno, umbrales, viaductos, especies…
 // orden de capas: hierba, hierba seca/alta, suelo de bosque, tierra, roca, pedrera, nieve, peñas con hierba
 import { RIVERS } from './layout.js';
+import { noise2 } from './noise.js';
 export const PLANS = {
   mount: {
     viaducts: [[1868, 2002], [4712, 4884]], cut: 0.6, fill: 0.5, water: { lake: -226 }, river: RIVERS.mount,
@@ -28,6 +29,36 @@ export const PLANS = {
       mix: (o) => { const op = 1 - Math.min(1, o.d * 1.5), k = op * (0.75 + 0.5 * o.n) + 0.05; return [k * (1 - o.dry * 0.6) * 0.95, k * (0.05 + 0.12 * o.dry), k * o.dry * 0.3, k * (o.n > 0.12 ? 0.16 : 0.02) * (1 - o.dry * 0.5)]; },
       bushes: [{ leaf: ['bush'], bark: 'barkSpruce' }, { leaf: ['pine'], bark: 'barkPine', H: 1.5, R: 1.7, cards: 50, card: 0.85, rise: 0.7 }], ferns: ['fern'],
       big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.012 + 0.10 * o.talus + 0.05 * (o.sl > 0.4) + 0.05 * (o.flow > 0.6) + (o.n > 0.25 ? 0.03 : 0), rs: 1 + o.talus * 0.6 + (o.sl > 0.4 ? 0.4 : 0), mata: 0.02 + 0.10 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.35 : 0.06), tronco: f * 0.018, tocon: f * 0.02 }; },
+    },
+  },
+  // Val d'Ambre: hayedo viejo en otoño, robles, arces, abedules y chopos junto al río, prados de vega y viñas
+  forest: {
+    viaducts: [[1318, 1392], [3548, 3624]], cut: 0.55, fill: 0.5, water: { lake: -400 }, river: RIVERS.forest,
+    layers: [
+      { tex: 'grass', scale: 2.6, tint: [0.84, 0.72, 0.62], rough: 0.95 }, { tex: 'meadow', scale: 3.4, tint: [0.86, 0.74, 0.5], rough: 0.96 },
+      { tex: 'beech', scale: 2.2, tint: [1.0, 0.72, 0.5], rough: 0.95 }, { tex: 'soil', scale: 2.6, tint: [0.72, 0.62, 0.52], rough: 0.9 },
+      { tex: 'strata', scale: 6, tint: [0.36, 0.38, 0.42], rough: 0.8, nrm: 1.3 }, { tex: 'scree', scale: 3.6, tint: [0.5, 0.5, 0.52], rough: 0.9 },
+      { tex: 'snow', scale: 6, tint: [1.4, 1.4, 1.4], rough: 0.7, nrm: 0.5 }, { tex: 'forestgreen', scale: 3.2, tint: [0.8, 0.82, 0.6], rough: 0.94, nrm: 1.1 }],
+    rock: [0.26, 0.36, 0.14, 0.24], snow: [5000, 6000, 620, 0], alt: [700, 1200, 0.85, 0], litter: 0.75,
+    leaves: ['beechA', 'beechR', 'beechG', 'oakA', 'oakG', 'birch', 'maple', 'spruceA', 'spruceB', 'bush', 'grassA', 'grassB', 'grassDry', 'flowers', 'fernDry', 'fern', 'barkBeech', 'barkPine', 'barkBirch', 'barkSpruce', 'rocaMusgoA', 'rocaMusgoB', 'troncoA', 'troncoB', 'toconA', 'toconB'],
+    species: {
+      haya: { gen: 'broadleaf', H: 27, R: 7.0, y0: 0.2, limbs: 17, first: 0.26, lead: 0.72, cards: 430, card: 2.5, leaf: ['beechA'], bark: 'barkBeech', trunk: 0.5, rise: 0.12, sag: 0.1, lump: 0.12 },
+      hayaRoja: { gen: 'broadleaf', H: 25, R: 6.8, y0: 0.18, limbs: 16, first: 0.24, lead: 0.7, cards: 400, card: 2.5, leaf: ['beechR', 'beechA'], bark: 'barkBeech', trunk: 0.48, rise: 0.12, sag: 0.1, lump: 0.14 },
+      hayaVerde: { gen: 'broadleaf', H: 26, R: 6.8, y0: 0.2, limbs: 16, first: 0.26, lead: 0.7, cards: 400, card: 2.5, leaf: ['beechG', 'beechA', 'beechG'], bark: 'barkBeech', trunk: 0.46, rise: 0.12, sag: 0.1, lump: 0.12 },
+      hayaJoven: { gen: 'broadleaf', H: 9, R: 2.9, y0: 0.08, limbs: 9, first: 0.12, lead: 0.8, cards: 130, card: 1.7, leaf: ['beechA', 'beechR'], bark: 'barkBeech', trunk: 0.11, rise: 0.3, sag: 0.04 },
+      roble: { gen: 'broadleaf', H: 21, R: 8.0, y0: 0.16, limbs: 15, first: 0.2, lead: 0.55, cards: 420, card: 2.5, leaf: ['oakA', 'oakG'], bark: 'barkPine', trunk: 0.6, rise: 0.1, sag: 0.06, lump: 0.22, wob: 0.24 },
+      abedul: { gen: 'broadleaf', H: 19, R: 3.6, y0: 0.2, limbs: 13, first: 0.24, lead: 0.92, cards: 230, card: 1.8, leaf: ['birch'], bark: 'barkBirch', trunk: 0.2, rise: -0.1, sag: 0.24 },
+      arce: { gen: 'broadleaf', H: 17, R: 5.4, y0: 0.14, limbs: 13, first: 0.2, lead: 0.6, cards: 330, card: 2.1, leaf: ['maple'], bark: 'barkBeech', trunk: 0.32, rise: 0.2, sag: 0.05, lump: 0.1 },
+      chopo: { gen: 'broadleaf', H: 27, R: 2.5, y0: 0.07, limbs: 20, first: 0.1, lead: 0.84, cards: 300, card: 1.7, leaf: ['birch'], bark: 'barkPine', trunk: 0.36, rise: 1.1, sag: -0.08, shape: (t) => Math.pow(Math.sin(Math.min(1, t * 0.9 + 0.12) * 3.0), 0.6) },
+      abeto: { gen: 'conifer', H: 26, R: 4.2, y0: 0.08, step: 0.66, per: 6, leaf: ['spruceA', 'spruceB'], bark: 'barkSpruce', stubs: 14, sag: 0.14, lift: 0.1 },
+    },
+    forest: { space: 7.6, steep: 1.3, treeline: 2000, clear: [-0.2, 0.1], slope: 0.4, hollow: 0, canopy: 18, edge: 18,
+      mix: (x, z, y, d, q) => { const ed = d < 0.55 ? 1 : 0, riv = q.flow > 150 || y < -8 ? 1 : 0, n = q.n, m = noise2(x / 210 + 7, z / 210, 33), ab = Math.max(0, n - 0.18) * 3.2 + Math.max(0, noise2(x / 420, z / 420, 34) - 0.25) * 2.5; return { haya: (0.75 + n * 0.5) * (1 - riv * 0.6), hayaRoja: 0.25 + Math.max(0, -n) * 0.9, hayaVerde: (0.34 + Math.max(0, m) * 0.9) * (1 - ed * 0.4), hayaJoven: 0.2 + ed * 0.7, roble: 0.32 + ed * 0.35, abedul: 0.14 + ed * 0.45 + ab * 0.6, arce: 0.1 + ed * 0.5, chopo: riv * 0.8, abeto: ab * 1.1 }; } },
+    cover: {
+      dens: 3.2, tufts: [{ leaf: 'grassA', w: 0.95, h: 0.42 }, { leaf: 'grassB', w: 1.0, h: 0.72 }, { leaf: 'grassDry', w: 1.0, h: 0.66 }, { leaf: 'fernDry', w: 1.1, h: 0.7, flat: 0.25, n: 3 }],
+      mix: (o) => { const op = 1 - Math.min(1, o.d * 1.5), k = op * (0.72 + 0.5 * o.n) + 0.05; return [k * (1 - o.dry * 0.6) * 0.95, k * (0.08 + 0.14 * o.dry), k * (0.06 + o.dry * 0.34), (1 - op) * 0.035 * (o.n > 0 ? 1 : 0.2) + 0.004]; },
+      bushes: [{ leaf: ['bush'], bark: 'barkBeech' }, { leaf: ['beechR', 'maple'], bark: 'barkBeech', H: 2.4, R: 1.5, cards: 40, card: 1.0 }], ferns: ['fernDry', 'fern'],
+      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.008 + 0.09 * o.talus + 0.05 * (o.sl > 0.4) + (o.n > 0.3 ? 0.025 : 0), rs: 0.9 + o.talus * 0.6, mata: 0.015 + 0.10 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.42 : 0.05), tronco: f * 0.03, tocon: f * 0.024 }; },
     },
   },
 };

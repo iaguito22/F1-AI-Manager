@@ -77,4 +77,41 @@ export const DESIGNS = {
       } },
     };
   },
+  // Val d'Ambre: colinas viejas y redondas de hayedo alrededor de un valle ancho; el río entra por una garganta de pizarra
+  forest(T, c, track) {
+    const RV = RIVERS.forest, HILL = [-565, 470], G = (d, s) => Math.exp(-(d * d) / (2 * s * s));
+    const ridge = (x, z) => 0.62 * ridged(x / 1500 + 3, z / 1500, 4, 7) + 0.38 * (0.5 + 0.5 * fbm(x / 620, z / 620, 4, 9));
+    // valle: línea del río prolongada fuera del cuadro
+    const VAL = [[9000, -3600], [5200, -2300], [3400, -1350], ...RV.pts, [-1700, 3300], [-2300, 4800], [-3800, 9000]];
+    const macro = (x, z) => {
+      const r = Math.hypot(x - c[0], (z - c[1]) * 1.1), v = polyDist(VAL, x + 160 * noise2(x / 700, z / 700, 61), z + 160 * noise2(x / 700, z / 700, 62)), up = 260 * sstep(1000, 6500, r) + 220 * sstep(6000, 11500, r);
+      let h = -10 + (90 + up) * ridge(x, z) * sstep(100, 1500, v.d) + 95 * G(Math.hypot(x - 1900, z - 900), 620) + 80 * G(Math.hypot(x - 300, z + 1150), 700) + 90 * G(Math.hypot(x + 2000, z + 100), 800) + 60 * G(Math.hypot(x - 900, z - 2100), 700);
+      return h;
+    };
+    return {
+      far: { n: 600, cell: 38, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = X(i), z = Z(j), k = j * n + i; h[k] = macro(x, z) + 14 * fbm(x / 420, z / 420, 4, 31); K[k] = 0.6 + 0.7 * (0.5 + 0.5 * fbm(x / 900, z / 900, 3, 40)); }
+        log('lejos: base'); const t = new Float32Array(N); E.fluvial(h, n, cell, { it: 12, K: 0.42, m: 0.42, fixed, mask: K, talus: 0.8 }); E.smooth(h, n, 0.6, 3); const A = E.fluvial(h, n, cell, { it: 1, K: 0.08, m: 0.42, fixed, mask: K, talus: 0.8 }); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+      near: { n: 1024, cell: 5, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N), dT = new Float32Array(N), gorge = new Float32Array(N);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const x = X(i), z = Z(j), k = j * n + i, t = track(x, z); dT[k] = t.d; const inside = sstep(-1000, -850, x) * sstep(1020, 900, x) * sstep(-40, 60, z) * sstep(980, 800, z), dn = t.d + 90 * fbm(x / 300, z / 300, 3, 55) * sstep(40, 180, t.d);
+          const F = up.at(x, z), roll = 7 * fbm(x / 240, z / 240, 4, 21) + 1.8 * fbm(x / 55, z / 55, 3, 22); let y = lerp(t.y - 1 + roll * sstep(15, 170, t.d), F + roll + 10 * fbm(x / 130, z / 130, 4, 33) * sstep(20, 90, F), sstep(60, lerp(620, 2400, inside), dn));
+          // laderas que arrancan detrás de las vallas, por fuera del circuito
+          y += (1 - inside) * 46 * sstep(45, 420, dn) * (0.35 + 0.9 * (0.5 + 0.5 * fbm(x / 340, z / 340, 3, 57))) * sstep(1500, 600, dn);
+          // loma del château con el viñedo, y otra menor al norte del pueblo
+          y += 44 * G(Math.hypot((x - HILL[0]) * 0.92, z - HILL[1]), 165) * sstep(25, 190, t.d) + 16 * G(Math.hypot(x - 520, (z - 660) * 1.3), 150) * sstep(25, 150, t.d);
+          // vega del río: llana junto al agua; al este, garganta de pizarra
+          const p = polyDist(RV.pts, x + 10 * noise2(x / 60, z / 60, 61), z + 10 * noise2(x / 60, z / 60, 62)), bed = curve(RV.bed, p.t), wid = curve(RV.wid, p.t), gor = sstep(1130, 1330, x), dd = Math.max(0, p.d - wid);
+          const vega = 3.2 + 0.4 * noise2(x / 40, z / 40, 5), flat = lerp(150, 6, gor), wall = dd < 9 ? vega * sstep(0, 9, dd) : vega + (dd - 9) * lerp(0.012, 0.0, gor) + Math.max(0, dd - flat) * lerp(0.13, 1.25 + 0.5 * noise2(x / 40, z / 40, 63), gor);
+          const m = 5, g = bed + wall, q = clamp((y - g) / m * 0.5 + 0.5), nb = lerp(y, g, q) - m * q * (1 - q); if (dd < 700) { gorge[k] = clamp(1 - dd / 60); y = Math.min(y, nb); if (dd < 40) y = Math.max(y, lerp(g, y, sstep(12, 40, dd))); }
+          h[k] = y; K[k] = (0.3 + 0.7 * sstep(60, 400, t.d)) * (0.7 + 0.6 * (0.5 + 0.5 * fbm(x / 180, z / 180, 3, 41)));
+        }
+        log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 6, K: 0.07, m: 0.42, fixed, mask: K, talus: 1.0 }); E.thermal(h, n, cell, 0.9, 4, fixed, t);
+        for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), gorge[k]); h[k] = lerp(h[k], h0[k], w); }
+        E.strata(h, n, cell, X, Z, { P: [17, 6], rough: 8, scale: 90, s0: 0.62, s1: 1.0, mask: K.map((_, k) => sstep(50, 140, dT[k])) }, NZ); const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+    };
+  },
 };

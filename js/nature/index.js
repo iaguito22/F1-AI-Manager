@@ -12,9 +12,10 @@ import { kitTextures, kitMaterial } from './kit.js';
 import { flags, smoke } from './life.js';
 import { paintWear } from './places.js';
 import * as MOUNT from './mount.js';
+import * as FOREST from './forest.js';
 import { buildForest, densityMap, edgeMap } from './forestry.js';
 
-const SCENES = { mount: MOUNT };
+const SCENES = { mount: MOUNT, forest: FOREST };
 
 export async function loadNature(id, quality = 'high') {
   const plan = PLANS[id]; if (!plan) return null; const hi = quality !== 'low', size = hi ? 1024 : 512;
@@ -29,7 +30,7 @@ export async function loadNature(id, quality = 'high') {
   nat.build = (ctx) => build(nat, ctx);
   // cámaras de TV: se tala lo que tape la pista en el tramo que cubre cada una
   nat.clearViews = (T, cams) => { const P = [0, 0, 0], b = new THREE.Vector3(); let n = 0; for (const c of cams) { nat.trees.clearDisc(c.pos.x, c.pos.z, 7); for (const q of c.cov || []) { T.pos(q * 10, 0, P); b.set(P[0], P[1] + 0.8, P[2]); if (b.distanceTo(c.pos) > 12) n += nat.trees.clearLine(c.pos, b, 1.2); } } console.info('talados', n); };
-  nat.update = (dt, cam, focus) => { SHARED.uTime.value += dt; const zoom = 0.577 / Math.tan(cam.fov * Math.PI / 360); nat.uZoom.value = zoom; nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom); };
+  nat.update = (dt, cam, focus, sim) => { SHARED.uTime.value += dt; const zoom = 0.577 / Math.tan(cam.fov * Math.PI / 360); nat.uZoom.value = zoom; nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom, sim); };
   return nat;
 }
 

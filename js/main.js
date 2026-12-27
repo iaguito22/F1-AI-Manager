@@ -251,7 +251,7 @@ async function main(choice) {
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
-    nature?.update(dt, camera, focusPos);
+    nature?.update(dt, camera, focusPos, sim);
     R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);

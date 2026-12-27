@@ -138,7 +138,7 @@ export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
         if (vI.z < 1.0) { float d = ign(gl_FragCoord.xy); if (vI.z >= 0.0 ? d > vI.z : d < 1.0 + vI.z) discard; }
         vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl, -1.3).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 1.3);
         if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.10) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
-        vec3 a = texture(tFA, uvl, -0.7).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75);
+        vec3 a = texture(tFA, uvl, -0.7).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75); { float s3 = fract(vI.w * 11.93); a = mix(a, dot(a, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.98, 0.62), vT.w * s3 * s3 * 0.62); }
         ${cover ? 'if (vT.w > 0.5) a *= vec3(1.5, 1.42, 1.25);' : ''} diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vT.w > 0.5 ? 0.62 : 0.92;')
       .replace('#include <normal_fragment_maps>', `{ vec3 n0 = normalize(vNormal); vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, n0), q0p = cross(n0, q0); vec3 Tn = q1p * s0.x + q0p * s1.x, Bn = q1p * s0.y + q0p * s1.y; float dt = max(dot(Tn, Tn), dot(Bn, Bn)); float sc = dt == 0.0 ? 0.0 : inversesqrt(dt);
@@ -177,23 +177,24 @@ export function bakeImpostors(renderer, geos, tA, tN, hi = true) {
 export function impostorMaterial(B, sunDir, uLod) {
   const dims = []; for (let k = 0; k < 24; k++) { const d = B.dims[k] || [1, 1, 1]; dims.push(new THREE.Vector3(...d)); }
   const u = { tIC: { value: B.col }, tIN: { value: B.nor }, uDim: { value: dims }, uSunD: { value: sunDir.clone().normalize() }, uLod, uTime: SHARED.uTime, uWind: SHARED.uWind };
-  const VPARS = (depth) => `attribute vec4 aP; attribute vec4 aQ; uniform vec3 uDim[24]; uniform vec3 uSunD; uniform vec3 uLod; uniform float uTime; uniform vec4 uWind; varying vec2 vA; varying vec2 vB; varying float vMix; varying float vFade; varying float vSh; varying float vYaw; varying float vSeed;
+  const VPARS = (depth) => `attribute vec4 aP; attribute vec4 aQ; uniform vec3 uDim[24]; uniform vec3 uSunD; uniform vec3 uLod; uniform float uTime; uniform vec4 uWind; varying vec2 vA; varying vec2 vB; varying float vMix; varying float vFade; varying float vSh; varying float vYaw; varying float vSeed; varying float vHt;
     vec3 iC, iR, iU, iD; void impo() {
       int k = int(aQ.x + 0.5); vec3 dm = uDim[k] * aP.w; iC = aP.xyz + vec3(0.0, dm.z, 0.0); vec3 d = ${depth ? 'uSunD' : 'cameraPosition - iC'}; float dist = length(d); d /= dist; iD = d;
       float el = asin(clamp(d.y, -1.0, 1.0)) + (fract(aQ.w * 5.7) - 0.5) * 0.12, e = el < 0.21 ? 0.0 : el < 0.68 ? 1.0 : 2.0, az = atan(d.z, d.x) + aQ.y; az = fract(az / 6.283185) * 8.0; float a0 = floor(az); vMix = smoothstep(0.25, 0.75, az - a0); float a1 = mod(a0 + 1.0, 8.0); a0 = mod(a0, 8.0);
       iR = normalize(vec3(d.z, 0.0, -d.x)); iU = cross(d, iR); vec2 q = uv; vec2 p = q * 2.0 - 1.0; vA = vec2((e * 8.0 + a0 + q.x) / ${B.cols}.0, (float(k) + q.y) / ${B.rows}.0); vB = vec2((e * 8.0 + a1 + q.x) / ${B.cols}.0, vA.y);
-      vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp((dist * uLod.z - uLod.x) / (uLod.y - uLod.x), 0.0, 1.0)'};
+      vHt = q.y; vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp((dist * uLod.z - uLod.x) / (uLod.y - uLod.x), 0.0, 1.0)'};
       iC += (iR * p.x * dm.x + iU * p.y * dm.y) * step(0.001, vFade); iC.xz += uWind.xy * uWind.z * 0.02 * q.y * q.y * dm.z * (0.6 + 0.4 * sin(uTime * 1.3 + aQ.w * 6.28)); }`;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS(false)).replace('#include <beginnormal_vertex>', 'impo(); vec3 objectNormal = iD;').replace('#include <begin_vertex>', 'vec3 transformed = iC;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tIC, tIN; varying vec2 vA; varying vec2 vB; varying float vMix; varying float vFade; varying float vSh; varying float vYaw; varying float vSeed; vec4 gIN; ${DITHER}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tIC, tIN; varying vec2 vA; varying vec2 vB; varying float vMix; varying float vFade; varying float vSh; varying float vYaw; varying float vSeed; varying float vHt; vec4 gIN; ${DITHER}`)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT)
       .replace('#include <map_fragment>', `{ if (vFade < 1.0 && ign(gl_FragCoord.xy) < 1.0 - vFade) discard; vec4 c = mix(texture2D(tIC, vA), texture2D(tIC, vB), vMix); vec2 dx = dFdx(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}), dy = dFdy(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-        if (c.a * (1.0 + 0.16 * lod) < 0.5) discard; gIN = mix(texture2D(tIN, vA), texture2D(tIN, vB), vMix); vec3 a = c.rgb / max(c.a, 0.01); a *= a; float s = fract(vSeed * 7.31), s2 = fract(vSeed * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), s2 * 0.75);
+        if (c.a * (1.0 + 0.16 * lod) < 0.5) discard; gIN = mix(texture2D(tIN, vA), texture2D(tIN, vB), vMix); vec3 a = c.rgb / max(c.a, 0.01); a *= a; float s = fract(vSeed * 7.31), s2 = fract(vSeed * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), s2 * 0.75); { float s3 = fract(vSeed * 11.93); a = mix(a, dot(a, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.98, 0.62), s3 * s3 * 0.62); }
         diffuseColor.rgb = a; gLeaf = 1.0; gTrans = a * vec3(1.15, 1.2, 0.55) * 0.8; gSunK = smoothstep(-1.2, 1.2, vSh); }`)
-      .replace('#include <normal_fragment_maps>', '{ vec3 n = gIN.xyz * 2.0 - 1.0; float c = cos(-vYaw), s = sin(-vYaw); n = vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z); normal = normalize((viewMatrix * vec4(n, 0.0)).xyz); }');
+      .replace('#include <normal_fragment_maps>', '{ vec3 n = gIN.xyz * 2.0 - 1.0; float c = cos(-vYaw), s = sin(-vYaw); n = vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z); normal = normalize((viewMatrix * vec4(n, 0.0)).xyz); }')
+      .replace('#include <aomap_fragment>', '{ float ao = mix(0.32, 1.12, smoothstep(0.0, 0.85, vHt)); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= 0.55 + 0.45 * ao; }');
   };
   m.customProgramCacheKey = () => 'nat-impostor';
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
