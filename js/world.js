@@ -9,6 +9,7 @@ import { albaTerrain } from './city/alba.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
 import { setFloods, bakeNight } from './render/floods.js';
+import { bakeMist } from './render/mist.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
@@ -671,7 +672,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   };
   // incluye el decorado estático que otros módulos añaden antes de world.bake() (respeta userData.dynamic)
   world.bake = () => {
-    setFloods(world.floods);
+    setFloods(world.floods); if (quality !== 'low') bakeMist(world, bb);
     if (night) {   // noche: mapa de la luz que dan esos focos; gradas y boxes tienen la suya
       const on = [], glows = [...(world.glows || [])]; for (let s = 0; s < T.L; s += 12) { const p = pos(s, 0); on.push([p[0], p[2]]); }
       for (const st of stands) for (let s = st.s0; s < st.s0 + st.len; s += 12) { const p = pos(T.wrap(s), st.side * (world.barrier(T.wrap(s), st.side) + 5 + st.depth * 0.5)); glows.push({ x: p[0], z: p[2], r: st.depth * 0.75 + 6, e: 0.8, y: p[1] + st.h + 4 }); }

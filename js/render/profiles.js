@@ -5,6 +5,7 @@
 //  tint     color del sol (si no, el medido)   soft  penumbra de las sombras en téxeles      clouds sombras de nubes 0..1
 //  haze     bruma baja (1/m), alto de la bruma (m) y densidad del aire (1/m)
 //  shaft    polvo y humedad cerca del suelo (1/m): lo que se ve en los haces de sol entre árboles, tejados y túneles
+//  mist     niebla baja a jirones: densidad (1/m) y, en mistH, espesor (m); con lluvia la hay en todos
 //  ground   color medio del suelo: es lo que rebota desde abajo
 //  grade    ev, contraste, saturación, temperatura (+ cálido), tinte de sombras y de luces, bloom, viñeta
 export const PROFILES = {
@@ -14,9 +15,9 @@ export const PROFILES = {
     grade: { ev: 0.5, contrast: 1.06, sat: 1.08, temp: 0.03, shadows: [0.97, 1.0, 1.05], lights: [1.03, 1.0, 0.96], bloom: 0.05, vig: 0.16 } },
   coast: { sky: 'mediodia', k: 0.8, az: -25, el: 60, sun: 1.0, soft: 1.0, clouds: 0, haze: [1.6e-5, 220, 2.4e-5], shaft: 1.2e-4, ground: [0.16, 0.17, 0.13],
     grade: { ev: 0.5, contrast: 1.08, sat: 1.14, temp: 0.03, shadows: [0.97, 1.0, 1.05], lights: [1.02, 1.0, 0.97], bloom: 0.05, vig: 0.15 } },
-  mount: { sky: 'atardecer', k: 2.0, az: 225, el: 9, sun: 1.5, soft: 1.5, clouds: 0, haze: [9e-5, 200, 4.5e-5], shaft: 7e-4, ground: [0.13, 0.125, 0.1],
+  mount: { sky: 'atardecer', k: 2.0, az: 225, el: 9, sun: 1.5, soft: 1.5, clouds: 0, haze: [9e-5, 200, 4.5e-5], shaft: 7e-4, mist: 0.0012, mistH: 7, ground: [0.13, 0.125, 0.1],
     grade: { ev: 0.5, contrast: 1.07, sat: 1.12, temp: 0.06, shadows: [0.96, 0.99, 1.08], lights: [1.05, 1.0, 0.92], bloom: 0.08, vig: 0.2 } },
-  forest: { sky: 'cubierto', k: 0.8, az: 200, el: 42, sun: 1, sunE: [1.25, 1.17, 1.05], soft: 3.0, clouds: 0, haze: [1.7e-4, 90, 5.5e-5], shaft: 1.6e-3, ground: [0.12, 0.11, 0.08],
+  forest: { sky: 'cubierto', k: 0.8, az: 200, el: 42, sun: 1, sunE: [1.25, 1.17, 1.05], soft: 3.0, clouds: 0, haze: [1.7e-4, 90, 5.5e-5], shaft: 1.6e-3, mist: 0.0105, mistH: 4.5, ground: [0.12, 0.11, 0.08],
     grade: { ev: 0.5, contrast: 1.08, sat: 1.08, temp: 0.0, shadows: [0.98, 1.0, 1.03], lights: [1.02, 1.0, 0.98], bloom: 0.06, vig: 0.2 } },
   night: { sky: 'noche', night: true, k: 0.022, az: 150, el: 64, sun: 1, sunE: [3.1, 3.2, 3.35], soft: 2.0, clouds: 0, haze: [6e-5, 70, 1.5e-5], ground: [0.16, 0.14, 0.11],
     fog: [[0.062, 0.043, 0.03], [0.015, 0.018, 0.027]],

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FLOODS, FLOOD_GLSL } from './floods.js';
 import { ATM } from './chunks.js';
+import { MIST, MIST_GLSL } from './mist.js';
 
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 const TRI = new THREE.BufferGeometry(); TRI.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -49,15 +50,19 @@ export class Post {
           gl_FragColor = vec4( s / w, c.g, 0.0, 1.0 ); }`);
     }
     // luz volumétrica: cuánto aire iluminado por el sol hay hasta cada punto, mirando las cascadas 1 y 2
-    if (Q.vol) this.mVol = mk({ ...this.U, tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; ${DEPTH} ${IGN}
+    if (Q.vol) this.mVol = mk({ ...this.U, ...MIST, uMOn: T(0), uVOn: T(0), tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; uniform float uMOn, uVOn; ${DEPTH} ${IGN} ${MIST_GLSL}
       void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0, invN = 1.0 / float( VOL_N ); vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
-        for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); vec3 p = o + d * t; float vis = 1.0;
+        if ( uVOn > 0.0 ) for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); vec3 p = o + d * t; float vis = 1.0;
           vec3 c = ( uM1 * vec4( p, 1.0 ) ).xyz; vec2 e = abs( c.xy - 0.5 );
           if ( max( e.x, e.y ) < 0.48 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS1, c ); else { c = ( uM2 * vec4( p, 1.0 ) ).xyz; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
           s += vis * ( t1 - pt ) * exp( - max( 0.0, p.y - uHz.x ) * uHz.y ); pt = t1; }
-        gl_FragColor = vec4( s / 170.0, z, 0.0, 1.0 ); }`, { VOL_N: Q.vol });
+        gl_FragColor = vec4( s / 170.0, z, uMOn > 0.0 ? mistTo( o, d, min( z * k, 520.0 ), j ) : 0.0, 1.0 ); }`, { VOL_N: Q.vol });
+    if (Q.vol) this.mBlurV = mk({ tA: T(), uD: V2() }, `uniform highp sampler2D tA; uniform vec2 uD;
+      void main() { vec3 c = texture2D( tA, vUv ).rgb; vec2 s = c.rb; float w = 1.0;
+        for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec3 q = texture2D( tA, vUv + uD * float( i ) ).rgb; float k = exp( - abs( q.g - c.g ) / ( 0.04 + c.g * 0.03 ) ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.rb * k; w += k; }
+        s /= w; gl_FragColor = vec4( s.x, c.g, s.y, 1.0 ); }`);
     // aplica la oclusión (solo a la luz indirecta: alfa = parte directa) y limita los brillos sueltos
-    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()) }, `uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
+    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()), uMOn: T(0), uMc: T(new THREE.Vector3()) }, `uniform float uMOn; uniform vec3 uMc; uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
       vec3 airGlow( vec3 v, float len ) { vec3 o = uCW[ 3 ].xyz; float s = 0.0;
         for ( int i = 0; i < 8; i ++ ) { float I = uFlP[ i ].w; if ( I <= 0.0 ) continue; vec3 q = uFlP[ i ].xyz - o; float b = dot( q, v ), h2 = max( 0.0, dot( q, q ) - b * b ), h = sqrt( h2 + 0.9 );
           float a = ( atan( ( len - b ) / h ) + atan( b / h ) ) / h; vec3 n = ( o + v * clamp( b, 0.0, len ) - uFlP[ i ].xyz ); float c = dot( n / ( length( n ) + 1e-3 ), uFlD[ i ].xyz ), f = 0.12 + 0.88 * smoothstep( -0.1, 0.75, c + 0.9 * exp( - h2 * 0.35 ) ); s += I * a * f; }
@@ -71,19 +76,20 @@ export class Post {
         col *= mix( s / w, 1.0, clamp( c.a, 0.0, 1.0 ) * 0.85 );
         #endif
         #ifdef VOL
-        if ( uVol.w > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; float s = 0.0, w = 1e-4;
-          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ), a = texture2D( tV, b + o * uVTx ).rg; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.r * k; w += k; }
-          float m = dot( normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ), uSunD ), g = 0.72, ph = 0.0796 * ( ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * m, 1.5 ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s / w; }
+        if ( uVol.w > 0.0 || uMOn > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; vec2 s = vec2( 0.0 ); float w = 1e-4;
+          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.rb * k; w += k; } s /= w;
+          vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = 0.72, ph = 0.0796 * ( ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * m, 1.5 ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s.x;
+          if ( uMOn > 0.0 ) { float c = 0.5 + 0.5 * dot( normalize( vd.xz + 1e-5 ), normalize( uAtm[ 2 ].xz + 1e-5 ) ); col = mix( mix( uAtm[ 1 ].rgb, uAtm[ 0 ].rgb, c * c * c ) + uMc * ( 0.35 + 2.2 * ph ), col, exp( - s.y ) ); } }
         #endif
         if ( uAir > 0.0 ) { vec3 q = vpos( vUv, min( z, 900.0 ) ); float L = length( q ); col += airGlow( mat3( uCW ) * ( q / L ), L ) * uAir; }
         gl_FragColor = vec4( col, 1.0 ); }`, { ...(Q.ao ? { AO: '' } : {}), ...(Q.vol ? { VOL: '' } : {}) });
     // velocidad en pantalla: el mundo se mueve con la cámara y cada coche, además, con lo suyo
     if (Q.mb) {
       const mats = () => ({ value: Array.from({ length: MAXC }, () => new THREE.Matrix4()) });
-      this.mVel = mk({ ...this.U, tZ: T(), uInv: T(new THREE.Matrix4()), uPrev: T(new THREE.Matrix4()), uCI: mats(), uCP: mats(), uN: T(0), uK: T(1) }, `uniform highp sampler2D tZ; uniform mat4 uInv, uPrev, uCI[ ${MAXC} ], uCP[ ${MAXC} ]; uniform int uN; uniform float uK; ${DEPTH}
-        void main() { float z = texture2D( tZ, vUv ).r; vec4 w = uInv * vec4( vpos( vUv, z ), 1.0 ), pw = w;
-          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.4 ) { pw = uCP[ i ] * vec4( l, 1.0 ); break; } }
-          vec3 a = vpos( vUv, z ), q = mix( a, ( uPrev * pw ).xyz, uK ); q.z = min( q.z, -0.25 ); vec2 v = vUv - ( q.xy * uProj.xy / - q.z * 0.5 + 0.5 ); float m = length( v ); v *= min( 1.0, 0.045 / max( m, 1e-5 ) );
+      this.mVel = mk({ ...this.U, tZ: T(), uInv: T(new THREE.Matrix4()), uPrev: T(new THREE.Matrix4()), uCI: mats(), uCP: mats(), uN: T(0), uK: T(1), uHero: T(1) }, `uniform highp sampler2D tZ; uniform mat4 uInv, uPrev, uCI[ ${MAXC} ], uCP[ ${MAXC} ]; uniform int uN; uniform float uK, uHero; ${DEPTH}
+        void main() { float z = texture2D( tZ, vUv ).r; vec4 w = uInv * vec4( vpos( vUv, z ), 1.0 ), pw = w; float hk = 1.0;
+          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.4 ) { pw = uCP[ i ] * vec4( l, 1.0 ); if ( i == 0 ) hk = uHero; break; } }
+          vec3 a = vpos( vUv, z ), q = mix( a, ( uPrev * pw ).xyz, uK ); q.z = min( q.z, -0.25 ); vec2 v = vUv - ( q.xy * uProj.xy / - q.z * 0.5 + 0.5 ); v *= hk; float m = length( v ); v *= min( 1.0, 0.045 / max( m, 1e-5 ) );
           gl_FragColor = vec4( v, z, 1.0 ); }`);
       this.mMB = mk({ tC: T(), tV: T(), uPx: V2() }, `uniform sampler2D tC; uniform highp sampler2D tV; uniform vec2 uPx; ${IGN}
         void main() { vec3 v = texture2D( tV, vUv ).xyz; vec3 c = texture2D( tC, vUv ).rgb; if ( length( v.xy * uPx ) < 0.8 ) { gl_FragColor = vec4( c, 1.0 ); return; }
@@ -173,13 +179,16 @@ export class Post {
     const hw = w >> 1, hh = h >> 1, qw = w >> 2, qh = h >> 2;
     this.z = rt(hw, hh, { type: THREE.FloatType, format: THREE.RedFormat, ...N });
     if (Q.ao) this.ao = [0, 1].map(() => rt(hw, hh, { format: THREE.RGFormat, ...N }));
-    if (Q.vol) this.vol = [0, 1].map(() => rt(qw, qh, { format: THREE.RGFormat, ...N }));
+    if (Q.vol) this.vol = [0, 1].map(() => rt(qw, qh, { ...N }));
     this.col = rt(w, h); if (Q.mb) { this.vel = rt(hw, hh, N); this.mbt = rt(w, h); }
     this.ldr = rt(w, h, { type: THREE.UnsignedByteType });
     this.mips = []; let a = hw, b = hh; for (let i = 0; i < Q.bloom; i++) { this.mips.push([rt(a, b, { type: H }), i < Q.bloom - 1 ? rt(a, b, { type: H }) : null]); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); }
     if (!this.lum) { this.lum = [0, 1].map(() => rt(1, 1, { type: THREE.FloatType, format: THREE.RedFormat, ...N })); this.lumNew = true; }
     this.hasPrev = false;
   }
+  heroBlur(root, camera, dt) {   // el coche que va con la cámara (persecución, a bordo) sale nítido; el que pasa por delante, con su barrido
+    const p = this.carPrev0; if (!p || p.root !== root) return 1; const v = p.a.setFromMatrixPosition(root.matrixWorld).applyMatrix4(camera.matrixWorldInverse).distanceTo(p.v) / dt;
+    return Math.min(1, Math.max(0, (v - 9) / 16)); }
   dispose() { for (const t of [this.hdr, this.z, ...(this.ao || []), ...(this.vol || []), this.col, this.vel, this.mbt, this.ldr, ...(this.mips || []).flat()]) { t?.depthTexture?.dispose(); t?.dispose(); } }
   pass(m, target) { this.quad.material = m; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   // la escena ya está dibujada en this.hdr
@@ -193,12 +202,13 @@ export class Post {
       this.pass(set(this.mAO, { tZ: this.z.texture, uTx: tx }), this.ao[0]);
       this.pass(set(this.mBlur, { tA: this.ao[0].texture, uD: [tx[0], 0] }), this.ao[1]); this.pass(set(this.mBlur, { tA: this.ao[1].texture, uD: [0, tx[1]] }), this.ao[0]);
     }
-    this.mRes.uniforms.uCW.value.copy(camera.matrixWorld); const S = this.sun, vk = this.Q.vol && S && this.shaft > 0 && S.lights[2].shadow.map ? this.shaft : 0; this.mRes.uniforms.uVol.value.w = 0;
-    if (vk) {
+    this.mRes.uniforms.uCW.value.copy(camera.matrixWorld); const S = this.sun, vk = this.Q.vol && S && this.shaft > 0 && S.lights[2].shadow.map ? this.shaft : 0, mk = this.Q.vol && S && S.lights[2].shadow.map && MIST.tMh.value && this.mist > 2e-5 ? this.mist : 0; this.mRes.uniforms.uVol.value.w = 0; this.mRes.uniforms.uMOn.value = mk ? 1 : 0;
+    if (vk || mk) {
+      this.mVol.uniforms.uMOn.value = mk ? 1 : 0; this.mVol.uniforms.uVOn.value = vk ? 1 : 0; MIST.uMk.value.set(mk, this.mistH || 5, ATM[19] * 1.1, ATM[19] * 0.5);
       const u = this.mVol.uniforms, a = S.lights[1], b = S.lights[2], vtx = [1 / this.vol[0].width, 1 / this.vol[0].height];
       u.uCW.value.copy(camera.matrixWorld); u.uM1.value.copy(a.shadow.matrix); u.uM2.value.copy(b.shadow.matrix); u.uHz.value.set(ATM[12], 1 / 30, 0); u.tS1.value = a.shadow.map.depthTexture; u.tS2.value = b.shadow.map.depthTexture;
-      this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlur, { tA: this.vol[0].texture, uD: [vtx[0], 0] }), this.vol[1]); this.pass(set(this.mBlur, { tA: this.vol[1].texture, uD: [0, vtx[1]] }), this.vol[0]);
-      const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
+      this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlurV, { tA: this.vol[0].texture, uD: [vtx[0], 0] }), this.vol[1]); this.pass(set(this.mBlurV, { tA: this.vol[1].texture, uD: [0, vtx[1]] }), this.vol[0]);
+      const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uMc.value.set(c.r, c.g, c.b).multiplyScalar(I * 0.2); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
     }
     this.pass(set(this.mRes, { tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx, uAir: ATM[20] > 0.5 ? 2.2e-5 + 1.1e-4 * this.rain : 0 }), this.col);
     let col = this.col;
@@ -209,9 +219,11 @@ export class Post {
       for (const [, root] of near.slice(0, MAXC)) { const pv = this.carPrev.get(root); u.uCI.value[n].copy(root.matrixWorld).invert(); u.uCP.value[n].copy(pv && !cut ? pv : root.matrixWorld); n++; }
       for (const root of cars || []) { const m = this.carPrev.get(root); if (m) m.copy(root.matrixWorld); else this.carPrev.set(root, root.matrixWorld.clone()); }
       if (this.hasPrev && !cut && dt > 1e-4) {
-        set(this.mVel, { tZ: this.z.texture, uN: n, uK: Math.min(1, this.shutter / dt) }); u.uInv.value.copy(camera.matrixWorld); u.uPrev.value.copy(this.prevVP);
+        set(this.mVel, { tZ: this.z.texture, uN: n, uK: Math.min(1, this.shutter / dt), uHero: near.length ? this.heroBlur(near[0][1], camera, dt) : 1 });
+        u.uInv.value.copy(camera.matrixWorld); u.uPrev.value.copy(this.prevVP);
         this.pass(this.mVel, this.vel); this.pass(set(this.mMB, { tC: this.col.texture, tV: this.vel.texture, uPx: [this.w, this.h] }), this.mbt); col = this.mbt;
       }
+      if (near.length) { const p = this.carPrev0 || (this.carPrev0 = { a: new THREE.Vector3(), v: new THREE.Vector3() }); p.root = near[0][1]; p.v.setFromMatrixPosition(p.root.matrixWorld).applyMatrix4(vp); }
       this.prevVP.copy(vp);
     }
     this.hasPrev = true;

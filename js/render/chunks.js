@@ -10,7 +10,7 @@ import * as THREE from 'three';
 // Float32Array la deja tal cual: se escribe aquí una vez por fotograma y llega a todos)
 //  0 color de la bruma hacia el sol, densidad de bruma (1/m)      3 altura base, sombra de nubes 0..1, viento x, z
 //  1 color de la bruma al lado contrario, densidad del aire (1/m)  4 mojado, agua en la trazada, lluvia ahora, tiempo (s)
-//  2 dirección del sol, 1/altura de la bruma                       5 noche 0/1, luz dentro del túnel, brillo del sol, humedad del aire
+//  2 dirección del sol, 1/altura de la bruma                       5 noche 0/1, luz dentro del túnel, brillo del sol, relámpago 0..1
 export const ATM = new Float32Array(24);
 
 const DECL = `#ifndef U_ATM
@@ -131,6 +131,32 @@ if ( uAtm[4].x > 0.0 ) {
 }
 #endif
 ` + C.lights_physical_fragment;
+
+// ---------------------------------------------------------------- gotas de lluvia en la pintura de los coches (de cerca)
+// Necesita vPoint: el punto en metros del propio coche (js/car/materials.js). Gotas quietas y regueros que el aire empuja hacia atrás.
+C.clearcoat_normal_fragment_maps += `
+#ifdef CAR_BEADS
+if ( uAtm[4].x > 0.02 && uAtm[5].y > 0.5 ) {
+  float bD = length( vViewPosition ), bF = min( 1.0, uAtm[4].x * 1.6 ) * ( 1.0 - smoothstep( 4.5, 10.0, bD ) );
+  if ( bF > 0.0 ) {
+    vec3 bN = abs( cross( dFdx( vPoint ), dFdy( vPoint ) ) ); vec2 bP = bN.y > 0.8 * max( bN.x, bN.z ) ? vPoint.xz : bN.x > bN.z ? vPoint.yz : vPoint.xy, bG = vec2( 0.0 ); float bw = length( fwidth( bP ) ), bM = 0.0;
+    for ( int k = 0; k < 3; k ++ ) {
+      vec2 S = k == 0 ? vec2( 0.024 ) : k == 1 ? vec2( 0.0125 ) : vec2( 0.03, 0.14 ), q = bP; float al = 1.0 - smoothstep( 0.35, 0.9, bw / S.x ); if ( al <= 0.0 ) continue;
+      if ( k == 2 ) { float c = floor( q.x / S.x ); q.y += uAtm[4].w * ( 0.25 + 0.6 * sfHash( ivec2( int( c ), 7 ) ) ); q.x += 0.004 * sin( q.y * 34.0 + c ); }
+      ivec2 c = ivec2( floor( q / S ) ); float h = sfHash( c + k * 57 ); if ( h > ( k == 2 ? 0.5 : 0.8 ) * bF ) continue;
+      vec2 o = ( vec2( 0.3 ) + 0.4 * vec2( sfHash( c + 11 ), sfHash( c + 23 ) ) ) * S, v = ( fract( q / S ) * S - o ); float r = S.x * ( 0.14 + 0.2 * sfHash( c + 31 ) );
+      if ( k == 2 ) { v.y = v.y > 0.0 ? v.y * 0.5 : v.y; v.y *= v.y > 0.0 ? 0.16 : 1.0; }   // cabeza redonda y cola que se afina
+      float e = dot( v, v ) / ( r * r ); if ( e < 1.0 ) { bG = v / r * ( 1.15 - 0.35 * e ) * al; bM = max( bM, al ); }
+    }
+    if ( bM > 0.0 ) {
+      vec3 px = - dFdx( vViewPosition ), py = - dFdy( vViewPosition ); vec2 qx = dFdx( bP ), qy = dFdy( bP ); float dt = qx.x * qy.y - qy.x * qx.y; dt = dt < 0.0 ? min( dt, -1e-12 ) : max( dt, 1e-12 );
+      vec3 tU = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), tV = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );
+      clearcoatNormal = normalize( clearcoatNormal + ( tU * bG.x + tV * bG.y ) * bF ); normal = normalize( mix( normal, clearcoatNormal, 0.35 ) );
+    }
+  }
+}
+#endif
+`;
 
 // ---------------------------------------------------------------- materiales de la biblioteca (materials.js)
 //   PACK      la textura de normales lleva la rugosidad en el azul       WUV m  coordenadas de mundo: la textura mide m metros,

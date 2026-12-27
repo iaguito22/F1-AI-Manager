@@ -119,6 +119,9 @@ if ( rLw > 0.001 ) {
   rAlb *= 1.0 - ( 0.5 * film + 0.12 * rPud ) * uR1.x; rRough = mix( rRough, mix( 0.36, 0.17, rLw ) + 0.5 * ( 1.0 - uR1.y ), film ); rRough = mix( rRough, 0.03, rPud );
   rBump = mix( rBump, rBump * 0.45, film ) * ( 1.0 - 0.97 * rPud ); rG *= 1.0 - 0.9 * rPud;
   if ( uAtm[4].z > 0.02 && rDist < 45.0 ) { vec2 g = rings( rP, uAtm[4].w ) * uAtm[4].z * ( 1.0 - smoothstep( 25.0, 45.0, rDist ) ); rG += g * mix( 0.05, 0.2, rPud ) * film; }
+  // aguacero: láminas de agua que bajan por el asfalto hacia el borde, en ondas cortas que empuja el viento
+  if ( rLw > 0.45 && rNear > 0.0 && uAtm[4].z > 0.25 && uR1.x > 0.6 ) { float fl = smoothstep( 0.45, 0.85, rLw ) * smoothstep( 0.25, 0.7, uAtm[4].z ) * rNear * ( 1.0 - rPud ), sd = rD < 0.0 ? -1.0 : 1.0; vec2 q = vec2( rS * 0.55, rD * 2.6 - sd * uAtm[4].w * 1.9 + 0.7 * sfNoise( rP * 0.5 ) );
+    float a0 = sfNoise( q ), a1 = sfNoise( q + vec2( 0.0, 0.25 ) ), b0 = sfNoise( q * vec2( 2.3, 2.1 ) + 9.0 ), b1 = sfNoise( q * vec2( 2.3, 2.1 ) + vec2( 9.0, 9.25 ) ), run = smoothstep( 0.38, 0.62, sfNoise( vec2( rS * 0.35 + 40.0, rD * 0.12 ) ) ); rG.y += ( ( a1 - a0 ) + 0.6 * ( b1 - b0 ) ) * 0.34 * fl * run; }
   // primeras gotas: manchas oscuras sueltas hasta que se juntan
   if ( rLw < 0.4 && uAtm[4].z > 0.01 && rNear > 0.0 ) { float sp = 0.0; for ( int k = 0; k < 2; k ++ ) { vec2 q = rP * ( k == 0 ? 9.0 : 16.0 ) + float( k ) * 5.3; ivec2 c = ivec2( floor( q ) ); vec2 f = fract( q ) - 0.3 - 0.4 * vec2( sfHash( c + 3 ), sfHash( c + 17 ) ); sp = max( sp, step( sfHash( c + 55 * k ), 0.2 + rLw * 2.4 ) * ( 1.0 - smoothstep( 0.16, 0.24, length( f ) ) ) ); } rAlb *= 1.0 - 0.38 * sp * rNear * ( 1.0 - film ); }
   // con lluvia fuerte, el rebote de las gotas blanquea el agua a ras de vista

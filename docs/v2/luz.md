@@ -81,6 +81,21 @@ Para iluminar una zona sin torres (hotel, plaza, aparcamiento): `world.glows.pus
 metros, `e` fuerza (1 = como la pista), `y` altura hasta la que llega. Lo que tiene luz propia sigue siendo `emissive`.
 Las sombras de los coches bajo las torres salen solas (`js/render/nightcars.js`).
 
+## Tormenta
+
+Con lluvia por encima de 0,55 caen relámpagos (`js/render/storm.js`). `world.render.storm.last` es `{ t, dist, power }`: segundos desde el último,
+metros a los que cayó y fuerza. El trueno llega cuando `t >= dist / 340`. `uAtm[5].w` (`ATM[23]`) es el destello de ahora (0..1) para quien quiera
+usarlo en su shader; los materiales normales ya se iluminan solos. `storm.strike(camera, fuerza)` provoca uno.
+
+Las gotas en la pintura de los coches salen solas si el material tiene `userData.carPaint.close` y `vPoint` (metros del propio coche).
+
+## Niebla baja y arcoíris
+
+`js/render/mist.js`: niebla a jirones pegada al suelo, más espesa en las hondonadas; en Neural Park y Monte Alto siempre (`mist` y `mistH` en
+`profiles.js`) y con lluvia en todos. `world.bake()` saca de `world.meshY` el mapa de alturas y `post.js` la suma en el paso de luz volumétrica
+(1/4 de resolución, solo en calidad alta). Cuando el sol vuelve con la pista aún mojada sale un arcoíris enfrente del sol (`uBow` en `sky.js`;
+solo donde el sol está a menos de 40°: Monte Alto y Puerto Alba).
+
 ## Túneles
 
 `bakeTunnel(T, { t0, t1, RH, row, step, lamp: [largo, ancho], phase, half, color, power })` (`js/render/tunnel.js`), antes de `world.bake()`.
@@ -132,7 +147,7 @@ también, solo hay que usarlo en el fragmento después de `<fog_pars_fragment>`.
 | `uAtm[2]` | dirección **hacia** el sol (mundo), 1/altura de la bruma |
 | `uAtm[3]` | altura base, sombra de nubes 0–1, viento x y z acumulado (m) |
 | `uAtm[4]` | suelo mojado 0–1, trazada mojada 0–1, lluvia ahora 0–1, tiempo (s) |
-| `uAtm[5]` | noche 0/1, luz dentro del túnel, cuánto sol queda 0–1, libre |
+| `uAtm[5]` | noche 0/1, luz dentro del túnel, cuánto sol queda 0–1, relámpago 0–1 |
 
 Desde JS es `ATM` (`import { ATM } from './render/index.js'`), una `Float32Array(24)`: solo lectura para los demás.
 
@@ -178,3 +193,5 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 ## Peticiones
 
 (Escribe aquí lo que necesites de este hilo.)
+
+- **Sonido**: el trueno. `world.render.storm.last` da el momento, la distancia y la fuerza de cada relámpago (ver «Tormenta»).
