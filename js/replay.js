@@ -132,7 +132,11 @@ export class Replay {
         { const t = this.reach(m.car, m.other, k, L[1].type === 'rear' ? 4.4 : -0.5, src || this.ring); L[1].t1 = Math.min(L[1].t1, t + 0.12); L[1].t0 = Math.max(m.t0, L[1].t1 - 2.7); L[1].key = t - 0.5; if (k - t > 4) L.splice(1, 1); }
         break;
       case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
-      case 'crash': L = [S('track', -3.4, 2.4, 1, 0.55), S('heli', -1.6, 2.4, 0.6, 0.28), S('tcam', -2.4, 1, 0.8, 0.4)]; break;
+      case 'crash': {
+        // la cámara se queda con el que sale peor parado; a bordo, con el otro, que lo ve de cerca
+        const R = src || this.ring, v = (c) => this.value(c, 'v', Math.min(k + 1.6, this.newest(R)), R), [A, B] = m.other && v(m.other) < v(m.car) ? [m.other, m.car] : [m.car, m.other];
+        L = [S('track', -3.4, 2.4, 1, 0.55, A, B), S('heli', -1.6, 2.4, 0.6, 0.28, A, B), S('tcam', -2.4, 1, 0.8, 0.4, B || A, B ? A : null)]; break;
+      }
       case 'start': L = [S('heli', -3.6, 1.6, 1, 1), S('tcam', -1.2, 3.6, 1, 1, m.mid || m.car), S('track', 3, 7.5, 1, 0.8)]; break;
       case 'finish': L = [S('track', -3.9, 1.2, 1, 0.45), S('heli', -1.5, 3, 0.8, 0.5)]; break;
       default: L = [S('track', -8, -3, 1, 1), S('heli', -4, 3, 0.7, 0.45)];
