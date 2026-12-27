@@ -137,9 +137,18 @@ export class Calls {
     }
     if (m.ers === 'boost' && c.ers <= 0.02 && this.once(c, 'bat' + c.lap)) return this.card(c, 'bat', 'Batería', `${c.code} sin batería: el modo ataque ya no da nada.`, [this.set(c, 'ers', 'charge', 'Recargar', '40 % por vuelta'), this.set(c, 'ers', 'normal', 'Normal', 'estable')], { tone: 'motor', ttl: 14 });
     if (slick && W.line > 0.3 && left > 1 && this.free(c)) return this.card(c, 'wet' + c.lap, 'Sin agarre', 'Con lisos sobre agua se pierde muchísimo por vuelta.', [this.stop(c, W.line > 0.75 ? 'W' : 'I', W.line > 0.75 ? 'Lluvia' : 'Intermedios', 'box ya'), { l: 'Aguantar', s: 'una vuelta más', reply: 'Aguanta una vuelta más.' }], { urgent: true, tone: 'rain', voice: [['d', pick(['No hay agarre, es una pista de hielo.', '¡No puedo con los lisos!'])]], valid: () => !c.inPit });
-    if (!slick && W.line < 0.14 && W.target < 0.1 && left > 2 && this.once(c, 'dry' + c.stint)) {
+    if (!slick && W.line < 0.2 && W.target < 0.1 && left > 2 && this.once(c, 'dry' + c.stint)) {
       const d = left < sim.raceLaps * 0.42 ? 'S' : 'M';
       return this.card(c, 'dry' + c.stint, 'Se seca', 'La trazada se seca: las gomas de agua se deshacen en pocas vueltas.', [this.stop(c, d, COMPOUNDS[d].name, 'box ya'), this.stop(c, 'H', COMPOUNDS.H.name, 'box ya'), { l: 'Aguantar', s: 'en la de agua' }], { urgent: true, tone: 'rain', voice: [['d', 'La trazada está seca.']], valid: () => !c.inPit });
+    }
+    // el cambio de gomas de agua: cuándo pasar de lluvia a intermedios (se seca) o al revés (arrecia)
+    if (c.tyre.c === 'W' && W.line < 0.7 && W.line >= 0.14 && W.target < W.line && left > 2 && this.once(c, 'cruce' + c.stint + (W.line < 0.45 ? 'b' : 'a'))) {
+      return this.card(c, 'cross' + c.stint, 'Hora de intermedios', `La trazada ya no pide lluvia extrema (agua ${Math.round(W.line * 100)} %). Con intermedios se rueda bastante más rápido${salida ? `; entrando ya, ${salida}` : ''}.`,
+        [this.stop(c, 'I', 'Intermedios', 'box ya'), { l: 'Aguantar', s: 'en lluvia', reply: 'Seguimos con las de lluvia.' }], { urgent: true, ttl: 24, tone: 'rain', voice: [['d', 'Las de lluvia se están calentando demasiado.']], valid: () => !c.inPit && !m.stopNow });
+    }
+    if (c.tyre.c === 'I' && W.line > 0.82 && W.target >= W.line - 0.05 && left > 2 && this.once(c, 'mas' + c.stint)) {
+      return this.card(c, 'deluge', 'Demasiada agua', `Los intermedios ya no evacuan (agua ${Math.round(W.line * 100)} %). Las de lluvia extrema agarran más.`,
+        [this.stop(c, 'W', 'Lluvia', 'box ya'), { l: 'Aguantar', s: 'en intermedios', reply: 'Aguanta un poco más.' }], { urgent: true, ttl: 22, tone: 'rain', voice: [['d', 'Hago aquaplaning.']], valid: () => !c.inPit && !m.stopNow });
     }
     // radar: viene agua (puede que sí, puede que no)
     const F = forecast(sim);

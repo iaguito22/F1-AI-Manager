@@ -22,7 +22,7 @@ export const CHALLENGES = [
     id: 'ordenes', title: 'Cuestión de equipo', team: 'ste', track: 'forest', laps: 10, seed: 355,
     text: 'RUS sale segundo y ANT tercero, con goma mucho más fresca. Si se pelean entre ellos, gana otro. Decide quién va delante.',
     grid: { RUS: 2, ANT: 3 }, tyres: { RUS: ['M', 0.3], ANT: ['S', 0] },
-    metric: 'points', stars: [22, 30, 40], goal: ['Sumar 22 puntos', 'Sumar 30 puntos', 'Sumar 40 puntos'],
+    metric: 'points', stars: [30, 37, 43], goal: ['Sumar 30 puntos', 'Sumar 37 puntos', 'Primero y segundo'],
   },
   {
     id: 'gomas', title: 'Con las gomas en las últimas', team: 'aur', track: 'night', laps: 8, seed: 88,
@@ -32,8 +32,8 @@ export const CHALLENGES = [
   },
   {
     id: 'hazana', title: 'La hazaña de Liberty', team: 'lib', track: 'urban', laps: 10, seed: 2601,
-    text: 'El peor coche de la parrilla, el circuito mojado y una oportunidad. Acierta con las gomas cuando se seque y puntúa.',
-    grid: { PER: 9, BOT: 12 }, tyres: { PER: ['I', 0.05], BOT: ['I', 0.05] }, rain: [[0, 0.5], [210, 0.05]], wet: true,
+    text: 'Clasificación de locos: el peor coche de la parrilla sale tercero y quinto. Todos vienen a por vosotros; aguantad como podáis.',
+    grid: { PER: 3, BOT: 5 },
     metric: 'best', stars: [10, 6, 3], goal: ['Puntuar', 'Un coche entre los 6 primeros', 'Subir al podio'],
   },
   {
