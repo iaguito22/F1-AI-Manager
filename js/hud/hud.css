@@ -356,7 +356,7 @@ body.portrait.mgr[data-pt="wall"] #dock { display: flex; flex-direction: column;
 body.portrait #dock .dm { position: static; order: 3; flex-direction: row; flex-wrap: wrap; justify-content: stretch; } body.portrait #dock .dm > * { flex: 1 1 100%; }
 body.portrait #dock .dm .ord { flex-direction: row; align-items: center; } body.portrait #dock .dm .ord button { flex: 1; height: 34px; } body.portrait #dock .dm .ord span { display: none; }
 body.portrait #dock .dm .start { order: -1; height: 48px; }
-body.portrait #dock .dc[data-k="1"] { order: 2; } body.portrait #dock .dm:has(.start) { order: 0; }
+body.portrait #dock .dc[data-k="1"] { order: 2; } body.portrait #dock .dm:has(.start) { order: -1; }
 body.portrait #dock .dc .seg button { height: 34px; font-size: 12.5px; }
 body.portrait #dock .dc .body { grid-template-columns: minmax(0, 1fr) 128px; }
 body.portrait #dock .dc .box { min-height: 60px; } body.portrait #dock .dc .ch { height: 34px; }
