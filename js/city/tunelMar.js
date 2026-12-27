@@ -15,8 +15,9 @@ export function tunelMar(ctx, { stat }) {
   const add = (G, mat, { sombra = false, refl = false } = {}) => { if (!G.v) return null; const m = new THREE.Mesh(G.build(), mat); m.castShadow = sombra; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.matrixAutoUpdate = false; if (refl) m.layers.enable(REFL); scene.add(m); mallas.push(m); return m; };
   // cara orientada hacia un punto
   const cara = (G, a, b, c, d, q) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1]) + n[2] * (q[2] - a[2]) > 0) G.quad(a, b, c, d); else G.quad(d, c, b, a); };
-  const HS = 4.4, VR = 3.25, nA = low ? 6 : 10, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#e6dcc8', { l: 'plaster', r: 0.92 }), bov = M('#d8cdb8', { l: 'plaster', r: 0.95 }), nervio = M('#cfc3ab', { l: 'ashlar', r: 0.9 });
-  const perfil = (s) => { const bl = B(s, 1), br = B(s, -1), q = []; for (let k = 0; k <= nA; k++) { const a = Math.PI * k / nA, c = Math.cos(a); q.push([c >= 0 ? c * bl : c * br, HS + VR * Math.sin(a)]); } return q; };   // de izquierda (+) a derecha (−)
+  const SE = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.625), HS = 4.6, VR = 3.05,   // bóveda rebajada: medio óvalo de exponente 3,2 (deja sitio a las cámaras del techo)
+     nA = low ? 8 : 16, azul = M('#dfe9ec', { l: 'azulejo', r: 0.25 }), cen = M('#2f6f9a', { r: 0.3 }), rev = M('#f3e9e0', { l: 'plaster', r: 0.92 }), bov = M('#f2e6de', { l: 'plaster', r: 0.92 }), nervio = M('#cfc3ab', { l: 'ashlar', r: 0.9 });
+  const perfil = (s) => { const bl = B(s, 1), br = B(s, -1), q = []; for (let k = 0; k <= nA; k++) { const a = Math.PI * k / nA, c = SE(Math.cos(a)); q.push([c >= 0 ? c * bl : c * br, HS + VR * SE(Math.sin(a))]); } return q; };   // de izquierda (+) a derecha (−)
   const enGal = (s) => s >= GALERIA[0] && s < Math.min(GALERIA[1], t1) - 3;
   const VANO = 6.4, PILA = 1.5, arco = (f) => 2.55 + 1.55 * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));   // f: 0..1 a lo ancho del hueco
   const g0 = GALERIA[0] + 2, nV = Math.floor((t1 - 5 - g0) / VANO), g1 = g0 + nV * VANO, D = 1.15;       // grueso del muro de los arcos
@@ -43,6 +44,7 @@ export function tunelMar(ctx, { stat }) {
         G.bar(P(s, dex(s) + 0.04, h0 + 0.2), P(e, dex(e) + 0.04, h1 + 0.2), 0.24, 4);        // arquivolta
       }
       G.use(clara()); for (const [s, q] of [[u0, u1], [u1, u0]]) cara(G, P(s, din(s), 1.05), P(s, dex(s), 0.95), P(s, dex(s), arco(0)), P(s, din(s), arco(0)), P(q, din(s), 2));
+      { const s = (a + b) / 2, C = P(s, dex(s) + 0.05, 6.75), i = T.idx(s), tx = T.tx[i], tz = T.tz[i], ox = T.lx[i], oz = T.lz[i], disco = (R, o) => Array.from({ length: 18 }, (_, k) => { const g = k / 18 * 6.2832; return [C[0] - tx * Math.cos(g) * R + ox * o, C[1] + Math.sin(g) * R, C[2] - tz * Math.cos(g) * R + oz * o]; }); const az = disco(0.95, 0.06), q = fuera(s, 6.75), n0 = az.slice(); G.use(M('#2f6f9a', { l: 'azulejo', r: 0.25 })); const w0 = (n0[1][0] - n0[0][0]) * 1; void w0; G.poly(n0, [ox, 0, oz]).poly(n0.slice().reverse(), [ox, 0, oz]); void q; G.use(clara()); const an = disco(1.08, 0.08); for (let k = 0; k < 18; k++) G.bar(an[k], an[(k + 1) % 18], 0.17, 4); }
       { const s = a, d = dex(s) + 0.16; G.use(clara()); for (const [r0, y0, y1] of [[0.62, -5, 0.6], [0.42, 0.6, 8.7], [0.55, 4.9, 5.3]]) { const A = P(s - r0, d, 0), Z = P(s + r0, d, 0), A2 = P(s - r0, d - 0.4, 0), Z2 = P(s + r0, d - 0.4, 0), y = T.y[T.idx(s)], f = (p, h) => [p[0], y + h, p[2]]; cara(G, f(A, y0), f(Z, y0), f(Z, y1), f(A, y1), fuera(s, 2)); cara(G, f(A2, y0), f(A, y0), f(A, y1), f(A2, y1), P(s - 20, d, 2)); cara(G, f(Z2, y0), f(Z, y0), f(Z, y1), f(Z2, y1), P(s + 20, d, 2)); cara(G, f(A2, y1), f(Z2, y1), f(Z, y1), f(A, y1), P(s, d, 40)); } }
     }
     // remates del muro hasta las bocas, cornisas y paseo de encima
@@ -64,7 +66,7 @@ export function tunelMar(ctx, { stat }) {
     const i = T.idx(sp), o = [T.tx[i] * dir, T.tz[i] * dir], yaw = Math.atan2(o[0], o[1]), c = P(sp, 0, 0), x0 = dir < 0 ? -wd : -wd, izq = dir < 0 ? 1 : -1; void x0; void izq;
     // en local, +x es la derecha de quien la mira por fuera: en la entrada, la derecha de la pista; en la salida, su izquierda
     const X0 = dir < 0 ? -wi : -wd, X1 = dir < 0 ? wd : wi, H = 12.4, E = 2.6, G = new Geo().pal(0, 1).at(c[0], c[1], c[2], yaw), bl = B(sp, 1), br = B(sp, -1), hueco = []; const a0 = dir < 0 ? bl : br, a1 = dir < 0 ? br : bl;
-    hueco.push([-a0, -0.4], [a1, -0.4]); for (let k = 0; k <= 16; k++) { const a = Math.PI * k / 16, q = Math.cos(a); hueco.push([q >= 0 ? q * a1 : q * a0, HS + VR * Math.sin(a)]); }
+    hueco.push([-a0, -0.4], [a1, -0.4]); for (let k = 0; k <= 16; k++) { const a = Math.PI * k / 16, q = SE(Math.cos(a)); hueco.push([q >= 0 ? q * a1 : q * a0, HS + VR * SE(Math.sin(a))]); }
     G.use(caliza()).wall(X0, -5, X1, H, [hueco.map(([x, y]) => [x, y < 0 ? -0.4 : y])], E + 0.3, clara(), E); G.quad([X0, H, E], [X1, H, E], [X1, H, -9], [X0, H, -9]); G.use(M('#cdbf9f', { l: 'pavers' })).quad([X0, H + 0.01, E - 0.2], [X1, H + 0.01, E - 0.2], [X1, H + 0.01, -9], [X0, H + 0.01, -9]);
     G.use(caliza()).quad([X0, -5, -9], [X0, -5, E], [X0, H, E], [X0, H, -9]).quad([X1, -5, E], [X1, -5, -9], [X1, H, -9], [X1, H, E]).quad([X1, 4, -9], [X0, 4, -9], [X0, H, -9], [X1, H, -9]);
     // arquivolta de dovelas y clave
@@ -79,11 +81,11 @@ export function tunelMar(ctx, { stat }) {
   }
   // lámparas, ventiladores y salidas de emergencia
   const inst = (g, m, L) => { const q = new THREE.InstancedMesh(g, m, L.length), t = new THREE.Matrix4(); L.forEach(([p, y], k) => q.setMatrixAt(k, t.makeRotationY(y).setPosition(...p))); q.computeBoundingSphere(); q.receiveShadow = true; q.userData.noOcclude = q.userData.dynamic = true; q.raycast = () => {}; scene.add(q); return q; }, yw = (s) => Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]), La = [], Lc = [], Ve = [], Sa = [];
-  const alto = (d) => HS + VR * Math.sqrt(1 - (d / 9) ** 2);
+  const alto = (d) => HS + VR * Math.pow(1 - Math.pow(Math.abs(d) / 9, 3.2), 1 / 3.2);
   for (let s = t0 + 3; s < t1 - 2; s += 4.5) for (const d of [-2.9, 2.9]) { La.push([P(s, d, alto(d) - 0.24), yw(s)]); Lc.push([P(s, d, alto(d) - 0.17), yw(s)]); }
   for (let s = t0 + 54; s < t1 - 20; s += 72) for (const d of [-1.3, 1.3]) Ve.push([P(s, d, 6.72), yw(s)]); for (let s = t0 + 40; s < t1 - 20; s += 60) Sa.push([P(s, -B(s, -1) + 0.1, 3.5), yw(s)]);
   inst(new THREE.BoxGeometry(0.42, 0.06, 2.7), new THREE.MeshStandardMaterial({ color: 0xfff4e2, emissive: 0xffe6bf, emissiveIntensity: 7 }), La); inst(new THREE.BoxGeometry(0.62, 0.14, 2.95), new THREE.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.6 }), Lc);
-  { const g = new THREE.LatheGeometry([[0.34, -2], [0.5, -1.7], [0.52, -1.2], [0.42, -0.9], [0.42, 0.9], [0.52, 1.2], [0.5, 1.7], [0.34, 2]].map(([a, b]) => new THREE.Vector2(a, b)), 14); g.rotateX(Math.PI / 2); inst(g, new THREE.MeshStandardMaterial({ color: 0xb9bdbf, roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }), Ve); }
+  { const g = new THREE.LatheGeometry([[0.3, -1.55], [0.4, -1.75], [0.43, -1.7], [0.43, -0.62], [0.47, -0.6], [0.47, 0.6], [0.43, 0.62], [0.43, 1.7], [0.4, 1.75], [0.3, 1.55]].map(([a, b]) => new THREE.Vector2(a, b)), 14); g.rotateX(Math.PI / 2); inst(g, new THREE.MeshStandardMaterial({ color: 0x5e6467, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }), Ve); }
   inst(new THREE.BoxGeometry(0.12, 0.42, 0.95), new THREE.MeshStandardMaterial({ color: 0x1f8f50, emissive: 0x18b860, emissiveIntensity: 1.6 }), Sa);
 
   // lo que tapa a las cámaras: dentro solo se ve el túnel; por los arcos entra la vista del mar

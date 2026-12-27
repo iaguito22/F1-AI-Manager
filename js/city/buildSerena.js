@@ -17,7 +17,7 @@ export function buildSerena(ctx) {
   const stat = cityMaterial('static'), add = (G, { sombra = false, refl = true, m = stat } = {}) => { if (!G.v) return null; const o = new THREE.Mesh(G.build(), m); o.castShadow = sombra; o.receiveShadow = true; o.userData.noOcclude = o.userData.dynamic = true; o.matrixAutoUpdate = false; o.raycast = () => {}; if (refl) o.layers.enable(REFL); scene.add(o); return o; };
   const roca = acantilados(nat, ctx); marca('roca'); const tunel = tunelMar(ctx, { stat }); marca('túnel');
   const city = new City(scene, world.renderer, { near: low ? 45 : 90 }), pueblo = buildPueblo(ctx, nat.sitio.pueblo, city, { add, r, low }); marca('pueblo');
-  const D = dressSerena(ctx, { r, low, add, stat, city, pueblo, tunel, plan: nat.sitio, mar: nat.mar }); city.finish(); marca('vida');
+  const D = dressSerena(ctx, { r, low, add, stat, city, pueblo, tunel, roca, plan: nat.sitio, mar: nat.mar }); city.finish(); marca('vida');
   const W = new Water(scene, world.renderer, { y: MAR, ground: roca.fondo, box: [-1750, -620, 1950, 1750], res: low ? 512 : 1024, amp: 0.42, chop: 1.05, deep: '#04324e', mid: '#0a7d98', shallow: '#74d6c6', sky: ['#b4cfe4', '#3f7fc4'], reflect: low ? 0 : 0.5, clar: 5.5, shore: 1.1, far: 97 }); marca('mar');
   world.camOff = null; console.info('serena (ms):', lap.join(' · '), '· roca', Math.round(roca.tris), 'tri');
   return {

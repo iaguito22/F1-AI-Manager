@@ -37,15 +37,15 @@ class Trozo {
 const ICO = (() => { const g = new THREE.IcosahedronGeometry(1, 2), P = g.attributes.position, M = new Map(), p = [], i = []; for (let k = 0; k < P.count; k++) { const q = [P.getX(k), P.getY(k), P.getZ(k)], h = q.map((v) => Math.round(v * 1e4)).join(); let j = M.get(h); if (j == null) { M.set(h, j = p.length / 3); p.push(...q); } i.push(j); } return { p, i }; })();
 
 export function acantilados(nat, ctx) {
-  const { world, scene } = ctx, MR = nat.mar, Y = world.meshY, mat = nat.mats.cliff, hi = nat.hi, L = MR.linea, n = L.length, mallas = [], r = rng(8181), bloques = [], paso = hi ? 2.6 : 4.4;
+  const { world, scene } = ctx, MR = nat.mar, Y = world.meshY, mat = nat.mats.cliff, hi = nat.hi, L = MR.linea, n = L.length, mallas = [], r = rng(8181), bloques = [], repisas = [], paso = hi ? 2.6 : 4.4;
   // tramos de costa de roca que se ven de cerca, remuestreados
   const tr = []; let cur = null; const cierra = () => { if (cur && cur.length > 6) tr.push(cur); cur = null; };
   for (let k = 0; k < n; k++) { const [x, z] = L[k]; if (MR.tipo[k] !== 'roca' || Math.abs(x) > 3300 || world.trackDist(x, z) > (hi ? 1250 : 700) || playa(x, z) > 0.62) { cierra(); continue; } (cur ||= []).push([x, z]); } cierra();
   for (const P of tr) {
     const S = [0]; for (let k = 1; k < P.length; k++) S.push(S[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1])); const tot = S[S.length - 1], N = Math.max(4, Math.round(tot / paso)), at = (s) => { s = clamp(s, 0, tot); let a = 0, b = S.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; } const t = (s - S[a]) / (S[b] - S[a] || 1); return [lerp(P[a][0], P[b][0], t), lerp(P[a][1], P[b][1], t)]; };
     const col = []; for (let c = 0; c <= N; c++) {
-      const s = tot * c / N, [x, z] = at(s), A = at(s - 9), B = at(s + 9), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / l, nz = (B[0] - A[0]) / l, h = []; for (let d = 0; d <= 17; d++) h.push(Y(x + nx * d, z + nz * d)); const top = Math.max(MAR + 0.8, h[13], h[11]), be = playa(x, z);
-      col.push({ x, z, nx, nz, h, H: top - MAR, top, s, be });
+      const s = tot * c / N, m0 = at(s), m1 = at(Math.max(0, s - 5)), m2 = at(Math.min(tot, s + 5)), x = (2 * m0[0] + m1[0] + m2[0]) / 4, z = (2 * m0[1] + m1[1] + m2[1]) / 4, A = at(s - 14), B = at(s + 14), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / l, nz = (B[0] - A[0]) / l, h = [], top = Math.max(MAR + 0.8, Y(x + nx * 13.6, z + nz * 13.6), Y(x + nx * 15, z + nz * 15) - 0.4), be = playa(x, z); for (let d = 0; d <= 17; d++) h.push(MAR + 0.4 + (top - MAR - 0.4) * Math.pow(sstep(-1, 13, d), 0.7));
+      col.push({ lib: world.trackDist(x + nx * 23, z + nz * 23) > 34, x, z, nx, nz, h, H: top - MAR, top, s, be });
     }
     for (let a = 0; a < N; a += 48) {
       const b = Math.min(N, a + 48), G = new Trozo(), Hm = Math.max(...col.slice(a, b + 1).map((c) => c.H)), R = clamp(Math.round(Hm / (hi ? 1.55 : 3)), 5, hi ? 28 : 14) & ~1, rej = [];
@@ -55,15 +55,19 @@ export function acantilados(nat, ctx) {
           const q = roca(c.s + c.x * 0.13, y, c.H), fin = 1 - sstep(0.86, 1, v), sal = (1.9 + q.o * (0.35 + 0.65 * fin)) * lerp(0.25, 1, fin) * (1 - 0.7 * c.be); s = Math.min(s, 12.5) - Math.max(0.5, sal + 1.2 * fin);
           fila.push([c.x + c.nx * s, y, c.z + c.nz * s, q.ao * lerp(0.75, 1, sstep(MAR, MAR + 6, y))]);
         }
-        for (const [d, dy] of [[13.6, 0.16], [16.4, -0.5]]) fila.push([c.x + c.nx * d, Y(c.x + c.nx * d, c.z + c.nz * d) + dy, c.z + c.nz * d, 1]);
+        for (const [d, dy] of c.lib ? [[13.8, 0.16], [18, 0.12], [23, -0.8], [24, -3]] : [[13.8, 0.16], [15, 0.1], [16.4, -0.5], [17, -2]]) fila.push([c.x + c.nx * d, Y(c.x + c.nx * d, c.z + c.nz * d) + dy, c.z + c.nz * d, 1]);
+        // repisas: donde la pared se echa atrás, sitio para una mata
+        for (let j = 2; j < R; j++) { const A = fila[j - 1], B = fila[j], dy = B[1] - A[1], ds = (B[0] - A[0]) * c.nx + (B[2] - A[2]) * c.nz; if (B[1] > MAR + 6 && ds > dy * 0.55 && r() < 0.16) repisas.push([B[0], B[1] - 0.35, B[2]]); }
         rej.push(fila);
       }
-      G.rejilla(rej);
+      G.rejilla(rej.reverse());   // (la costa va dejando la tierra a la izquierda: así la cara mira al mar)
       // bloques desprendidos al pie
       for (let k = a; k < b; k++) { const c = col[k], cl = 0.5 + 0.5 * noise2(c.s / 38, c.z / 90, 21); if (c.be > 0.3 || r() > cl * 0.95) continue; const m = 1 + (r() * 2 | 0); for (let q = 0; q < m; q++) { const R0 = 0.5 + 3.1 * Math.pow(r(), 2.6) * (0.5 + cl), d = -0.5 - r() * (4 + 10 * cl * r()), x = c.x + c.nx * d + (r() - 0.5) * 3, z = c.z + c.nz * d + (r() - 0.5) * 3, y = Math.max(Y(x, z), MAR - 1.2 - R0 * 0.2) + R0 * 0.25; G.bloque(x, y, z, R0, r, R0 > 1.6); bloques.push([x, z, R0, y + R0 * 0.7]); } }
       mallas.push(G.malla(mat));
     }
   }
+  // escollera natural al pie de la galería del túnel
+  { const G = new Trozo(); for (let k = 0; k < n - 1; k++) if (MR.tipo[k] === 'galeria') { const [x, z] = L[k], b = L[k + 1], l = Math.hypot(b[0] - x, b[1] - z) || 1, nx = -(b[1] - z) / l, nz = (b[0] - x) / l; for (let q = 0; q < 7; q++) { const d = -0.6 - r() * r() * 11, R0 = 0.7 + 2.6 * r() * r(), t = r() * l, X = x + (b[0] - x) / l * t + nx * d, Z = z + (b[1] - z) / l * t + nz * d; G.bloque(X, MAR - 0.5 + R0 * 0.15 + 0.9 * Math.exp(d / 3), Z, R0, r, R0 > 1.6); bloques.push([X, Z, R0, MAR + R0 * 0.6]); } } if (G.v) mallas.push(G.malla(mat)); }
   // farallones: misma roca en anillo, con la cima redondeada
   FARALLONES.forEach(([fx, fz, R0, H0], f) => {
     const G = new Trozo(), N = hi ? 72 : 40, R = hi ? 30 : 16, rej = [];
@@ -79,9 +83,9 @@ export function acantilados(nat, ctx) {
   for (const m of mallas) scene.add(m);
   // fondo para la profundidad del agua: terreno, farallones y bloques
   const C = 8, gr = new Map(); for (const b of bloques) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = (Math.floor(b[0] / C) + i) * 100003 + Math.floor(b[1] / C) + j; let l = gr.get(k); if (!l) gr.set(k, l = []); l.push(b); }
-  const fondo = (x, z) => { let y = Math.max(Y(x, z), MR.farallon(x, z)); const l = gr.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (l) for (const b of l) { const d = Math.hypot(b[0] - x, b[1] - z) / b[2]; if (d < 1.5) y = Math.max(y, b[3] - 1.5 * d * d * b[2]); } return y; };
+  const fondo = (x, z) => { let y = Math.max(Y(x, z), MR.farallon(x, z)); if (y < MAR - 0.35 && MR.sd(x, z) > 0) y = MAR - 0.35; const l = gr.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (l) for (const b of l) { const d = Math.hypot(b[0] - x, b[1] - z) / b[2]; if (d < 1.5) y = Math.max(y, b[3] - 1.5 * d * d * b[2]); } return y; };
   const v = new THREE.Vector3(); return {
-    mallas, fondo, tris: mallas.reduce((s, m) => s + m.geometry.index.count / 3, 0),
+    mallas, fondo, repisas, tris: mallas.reduce((s, m) => s + m.geometry.index.count / 3, 0),
     update(cam, zoom) { for (const m of mallas) { const b = m.geometry.boundingSphere, d = (v.copy(b.center).distanceTo(cam.position) - b.radius) / zoom, l = m.userData.l, w = d > (l ? 300 : 360) ? 1 : 0; if (w !== l) { m.userData.l = w; m.geometry.setIndex(m.userData.i[w]); } } },
   };
 }

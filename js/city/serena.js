@@ -62,5 +62,10 @@ export function serena(T) {
   const fondo = (x, z, s) => { const p = playa(x, z), h = MAR - lerp(4.5 * sstep(0, 9, -s) + 0.055 * -s, 0.034 * -s + 0.0004 * s * s, p) - (x > 930 && x < 1390 && z > 420 && z < 780 ? 3 : 0); return Math.max(MAR - 42, h) + 0.9 * noise2(x / 17, z / 17, 81) * sstep(4, 30, -s); };
   // peñascos en el agua (farallones): altura que añaden
   const farallon = (x, z) => { let h = -1e9; for (const [a, b, R, H] of FARALLONES) { const an = Math.atan2(z - b, x - a), d = Math.hypot(x - a, z - b) / (R * (1 + 0.28 * noise2(Math.cos(an) * 1.7 + a, Math.sin(an) * 1.7, 91))); if (d < 1.9) h = Math.max(h, d < 1 ? MAR + H * Math.pow(1 - Math.pow(d, 3.2), 0.55) * (0.82 + 0.3 * noise2(x / 11, z / 11, 92)) : MAR - (d - 1) * 26); } return h; };
-  return { sd, linea: fino, tipo, fondo, farallon, enMuelle, dentro };
+  // aquí la pared la pone la malla de roca (costaMalla.js) y el relieve se queda por debajo
+  const ref = []; for (let s = 0; s < T.L; s += 90) { T.pos(s, 0, P); ref.push([P[0], P[2]]); }
+  const cinta = (x, z) => { if (playa(x, z) > 0.55 || Math.abs(x) > 3200) return false; for (const [a, b] of ref) if ((a - x) ** 2 + (b - z) ** 2 < 1150 * 1150) return true; return false; };
+  // 1 si desde la pista (muestra i) hacia aquí se va hacia la orilla
+  const hacia = (x, z, i) => { const e = 34, gx = sd(x + e, z) - sd(x - e, z), gz = sd(x, z + e) - sd(x, z - e), dx = x - T.x[i], dz = z - T.z[i]; return sstep(70, 150, Math.min(Math.hypot(x - FARO[0], z - FARO[1]), Math.hypot(x - CABO[0], z - CABO[1]))) * sstep(0.15, 0.6, -(gx * dx + gz * dz) / ((Math.hypot(gx, gz) || 1) * (Math.hypot(dx, dz) || 1))); };
+  return { sd, linea: fino, tipo, fondo, farallon, enMuelle, dentro, cinta, hacia };
 }

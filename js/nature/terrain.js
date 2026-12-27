@@ -12,8 +12,13 @@ function riverBed(R, H) {
   return (x, z) => { const l = grid.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); if (!l) return 1e9; let b = 1e9; for (const p of l) { const d = Math.max(0, Math.hypot(x - p[0], z - p[1]) - p[3]), v = p[2] + d * (R.bank ?? 1.5) + (R.bank ? 0 : 0.02 * d * d); if (v < b) b = v; } return b; };
 }
 
+// costa de acantilado: el relieve, que cae en cuesta hasta el agua, se estira hacia la orilla y llega alto al borde (a 13 m)
+const corte = (MR, H) => (x, z) => {
+  const s = MR.sd(x, z); if (s > 46 || s < -2 || !MR.cinta(x, z)) return H(x, z);
+  const e = 3, gx = MR.sd(x + e, z) - MR.sd(x - e, z), gz = MR.sd(x, z + e) - MR.sd(x, z - e), l = Math.hypot(gx, gz) || 1, d = 33 + Math.max(0, s - 13) * 13 / 33 - s; return H(x + gx / l * d, z + gz / l * d);
+};
 export function fitTrack(T, relief, plan) {
-  const H0 = reliefSampler(relief), bed = plan.river ? riverBed(plan.river, H0) : null, H = bed ? (x, z) => Math.min(H0(x, z), bed(x, z)) : H0, STEP = 4, M = Math.floor(T.L / STEP), P = [0, 0, 0];
+  const H0 = reliefSampler(relief), bed = plan.river ? riverBed(plan.river, H0) : null, H = bed ? (x, z) => Math.min(H0(x, z), bed(x, z)) : plan.mar ? corte(plan.mar, H0) : H0, STEP = 4, M = Math.floor(T.L / STEP), P = [0, 0, 0];
   const via = plan.viaducts || [], S = [], MR = plan.mar, TU = MR && plan.tunnel, TS = [], up = plan.cut || 0.62, dn = plan.fill || 0.55;   // (mar, túnel: Punta Serena)
   const padA = T.wrap(T.pit.boxes[0].s - 95), padB = T.wrap(T.pit.boxes[10].s + 115);
   for (let k = 0; k < M; k++) {
@@ -44,7 +49,7 @@ export function fitTrack(T, relief, plan) {
     }
     if (!near) return h0; const dx = x - near.x, dz = z - near.z, lat = dx * near.lx + dz * near.lz, left = lat >= 0, al = Math.abs(lat), d = Math.sqrt(nd);
     const B = left ? near.BL : near.BR, flat = left ? near.fl : near.fr, dd = Math.max(al, d - 2), e = dd - B, base = (left ? near.yl : near.yr) - 0.06;
-    info.e = e; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
+    info.e = e; info.f = flat; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
     let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
     if (near.v > 0) { const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
     if (bed && e > flat + 1.5) { const b = bed(x, z); if (b < h) h = lerp(h, b, sstep(1.5, 5, e - flat)); }
@@ -56,6 +61,7 @@ export function fitTrack(T, relief, plan) {
   if (!MR) return { G: G0, H, info, S, samples: S };
   // costa: mar, muelle y colina por encima del túnel. info.z: 1 encima del túnel, 2 mar bajo la galería (entre zonas no se tiende malla)
   const [gA, gB] = plan.galeria, MAR = plan.water.lake, cerca = (x, z) => { let b = null, m = 4900; for (const p of TS) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < m) { m = q; b = p; } } return b; };
+  const orilla = (x, z, s, h, top) => (MR.cinta(x, z) ? lerp(MAR - 2.5, top, sstep(9.5, 13, s)) : h);   // detrás de la malla de roca
   const G = (x, z) => {
     const s = MR.sd(x, z), p = TS.length ? cerca(x, z) : null; info.z = 0;
     if (p) {
@@ -64,12 +70,15 @@ export function fitTrack(T, relief, plan) {
         info.e = 60; info.d = Math.abs(lat); info.s = p.s; info.side = lat < 0 ? -1 : 1; info.v = 0; const gal = p.s > gA && p.s < gB;
         if (gal && lat > 9) { info.z = 2; return Math.min(MAR - 3, MR.fondo(x, z, Math.min(s, -1))); }
         if (s <= 0 && lat > 0) return Math.max(MR.fondo(x, z, s), MR.farallon(x, z));
-        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); if (a2 < 34) info.z = 1; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)); return h;
+        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); if (a2 < 25) info.z = 1; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = orilla(x, z, s, Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)), h); return h;
       }
     }
     if (s <= 0) { info.e = 60; info.d = 1e3; info.s = 0; info.v = 0; return Math.max(MR.fondo(x, z, s), MR.farallon(x, z)); }
     let h = G0(x, z); if (info.side > 0 && info.e > 0.3 && info.e < 24 && between(T, info.s, plan.muelle[0] - 4, plan.muelle[1] + 4)) return Math.min(h, lerp(h, MAR - 1.5, sstep(0.3, 2.5, info.e)));   // bajo la losa del muelle
-    if (s < 13 && h > MAR + 0.4) { const c = MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7), h0 = H(x, z); if (h > h0 + 0.3) h = Math.max(c, Math.min(h, h0)); }
+    if (s < 230 && info.e > 5 && info.e < 230) {   // del lado del mar el suelo baja desde la valla: desde la pista se ve el agua
+      const e = info.e - info.f, q = T.idx(info.s), w = sstep(230, 150, s) * sstep(4, 20, e) * MR.hacia(x, z, q), m = Math.max(MAR + 6.5, T.y[q] - 13, T.y[q] - 0.3 - 0.15 * (e - 4)); if (w > 0 && h > m) h = lerp(h, m, w);
+    }
+    if (s < 13 && h > MAR + 0.4) { const c = MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7), h0 = H(x, z); if (!MR.enMuelle(x, z) && MR.cinta(x, z)) return orilla(x, z, s, h, h); if (h > h0 + 0.3) h = Math.max(c, Math.min(h, h0)); }
     return h;
   };
   return { G, H, info, S, samples: S, TS };
@@ -103,7 +112,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     }
     m.receiveShadow = true; m.castShadow = false; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
     const h2 = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h2[j * W + i] = hh[(j + 1) * E + i + 1];
-    const t = { m, fijo, x: tx, z: tz, size, st, h: h2, lod: 0, cx: tx + size / 2, cz: tz + size / 2, cy }; tiles.push(t);
+    const t = { costa: MR && MR.cinta(tx + size / 2, tz + size / 2) && Math.abs(MR.sd(tx + size / 2, tz + size / 2)) < size * 0.72 + 14, m, fijo, x: tx, z: tz, size, st, h: h2, lod: 0, cx: tx + size / 2, cz: tz + size / 2, cy }; tiles.push(t);
     for (let a = 0; a < size / 160; a++) for (let b = 0; b < size / 160; b++) look.set(((tx - x0) / 160 + a) * 4096 + (tz - z0) / 160 + b, t);
   };
   const thr = hi ? { 1280: 1000, 640: 420, 320: 95 } : { 1280: 700, 640: 260, 320: -1 };
@@ -125,7 +134,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }
   }
   scene.add(group);
-  const update = (cam, zoom) => { for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / zoom, w = d / t.st, l = w > 420 ? 2 : w > 190 ? 1 : 0; if (l !== t.lod) { t.lod = l; t.m.geometry.setIndex(idx[l]); } } };
+  const update = (cam, zoom) => { for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / zoom, w = d / t.st, l = w > 420 && !t.costa ? 2 : w > 190 ? 1 : 0; if (l !== t.lod) { t.lod = l; t.m.geometry.setIndex(idx[l]); } } };
   return { ...fit, meshY, tiles, group, update, x0, z0, size: 2 * HALF };
 }
 

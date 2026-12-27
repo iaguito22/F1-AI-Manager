@@ -9,11 +9,11 @@ import { Gente, despeja } from './gente.js';
 import { noise2 } from './plan.js';
 import { iglesia, vigia, CIMA, TORRE } from './pueblo.js';
 import { VILLA, vinas } from './serenaMap.js';
-import { MAR, TEMPLO, FARO, FARALLONES, ISLAS, playa } from './serena.js';
-import { templo, casaFaro, villa, guirnalda } from './landSerena.js';
+import { MAR, GALERIA, TEMPLO, FARO, FARALLONES, ISLAS, playa } from './serena.js';
+import { templo, casaFaro, faroSerena, villa, guirnalda } from './landSerena.js';
 import * as LM from './landmarks.js';
 
-export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar }) {
+export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar, roca }) {
   const { T, world, scene } = ctx, cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), Y = world.meshY, pick = (l) => l[Math.floor(r() * l.length)], big = low ? 0.6 : 1;
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const S = new Scatter(near, id, { cell: 40, near: 140 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), VI = new Scatter(near, id, { cell: 36, near: 420 * big }), CARS = new Scatter(near, id, { cell: 60, near: 260 * big });
@@ -26,11 +26,11 @@ export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar }
   // ------------------------------------------------------------ muelle: losas, cantil de sillería, bolardos, farolas y barcas
   const losa = M('#cfc2a8', { l: 'pavers', r: 0.85 }), canto = M('#ddd3bd', { l: 'granite', r: 0.7 }), sill = M('#b9a988', { l: 'ashlar', r: 0.95 }), alga = M('#4a5234', { l: 'rustic', r: 0.95 }), HB = -0.13;
   for (let s = q0 - 4; s < q1 + 2; s += 4) {
-    const e = Math.min(q1 + 2, s + 4), a = world.barrier(s, 1) + 0.3, b = world.barrier(e, 1) + 0.3, A = T.hwAt(s) + 22, B = T.hwAt(e) + 22, st = (m, d0, d1, d2, d3, y0, y1) => G.use(m).quad(paso(s, d1, y1), paso(e, d3, y1), paso(e, d2, y0), paso(s, d0, y0));
+    const e = Math.min(q1 + 2, s + 4), a = world.barrier(s, 1) + 0.3, b = world.barrier(e, 1) + 0.3, A = T.hwAt(s) + 22, B = T.hwAt(e) + 22, st = (m, d0, d1, d2, d3, y0, y1) => G.use(m).quad(paso(s, d0, y0), paso(e, d2, y0), paso(e, d3, y1), paso(s, d1, y1));
     st(losa, a, A - 0.8, b, B - 0.8, HB, HB); st(canto, A - 0.8, A, B - 0.8, B, HB + 0.12, HB + 0.12); st(canto, A - 0.8, A - 0.8, B - 0.8, B - 0.8, HB, HB + 0.12);
     const c = (d0, y0, d1, y1, m) => G.use(m).quad([...paso(s, d0).slice(0, 1), y0, paso(s, d0)[2]], [paso(e, d1)[0], y0, paso(e, d1)[2]], [paso(e, d1)[0], y1 ?? paso(e, 0, HB + 0.12)[1], paso(e, d1)[2]], [paso(s, d0)[0], y1 ?? paso(s, 0, HB + 0.12)[1], paso(s, d0)[2]]); c(A, MAR + 0.7, B, null, sill); c(A + 0.03, -5, B + 0.03, MAR + 0.7, alga);
     // al pie de las casas: acera de losas hasta las fachadas
-    const w0 = -world.barrier(s, -1) - 0.3, w1 = -world.barrier(e, -1) - 0.3; G.use(losa).quad(paso(s, w0, HB), paso(e, w1, HB), paso(e, w1 - 13.8, HB), paso(s, w0 - 13.8, HB));
+    const w0 = -world.barrier(s, -1) - 0.3, w1 = -world.barrier(e, -1) - 0.3; G.use(losa).quad(paso(s, w0 - 13.8, HB), paso(e, w1 - 13.8, HB), paso(e, w1, HB), paso(s, w0, HB));
   }
   for (const s of [q0 - 4, q1 + 2]) { const a = world.barrier(s, 1) + 0.3, A = T.hwAt(s) + 22, p = paso(s, a), q = paso(s, A), y = p[1] + HB + 0.1, l = [[p[0], -5, p[2]], [q[0], -5, q[2]], [q[0], y, q[2]], [p[0], y, p[2]]]; G.use(sill).poly(l).poly(l.slice().reverse()); }
   add(G, { sombra: true });
@@ -60,7 +60,7 @@ export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar }
   { const [x, z] = CIMA; let y = -9; for (let a = -14; a <= 14; a += 7) for (let b = -14; b <= 14; b += 7) y = Math.max(y, Y(x + a, z + b)); y += 0.1; const yw = -2.36; put(iglesia(), x, y, z, yw); world.addOccluder(x, z, 9, 15, yw, y - 3, y + 14); const P = g1(); P.use(M('#cbbd9f', { l: 'rustic', r: 0.95 })).cyl(x, y - 14, z, 27, y - 0.3, 25.5, 40, false); P.use(M('#cfc0a0', { l: 'cobble', r: 0.9 })).cyl(x, y - 0.4, z, 25.6, y - 0.02, 25.6, 40); P.use(M('#f1ebdd', { l: 'plaster', r: 0.9 })); for (let k = 0; k < 40; k++) { const a = k / 40 * 6.2832, b = a + 0.157; P.bar([x + Math.cos(a) * 25.3, y + 0.45, z + Math.sin(a) * 25.3], [x + Math.cos(b) * 25.3, y + 0.45, z + Math.sin(b) * 25.3], 0.62, 4); } add(P, { sombra: true }); plan.plaza = y; for (let k = 0; k < 34; k++) { const a = r() * 1.9 - 0.15, d = 19 + r() * 5; man(r() < 0.6 ? 'pie' : 'anda', x + Math.cos(a) * d, y, z + Math.sin(a) * d, r() * 6.28); } }
   { const [x, z] = TORRE, y = Y(x, z); put(vigia(17), x, y, z); world.addOccluder(x, z, 5, 5, 0, y, y + 16); V.add('flagpole', x, y + 17.7, z, 0.6, 1, pick(PP)); for (let k = 0; k < 8; k++) man('pie', x + Math.cos(k * 0.78) * 4.4, y + 17.75, z + Math.sin(k * 0.78) * 4.4, Math.PI / 2 - k * 0.78); }
   { const [x, z] = TEMPLO; let y = -9; for (let a = -26; a <= 26; a += 6) for (let b = -12; b <= 12; b += 6) y = Math.max(y, Y(x + a, z + b)); put(templo(r), x, y + 0.1, z, 0.22); world.addOccluder(x, z, 26, 11, 0.22, y, y + 9); for (let k = 0; k < 60; k++) { const a = r() * 6.28, d = 1 + r() * 0.5, X = x + Math.cos(a) * 32 * d, Z = z + Math.sin(a) * 18 * d; man(r() < 0.5 ? 'anda' : 'pie', X, Y(X, Z), Z, r() * 6.28); } }
-  { const [x, z] = FARO, y = Y(x, z); put(LM.lighthouse(30, '#c9362e'), x, y - 1, z, 0, { s: 1.15 }); put(casaFaro(), x, y + 0.1, z, 0.5); world.addOccluder(x, z, 4, 4, 0, y, y + 34); }
+  { const [x, z] = FARO, y = Y(x, z); put(faroSerena(), x, y - 0.4, z); put(casaFaro(), x, y + 0.1, z, 0.5); world.addOccluder(x, z, 4, 4, 0, y, y + 34); }
   { const [x, z] = VILLA; let y = -9; for (const [a, b] of [[-22, -12], [22, -12], [0, 0], [-22, 12], [22, 12]]) y = Math.max(y, Y(x + a, z + b)); y += 0.2; put(villa(), x, y, z, 0); world.addOccluder(x, z - 4, 19, 6, 0, y - 1, y + 7); for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { S.add('tumbona', x + s * 10.5, y + 0.06, z + 14 + k * 2, s * 1.57, 1, TOL[3]); if (k % 2) S.add('parasol', x + s * 10.9, y + 0.06, z + 15 + k * 2, 0, 1, TOL[3]); } for (let k = 0; k < 16; k++) man(r() < 0.5 ? 'pie' : 'apoya', x + (r() - 0.5) * 40, y + 0.06, z + 27.8, (r() - 0.5) * 0.4); }
   // viñas en hileras siguiendo la ladera
   for (let a = -130; a < 130; a += 2.7) for (let b = -96; b < 96; b += 1.5) { const x = VILLA[0] + a * 0.94 - b * 0.34, z = VILLA[1] + a * 0.34 + b * 0.94; if (!vinas(x, z) || noise2(a * 0.4, 3) < 0.12 || world.trackDist(x, z) < 26 || mar.sd(x, z) < 18 || r() < 0.05) continue; VI.add('seto', x, Y(x, z) + 0.12, z, 0.35 + (r() - 0.5) * 0.3, 0.88, 0, 0, 0, 1.15 + r() * 0.3); }
@@ -82,6 +82,8 @@ export function dressSerena(ctx, { r, low, add, stat, pueblo, tunel, plan, mar }
   for (let k = 0; k < 9; k++) movers.add('navega', movers.path(loop(-300 + k * 130, 1480 + (k % 3) * 90, 190 + r() * 90, 70 + r() * 40), true), (k % 2 ? 1 : -1) * (3 + r() * 2), r() * 900, pick(YP), { bob: 0.14 }); for (let k = 0; k < 7; k++) movers.add('navega', movers.path(loop(-300 + k * 230, -480 - (k % 3) * 70, 190 + r() * 90, 90 + r() * 40), true), (k % 2 ? 1 : -1) * (3 + r() * 2), r() * 900, pick(YP), { bob: 0.14 });
   for (let k = 0; k < 5; k++) movers.add('lancha', movers.path(loop(1560 + k * 20, 860, 130 + k * 25, 180 + k * 16), true), 9 + r() * 5, r() * 900, pick(BO), { bob: 0.2 });
   for (let k = 0; k < 60; k++) { const c = k % 4; movers.add('gull', movers.path(loop([1060, 700, 10, -920][c] + r() * 90, [560, 960, 1160, 860][c] + r() * 60, 40 + r() * 80, 30 + r() * 50, 24, [14, 16, 60, 40][c] + r() * 26), true), (r() < 0.5 ? 1 : -1) * (7 + r() * 4), r() * 300, 0, { flap: 6 + r() * 5, bank: 0.3, s: 1.5 }); }
+  for (let s = GALERIA[0] - 2; s < T.meta.tunnel[1]; s += 2.1) if (noise2(s / 13, 7) > 0.42) V.add(r() < 0.65 ? 'flores' : 'seto', ...paso(s, world.barrier(s, 1) + 2.05, 9.1 - r() * 0.7), r() * 6, 1.1 + r() * 0.8);
+  for (const [x, y, z] of roca.repisas) V.add('seto', x, y, z, r() * 6, 0.6 + r() * 1.2);
   { const cr = put(LM.cruise(240, 31), 2350, MAR, 1500, 2.6, { noShadow: true }); void cr; }
   void ISLAS; void CARS; void stat;
   gen.finish(); for (const s of [S, V, PE, VI, CARS]) s.finish(); movers.finish();

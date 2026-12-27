@@ -100,10 +100,10 @@ export const PLANS = {
     mar: true, tunnel: [2040, 2460], galeria: GALERIA, muelle: [1795, 2040], llanos: [[1780, 2040, 0, 15], [2462, 2560, 4, 6]],
     cut: 0.66, fill: 0.6, ditch: 0.5, water: { lake: MAR },
     layers: [
-      { tex: 'meadow', scale: 3.0, tint: [0.66, 0.68, 0.44], rough: 0.96 }, { tex: 'secano', scale: 3.6, tint: [0.80, 0.72, 0.56], rough: 0.96 },
+      { tex: 'meadow', scale: 3.0, tint: [0.64, 0.62, 0.46], rough: 0.96 }, { tex: 'secano', scale: 3.6, tint: [0.80, 0.80, 0.70], rough: 0.96 },
       { tex: 'needles', scale: 2.4, tint: [0.74, 0.60, 0.44], rough: 0.97 }, { tex: 'path', scale: 2.6, tint: [0.98, 0.86, 0.68], rough: 0.95 },
       { tex: 'caliza', scale: 13, tint: [0.80, 0.74, 0.64], rough: 0.9, nrm: 1.4 }, { tex: 'scree', scale: 3.6, tint: [0.92, 0.86, 0.74], rough: 0.93 },
-      { tex: 'arena', scale: 4.5, tint: [1.02, 0.96, 0.86], rough: 0.92, nrm: 0.8 }, { tex: 'crag', scale: 9, tint: [0.86, 0.82, 0.66], rough: 0.94, nrm: 1.2 }],
+      { tex: 'arena', scale: 4.5, tint: [2.2, 2.25, 2.2], rough: 0.92, nrm: 0.8 }, { tex: 'crag', scale: 9, tint: [0.86, 0.82, 0.66], rough: 0.94, nrm: 1.2 }],
     rock: [0.24, 0.36, 0.12, 0.22], snow: [5000, 6000, 620, 0], alt: [900, 1500, 0.95, MAR], litter: 0.8,
     leaves: ['pine', 'cipres', 'olivo', 'maquia', 'retama', 'adelfa', 'limonero', 'buganvilla', 'oakG', 'grassA', 'grassB', 'grassDry', 'flowers', 'barkPine', 'barkBeech', 'barkPlane', 'barkSpruce', 'rocaMusgoA', 'rocaMusgoB', 'troncoA', 'troncoB', 'toconA', 'toconB'],
     species: {
@@ -122,8 +122,8 @@ export const PLANS = {
     cover: {
       dens: 3.0, tufts: [{ leaf: 'grassDry', w: 1.0, h: 0.55 }, { leaf: 'grassB', w: 1.0, h: 0.55 }, { leaf: 'grassA', w: 0.95, h: 0.34 }, { leaf: 'flowers', w: 0.9, h: 0.5 }],
       mix: (o) => { const op = 1 - Math.min(1, o.d * 1.3), k = op * (0.42 + 0.55 * o.n) + 0.06; return [k * (0.35 + 0.65 * o.dry), k * 0.34 * (1 - o.dry * 0.6), k * 0.5 * (1 - o.dry * 0.8), k * (o.n > 0.05 ? 0.2 : 0.03)]; },
-      bushes: [{ leaf: ['maquia'], bark: 'barkPine', H: 1.1, R: 0.95, cards: 44, card: 0.7 }, { leaf: ['retama'], bark: 'barkPine', H: 1.5, R: 0.9, cards: 34, card: 0.95, rise: 1.3 }], ferns: [],
-      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.3) * 1.4; return { roca: 0.014 + 0.10 * o.talus + 0.07 * (o.sl > 0.4) + (o.n > 0.25 ? 0.03 : 0), rs: 0.9 + o.talus * 0.6 + (o.sl > 0.4 ? 0.4 : 0), mata: 0.05 + 0.16 * Math.max(0, ed) * (o.n > -0.15 ? 1 : 0.25) + (o.sl > 0.35 ? 0.08 : 0), helecho: 0, tronco: f * 0.006, tocon: f * 0.006 }; },
+      bushes: [{ leaf: ['maquia'], bark: 'barkPine', H: 1.1, R: 0.95, cards: 44, card: 0.7 }, { leaf: ['retama'], bark: 'barkPine', H: 1.5, R: 0.9, cards: 34, card: 0.95, rise: 1.3 }, { leaf: ['maquia'], bark: 'barkPine', H: 0.8, R: 1.1, cards: 44, card: 0.6 }, { leaf: ['maquia', 'olivo'], bark: 'barkPine', H: 1.3, R: 0.9, cards: 44, card: 0.65 }], ferns: [],
+      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.3) * 1.4; return { roca: 0.014 + 0.10 * o.talus + 0.07 * (o.sl > 0.4) + (o.n > 0.25 ? 0.03 : 0), rs: 0.9 + o.talus * 0.6 + (o.sl > 0.4 ? 0.4 : 0), mata: 0.09 + 0.16 * Math.max(0, ed) * (o.n > -0.15 ? 1 : 0.25) + (o.sl > 0.35 ? 0.08 : 0), helecho: 0, tronco: f * 0.006, tocon: f * 0.006 }; },
     },
   },
 };

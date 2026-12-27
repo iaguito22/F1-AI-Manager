@@ -15,6 +15,7 @@ export function planPueblo(ctx, mar) {
   // muelle: paseo de 13 m y casas de 11 m de fondo
   const casas = [], calles = [], muelle = []; { let s = 1816; while (s < 2019) { const w = r() < 0.62 ? 6.6 : 9.9, e = Math.min(2020, s + w), P = (q, d) => { const p = T.pos(q, -(world.barrier(q, -1) + d)); return [p[0], p[2]]; }, dd = 13.2 + (r() - 0.5) * 0.9, poly = [P(s, dd), P(e, dd), P(e, dd + 11), P(s, dd + 11)], y = T.y[T.idx((s + e) / 2)] - 0.12; muelle.push({ poly, y, w: e - s, s: (s + e) / 2 }); occ.fill(poly, 2); s = e; } }
   for (let s = 1806; s < 2034; s += 3) { const a = T.pos(s, -(world.barrier(s, -1) + 0.2)), b = T.pos(s + 3.2, -(world.barrier(s + 3, -1) + 0.2)), c = T.pos(s + 3.2, -(world.barrier(s + 3, -1) + 27)), d = T.pos(s, -(world.barrier(s, -1) + 27)); occ.fill([[a[0], a[2]], [b[0], b[2]], [c[0], c[2]], [d[0], d[2]]], 3); }
+  for (let s = 1792; s < 2044; s += 3) { const P = (q, d) => { const p = T.pos(q, d); return [p[0], p[2]]; }; occ.fill([P(s, 9), P(s + 3.2, 9), P(s + 3.2, T.hwAt(s) + 25), P(s, T.hwAt(s) + 25)], 3); }
   occ.disc(CIMA[0], CIMA[1], 27, 4); occ.disc(TORRE[0], TORRE[1], 9, 4);
   // curvas de nivel: de cada cota sale una calle con casas a la parte de arriba
   const [cx, cz] = PUEBLO, NA = 540, niveles = [];
@@ -24,7 +25,7 @@ export function planPueblo(ctx, mar) {
     const pts = C.map((q, k) => { const a = k / NA * 6.28319; return [cx + Math.cos(a) * q, cz + Math.sin(a) * q, q]; }); niveles.push({ y: yk, pts });
   }
   // cuánto pueblo hay en cada sitio: lleno hacia el puerto y el sur, suelto (huertos y limoneros) hacia el interior
-  const lleno = (x, z, y) => { const a = Math.atan2(z - cz, x - cx), lado = Math.max(0, Math.cos(a - 0.75)); return 0.16 + 0.95 * Math.pow(lado, 0.7) + 0.35 * Math.max(0, (y - 45) / 30) + 0.35 * (noise2(x / 47, z / 47) - 0.5); };
+  const lleno = (x, z, y) => { const a = Math.atan2(z - cz, x - cx), lado = Math.max(0, Math.cos(a - 0.75)); return 0.3 + 0.95 * Math.pow(lado, 0.7) + 0.35 * Math.max(0, (y - 45) / 30) + 0.35 * (noise2(x / 47, z / 47) - 0.5); };
   for (const N of niveles) {
     const P = N.pts, n = P.length, S = [0]; for (let k = 1; k <= n; k++) S.push(S[k - 1] + Math.hypot(P[k % n][0] - P[k - 1][0], P[k % n][1] - P[k - 1][1])); const tot = S[n], at = (s) => { s = ((s % tot) + tot) % tot; let a = 0, b = n; while (b - a > 1) { const m = (a + b) >> 1; if (S[m] <= s) a = m; else b = m; } const t = (s - S[a]) / (S[b] - S[a]), A = P[a], B = P[b % n], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; return { x: A[0] + (B[0] - A[0]) * t, z: A[1] + (B[1] - A[1]) * t, tx: (B[0] - A[0]) / l, tz: (B[1] - A[1]) / l }; };
     let s = r() * 10, desde = null; const yc = N.y - 0.5, tramo = []; void desde;
@@ -42,7 +43,7 @@ export function planPueblo(ctx, mar) {
   return { occ, casas, calles, muelle, lleno };
 }
 
-const MUROS = ['#e3a63f', '#d8743f', '#e59a86', '#f0e2c6', '#f5efe2', '#c95545', '#ecd07f', '#efc5a4', '#e8b98a', '#a9c4c9', '#f3e9d2', '#dd8a5a'], POST = ['#2f6a4f', '#2f5f8a', '#5c4634', '#3f7f78', '#7a3a2c'];
+const MUROS = ['#ecd09a', '#e0ad8c', '#ecc3b4', '#f0e4cc', '#f5efe2', '#d29283', '#f0e0b4', '#f0d6c0', '#ebcfb0', '#c6d6d6', '#f3e9d2', '#e4b698', '#f2ead9', '#eedbb8'], POST = ['#2f6a4f', '#2f5f8a', '#5c4634', '#3f7f78', '#7a3a2c'];
 export function buildPueblo(ctx, plan, city, { add, r, low }) {
   const { world } = ctx, Y = world.meshY, PA = []; for (const m of MUROS) for (const p of [0, 1]) PA.push(palette(m, 'plaster', p ? '#f4ecdc' : '#e9dcc4', POST[(PA.length * 3 + p) % POST.length], 'smooth')); const pick = (l) => l[Math.floor(r() * l.length)], terrazas = [];
   let ant = -1; const pal = () => { let k; do k = Math.floor(r() * PA.length); while (Math.floor(k / 2) === ant); ant = Math.floor(k / 2); return PA[k]; };
@@ -52,12 +53,12 @@ export function buildPueblo(ctx, plan, city, { add, r, low }) {
     if (world.trackDist(c.x, c.z) < 260) world.addOccluder((c.poly[0][0] + c.poly[2][0]) / 2, (c.poly[0][1] + c.poly[2][1]) / 2, c.w / 2, 4, Math.atan2(-(c.poly[1][1] - c.poly[0][1]), c.poly[1][0] - c.poly[0][0]), c.y - 2, c.y + o.h); c.o = o; c.h = o.h; if (!hip) terrazas.push([(c.poly[0][0] + c.poly[2][0]) / 2, c.y - 0.6 + o.h, (c.poly[0][1] + c.poly[2][1]) / 2, Math.atan2(c.nx, c.nz)]);
   }
   // calles: empedrado, pretil encalado y muro de contención hasta el suelo
-  let G = new Geo().pal(0, 1); const losa = M('#c9b893', { l: 'cobble', r: 0.9 }), muro = M('#d9ccb0', { l: 'rustic', r: 0.95 }), cal = M('#f1ebdd', { l: 'plaster', r: 0.9 });
+  let G = new Geo().pal(0, 1); const losa = M('#c9b893', { l: 'cobble', r: 0.9 }), muro = M('#c2ad86', { l: 'rustic', r: 0.95 }), cal = M('#f1ebdd', { l: 'plaster', r: 0.9 });
   for (const c of plan.calles) {
     const L = c.L, y = c.y + 0.04, W = 3.5; for (let k = 0; k < L.length - 1; k++) {
       const a = L[k], b = L[k + 1], p = (q, d, h) => [q[0] + q[2] * d, h, q[1] + q[3] * d], dentro = (q) => plan.occ.at(q[0] + q[2] * 2, q[1] + q[3] * 2) !== 1; if (!dentro(a) || !dentro(b)) continue; const f = (A, B, C, D) => { const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], ny = u[2] * v[0] - u[0] * v[2]; return ny; };
       const A = p(a, -0.5, y), B = p(b, -0.5, y), C = p(b, W, y), D = p(a, W, y), s = f(A, B, C, D) > 0, q = (e, g, h, i) => (s ? G.quad(e, g, h, i) : G.quad(i, h, g, e)); G.use(losa); q(A, B, C, D); const g0 = Math.min(Y(D[0], D[2]), Y(p(a, W + 2, 0)[0], p(a, W + 2, 0)[2])) - 1, g1 = Math.min(Y(C[0], C[2]), Y(p(b, W + 2, 0)[0], p(b, W + 2, 0)[2])) - 1;
-      const h = 0.95, T1 = p(a, W, y + h), T2 = p(b, W, y + h), U1 = p(a, W + 0.35, y + h), U2 = p(b, W + 0.35, y + h), V1 = p(a, W + 0.35, y - 0.05), V2 = p(b, W + 0.35, y - 0.05), X1 = p(a, W + 0.35, Math.min(g0, y - 0.1)), X2 = p(b, W + 0.35, Math.min(g1, y - 0.1)); G.use(cal); q(D, C, T2, T1); q(T1, T2, U2, U1); q(U1, U2, V2, V1); G.use(muro); q(V1, V2, X2, X1);
+      if (y - Math.max(g0, g1) > 8) continue; const h = 0.95, T1 = p(a, W, y + h), T2 = p(b, W, y + h), U1 = p(a, W + 0.35, y + h), U2 = p(b, W + 0.35, y + h), V1 = p(a, W + 0.35, y - 0.05), V2 = p(b, W + 0.35, y - 0.05), X1 = p(a, W + 0.35, Math.min(g0, y - 0.1)), X2 = p(b, W + 0.35, Math.min(g1, y - 0.1)); G.use(cal); q(D, C, T2, T1); q(T1, T2, U2, U1); q(U1, U2, V2, V1); G.use(muro); q(V1, V2, X2, X1);
     }
     if (G.v > 30000) { add(G); G = new Geo().pal(0, 1); }
   }

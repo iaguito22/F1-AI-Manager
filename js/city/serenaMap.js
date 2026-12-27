@@ -10,15 +10,21 @@ export const olivar = (x, z) => sstep(-0.25, 0.1, noise2(x / 150, z / 150, 61)) 
 export const vinas = (x, z) => { const d = Math.hypot((x - VILLA[0]) / 1.35, z - VILLA[1]); return d > 34 && d < 92 && z > 520 ? 1 : 0; };
 export function design(nat, ctx) {
   const { world } = ctx, r = rng(5150), S = nat.sitio = { pueblo: planPueblo(ctx, nat.mar) }, occ = S.pueblo.occ, E = nat.edgeRaw, T = ctx.T;
-  clearing(nat, ...PUEBLO, 40, 90); clearing(nat, ...TEMPLO, 34, 62); clearing(nat, ...FARO, 30, 60); clearing(nat, ...CABO, 34, 70); clearing(nat, ...VILLA, 30, 60);
-  nat.ocupado = (x, z) => occ.at(x, z) !== 255 && occ.at(x, z) > 1;
-  nat.openAt = (x, z) => { if (nat.ocupado(x, z) || olivar(x, z) > 0.4 || vinas(x, z)) return 0; const [a, b] = PUEBLO, d = Math.hypot(x - a, z - b); return (d < 230 ? 1 - 0.75 * S.pueblo.lleno(x, z, 40) : 1) * (1 - playa(x, z)); };
+  clearing(nat, ...PUEBLO, 40, 90); clearing(nat, TEMPLO[0], TEMPLO[1], 62, 130); clearing(nat, ...FARO, 40, 90); clearing(nat, ...CABO, 34, 70); clearing(nat, ...VILLA, 30, 60);
+  // encima del túnel, en la galería y junto a las bocas no crece nada alto; en el cortado, tampoco
+  const [t0, t1] = T.meta.tunnel, tunel = (x, z) => { const q = world.nearest(x, z, 5); if (q.i < 0 || q.d > 34) return false; const s = q.i * T.ds, lat = (x - T.x[q.i]) * T.lx[q.i] + (z - T.z[q.i]) * T.lz[q.i], m = Math.min(Math.abs(T.rel(t0, s)), Math.abs(T.rel(t1, s))); return (T.inTunnel(s) && (Math.abs(lat) < 14 || (lat > 0 && s > 2270))) || m < 14; };
+  // entre la pista y el mar, solo bosquetes sueltos: que se vea el agua
+  const vista = (x, z) => { const s = nat.mar.sd(x, z); if (s > 200 || Math.hypot(x - CABO[0], z - CABO[1]) < 120) return 1; const q = world.nearest(x, z, 6); return q.i < 0 || q.d > 220 ? 1 : 1 - nat.mar.hacia(x, z, q.i) * sstep(200, 140, s) * (noise2(x / 38, z / 38, 64) > 0.42 ? 0.25 : 1); };
+  nat.ocupado = (x, z) => (occ.at(x, z) !== 255 && occ.at(x, z) > 1) || (nat.mar.sd(x, z) < 13.5 && !playa(x, z)) || tunel(x, z);
+  nat.openAt = (x, z) => { if (tunel(x, z)) return 0; if (nat.ocupado(x, z) || olivar(x, z) > 0.4 || vinas(x, z)) return 0; const [a, b] = PUEBLO, d = Math.hypot(x - a, z - b); return (d < 230 ? 1 - 0.75 * S.pueblo.lleno(x, z, 40) : 1) * (1 - playa(x, z)) * vista(x, z); };
   const X = nat.extraTrees ||= [], ok = (x, z, m) => E(x, z) > m && !nat.ocupado(x, z) && nat.mar.sd(x, z) > 16;
-  for (let x = -600; x < 920; x += 8.2) for (let z = 90; z < 820; z += 8.2) { const a = x + (r() - 0.5) * 2, b = z + (r() - 0.5) * 2; if (olivar(a, b) < 0.5 || !ok(a, b, 15) || r() < 0.1 || Math.hypot(a - TEMPLO[0], b - TEMPLO[1]) < 60) continue; X.push([a, b, 'olivo', 0.75 + r() * 0.5]); }
+  for (let x = -600; x < 920; x += 8.2) for (let z = 90; z < 820; z += 8.2) { const a = x + (r() - 0.5) * 2, b = z + (r() - 0.5) * 2; if (olivar(a, b) < 0.5 || !ok(a, b, 15) || r() < 0.1 || Math.hypot(a - TEMPLO[0], b - TEMPLO[1]) < 64) continue; X.push([a, b, 'olivo', 0.75 + r() * 0.5]); }
   // cipreses: avenida de la villa, corro del templo y sueltos por el pueblo; buganvillas y limoneros entre las casas
   for (let k = 0; k < 26; k++) for (const s of [-1, 1]) { const a = VILLA[0] + 18 + k * 7.5, b = VILLA[1] - 14 - k * 2.2 + s * 4.2; if (ok(a, b, 10)) X.push([a, b, 'cipres', 0.75 + r() * 0.3]); }
-  for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283, d = 40 + (k % 3) * 3; X.push([TEMPLO[0] + Math.cos(a) * d * 1.2, TEMPLO[1] + Math.sin(a) * d, k % 4 === 0 ? 'pino' : 'cipres', 0.7 + r() * 0.35]); }
+  for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283, d = 46 + (k % 3) * 5; if (k % 11 < 6) X.push([TEMPLO[0] + Math.cos(a) * d * 1.2, TEMPLO[1] + Math.sin(a) * d, 'cipres', 0.6 + r() * 0.3]); }
   for (const c of S.pueblo.casas) for (let q = 0; q < 2; q++) { const a = r() * 6.283, d = 5.5 + r() * 5, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (!ok(x, z, 8) || occ.at(x, z)) continue; const u = r(), w = 1 - Math.min(1, c.f); X.push([x, z, u < 0.3 ? 'buganvilla' : u < 0.42 ? 'cipres' : u < 0.62 + 0.2 * w ? 'limonero' : u < 0.8 ? 'adelfa' : u < 0.9 ? 'olivo' : 'pinoJoven', u < 0.3 ? 0.6 + r() * 0.6 : 0.55 + r() * 0.45]); occ.disc(x, z, 1.4, 6); }
+  // garriga: matas bajas a corros por los claros
+  for (let x = -1500; x < 1240; x += 9) for (let z = -120; z < 1000; z += 9) { const a = x + r() * 8, b = z + r() * 8, n = noise2(a / 46, b / 46, 63); if (n < 0.05 || r() > 0.25 + n * 0.9 || !ok(a, b, 7) || playa(a, b) > 0.2 || olivar(a, b) > 0.3 || vinas(a, b) || tunel(a, b) || world.trackDist(a, b) > 420 || (ctx.occFree && !ctx.occFree(a, b, 2))) continue; X.push([a, b, r() < 0.86 ? 'lentisco' : 'olivo', 0.4 + r() * 0.6]); }
   // adelfas y buganvillas junto a la pista, a manchas
   for (const sd of [1, -1]) for (let s = 0; s < T.L; s += 3.4) { if (T.inTunnel(s) || (s > 1780 && s < 2580) || noise2(s / 60, sd * 4, 77) < 0.12) continue; const p = T.pos(s, sd * (world.barrier(s, sd) + 5.5 + r() * 2)); if (E(p[0], p[2]) < 4.5 || nat.mar.sd(p[0], p[2]) < 14 || (ctx.occFree && !ctx.occFree(p[0], p[2], 2))) continue; X.push([p[0], p[2], noise2(s / 130, sd * 9, 78) > 0 ? 'adelfa' : 'lentisco', 0.55 + r() * 0.4]); }
   wearDisc(nat, TEMPLO[0], TEMPLO[1], 34, 0.75); wearDisc(nat, FARO[0], FARO[1], 26, 0.7); wearDisc(nat, VILLA[0], VILLA[1], 28, 0.7); wearDisc(nat, ...CABO, 24, 0.6);

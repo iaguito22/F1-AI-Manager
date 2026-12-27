@@ -28,6 +28,30 @@ Circuito nuevo entero, trazado incluido (decisión del usuario). El id sigue sie
   colgante, terminal de contenedores, crucero, paseo y playa de la bahía, isla del faro, tren elevado.
 - **Medir**: `node tools/ciudad/perfil.mjs track=urban views="chase;1500,26,6,1560"` da el tiempo con y sin cada parte.
 
+## Al Noor (`night`)
+
+La pista no se toca; el resto es nuevo: laguna con horizonte de rascacielos, hotel de la Media Luna, zoco y fuerte, paseo
+con palmeras, campamento en las dunas, oasis, feria, concierto, arcos de luz sobre la pista, drones, láseres, fuentes y
+fuegos artificiales cuando gana el primero.
+
+- `noor.js` plano y alturas · `buildNoor.js` ciudad · `dressNoor.js` monumentos y vida · `landNoor.js` monumentos ·
+  `luces.js` luz de la ciudad, rótulos, drones, láseres y fuegos · `night.js` entrada.
+- `director.js`: `world.camOff` aparta las cámaras de TV de un edificio; `scenery.js`: `out.city.cams(lista)` quita farolas y
+  árboles que estorban a una cámara. Los usan los tres circuitos.
+
+## Punta Serena (`coast`)
+
+La pista no se toca. El sitio pasa a tener relieve de verdad (el de `js/nature`, erosionado) rodeado de mar por tres lados.
+
+- `serena.js` línea de costa, fondo, playas y farallones (sin three.js: lo usa también `tools/nature/designs.mjs`) ·
+  `serenaMap.js` lo que se decide antes de plantar (pueblo, olivares, viña, claros) · `costaMalla.js` acantilados ·
+  `tunelMar.js` túnel con galería de arcos · `pueblo.js` casas en gradas, calles e iglesia · `landSerena.js` templo, villa y
+  faro · `dressSerena.js` muelle, puerto, playa, barcos y gente · `buildSerena.js` lo monta todo.
+- **Acantilados**: el relieve es una rejilla de 4 m y no puede hacer una pared; a menos de 13 m de la orilla se queda hundido
+  y encima va una malla que sigue la costa, con estratos, grietas, bloques caídos y matas en las repisas.
+- **Túnel**: el relieve pasa por encima (`info.z` separa lo de encima del túnel y lo de fuera para que ningún triángulo cruce).
+- **Hojas propias** (`tools/nature/foliage.py hojas`): olivo, ciprés, buganvilla, adelfa, limonero, maquia y retama, sin fotos.
+
 ## Peticiones
 
 - Director: las capturas del README de Porto Cidade son del circuito viejo; mejor rehacerlas al final con el nuevo.
@@ -40,3 +64,6 @@ Circuito nuevo entero, trazado incluido (decisión del usuario). El id sigue sie
 - `render/profiles.js` (Luz): cielo de `urban` a cúmulos con sol al sureste (az 128, el 36), que ilumina las fachadas de la bahía.
 - `world/barriers.js` (Luz): bloques de protección en grupos de 240 m y postes de 400 m (eran 650): en `urban` son 7.000 bloques
   de 108 triángulos y se dibujaban casi todos siempre.
+- `nature/terrain.js`, `terrainMat.js`, `index.js`, `plans.js` (naturaleza): plan `coast`; opción `mar` (costa, túnel, muelle), arena
+  mojada, roca de acantilado, y `nat.ocupado(x, z)` para que no crezca hierba sobre calles y plazas. Con los otros planes no cambia nada.
+- `world.js`: con plan de naturaleza, `coast` ya no crea el terreno antiguo.

@@ -100,7 +100,7 @@ export class Geo {
     for (const p of all) this.vert(p.x, p.y, z0, 0, 0, 1);
     for (const [i, j, k] of tr) { const A = all[i], B = all[j], D = all[k]; if ((B.x - A.x) * (D.y - A.y) - (B.y - A.y) * (D.x - A.x) > 0) this.i.push(b + i, b + j, b + k); else this.i.push(b + i, b + k, b + j); }
     const keep = this.mt; if (reveal) this.mt = reveal;
-    for (const h of holes) for (let k = 0; k < h.length; k++) { const [ax, ay] = h[k], [bx, by] = h[(k + 1) % h.length]; this.quad([ax, ay, z0 - depth], [bx, by, z0 - depth], [bx, by, z0], [ax, ay, z0]); }
+    for (const h of holes) for (let k = 0; k < h.length; k++) { const [ax, ay] = h[k], [bx, by] = h[(k + 1) % h.length]; this.quad([ax, ay, z0], [bx, by, z0], [bx, by, z0 - depth], [ax, ay, z0 - depth]); }
     this.mt = keep; return this;
   }
   // polígono en un plano z (contorno antihorario, puede ser cóncavo)
