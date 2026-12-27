@@ -4,10 +4,10 @@ import { Geo, M } from './geo.js';
 import { palette, cityMaterial } from './surf.js';
 import { DynSet, Scatter, Movers, moduleAt } from './blocks.js';
 import { MODS } from './modules.js';
-import { catalog, peoplePal, carPal, PEOPLE } from './props.js';
+import { catalog, peoplePal, carPal } from './props.js';
 import { REFL } from './water.js';
 import { SEA, QUAY, PROM, ISLA, CASTILLO } from './alba.js';
-import { addCrowd } from '../world/crowd.js';
+import { Gente, despeja } from './gente.js';
 import { rng, noise2 } from './plan.js';
 import { viaducto } from './aereo.js';
 import { surface } from '../render/materials.js';
@@ -19,9 +19,7 @@ export function dressAlba(ctx, C) {
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
   const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
-  const gente = [], POSE = { pie: [], anda: [], anima: [], apoya: [], sienta: [] }; PEOPLE.forEach(([p], k) => POSE[p].push('p' + k));
-  // de pie: el público recortado de world/crowd.js en grupos de 110 m, con una sombra propia; sentados y tumbados, de bulto
-  const GE = new Map(), man = (pose, x, y, z, yaw) => { if (pose === 'sienta') { PE.add(pick(POSE.sienta), x, y, z, yaw, 0.94 + r() * 0.12, pick(PP)); return; } const k = Math.floor(x / 110) * 1009 + Math.floor(z / 110); let l = GE.get(k); if (!l) GE.set(k, l = []); l.push({ p: [x, y, z], yaw }); };
+  const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a);
   const stat = cityMaterial('static'), put = (g, x = 0, y = 0, z = 0, yaw = 0, o = {}) => [].concat(g).map((G) => {
     if (!G.done && !G.a.length) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4);
     const m = new THREE.Mesh(G.build(), stat); m.position.set(x, y, z); m.rotation.y = yaw; if (o.s) m.scale.setScalar(o.s); m.castShadow = !o.noShadow; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.updateMatrix(); m.matrixAutoUpdate = !!o.turn; scene.add(m); return m;
@@ -163,12 +161,8 @@ export function dressAlba(ctx, C) {
   for (let k = 0; k < 6; k++) movers.add('lancha', movers.path(loop(1480, 420 + k * 70, 120 + k * 12, 160 + k * 14), true), 9 + r() * 5, r() * 900, pick(YP), { bob: 0.2 });
   for (let k = 0; k < 3; k++) movers.add('yate34', movers.path(loop(1250, -430 - k * 50, 620, 120), true), 5 + k, k * 1200, pick(YP), { bob: 0.08 });
   for (let k = 0; k < 54; k++) { const c = k % 3; movers.add('gull', movers.path(loop([560, 1290, -900][c] + r() * 60, [-90, 560 + r() * 500, -140][c] + r() * 50, 40 + r() * 70, 30 + r() * 50, 24, 16 + r() * 26), true), (r() < 0.5 ? 1 : -1) * (7 + r() * 4), r() * 300, 0, { flap: 6 + r() * 5, bank: 0.3, s: 1.5 }); }
-  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.16, 0, 0, 0.16, 0, 0, 0.24, 1.4, 0, 0.1, 1.78, 0, -0.1, 1.78, 0, -0.24, 1.4, 0, 0, 0, -0.14, 0, 0, 0.14, 0, 1.4, 0.17, 0, 1.78, 0.1, 0, 1.78, -0.1, 0, 1.4, -0.17], 3)); g.setIndex([0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4, 6, 7, 8, 6, 8, 11, 11, 8, 9, 11, 9, 10]);
-    const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), t = new THREE.Matrix4(); let n = 3;
-    for (const l of GE.values()) { const gm = addCrowd(scene, l, { seed: n++, fans: 0.35 }); gm.userData.dynamic = true; gente.push(gm); if (low) continue; const q = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, k) => { t.makeRotationY(e.yaw).setPosition(...e.p); q.setMatrixAt(k, t); }); q.castShadow = true; q.layers.set(7); q.userData.dynamic = q.userData.noOcclude = true; q.raycast = () => {}; q.matrixAutoUpdate = false; q.computeBoundingSphere(); scene.add(q); } }   // capa 7: solo la ve la cascada media
-  const ver = (cam) => { const z = Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.577); for (const m of gente) { const b = m.geometry.boundingSphere; m.visible = (b.center.distanceTo(cam.position) - b.radius) * z < 420; } };
+  gen.finish();
   for (const s of [S, TH, PE, V, CARS]) s.finish(); TL.finish(10); movers.finish();
-  // quita árboles, farolas y banderas que estorban a una cámara de TV
-  const cams = (list) => { const quita = new Set([...Object.keys(id)].filter((n) => /^(platano|tilo|jacaranda|pino|alamo|olivo|palma|palmera|cipres|lampOld|flagpole|parasol|kiosk)/.test(n)).map((n) => id[n])); for (const D of [near, far]) for (const c of D.chunks) { const cs = list.filter((q) => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < c.r + 10); if (cs.length) for (const [t, a] of c.items) if (quita.has(t)) for (let k = 0; k < a.length; k += 20) if (cs.some((q) => Math.hypot(q.pos.x - a[k + 12], q.pos.z - a[k + 14]) < 9.5)) for (let j = 0; j < 12; j++) a[k + j] = 0; } };
-  return { cams, near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); turn(dt); ver(cam); } };
+  const cams = (list) => despeja([near, far], id, list);
+  return { cams, near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); turn(dt); gen.ver(cam); } };
 }

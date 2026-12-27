@@ -3,15 +3,16 @@
 import * as THREE from 'three';
 
 export const SLOT = { none: 0, wall: 1, trim: 2, acc: 3 };
-export const KIND = { solid: 0, glass: 1, glow: 2, leaf: 3 };
+export const KIND = { solid: 0, glass: 1, glow: 2, leaf: 3, led: 4 };
 export const LAYER = {};                               // nombre -> índice (lo rellena surf.js)
 
 const lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const cache = new Map();
+// (p: dibujo de la tira de LED, con k: 'led')
 // material de un trozo: color (hex o blanco), l: capa, s: ranura de paleta, k: tipo, r: rugosidad, m: metal
 export function M(c = '#ffffff', o = {}) {
   const key = c + JSON.stringify(o); let m = cache.get(key); if (m) return m;
-  const L = lin(c); m = { c: L.map((x) => Math.round(Math.sqrt(x) * 255)), l: o.l == null ? 255 : LAYER[o.l], sk: SLOT[o.s || 'none'] + 8 * KIND[o.k || 'solid'], r: Math.round((o.r ?? 0.8) * 255), m: Math.round((o.m ?? 0) * 255) };
+  const L = lin(c); m = { c: L.map((x) => Math.round(Math.sqrt(x) * 255)), l: o.p ?? (o.l == null ? 255 : LAYER[o.l]), sk: SLOT[o.s || 'none'] + 8 * KIND[o.k || 'solid'], r: Math.round((o.r ?? 0.8) * 255), m: Math.round((o.m ?? 0) * 255) };
   if (o.l != null && m.l == null) throw new Error('capa ' + o.l);
   cache.set(key, m); return m;
 }

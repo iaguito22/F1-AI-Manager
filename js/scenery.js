@@ -154,7 +154,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     return false;
   };
   const cn = (i) => T.corners[i % T.corners.length];
-  if (!urban) {
+  if (!urban && !night) {
     tryLot(T.wrap(-120), 1, 70, 180, 90);
     tryLot(T.wrap(cn(0).apex), -Math.sign(cn(0).dir) || 1, 60, 120, 80);
     tryLot(T.wrap(cn(7).sIn), -Math.sign(cn(7).dir) || 1, 60, 140, 70);
