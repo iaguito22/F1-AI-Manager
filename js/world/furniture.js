@@ -63,7 +63,9 @@ export function drawScreen(scr, sim) {
 
 export function buildFurniture({ T, scene, world, pos, quality, night, HW, stands, groundY }) {
   const id = T.id, K = new Kit(T, pos), ppl = [], occ = [], spots = { tele: [], screen: [], bridge: [] }, DS = THREE.DoubleSide, L = T.L, cT = (i) => T.corners[i % T.corners.length], yaw = (s) => K.yaw(s), B = (s, d) => world.barrier(T.wrap(s), d), vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const atlas = signAtlas(), gt = gantryTex(id), ads = TX.sponsorBoard(21, 96), sign = (map, e) => new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: DS, ...(night ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: e } : {}) });
+  const atlas = signAtlas(), gt = gantryTex(id), ads = TX.sponsorBoard(21, 96), sign = (map, e) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: DS, ...(night ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: e } : {}) });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat sgR = dFdx( vMapUv.x ) * dFdy( vMapUv.y ) - dFdx( vMapUv.y ) * dFdy( vMapUv.x ); if ( sgR < 0.0 ) diffuseColor.rgb = vec3( 0.05 );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( sgR < 0.0 ) totalEmissiveRadiance = vec3( 0.0 );'); };   // por detrás no se lee del revés: chapa oscura
+    m.customProgramCacheKey = () => 'rotulo'; return m; };
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: DS }); glow.color.setScalar(night ? 7 : 4);
   const mats = { alu: vc({ roughness: 0.34, metalness: 0.9 }), paint: vc({ roughness: 0.42 }), matte: vc({ roughness: 0.85 }), tarp: vc({ roughness: 0.75, side: DS }), glass: new THREE.MeshStandardMaterial({ color: 0x1b2226, roughness: 0.06, metalness: 0.7 }), conc: surface('hormigon', { color: 0xb5b2aa, size: 2.4 }), sign: sign(atlas, 0.5), gantry: sign(gt, 0.75), ads: sign(ads, 0.7), glow };
   const claim = (p, r) => (world.screenSpots ||= []).push({ x: p[0], z: p[2], r }), block = (p, r, h) => occ.push([p[0], p[2], r, r, 0, p[1] - 1, p[1] + h]);

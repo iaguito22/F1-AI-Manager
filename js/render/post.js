@@ -143,11 +143,11 @@ export class Post {
         c = clamp( agxEnd( c ) * 1.085 - 0.022, 0.0, 1.0 );   // (ya en curva de pantalla)
         c = mix( c, vec3( 1.0 ), uFlash );
         gl_FragColor = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`);
-    this.mOut.vertexShader = `varying vec2 vUv; varying float vSun; uniform highp sampler2D tZ; uniform vec4 uSunP;   // cuánto disco se ve: se mira la profundidad alrededor
+    this.mOut.vertexShader = `varying vec2 vUv; varying float vSun; uniform highp sampler2D tZ; uniform vec4 uSunP; uniform float uFarS;   // cuánto disco se ve: se mira la profundidad alrededor
       void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); vSun = 0.0; if ( uSunP.z <= 0.0 ) return;
-        for ( int i = 0; i < 24; i ++ ) { float a = float( i ) * 2.39996, r = 0.011 * sqrt( ( float( i ) + 0.5 ) / 24.0 ); vec2 u = uSunP.xy + vec2( cos( a ) / uSunP.w, sin( a ) ) * r; if ( min( u.x, u.y ) > 0.0 && max( u.x, u.y ) < 1.0 ) vSun += step( 50000.0, textureLod( tZ, u, 0.0 ).r ) / 24.0; }
+        for ( int i = 0; i < 24; i ++ ) { float a = float( i ) * 2.39996, r = 0.011 * sqrt( ( float( i ) + 0.5 ) / 24.0 ); vec2 u = uSunP.xy + vec2( cos( a ) / uSunP.w, sin( a ) ) * r; if ( min( u.x, u.y ) > 0.0 && max( u.x, u.y ) < 1.0 ) vSun += step( uFarS, textureLod( tZ, u, 0.0 ).r ) / 24.0; }
         vSun *= uSunP.z; }`;
-    this.mOut.fragmentShader = 'varying float vSun; uniform vec4 uSunP; uniform vec3 uSunC;\n' + this.mOut.fragmentShader; Object.assign(this.mOut.uniforms, { tZ: T(), uSunP: T(new THREE.Vector4()), uSunC: T(new THREE.Vector3()) });
+    this.mOut.fragmentShader = 'varying float vSun; uniform vec4 uSunP; uniform vec3 uSunC;\n' + this.mOut.fragmentShader; Object.assign(this.mOut.uniforms, { tZ: T(), uFarS: T(1e4), uSunP: T(new THREE.Vector4()), uSunC: T(new THREE.Vector3()) });
     this.mEnd = mk({ tC: T(), uTx: V2(), uT: T(0) }, `uniform sampler2D tC; uniform vec2 uTx; uniform float uT; ${HASH}
       void main() {
         vec4 M = texture2D( tC, vUv ); vec3 c = M.rgb;
@@ -222,7 +222,7 @@ export class Post {
     { const u = this.mOut.uniforms, p = u.uSunP.value; p.z = 0;
       if (S && this.z && (this.Q.ao || this.Q.mb || this.Q.ssr) && ATM[20] < 0.5 && this.mood < 0.6) {
         const v = SV.copy(S.dir).transformDirection(camera.matrixWorldInverse), l = S.lights[0];
-        if (v.z < -0.05) { p.set(0.5 + 0.5 * P[0] * v.x / -v.z, 0.5 + 0.5 * P[5] * v.y / -v.z, Math.max(0, 1 - this.mood * 1.7), this.w / this.h); u.uSunC.value.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); u.tZ.value = this.z.texture; }
+        if (v.z < -0.05) { p.set(0.5 + 0.5 * P[0] * v.x / -v.z, 0.5 + 0.5 * P[5] * v.y / -v.z, Math.max(0, 1 - this.mood * 1.7), this.w / this.h); u.uSunC.value.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); u.tZ.value = this.z.texture; u.uFarS.value = Math.min(59000, camera.far * 0.96); }
       } }
     this.mOut.uniforms.uLens.value.set(this.lens, this.lensAir, this.time, this.w / this.h);
     this.pass(set(this.mOut, { tC: col.texture, tB: up.texture, tL: this.lum[0].texture, uExp: this.exposure * 2 ** this.grade.ev, uMood: ATM[20] > 0.5 ? this.mood * 0.3 : this.mood }), this.ldr);
