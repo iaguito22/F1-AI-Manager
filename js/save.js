@@ -1,6 +1,9 @@
 // Partida a medias: una copia del fin de semana en el navegador para poder cerrar y seguir otro día.
 // Usa la misma copia de estado que el multijugador (snapshot.js). En IndexedDB, que no cabe en localStorage y funciona por http.
 import { snapshot, restore } from './snapshot.js';
+import { loadSeason } from './season/store.js';
+
+export const seasonAt = () => { const S = loadSeason(); return S ? `${S.year}-${S.round}` : null; };
 
 const DB = 'ngp', STORE = 'partida', KEY = 'ngp-resume-v1', VER = 1;
 const open = () => new Promise((res, rej) => {
@@ -38,7 +41,7 @@ export class Saver {
     try {
       const data = JSON.stringify({ v: VER, choice, snap: snapshot(sim), ui: ui.saveState(), watch: watch?.save?.() || null, wall: managers[0]?.outcomes?.save?.() || null });
       await tx('readwrite', (s) => s.put(data, 'actual'));
-      localStorage.setItem(KEY, JSON.stringify({ v: VER, track: choice.track, team: choice.mode === 'mgr' ? choice.team : null, season: !!choice.season, id: sim.session.id, done: !!sim.session.done, lap: Math.max(1, (sim.raceOrder?.[0]?.lap ?? 0) + 1), laps: sim.raceLaps, when: Date.now() }));
+      localStorage.setItem(KEY, JSON.stringify({ v: VER, track: choice.track, team: choice.mode === 'mgr' ? choice.team : null, season: choice.season ? seasonAt() : null, id: sim.session.id, done: !!sim.session.done, lap: Math.max(1, (sim.raceOrder?.[0]?.lap ?? 0) + 1), laps: sim.raceLaps, when: Date.now() }));
       this.last = sim.t; this.lastId = sim.session.id;
       return true;
     } catch (e) { console.warn('No se ha podido guardar la partida', e); return false; } finally { this.busy = false; }

@@ -126,7 +126,7 @@ export class Photo {
     el.innerHTML = `<div class="top"><b>Modo foto</b><button data-a="prev" title="Piloto anterior">‹</button><span class="who"></span><button data-a="next" title="Piloto siguiente">›</button><span class="msg"></span><button data-a="save" class="go">Guardar en 4K</button><button data-a="close">Volver</button></div>
       <div class="time"><button data-a="b1" title="Un fotograma atrás (←)">‹</button><input type="range" data-k="t" min="${this.t0}" max="${this.t1}" step="0.02"><button data-a="f1" title="Un fotograma adelante (→)">›</button><output data-o="t"></output></div>
       <div class="set">${row('f', 'Focal', 0, 1, 0.001)}${row('n', 'Apertura', 0, STOPS.length - 1, 1)}${row('sp', 'Obturación', 0, SPEEDS.length - 1, 1)}${row('ev', 'Exposición', -2, 2, 0.1)}${row('roll', 'Inclinación', -45, 45, 0.5)}</div>
-      <div class="looks">${Object.keys(LOOKS).map((k) => `<button data-l="${k}">${k}</button>`).join('')}<small>Arrastra para girar · botón derecho para desplazar · WASD, Q y E para volar · H oculta el panel</small></div>`;
+      <div class="looks">${Object.keys(LOOKS).map((k) => `<button data-l="${k}">${k}</button>`).join('')}<small>Arrastra para girar, botón derecho para desplazar, WASD, Q y E para volar, H para ocultar el panel</small></div>`;
     document.body.append(el);
     el.addEventListener('input', (e) => {
       const k = e.target.dataset.k, v = +e.target.value; if (!k) return; if (k === 't') return this.seek(v);

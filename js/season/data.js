@@ -7,7 +7,7 @@ export const RAIN_P = { gp: 0.25, coast: 0.3, urban: 0.15, forest: 0.45, mount: 
 export const TIERS = {
   top: { label: 'Aspirante al título', money: 34, sponsor: 7, running: 5, goal: 2, goalText: 'Acabar entre los 2 primeros de constructores' },
   mid: { label: 'Zona media', money: 26, sponsor: 6, running: 4, goal: 6, goalText: 'Acabar entre los 6 primeros de constructores' },
-  small: { label: 'Hazaña', money: 20, sponsor: 5.5, running: 3, goal: 9, goalText: 'Acabar entre los 9 primeros de constructores' },
+  small: { label: 'Equipo pequeño', money: 20, sponsor: 5.5, running: 3, goal: 9, goalText: 'Acabar entre los 9 primeros de constructores' },
 };
 export const TEAM_TIER = { aur: 'top', ros: 'top', ste: 'top', tan: 'top', eme: 'mid', ble: 'mid', oxf: 'mid', nov: 'mid', stl: 'small', kin: 'small', lib: 'small' };
 

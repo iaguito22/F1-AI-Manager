@@ -22,10 +22,10 @@ export class Coach {
     this.steps = [
       { id: 'salida', when: (s) => s.grid && s.startCards, at: '#calls .call', text: 'Antes de salir, dile a cada piloto cómo quieres las primeras curvas. Pulsa un botón (o Z, X, C).', until: (s) => !s.startCards },
       { id: 'semaforo', when: (s) => s.grid && !s.startCards, at: '#dock .start', width: 190, text: 'Cuando quieras, da la salida.', until: (s) => !s.grid },
-      { id: 'palancas', when: (s) => s.green > 9, at: mine + '.levers', text: 'Ritmo, motor y pelea cambian lo que hace en pista. Deja el ratón encima para ver lo que cuesta cada uno. Con carácter fuerte, a veces no hará caso.', for: 20, until: () => this.used.has('lev') },
+      { id: 'palancas', when: (s) => s.green > 9, at: mine + '.levers', text: 'Ritmo, motor y pelea cambian cómo corre. Deja el ratón encima para ver lo que cuesta cada opción. Si el piloto tiene carácter, a veces no hará caso.', for: 20, until: () => this.used.has('lev') },
       { id: 'tarjeta', when: (s) => s.green > 0 && s.card, at: '#calls .call', text: 'Una decisión. La barra es el tiempo que te queda; si no contestas, todo sigue igual.', until: (s) => !s.card },
-      { id: 'box', when: (s) => s.lap >= 2 && !s.card, at: mine + '.action', text: '«Box, box» te dice antes a qué puesto saldrías. La goma se elige debajo. Para una sola vez, cuando convenga.', for: 16, until: (s) => this.used.has('stopc') || s.boxed },
-      { id: 'tele', when: (s) => s.green > 45 && !s.card, at: '#bTV', text: '«TV» pone el ritmo de una retransmisión: despacio cuando pasa algo y rápido cuando no. Puedes fijar la velocidad tú.', for: 12 },
+      { id: 'box', when: (s) => s.lap >= 2 && !s.card, at: mine + '.action', text: 'El botón de box te dice en qué puesto saldrías. La goma se elige al lado. Normalmente basta con parar una vez.', for: 16, until: (s) => this.used.has('stopc') || s.boxed },
+      { id: 'tele', when: (s) => s.green > 45 && !s.card, at: '#bTV', text: '«Auto» va despacio cuando pasa algo y deprisa cuando no. «Avanzar» corre hasta la siguiente decisión. También puedes fijar tú la velocidad.', for: 12 },
     ];
   }
 

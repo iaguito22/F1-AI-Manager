@@ -208,7 +208,7 @@ export class Radio {
       if (this.app.audio?.on && speed > 0 && speed <= 2) this.speak(m);
       return;
     }
-    el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio · ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
+    el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio, ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
       m.lines.map(([w, t]) => `<p class="${w}"><span>${w === 'd' ? c.drv.last : 'Ingeniero'}</span>${t}</p>`).join('');
     // a la derecha de la torre y debajo de la barra de vuelta: nunca encima de la clasificación (la torre crece al
     // llenarse, así que no vale colocarla debajo)

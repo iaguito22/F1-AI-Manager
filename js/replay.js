@@ -196,8 +196,8 @@ export class Replay {
   }
   drawBar() {
     const g = this.seg, c = g.car, m = g.m, n = this.isReel ? '' : `<em>${this.i + 1}/${this.list.length}</em>`;
-    this.bar.innerHTML = `<span class="tag">${this.isReel ? 'Resumen' : 'Repetición'}</span><span class="who"><i style="background:${c.team.c1}"></i><span class="tx"><b>${m.text}</b><small>${[m.sub, SHOT[g.type]].filter(Boolean).join(' · ')} ${n}</small></span></span>
-      <span class="prog"><i></i></span><button data-a="slow">${this.userRate === 0 ? 'Ritmo auto' : this.userRate === 1 ? 'Normal' : 'Muy lento'}</button><button data-a="next">Otro ángulo</button><button data-a="live">${this.isReel ? 'Saltar' : 'Volver al directo'}</button>`;
+    this.bar.innerHTML = `<span class="tag">${this.isReel ? 'Resumen' : 'Repetición'}</span><span class="who"><i style="background:${c.team.c1}"></i><span class="tx"><b>${m.text}</b><small>${[m.sub, SHOT[g.type]].filter(Boolean).join(', ')} ${n}</small></span></span>
+      <span class="prog"><i></i></span><button data-a="slow">${this.userRate === 0 ? 'Ritmo automático' : this.userRate === 1 ? 'Normal' : 'Muy lento'}</button><button data-a="next">Otro ángulo</button><button data-a="live">${this.isReel ? 'Saltar' : 'Volver al directo'}</button>`;
     this.prog = this.bar.querySelector('.prog i');
   }
 
