@@ -290,7 +290,8 @@ export class EngineAudio {
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
     const gas = cut ? 0 : Math.max(throttle, .49 * blip);
     const rpm = Math.min(15000, revs(c, lights, t) + 780 * blip);
-    const pitch = rpm * doppler;
+    // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
+    const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
       const p = this.v6.parameters;
       set(p.get('rpm'), pitch, t, .013);
