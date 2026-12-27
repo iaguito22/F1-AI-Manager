@@ -133,8 +133,9 @@ async function main(choice) {
     sim.startSession(id);
     app.setSpeed(DEFAULT_SPEED[id]);
     director.setAuto(true);
-    if (id === 'RACE') { director.focus = sim.raceOrder[0]; director.type = 'heli'; director.first = true; }
-    else { director.focus = sim.cars[0]; director.type = 'track'; }
+    // (con muro, el primer plano es el de tu piloto)
+    if (id === 'RACE') { director.focus = app.manager?.car || sim.raceOrder[0]; director.type = 'heli'; director.first = true; }
+    else { director.focus = app.manager?.car || sim.cars[0]; director.type = 'track'; }
   }
 
   sim.on((e) => {

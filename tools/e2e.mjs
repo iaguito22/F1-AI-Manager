@@ -1,6 +1,6 @@
-// Recorridos del juego real. Cada ejecuci?n adquiere una sola plaza de GPU y deja todo cerrado.
+// Recorridos del juego real. Cada ejecución adquiere una sola plaza de GPU y deja todo cerrado.
 // node tools/e2e.mjs mode=quick size=1366x768 out=shots/rapida
-// mode=home|watch|mgr|quick  ?  track=gp  ?  team=tan  ?  q=low  ?  out=0 desactiva capturas
+// mode=home|watch|mgr|quick  ·  track=gp  ·  team=tan  ·  q=low  ·  out=0 desactiva capturas
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireGPU, releaseGPU, launch, serve } from './lib/gpu.mjs';
@@ -23,7 +23,7 @@ try {
   p.on('pageerror', e => errs.add(e.stack || e.message));
   p.on('console', m => { if (m.type() === 'error') errs.add(m.text()); });
   p.on('response', r => { if (!r.ok() && r.status() >= 400) errs.add(`HTTP ${r.status()} ${r.url()}`); });
-  await p.route('https://**', r => { errs.add('Petici?n externa ' + r.request().url()); return r.abort(); });
+  await p.route('https://**', r => { errs.add('Petición externa ' + r.request().url()); return r.abort(); });
   await run();
 } catch (e) {
   errs.add(e.stack || e.message);
@@ -50,11 +50,11 @@ async function run() {
   };
   const yard = async () => {
     await p.waitForSelector('#studio.ready');
-    check('portada sin arrancar la simulaci?n', !await ev(() => window.__sim));
+    check('portada sin arrancar la simulación', !await ev(() => window.__sim));
     await shot('01-portada');
     const before = await p.textContent('.carLabel');
     await click('[data-spin="1"]');
-    check('cambiar de equipo en el plat?', before !== await p.textContent('.carLabel'));
+    check('cambiar de equipo en el plató', before !== await p.textContent('.carLabel'));
     await click('[data-spin="-1"]');
   };
   const grid = async () => {
@@ -63,7 +63,7 @@ async function run() {
     check('se libera la parrilla', await ev(() => !__sim.gridHold));
   };
   const advance = async seconds => {
-    // Conserva la f?sica de 60 Hz. Evita esperar minutos de reloj en planos que no se eval?an.
+    // Conserva la física de 60 Hz. Evita esperar minutos de reloj en planos que no se evalúan.
     await ev(s => {
       const r = __app.replay;
       if (r.active) r.end();
@@ -76,17 +76,17 @@ async function run() {
   const finish = async () => {
     await click('#bSkip');
     await results();
-    check('sesi?n terminada', await ev(() => __sim.session.done));
+    check('sesión terminada', await ev(() => __sim.session.done));
   };
   await p.goto(server.url + '?q=' + (a.q || 'high'));
   await yard();
   if (mode === 'home') {
     for (const id of ['quick', 'weekend', 'watch', 'mp']) {
       await click(`[data-mode="${id}"]`);
-      check(id + ' ? seis circuitos', await p.locator('.tcard').count() === 6);
+      check(id + ' · seis circuitos', await p.locator('.tcard').count() === 6);
       if (id === 'mp') {
         await click('#mpJoin');
-        check('multijugador exige direcci?n', (await p.textContent('.mpErr')).length > 0);
+        check('multijugador exige dirección', (await p.textContent('.mpErr')).length > 0);
       }
       await shot('02-' + id);
       await click('[data-back]');
@@ -105,10 +105,10 @@ async function run() {
   await click('#iGo');
   await waitSim();
   await p.waitForTimeout(850);
-  check('plat? cerrado', !await p.$('#studio'));
+  check('plató cerrado', !await p.$('#studio'));
   check('elige circuito', await ev(id => __app.choice.track === id, track));
   if (mode === 'quick') {
-    check('carrera r?pida', await ev(id => __sim.raceLaps === 6 && __sim.session.id === 'RACE' && __app.manager.teamId === id, team));
+    check('carrera rápida', await ev(id => __sim.raceLaps === 6 && __sim.session.id === 'RACE' && __app.manager.teamId === id, team));
     check('parrilla sin tapar la pista', !await ev(() => __app.manager.gOpen));
     await shot('03-parrilla');
     await grid();
