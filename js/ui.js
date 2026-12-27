@@ -38,7 +38,7 @@ export class UI {
   recordTheo(e) {
     const sim = this.sim, add = (car) => {
       const r = theoLap(this.T, car.kb), H = this.theoHist.get(car) || [];
-      H.push({ x: this.theoOff + sim.t, pct: r.pct, line: r.line, att: r.att, wet: car.kb !== car.brain });
+      H.push({ x: this.theoOff + sim.t, s: sim.session?.id, t: r.t, pct: r.pct, line: r.line, att: r.att, wet: car.kb !== car.brain });
       if (H.length > 400) H.shift();
       this.theoHist.set(car, H);
     };
@@ -535,12 +535,13 @@ export class UI {
     const NAMES = { frenada: 'en la frenada', limite: 'en el paso por curva', gas: 'con el gas', trazada: 'en la trazada', copia: 'copiando a otros' };
     const rows = M.cars.map((c) => {
       const mine = (this.sim.learnLog || []).filter((e) => e.car === c && e.sess === id && NAMES[e.kind]);
-      const by = {}; for (const e of mine) { const b = (by[e.kind] ||= { n: 0, s: 0 }); b.n++; b.s += e.gain || 0; }
-      const list = Object.entries(by).sort((a, b) => b[1].s - a[1].s).map(([k, v]) => `<li><b>${v.n}</b> ${NAMES[k]}${v.s > 0.005 ? ` <em>−${v.s.toFixed(2).replace('.', ',')} s</em>` : ''}</li>`).join('');
-      const corners = {}; for (const e of mine) if (e.corner) corners[e.corner] = (corners[e.corner] || 0) + (e.gain || 0);
-      const top = Object.entries(corners).sort((a, b) => b[1] - a[1])[0];
+      const by = {}; for (const e of mine) by[e.kind] = (by[e.kind] || 0) + 1;
+      const list = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><b>${n}</b> ${NAMES[k]}</li>`).join('');
+      // lo que de verdad ha ganado: la vuelta teórica (sin tráfico, gasolina ni gomas) del principio al final de la sesión
+      const H = (this.theoHist.get(c) || []).filter((h) => h.s === id && !h.wet), d = H.length > 1 ? H[H.length - 1].t - H[0].t : 0;
+      const gain = Math.abs(d) < 0.02 ? '' : `<p>Su vuelta ideal de hoy es <em class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2).replace('.', ',')} s</em> ${d < 0 ? 'más rápida' : 'más lenta'} que al empezar (${H[0].pct.toFixed(1).replace('.', ',')} % → ${H[H.length - 1].pct.toFixed(1).replace('.', ',')} % del óptimo).</p>`;
       return `<section style="--team:${c.team.c1}"><h4>${c.code} <small>${mine.length ? `${mine.length} ${mine.length === 1 ? 'cosa aprendida' : 'cosas aprendidas'}` : 'sin avances esta vez'}</small></h4>
-        ${list ? `<ul>${list}</ul>` : ''}${top && top[1] > 0.01 ? `<p>Donde más ha mejorado: <b>${esc(top[0])}</b></p>` : ''}</section>`;
+        ${list ? `<ul>${list}</ul>` : ''}${gain}</section>`;
     }).join('');
     return `<div class="learned">${rows}</div>`;
   }
