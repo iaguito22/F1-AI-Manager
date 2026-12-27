@@ -14,7 +14,7 @@ const LEN = { track: [3.6, 7, 13], kerb: [2.4, 3.6, 5], tcam: [4, 6, 9], rear: [
 
 export class RaceStories {
   constructor(d) { this.d = d; this.sim = d.sim; this.T = d.T; this.reset(); this.brakes = this.findBrakes(); }
-  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.pitAir = 0; this.jit = 1; }
+  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.pitAir = 0; this.hurtAir = []; this.jit = 1; }
   // frenadas fuertes: curva con una recta decente delante
   findBrakes() {
     const T = this.T, C = T.corners, out = [];
@@ -52,7 +52,7 @@ export class RaceStories {
       if (gain >= 5 && c.lap >= 1 && !c.inPit) out.push({ kind: 'climb', id: 'c' + c.i, a: c, v: 2.5 + gain * 0.45 + 3 * posW(c.pos) + this.mine(c), gain });
       const P = c.parts || {}, hurt = Math.max(P.fw || 0, P.rw || 0, P.susp || 0) >= 0.5 || c.w?.some((w) => w.puncture);
       const long = c.inPit ? now - (this.boxT[c.i] ?? now) : 0;       // (parado esperando turno o reparando: a los pocos segundos ya no hay nada que ver)
-      if (hurt) out.push({ kind: 'trouble', id: 't' + c.i, a: c, v: 6 + 5 * posW(c.pos) + this.mine(c) - Math.max(0, long - 4) * 2.5 - (c.inPit ? Math.max(0, this.pitAir - 14) * 0.35 : 0) });
+      if (hurt) out.push({ kind: 'trouble', id: 't' + c.i, a: c, v: (6 + 5 * posW(c.pos)) * (sim.flag === 'GREEN' ? 1 : 0.5) + this.mine(c) - Math.max(0, (this.hurtAir[c.i] || 0) - 9) * 0.4 - Math.max(0, long - 4) * 2.5 - (c.inPit ? Math.max(0, this.pitAir - 14) * 0.35 : 0) });
       if (c.inPit) {
         const near = sim.cars.find((o) => o !== c && this.running(o) && Math.abs(o.pos - c.pos) <= 2 && (o.inPit || o.stops !== c.stops)), exit = c.pitPhase === 'out';
         out.push({ kind: 'pit', id: 'p' + c.i + '-' + c.stops, a: c, b: near, v: 2.5 + 6 * posW(c.pos) + (near ? 2 : 0) + (exit ? -2 : 0) + this.mine(c) - Math.max(0, long - 4) * 2.5 - Math.max(0, this.pitAir - 14) * 0.35, phase: c.pitPhase });
@@ -64,7 +64,10 @@ export class RaceStories {
     // coche de seguridad: sale, recoge al líder, agrupa a todos; y el relanzamiento, que se ve entero
     const sc = sim.sc, L0 = sc || now - sim.restartT < 9 ? sim.scLeader?.() : null;
     if (L0 && (sc ? sc.off || sc.phase === 'entra' && T.ahead(L0.s, 0) < 900 : true)) out.push({ kind: 'restart', id: 'sc' + Math.round((sc?.t0 ?? this.scT) || 0), a: L0, b: sim.raceOrder[1], v: 30 });
-    else if (L0 && sc.phase !== 'espera') { const gap = T.ahead(L0.s, sc.s); out.push({ kind: 'safety', id: 'sf' + Math.round(sc.t0), a: L0, v: gap < 160 ? (now - (this.scMet ??= now) < 16 ? 15 : 5.5) : 3 }); }
+    else if (L0 && sc.phase !== 'espera') { const gap = T.ahead(L0.s, sc.s); out.push({ kind: 'safety', id: 'sf' + Math.round(sc.t0), a: L0, v: gap < 160 ? (now - (this.scMet ??= now) < 16 ? 15 : 7) : 3 }); }
+    // acaba de salir: un plano para él solo
+    if (L0 && sc?.phase === 'pista' && now - (this.scOut ??= now) < 9 && !d.lockFocus) out.push({ kind: 'safety', id: 'so' + Math.round(sc.t0), a: L0, v: 17, out: true });
+    if (!sc) this.scOut = undefined;
     if (sc) this.scT = sc.t0; else this.scMet = undefined;
     for (const k of this.gaps.keys()) if (!fresh.has(k)) this.gaps.delete(k);
     for (const e of d.events) if (now < e.until && e.w >= 6 && !e.pit) out.push({ kind: 'incident', id: 'i' + e.car.i + '-' + Math.round(e.until), a: e.car, v: e.w + (e.big ? 6 : 0) + 3 * posW(e.car.pos) + this.mine(e.car), big: e.big });
@@ -94,6 +97,8 @@ export class RaceStories {
     if (d.focus) this.air[d.focus.i] += dt; for (let i = 0; i < this.air.length; i++) this.air[i] *= 1 - dt / 240;
     // cuando paran todos a la vez, la pista también existe: el tiempo seguido en boxes cansa y se olvida en un minuto
     this.pitAir = d.focus?.inPit ? this.pitAir + dt : Math.max(0, this.pitAir - dt * 0.5);
+    // un alerón roto es noticia unos segundos, no una vuelta entera; al cabo de un rato vuelve a serlo
+    for (const c of sim.cars) { const h = this.hurtAir[c.i] || 0; this.hurtAir[c.i] = this.story?.kind === 'trouble' && this.story.a === c ? h + dt : Math.max(0, h - dt * 0.12); }
     for (const c of sim.cars) { if (c.inPit && c.pitPhase === 'stop') this.boxT[c.i] ??= now; else this.boxT[c.i] = undefined; if (this.wasPit[c.i] && !c.inPit) this.outT[c.i] = now; this.wasPit[c.i] = !!c.inPit; }
     this.acc += dt; if (this.acc < 0.2) return; this.acc = 0;
     if (ss.phase === 'grid' || ss.phase === 'lights') { if (!d.lockFocus) this.grid(ss.phase); return; }
@@ -110,7 +115,7 @@ export class RaceStories {
       const crit = this.criticalOf(S), inc = top.kind === 'incident' && top.big && S.kind !== 'incident', end = top.kind === 'flag' || top.finish || (top.kind === 'line' && top.v > 18) || top.kind === 'restart';
       const tired = Math.max(0, held - (S.kind === 'duel' ? 55 : S.kind === 'calm' ? 14 : S.kind === 'pit' ? 12 : 26)) / 8;
       if (inc || end) go = !(S.kind === 'flag' && S.v > top.v); else if (!crit) go = top.v > S.v - tired + (held < 8 ? 6 : held < 20 ? 3 : 1.2);
-      if (go && !inc && !(end && top.v >= 26) && d.rig.age < 2.4) go = false;
+      if (go && !inc && !(top.kind === 'flag' && top.v >= 45) && d.rig.age < 2.4) go = false;
     }
     if (go) {
       if (this.story) this.told.set(this.story.id, now);
@@ -171,7 +176,7 @@ export class RaceStories {
       if (this.lead !== S.b) { this.lead = S.b; if (onb) return this.next(S, ph); }      // ha pasado: verlo desde fuera
     }
     if ((S.kind === 'leader' && S.finish || S.kind === 'line') && !d.wantLine) return this.next(S, ph);
-    if (S.kind === 'flag') return;
+    if (S.kind === 'flag' || S.kind === 'safety' && S.out) return;
     // relanzamiento: el grupo entero de frente; al tirar el líder, a bordo de quien le persigue; y la primera frenada desde fuera
     if (S.kind === 'restart') { const br = this.nextBrake(S.a), go = !this.sim.sc || this.sim.sc.launched; if (this.stage < 2 ? go && age > 2.4 : this.stage === 2 ? br.t < 2.8 && age > 2.4 : age > 6) this.next(S, ph); return; }
     if (S.kind === 'pit' && S.phase !== this.pitPhase) { this.pitPhase = S.phase; if (age > 2.4 && (S.phase === 'stop' || S.phase === 'out')) return this.next(S, ph); }
@@ -204,7 +209,7 @@ export class RaceStories {
       case 'trouble': return this.shoot(this.pick({ track: 3, heli: 3, chase: 2.4, tcam: 1 }), a, 'mistake');
       case 'incident': return this.shoot(this.pick({ track: 4, heli: 3 }), a, 'crash');
       case 'pit': this.pitPhase = S.phase; return this.shoot(S.phase === 'stop' ? 'track' : S.phase === 'out' ? this.pick({ tcam: 3, track: 2, heli: 1.5 }) : this.pick({ track: 2, tcam: 2, heli: 1 }), a, 'pit');
-      case 'safety': return this.shoot(this.pick({ tcam: 3, heli: 2.4, aerial: 2.6, track: 2 }), a, 'sc');
+      case 'safety': if (S.out) return this.shoot('track', a, 'scOut'); return this.shoot(this.pick({ tcam: 3, heli: 2.4, aerial: 2.6, track: 2 }), a, 'sc');
       case 'restart': { const k = this.stage; if (k === 0) { this.shoot('heli', a, 'restart'); d.pack = true; return; } if (k === 1) return this.shoot('tcam', b || a, 'restart'); return this.shoot(k === 2 ? 'track' : 'aerial', a, 'restart', { s: br.s }); }
       case 'rejoin': return this.shoot(this.pick({ aerial: 3, tcam: 3, track: 1.5 }), a, 'pit');
       case 'gamble': return this.shoot(this.pick({ tcam: 3, track: 3, heli: 2, kerb: 1.5 }), a, 'lap', aim);
@@ -214,7 +219,10 @@ export class RaceStories {
     }
   }
   shoot(type, car, reason, aim = null, line = false) {
-    const d = this.d; this.jit = 0.85 + Math.random() * 0.35; this.stage++; this.hist.push(type); if (this.hist.length > 6) this.hist.shift();
+    const d = this.d, S = this.story, wet = this.sim.wx?.wet > 0.25;
+    // con sitio entre los dos, la cámara de frente sigue al de delante: el que persigue llena el fondo del plano
+    if (S?.kind === 'duel' && car === S.a && (type === 'heli' && wet || (type === 'track' || type === 'kerb') && S.rel > 18 && Math.random() < 0.7)) car = S.b;
+    this.jit = 0.85 + Math.random() * 0.35; this.stage++; this.hist.push(type); if (this.hist.length > 6) this.hist.shift();
     d.aim = aim; d.focus = car; d.reason = reason; d.cutTo(type, LEN[type][1], line);
   }
   // la torre (o la del piano) pierde al coche y la siguiente solo lo vería left segundos. true: ya hay otro plano puesto

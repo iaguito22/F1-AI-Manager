@@ -21,7 +21,7 @@ export class StoryTitle {
       case 'climb': return [`Remontada de ${A}`, `Salió P${a.gridPos} y ya es P${a.pos}`];
       case 'trouble': return [`${A}, con problemas`, a.w?.some((w) => w.puncture) ? 'Pinchazo' : P.susp >= 0.5 ? 'Suspensión tocada' : P.fw >= 0.5 ? 'Alerón delantero dañado' : 'Alerón trasero dañado'];
       case 'pit': return S.phase === 'out' ? null : [`Parada de ${A}`, `${plural((a.stops || 0) + (S.phase === 'in' ? 1 : 0), 'parada', 'paradas')} · iba P${a.pos}`];
-      case 'safety': return ['Coche de seguridad', `${A} manda en la fila`];
+      case 'safety': return ['Coche de seguridad', S.out ? 'Sale a pista' : `${A} manda en la fila`];
       case 'restart': return ['Relanzamiento', `${A} decide cuándo acelerar`];
       case 'gamble': return [`La apuesta de ${A}`, `Con gomas ${NAME[a.tyre.c]} mientras casi todos llevan otra cosa`];
       case 'leader': { const left = sim.raceLaps - a.lap; return left <= 1 ? [`Última vuelta para ${A}`, 'Líder de la carrera'] : null; }

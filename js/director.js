@@ -72,7 +72,7 @@ export class Director {
       let run = [], best = [];
       for (let a = 250; a >= -50; a -= BIN) {           // a: cuánto le falta al coche para llegar a la cámara
         const sc = T.wrap(c.s - a); T.pos(sc, 0, P); tgt.set(P[0], P[1] + 0.8, P[2]);
-        const ok = c.pos.distanceTo(tgt) < 210 && !this.world.losBlocked(c.pos, tgt);
+        const ok = c.pos.distanceTo(tgt) < 210 && !this.world.losBlocked(c.pos, tgt) && !this.world.treeBlocked?.(c.pos, tgt);
         if (ok) run.push(Math.floor(sc / BIN) % NB); else run = [];
         if (run.length > best.length) best = run.slice();
       }

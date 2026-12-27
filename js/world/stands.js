@@ -90,5 +90,5 @@ export function buildStand({ T, scene, pos, barrier, mats, quality }, { s0, len,
     ppl.push({ p: pt(s, k * RD + (up ? 0.45 : 0.36), base + k * RH), yaw: face(s) + (r() - 0.5) * 0.5, sit: !up }); if (up && r() < 0.05) { const t = TEAMS[Math.floor(r() * TEAMS.length)]; fl.push({ p: pt(s, k * RD + 0.4, base + k * RH + 0.8), yaw: face(s) + 1.2 + r(), w: 1.3, h: 0.85, pole: 1.9, c1: t.c1, c2: t.c2 }); }
   }
   const part = 5200; for (let i = 0; i < ppl.length; i += part) addCrowd(scene, ppl.slice(i, i + part), { seed: seed + i }); addFlags(scene, fl);
-  return { s0, len, side, depth: depth + 1, h: rh + 1.5 - (roof ? 0 : 5.5), people: ppl.length };
+  return { s0, len, side, depth: depth + 1, h: rh + 1.5 - (roof ? 0 : 5.5), roof: roof ? rh : 0, people: ppl.length };
 }

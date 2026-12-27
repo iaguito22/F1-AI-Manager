@@ -69,6 +69,7 @@ export class CameraRig {
       else if (kind === 'heli' && race && !d.lockFocus && (d.pack || launch < 10 && d.clockT == null)) kind = 'pack';
       else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
     }
+    if (d.reason === 'scOut' && d.auto && d.clockT == null && kind === 'track' && sim.sc) kind = 'sc';
     const change = d.first || this.index !== car.i || this.request !== d.type || kind !== this.kind || delta < -.005 || delta > 3;
     this.snap = false;
     if (change) {
@@ -85,6 +86,7 @@ export class CameraRig {
       case 'garage': case 'pit': fov = this.boxes(kind); break;
       case 'cockpit': case 'tcam': case 'rear': case 'nose': fov = this.onboard(kind); break;
       case 'heli': case 'aerial': case 'wide': fov = this.fly(kind); break;
+      case 'sc': fov = this.safetyShot(); break;
       case 'grid': case 'pack': case 'front': fov = this.start(kind, launch); break;
       case 'kerb': case 'track': fov = this.tv(kind === 'kerb'); break;
       case 'free': {
@@ -98,7 +100,7 @@ export class CameraRig {
     }
     if (this.redone) { this.redone = false; return; }   // (ya lo ha dejado todo puesto el plano nuevo)
     const actual = this.fallback || kind;
-    d.actualType = actual === 'pack' || actual === 'grid' ? 'heli' : actual === 'pit' || actual === 'garage' || actual === 'front' ? 'track' : actual;
+    d.actualType = actual === 'pack' || actual === 'grid' ? 'heli' : actual === 'pit' || actual === 'garage' || actual === 'front' || actual === 'sc' ? 'track' : actual;
     this.fallback = null;
     // La distancia publicada no añade otra pasada de render.
     const range = this.distance || cam.position.distanceTo(this.centre);
@@ -117,7 +119,7 @@ export class CameraRig {
   companion() {
     const d = this.d, c = this.car;
     const fight = d.fight, b = fight && (c === fight.a ? fight.b : c === fight.b ? fight.a : null);
-    if (b && !b.out && !b.inPit && !b.retired && Math.abs(this.T.rel(c.s, b.s)) < 46) return b;
+    if (b && !b.out && !b.inPit && !b.retired && Math.abs(this.T.rel(c.s, b.s)) < 125) return b;
     if (c.inPit || c.retired || c.mistake?.type === 'spin') return null;
     let near = null, dist = 20;
     for (const other of d.sim.cars) {
@@ -126,6 +128,24 @@ export class CameraRig {
       if (gap < dist) { near = other; dist = gap; }
     }
     return near;
+  }
+
+  // El coche de seguridad saliendo a pista: cámara fija en la valla, delante de él; pasa y se va.
+  safetyShot() {
+    const S = this.d.sim.sc, T = this.T, at = this.scPos ||= this.centre.clone(), i = T.idx(S.s), W = this.d.world;
+    this.other = null; this.car = Object.assign(this.scCar ||= {}, { v: S.v, s: S.s, d: S.d });
+    this.point(S.s, S.d, .75, this.centre); this.pos = this.centre; this.front.set(T.tx[i], 0, T.tz[i]);
+    if (this.snap || T.rel(this.scAt, S.s) > 32) {
+      const far = -Math.sign(S.d || T.pit.d) || 1;
+      for (let k = 0; k < 6; k++) {
+        const side = k % 2 ? -far : far, s = T.wrap(S.s + 74 - 14 * (k >> 1)); this.scAt = s;
+        this.point(s, side * Math.min(T.hwAt(s) + 2.5, T.wall(s, side) - .8), k > 3 ? 6 : 2.3, at);
+        if (!W.losBlocked(at, this.centre)) break;
+      }
+      if (!this.snap) this.cut();
+    }
+    this.cam.position.copy(at);
+    return this.compose(11.5, 0, .05, true);
   }
 
   boxes(kind) {
@@ -282,16 +302,16 @@ export class CameraRig {
     const step = this.step, yaw = Math.atan2(this.front.x, this.front.z);
     const side = this.lastSide || (T.k[T.idx(c.s + 40)] >= 0 ? 1 : -1);
     const span = wide ? 152 : heli ? 84 : 14.5;
-    const h = wide ? 88 : heli ? 35 : 3.3;
+    const h = wide ? 88 : heli ? 35 : this.tight ? 4.3 : 3.3;      // (el rival va lejos: casi en fila con los dos y algo más alto)
     const world = d.world;
     if (this.snap) {
-      this.heading = yaw; this.flightSide = side; this.lead3 = !heli && !wide && Math.random() < (d.sim.wx?.wet > .25 ? 1 : .42);      // en mojado, por delante: detrás solo hay agua
+      this.heading = yaw; this.flightSide = side; { const rel = d.fight && this.other ? T.rel(c.s, this.other.s) : 0; this.tight = Math.abs(rel) > 12; this.lead3 = !heli && !wide && (d.sim.wx?.wet > .25 || (this.tight ? rel < 0 : Math.random() < .42)); }      // en mojado, por delante: detrás solo hay agua
       this.check = 0; this.flank = 0; this.boom = 1; this.lift = 0;
       this.vel.set(0, 0, 0);
     }
     const s = this.flightSide;
     this.heading += clamp(angle(yaw - this.heading), -1.5, 1.5) * ease(wide ? .22 : heli ? .39 : .94, step);
-    const orbit = s * (heli ? 1.18 : wide ? 1.54 : (this.lead3 ? .78 : 2.45) + .42 * Math.sin(this.age * .42 - .6));
+    const orbit = s * (heli ? 1.18 : wide ? 1.54 : (this.lead3 ? this.tight ? .4 : .78 : this.tight ? 2.76 : 2.45) + (this.tight ? .16 : .42) * Math.sin(this.age * .42 - .6));
     const azimuth = this.heading + orbit;
     const radius = span * (1 + .11 * Math.sin(this.age * .65));
     const target = this.target.copy(this.centre), hidden = (a, b) => world.losBlocked(a, b) || !!world.treeBlocked?.(a, b);
@@ -391,14 +411,16 @@ export class CameraRig {
     this.offset.set(0, 0, 0);
     if (otherPos && amount) {
       this.offset.copy(otherPos).sub(this.pos);
-      // Un coche muy por delante en un teleobjetivo no se encuadra promediando su
-      // posición: la separación longitudinal no equivale a la separación en pantalla.
-      const len = this.offset.length();
-      const depth = this.offset.dot(this.dir);
-      const weight = clamp((48 - len) / 18) * clamp((dist + depth - 3) / Math.max(2, dist * .35));
-      const spread = Math.max(Math.abs(this.offset.dot(this.right)), cam.aspect * Math.abs(this.offset.dot(this.top)));
-      const ext = spread * weight * Math.min(1.7, dist / Math.max(2, dist + depth * .65));
-      minWidth = Math.max(minWidth, (6.2 + lateral * 3.8) + ext * 1.38);
+      // Lo que cuenta es lo que separa a los dos en pantalla: el rival se lleva al plano focal por su línea de visión.
+      // Con un teleobjetivo de frente caben juntos aunque haya 80 m entre ellos; de perfil, no, y se deja de intentar.
+      this.offset.add(this.centre).sub(p);
+      const far = Math.max(.1, this.offset.length()), depth = Math.max(.25 * far, this.offset.dot(this.dir)), near = dist / depth;
+      const facing = clamp((this.offset.dot(this.dir) / far - .55) / .25);
+      this.offset.multiplyScalar(near).add(p).sub(this.centre);
+      const spread = Math.max(Math.abs(this.offset.dot(this.right)), cam.aspect * Math.abs(this.offset.dot(this.top))) * 1.38 + clamp((near - 1) * 2.6, 0, 8);
+      const own = 6.2 + lateral * 3.8, limit = fixed ? 22 + 16 * lateral : baseWidth > 30 ? 74 : 30;
+      const weight = facing * clamp((limit - own - spread) / (limit * .28));
+      minWidth = Math.max(minWidth, own + spread * weight);
       width = Math.max(width, minWidth + 1.8);
       this.offset.multiplyScalar(amount * weight);
     }
@@ -427,13 +449,14 @@ export class CameraRig {
 
   visible(cam, lead, kerb = false) {
     const c = this.car, T = this.T;
-    if (this.d.world.losBlocked(cam.pos, this.centre)) return false;
+    const W = this.d.world, shut = (b) => W.losBlocked(cam.pos, b) || !!W.treeBlocked?.(cam.pos, b);
+    if (shut(this.centre)) return false;
     // A partir del punto de giro predecir la trazada, sin prolongar en recta el volante actual.
     const ds = Math.min(lead, Math.max(0, T.rel(c.s, cam.s) + (kerb ? 0 : 14)));
     if (ds < 3 || c.inPit) return true;
     const future = c.s + ds, offset = c.line?.[T.idx(future)] ?? c.d;
     this.point(future, c.d + (offset - c.d) * clamp(ds / 46), .74, this.future);
-    return !this.d.world.losBlocked(cam.pos, this.future);
+    return !shut(this.future);
   }
 
   // Cámaras a ras de piano y soportes en las vallas llenan huecos entre torres.
@@ -472,6 +495,12 @@ export class CameraRig {
     const bin = Math.floor(T.wrap(c.s) / d.BIN) % d.NB;
     const list = c.inPit ? d.trackCams : this.cache.get(bin) || [];
     const toLine = T.ahead(c.s, 0), finish = d.wantLine && (toLine < 345 || toLine > T.L - 18);
+    // la llegada se ve desde el muro, pasada la línea: el coche crece bajo el pórtico con la grada detrás
+    if (finish && !c.inPit) {
+      const L = this.lineCam ||= { pos: this.centre.clone(), tag: 'linea', s: 36, side: Math.sign(T.pit.d) || -1 };
+      this.point(L.s, L.side * Math.min(T.hwAt(L.s) + 2.4, T.wall(L.s, L.side) - .7), 2.9, L.pos);
+      if (L !== avoid && T.rel(c.s, L.s) > 20 && this.visible(L, 0)) return L;
+    }
     let best = null, top = -Infinity;
     for (const cam of list) {
       if (cam === avoid || (cam.tag === 'boxes') !== !!c.inPit) continue;
@@ -484,11 +513,18 @@ export class CameraRig {
       const score = plan + Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
         - (!finish && !c.inPit && remain < 2.2 * Math.max(20, c.v) ? 170 : 0)      // un plano de un segundo no es un plano
         + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
-        + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
+        + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0) - (c.inPit ? 0 : this.apart(cam.pos));
       if (score <= top || !this.visible(cam, .73 * c.v) || !this.visible(cam, .2 * c.v)) continue;
       best = cam; top = score;
     }
     return best || this.fixed(false, preferred);
+  }
+
+  // cuánto se separarían en pantalla los dos del duelo vistos desde aquí: mejor la torre que los apila que la que solo ve a uno
+  apart(from) {
+    const c = this.car, o = this.d.fight && this.other; if (!o) return 0;
+    const a = this.point(c.s + .7 * c.v, c.d, .6, this.test).sub(from), b = this.point(o.s + .7 * o.v, o.d, .6, this.look2 ||= a.clone()).sub(from), A = a.length(), cos = a.dot(b) / Math.max(1, A * b.length());
+    return cos < .3 ? 60 : 60 * clamp((A * Math.sqrt(1 - Math.min(1, cos * cos)) / cos * 1.38 - 10) / 24);
   }
 
   tv(low) {
@@ -523,7 +559,8 @@ export class CameraRig {
     const dist = cam.position.distanceTo(this.pos);
     let width = (low ? 8.7 : 10.7) + Math.max(0, dist - 56) * .023;
     if (c.inPit) width *= .87;
-    if (d.wantLine) width *= 1.14;
+    if (station.tag === 'linea') width = 12.5 + Math.min(15, dist * .055);
+    else if (d.wantLine) width *= 1.14;
     return this.compose(width, low ? .25 : .45, low ? .026 : .055, true);
   }
 }

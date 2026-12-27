@@ -18,7 +18,7 @@ const [width, height] = (args.size || (perf ? '1600x900' : '960x540')).split('x'
 const cams = (args.cam || 'auto').split(',');
 const cols = +(args.cols || (race ? 5 : 3)), rows = +(args.rows || (race ? 6 : 4)), tw = +(args.tile || (race ? 304 : 480));
 const every = +(args.every || (race ? 4 : 1 / 6)), count = +(args.count || (race ? 5000 : rows * cols));
-const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race || /^re(play|el)/.test(cams[0]) ? 0 : 1.5)), tv: args.tv === '1', ...args.probe && { probe: args.probe } };
+const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race || /^re(play|el)/.test(cams[0]) ? 0 : 1.5)), tv: args.tv === '1', sc: +(args.sc || 0), scdur: +(args.scdur || 40), ...args.probe && { probe: args.probe } };
 const name = track + '-' + wx + '-' + seed;
 fs.mkdirSync(out, { recursive: true });
 let server, browser;
@@ -113,6 +113,7 @@ try {
           window.renderFrame(window.__ft = t += 1000 / hz);
           const cut = [d.type, d.focus.i, d.trackCam?.s, d.station?.s].join('/');
           if (cut !== lastCut) { cuts.push([s.t, d.type, d.focus.code, d.reason, d.trackCam?.s]); lastCut = cut; }
+          if (cfg.sc && s.raceStart && s.t > s.raceStart + cfg.sc) { cfg.sc = 0; s.callSC(cfg.scdur); }      // sc=30: coche de seguridad a los 30 s de carrera
           elapsed++;
         };
         for (let k = 0; k < cfg.warm * hz; k++) tick(false);

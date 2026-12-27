@@ -99,7 +99,7 @@ export function buildForest(nat, ctx, renderer) {
   const hides = (a, b) => {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = Math.sqrt(L2) || 1, seen = new Set();
     for (let t = 0; t <= L; t += CC * 0.4) for (const [ox, oz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const q = Math.floor((a.x + dx * t / L + ox) / CC) * 100003 + Math.floor((a.z + dz * t / L + oz) / CC); if (seen.has(q)) continue; seen.add(q);
-      for (const k of cells.get(q)?.l || []) { if (!S[k]) continue; const ex = X[k] - a.x, ez = Z[k] - a.z, u = (ex * dx + ez * dz) / L2; if (u < 0.01 || u > 0.97) continue; const kd = kinds[K[k]], R = kd.R * S[k], px = ex - dx * u, pz = ez - dz * u; if (px * px + pz * pz > R * R) continue;
+      for (const k of cells.get(q)?.l || []) { if (!S[k]) continue; const ex = X[k] - a.x, ez = Z[k] - a.z, u = Math.max(0, (ex * dx + ez * dz) / L2); if (u > 0.97) continue; const kd = kinds[K[k]], R = kd.R * S[k] + 0.9, px = ex - dx * u, pz = ez - dz * u; if (px * px + pz * pz > R * R) continue;
         const h = (a.y + dy * u - Yy[k]) / (kd.H * S[k]); if (h > 0.12 && h < 1 && Math.hypot(px, pz) < R * Math.min(1, 1.25 - h)) return true; } }
     return false;
   };
