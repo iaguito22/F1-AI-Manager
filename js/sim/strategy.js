@@ -127,9 +127,9 @@ export class Strategy {
     if (car.tyre.wear > 0.8 && lapsLeft > 2) want = true;
     if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
-    const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + 3 >= st.to;
-    const ah = this.carAheadOnTrack(car);
-    if (inWindow && this.rng() < 0.4 * car.drv.craft) want = true;
+    // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)
+    const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + Math.max(1, Math.min(3, Math.round(this.raceLaps * 0.12))) >= st.to;
+    if (inWindow && car.tyre.age >= 2 && this.rng() < 0.4 * car.drv.craft) want = true;
     // neutralizada: parar sale a mitad de precio. Adelanta la parada si no es una locura; y si solo queda llegar, pone
     // goma nueva el que tenga poco que perder (gomas gastadas, va atrás o es de los que arriesgan)
     if (this.flag !== 'GREEN' && lapsLeft > 1) {
