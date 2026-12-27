@@ -153,10 +153,13 @@ export class CameraRig {
     const box = T.pit.boxes[Math.max(0, TEAMS.indexOf(c.team))];
     const high = d.type === 'heli' || d.type === 'aerial';
     const side = d.sim.cars.find(o => o.team === c.team)?.i === c.i ? 1 : -1;
-    if (pit) this.point(box.s + (high ? -5.3 : 8.2), T.pit.d + (high ? 1 : 3.2), high ? 8.6 : 3.5, cam.position);   // (por encima de los mecánicos)
+    // tres sitios para la misma parada, por turnos: delante, detrás y a ras de suelo con teleobjetivo
+    if (this.snap) this.boxView = ((this.boxView ?? -1) + 1) % 3;
+    const w = [[8.2, 3.2, 3.5, 38], [-8.4, 3.3, 3.1, 38], [13.5, 2.6, 1.3, 25]][this.boxView || 0];
+    if (pit) this.point(box.s + (high ? -5.3 : w[0]), T.pit.d + (high ? 1 : w[1]), high ? 8.6 : w[2], cam.position);   // (por encima de los mecánicos)
     else this.point(box.s + side * (isBoard(d.type) ? 7 : .8), isBoard(d.type) ? -43 : -30.5, isBoard(d.type) ? 3.6 : 2.6, cam.position);
     cam.lookAt(this.centre);
-    return pit ? (high ? 42 : 38) : isBoard(d.type) ? 62 : 50;
+    return pit ? (high ? 42 : w[3]) : isBoard(d.type) ? 62 : 50;
   }
 
   start(kind, launch) {

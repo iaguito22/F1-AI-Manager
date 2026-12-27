@@ -49,7 +49,7 @@ export function buildForest(nat, ctx, renderer) {
     if (e < 9 && kinds[byName[nm][0]].R > 3.2 && r() < 0.7) continue; if ((ctx.occFree ? !ctx.occFree(x, z, 0) : ctx.occ.some((o) => Math.hypot(o.x - x, o.z - z) < o.r)) || nat.waterY && y < nat.waterY(x, z) + 0.6) continue;
     const vs = byName[nm], ed = d < 0.5 ? 0.84 : 1, ht = clamp(1 - sstep(F.treeline - 160, F.treeline + 40, y) * 0.55, 0.3, 1); px.push(x); py.push(y); pz.push(z); ps.push((0.72 + 0.5 * Math.pow(r(), 0.8)) * ed * ht); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); mix[nm] = (mix[nm] || 0) + 1;
   }
-  for (const t of nat.extraTrees || []) { const vs = byName[t[2]]; if (!vs) continue; px.push(t[0]); py.push(Y(t[0], t[1])); pz.push(t[1]); ps.push(t[3] || 1); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); }
+  for (const t of nat.extraTrees || []) { const vs = byName[t[2]]; if (!vs) continue; px.push(t[0]); py.push(t[4] ?? Y(t[0], t[1])); pz.push(t[1]); ps.push(t[3] || 1); pr.push(r() * 6.283); pk.push(vs[Math.floor(r() * vs.length)]); pe.push(r()); }
   const M = px.length, X = Float32Array.from(px), Yy = Float32Array.from(py), Z = Float32Array.from(pz), S = Float32Array.from(ps), Ro = Float32Array.from(pr), K = Uint8Array.from(pk), Se = Float32Array.from(pe), Sh = new Float32Array(M), C = new Float32Array(M), Sn = new Float32Array(M);
   for (let k = 0; k < M; k++) { Yy[k] -= 0.12; C[k] = Math.cos(Ro[k]); Sn[k] = Math.sin(Ro[k]); Sh[k] = clamp((nat.shadeY(X[k], Z[k]) - Yy[k]) / S[k], -8, 60); }
   // --- impostores por bloques

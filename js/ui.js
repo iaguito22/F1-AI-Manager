@@ -38,7 +38,7 @@ export class UI {
   recordTheo(e) {
     const sim = this.sim, add = (car) => {
       const r = theoLap(this.T, car.kb), H = this.theoHist.get(car) || [];
-      H.push({ x: this.theoOff + sim.t, pct: r.pct, line: r.line, att: r.att, wet: car.kb !== car.brain });
+      H.push({ x: this.theoOff + sim.t, s: sim.session?.id, t: r.t, pct: r.pct, line: r.line, att: r.att, wet: car.kb !== car.brain });
       if (H.length > 400) H.shift();
       this.theoHist.set(car, H);
     };
@@ -354,6 +354,7 @@ export class UI {
       case 'limits': if (!race) this.note('yellow', 'Tiempo borrado', `<b>${c.code}</b> · límites de pista${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'knockout': this.note('red', 'Eliminado', `<b>${c.code}</b> fuera en ${sim.session.id}`, 7000); break;
       case 'flag': this.note(e.flag === 'GREEN' ? 'green' : 'yellow', e.flag === 'GREEN' ? 'Pista libre' : e.flag === 'SC' ? 'Coche de seguridad' : 'VSC', e.flag === 'GREEN' ? 'Bandera verde' : e.flag === 'SC' ? 'Prohibido adelantar' : 'Coche de seguridad virtual'); break;
+      case 'puncture': this.note('red', 'Pinchazo', `<b>${c.code}</b> con una rueda en el suelo`, 8000); break;
       case 'scEnding': this.note('yellow', 'Relanzamiento', `El coche de seguridad entra en esta vuelta. Manda <b>${c.code}</b>`); break;
       case 'vscEnding': this.note('yellow', 'VSC terminando', 'Bandera verde en unos segundos'); break;
       case 'chequered': this.note('green', 'Bandera', race && c ? `<b>${c.code}</b> gana el Gran Premio` : 'Fin de la sesión', 8000); break;
@@ -480,6 +481,7 @@ export class UI {
 
   update(dt) {
     this.tvTick(dt);
+    this.app.coach?.update(dt);
     this.acc += dt; this.accCard += dt;
     if (this.acc > 0.25) { this.acc = 0; this.tower(); this.battle(); this.lights(); this.map(); this.syncButtons(); this.nextBar(); }
     if (this.accCard > 0.08) { this.accCard = 0; this.card(); this.tele(); this.qualiLive(); }
@@ -500,7 +502,7 @@ export class UI {
   }
 
   // en multijugador pasar de sesión se vota (y tras la carrera se vuelve a la sala)
-  nextLabel(id) { return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
+  nextLabel(id) { if (this.app.choice?.challenge) return 'Volver a los retos'; if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
   closeModal() {
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     if (this.pausedSpeed != null) { this.app.setSpeed(this.pausedSpeed); this.pausedSpeed = null; }
@@ -515,8 +517,8 @@ export class UI {
         <div class="prow"><button id="pSkip">Saltar la sesión</button><button id="pHud">Ocultar la interfaz</button></div>
         ${this.app.manager ? `<button class="ptog" id="pAl">Parar la sesión con cada aviso <b>${this.app.manager.pauseOnAlert ? 'Sí' : 'No'}</b></button>` : ''}
         <p class="keys"><b>A</b> auto · <b>1–9</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>F</b> foto · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
-        <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : 'Reiniciar fin de semana'}</button>
-        <p class="warn">Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.</p>
+        <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : this.app.choice?.season ? 'Volver al paddock' : 'Reiniciar fin de semana'}</button>
+        <p class="warn">${this.app.choice?.season ? 'Este gran premio no cuenta: se corre de nuevo desde el paddock.' : 'Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.'}</p>
       </div>`);
     m.querySelector('.sheet').classList.add('pauseSheet');
     // (multijugador: el menú no para la sesión de los demás; la pausa es el botón II)
@@ -538,6 +540,23 @@ export class UI {
     document.body.appendChild(m); return m;
   }
 
+  // lo que han aprendido tus dos pilotos en esta sesión, contado: cuántas cosas, de qué tipo y dónde más
+  learnedHTML(id, M) {
+    const NAMES = { frenada: 'en la frenada', limite: 'en el paso por curva', gas: 'con el gas', trazada: 'en la trazada', copia: 'copiando a otros' };
+    const rows = M.cars.map((c) => {
+      const mine = (this.sim.learnLog || []).filter((e) => e.car === c && e.sess === id && NAMES[e.kind]);
+      const by = {}; for (const e of mine) by[e.kind] = (by[e.kind] || 0) + 1;
+      const list = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><b>${n}</b> ${NAMES[k]}</li>`).join('');
+      // lo que de verdad ha ganado: la vuelta teórica (sin tráfico, gasolina ni gomas) del principio al final de la sesión
+      const H = (this.theoHist.get(c) || []).filter((h) => h.s === id && !h.wet), d = H.length > 1 ? H[H.length - 1].t - H[0].t : 0;
+      const p = (x) => x.toFixed(1).replace('.', ','), pct = d && p(H[0].pct) !== p(H[H.length - 1].pct) ? ` (${p(H[0].pct)} % → ${p(H[H.length - 1].pct)} % del óptimo)` : '';
+      const gain = Math.abs(d) < 0.02 ? '' : `<p>Su vuelta ideal es ahora <em class="${d < 0 ? 'good' : 'bad'}">${Math.abs(d).toFixed(2).replace('.', ',')} s ${d < 0 ? 'más rápida' : 'más lenta'}</em> que al empezar la sesión${pct}.</p>`;
+      return `<section style="--team:${c.team.c1}"><h4>${c.code} <small>${mine.length ? `${mine.length} ${mine.length === 1 ? 'cosa aprendida' : 'cosas aprendidas'}` : 'sin avances esta vez'}</small></h4>
+        ${list ? `<ul>${list}</ul>` : ''}${gain}</section>`;
+    }).join('');
+    return `<div class="learned">${rows}</div>`;
+  }
+
   results(id, cls) {
     this.lastResults = [id, cls];
     const sim = this.sim, race = id === 'RACE';
@@ -546,6 +565,7 @@ export class UI {
       let time;
       if (race) time = c.retired ? `<span class="pos-down">${c.retiredWhy === 'accidente' ? 'Accidente' : 'Abandono'}</span>` : p === 0 ? fmtLap(c.finishT - sim.raceStart) : (Math.floor((cls[0].dist - c.dist) / this.T.L) >= 1 ? `+${Math.floor((cls[0].dist - c.dist) / this.T.L)} v.` : fmtGap(c.finishT - cls[0].finishT));
       else time = isFinite(c.best) ? (p === 0 ? fmtLap(c.best) : fmtGap(c.best - best)) : 'Sin tiempo';
+      if (race && c.dsq) time = '<span class="pos-down" title="En seco hay que usar dos compuestos distintos">Descalificado</span>';
       const delta = race && c.gridPos ? c.gridPos - (p + 1) : 0;
       return `<tr><td class="num">${p + 1}</td><td><span class="bar" style="background:${c.team.c1}"></span><span class="code">${c.code}</span> ${esc(c.drv.first)} ${esc(c.drv.last)}</td><td>${esc(c.team.name)}</td><td class="num">${time}</td>
         ${race ? `<td class="num">${c.gridPos}</td><td class="num ${delta > 0 ? 'pos-up' : delta < 0 ? 'pos-down' : ''}">${delta > 0 ? '+' + delta : delta || '='}</td><td>${c.strategy.stints.slice(0, c.stint + 1).map((s) => tyreHTML(s.c)).join(' ')}</td><td class="num">${fmtLap(c.best)}</td>` : `<td class="num">${c.laps.length}</td><td class="num">${c.brain.acc}</td>`}</tr>`;
@@ -557,10 +577,16 @@ export class UI {
     const lead = race ? `Vuelta rápida: <b>${sim.fastest ? sim.fastest.car.code + ' ' + fmtLap(sim.fastest.t) : '—'}</b>. `
       : cut ? `Quedan eliminados del ${cut + 1}.º al ${id === 'Q1' ? 22 : 16}.º.` : id === 'Q3' ? `Pole para <b>${cls[0].drv.first} ${cls[0].drv.last}</b>.` : 'Los pilotos han probado trazadas y frenadas en cada curva. Mira el panel de IA para ver cuánto han mejorado.';
     const table = `<div class="tw"><table class="cls"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const V = race && this.app.verdict;
+    const verdict = V ? `<div class="chVerdict ${V.stars ? 'ok' : 'no'}"><div class="st">${[0, 1, 2].map((i) => `<i class="${i < V.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</i>`).join('')}</div>
+      <div><b>${esc(V.challenge.title)}</b><span>${V.stars === 3 ? 'Perfecto: ' : V.stars ? 'Conseguido: ' : 'Esta vez no: '}${esc(V.what)}. ${V.stars < 3 ? `Siguiente estrella: ${esc(V.challenge.goal[V.stars].toLowerCase())}.` : ''}</span></div>
+      <button class="btn ghost" id="mRetry">Reintentar</button></div>` : '';
+    const learned = !race && this.app.manager ? this.learnedHTML(id, this.app.manager) : '';
     const tabs = race ? `<div class="rtabs"><button data-t="cls" class="on">Clasificación</button><button data-t="stats">Estadísticas</button></div>` : '';
     const m = this.modal(`<header><span class="kicker">${race ? 'Carrera' : SESSIONS[id].short}</span><h2>${title}</h2><button class="btn ghost" id="mLearn">Ver aprendizaje</button><button class="btn" id="mNext">${this.nextLabel(id)}</button></header>
-      <div class="body"><p class="lead">${lead}</p>${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
-    m.querySelector('#mNext').onclick = () => { this.closeModal(); this.app.nextSession(); };
+      <div class="body">${verdict}<p class="lead">${lead}</p>${learned}${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
+    m.querySelector('#mNext').onclick = () => { this.closeModal(); if (this.app.choice?.challenge) return this.app.leaveTo('challenges'); this.app.nextSession(); };
+    const retry = m.querySelector('#mRetry'); if (retry) retry.onclick = () => this.app.leaveTo('retry:' + this.app.choice.challenge);
     m.querySelector('#mLearn').onclick = () => this.showLearning(true);
     if (race) {
       m.querySelector('.rtabs').onclick = (e) => {
@@ -794,6 +820,19 @@ export class UI {
     }).join('') || `<li class="learn-feed-empty">Aún no hay registros de aprendizaje en ${wetC ? 'mojado' : 'seco'}.</li>`;
 
     const noWet = wetC && !sim.cars.some((c) => c.brain.wet && c.brain.wet.laps > 0);
+    // curva a curva: tu piloto (o el que se pinche en la tabla) frente a su compañero y al mejor paso de la sesión
+    const Mg = this.app.manager, cf = this.learnPick || (Mg && !Mg.cars.includes(f) ? Mg.car : f), cfn = esc(cf.drv.last);
+    const mate = sim.cars.find((c) => c !== cf && c.team.id === cf.team.id), kb = kbOf(cf), okb = mate && kbOf(mate), zb = wetC ? sim.zoneBestW : sim.zoneBest;
+    const zones = [];
+    for (let z = 0; kb?.zoneN && z < kb.zoneN.length; z++) {
+      if (!kb.zoneN[z]) continue;
+      zones.push({ name: this.T.corners[z]?.name || `T${z + 1}`, mate: okb?.zoneN[z] ? kb.zoneBase[z] - okb.zoneBase[z] : null, best: zb?.[z] ? kb.zoneBase[z] - zb[z].t : null, who: zb?.[z]?.code });
+    }
+    const dz = (d) => (d == null ? '<span class="muted">—</span>' : `<b class="${d > 0.02 ? 'bad' : d < -0.02 ? 'good' : ''}">${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2).replace('.', ',')}</b>`);
+    const worst = zones.filter((z) => z.best != null).sort((a, b) => b.best - a.best)[0];
+    const cornerBox = `<div class="learn-box wide"><div class="learn-box-head"><h3 class="learn-box-title">Curva a curva · ${cfn}</h3><span class="learn-box-sub">Segundos frente a ${mate ? mate.code : 'su compañero'} y al mejor paso de la sesión (+ es perder)</span></div>
+      ${zones.length ? `<div class="corners">${zones.map((z) => `<div class="cz ${z.best != null && z === worst && z.best > 0.02 ? 'worst' : ''}" title="${z.who ? `Mejor paso: ${z.who}` : ''}"><small>${esc(z.name)}</small><span>${dz(z.mate)}</span><span>${dz(z.best)}</span></div>`).join('')}</div>
+      <p class="learn-lead">${worst && worst.best > 0.02 ? `Donde más se le escapa: <b>${esc(worst.name)}</b>, ${worst.best.toFixed(2).replace('.', ',')} s por detrás de ${worst.who}.` : 'No hay ninguna curva en la que se le escape tiempo de forma clara.'} Arriba de cada casilla, frente a ${mate ? mate.code : '—'}; abajo, frente al mejor.</p>` : '<p class="learn-lead">Aún no ha pasado limpio por ninguna curva en esta condición.</p>'}</div>`;
 
     const m = this.modal(`<header><span class="kicker">IA</span><h2>Aprendizaje y evolución en pista</h2>
         <div class="seg" id="lCond"><button data-c="d" class="${wetC ? '' : 'on'}">☀️ Seco</button><button data-c="w" class="${wetC ? 'on' : ''}">🌧️ Mojado</button></div>
@@ -824,6 +863,7 @@ export class UI {
 
         ${noWet ? '<div class="learn-lead wet-info">🌧️ <b>Aún no se ha rodado sobre mojado:</b> la memoria de lluvia partirá de una estimación prudente basada en seco hasta que los pilotos acumulen vueltas con agua en pista.</div>' : '<div class="learn-lead"><b>Dominio</b>: la vuelta que daría cada piloto con su trazada y su ataque de ahora, solo en pista (sin tráfico, gasolina, gomas ni errores), frente a la ideal del circuito. Lo que le falta se reparte entre <b>trazada</b> (por dónde va) y <b>ataque</b> (cuánto agarre se atreve a usar en cada curva). Seco y mojado se aprenden por separado.</div>'}
 
+        ${cornerBox}
         <div class="learn-grid">
           <div class="learn-box">
             <div class="learn-box-head"><h3 class="learn-box-title">Dominio del circuito · ${wetC ? 'Mojado' : 'Seco'}</h3><span class="learn-box-sub">${f.code} enfocado · — pelotón · % de la vuelta ideal</span></div>
@@ -867,7 +907,7 @@ export class UI {
     const sheet = m.querySelector('.sheet');
     if (sheet) sheet.classList.add('learnSheet');
 
-    m.querySelector('#mClose').onclick = () => this.closeModal();
+    m.querySelector('#mClose').onclick = () => { this.learnPick = null; this.closeModal(); };
     m.querySelector('#lCond').onclick = (e) => {
       const c = e.target.closest('button')?.dataset.c;
       if (c && c !== this.learnCond) {
@@ -885,7 +925,7 @@ export class UI {
       if (tr && tr.dataset.i != null) {
         const targetCar = sim.cars[+tr.dataset.i];
         if (targetCar) {
-          this.dir.setFocus(targetCar);
+          this.dir.setFocus(targetCar); this.learnPick = targetCar;
           const currentScroll = sheet ? sheet.scrollTop : 0;
           this.showLearning(fromResults);
           const newSheet = document.querySelector('.sheet');

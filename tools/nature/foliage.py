@@ -94,6 +94,38 @@ def fern(g, cols=((.09, .17, .035), (.12, .2, .04))):
             for sd in (-1, 1):
                 x = nrm(np.cross(d, V(0, 0, 1))) * sd; e = nrm(x + d * .35 + V(0, -.12, 0)); 
                 for j in range(7): q = p + e * l * (j + .3) / 7; r = l * .15 * (1 - j / 8); w = np.cross(e, V(0, 0, 1)); f = R.uniform(.8, 1.15); g.quad(q - w * r, q + e * r * .7 - w * r * .6, q + e * r * .7 + w * r * .6, q + w * r, tuple(x2 * f for x2 in c0))
+# mediterráneas: hojas en punta de lanza a lo largo de ramitas; extra: flores o frutos en las puntas
+def lanza(g, cols, L=.06, W=.011, ntw=12, spread=.42, step=.012, up=.55, droop=.03, extra=None, bark=(.2, .17, .13), main_l=.86):
+    main = bend((0, -.48, 0), (R.uniform(-.08, .08), 1, 0), main_l, 9, 0, .05); tube(g, main, .009, .003, bark); tws = [main]
+    for i in range(ntw):
+        t = .08 + .9 * i / ntw; p, d = along(main, t); sd = -1 if i % 2 else 1; tw = bend(p, (sd * .8, up, R.uniform(-.4, .4)), spread * (1 - t * .6) * R.uniform(.75, 1.15), 6, droop, .08); tube(g, tw, .004, .0015, bark, 4); tws.append(tw)
+        for a in (.35, .65):
+            if R.random() < .75: q, e = along(tw, a); t2 = bend(q, (e[0] * .4 + sd * R.uniform(-.5, .5), e[1] + .4, R.uniform(-.4, .4)), spread * .38, 4, droop, .08); tube(g, t2, .003, .001, bark, 4); tws.append(t2)
+    for P in tws:
+        tot = sum(np.linalg.norm(P[i + 1] - P[i]) for i in range(len(P) - 1)); n = max(3, int(tot / step))
+        for i in range(n):
+            t = (i + .5) / n
+            if P is main and t < .2: continue
+            p, d = along(P, t); a0 = R.random() * 6.28
+            for k in range(2):
+                a = a0 + k * 3.14; u = nrm(np.cross(d, V(.1, .2, 1))); w = np.cross(u, d); o = u * math.cos(a) + w * math.sin(a) * .7; y = nrm(d * R.uniform(.5, 1.1) + o); x = nrm(np.cross(y, V(R.uniform(-.7, .7), R.uniform(-.7, .7), 1))); l = L * R.uniform(.7, 1.15); wd = W * R.uniform(.8, 1.15); c = cols[R.randrange(len(cols))]; f = R.uniform(.8, 1.2); c = tuple(min(1, v * f) for v in c); m = p + y * l * .5; tip = p + y * l + V(0, 0, -.1 * l)
+                g.quad(p, p + y * l * .3 + x * wd * .8, m + x * wd, m, c); g.quad(p, m, m - x * wd, p + y * l * .3 - x * wd * .8, tuple(v * .86 for v in c)); g.quad(m, m + x * wd, tip, tip, c); g.quad(m, tip, tip, m - x * wd, tuple(v * .86 for v in c))
+        if extra: extra(g, P)
+def petalos(cols, r=.018, n=3, dens=.5, t0=.45):   # ramilletes de brácteas o flores
+    def f(g, P):
+        tot = sum(np.linalg.norm(P[i + 1] - P[i]) for i in range(len(P) - 1))
+        for i in range(int(tot / .02 * dens * 3)):
+            p, d = along(P, t0 + (1 - t0) * R.random()); p = p + V(R.gauss(0, .018), R.gauss(0, .018), R.uniform(0, .05)); c = cols[R.randrange(len(cols))]; f2 = R.uniform(.75, 1.2); a0 = R.random() * 6.28
+            for k in range(n): a = a0 + 6.283 * k / n; y = nrm(V(math.cos(a), math.sin(a), R.uniform(.1, .9))); x = nrm(np.cross(y, V(0, 0, 1))) * r * .75; q = p + y * r * R.uniform(.8, 1.3); g.quad(p, p + y * r * .5 + x * .8, q, p + y * r * .5 - x * .8, tuple(min(1, v * f2 * (1 if k % 2 else .88)) for v in c))
+    return f
+def frutos(col, r=.02, dens=.5):
+    def f(g, P):
+        if R.random() > dens: return
+        p, d = along(P, R.uniform(.5, 1)); p = p + V(0, -r, .05)
+        for i in range(5):
+            for j in range(10):
+                s = lambda a, b: p + V(math.sin(a) * math.cos(b), math.cos(a) * 1.2, math.sin(a) * math.sin(b)) * r; a, b = math.pi * i / 5, 2 * math.pi * j / 10; g.quad(s(a, b), s(a, b + .63), s(a + .63, b + .63), s(a + .63, b), col)
+    return f
 CARDS = {
  'spruceA': lambda g: spruce(g), 'spruceB': lambda g: spruce(g, 1.15, .035, wide=.44), 'pine': pine, 'larch': larch, 'larchgreen': lambda g: larch(g, ((.16, .24, .06), (.2, .27, .07), (.24, .27, .07))),
  'beechG': lambda g: leafy(g, ['LeafSet024', 'LeafSet014'], .1, 270, 16, tints=((.55, .62, .4), (.5, .55, .3), (.6, .6, .35))),
@@ -103,6 +135,13 @@ CARDS = {
  'birch': lambda g: leafy(g, ['LeafSet007', 'LeafSet024'], .058, 420, 18, .4, .4, .12, ((1.15, .95, .4), (1.6, .98, .22), (1.35, .9, .2))), 'birchG': lambda g: leafy(g, ['LeafSet024', 'LeafSet014'], .058, 420, 18, .4, .4, .12, ((.55, .62, .35), (.65, .7, .4))),
  'maple': lambda g: leafy(g, ['LeafSet027', 'LeafSet028'], .145, 150, 13, tints=((1, .8, .6), (1, .65, .4))), 'bush': lambda g: leafy(g, ['LeafSet024', 'LeafSet014'], .07, 330, 14, .5, .5, -.03, ((.5, .55, .33), (.42, .48, .28))),
  'grassA': lambda g: grass(g), 'grassB': lambda g: grass(g, 110, .95, pdry=.45, seed=.35), 'grassDry': lambda g: grass(g, 130, .95, pdry=.9, seed=.4), 'flowers': lambda g: grass(g, 90, .7, pdry=.1, flowers=(.3, ((.75, .7, .62), (.75, .5, .05), (.35, .2, .55)))),
+ 'olivo': lambda g: lanza(g, ((.17, .2, .115), (.2, .235, .14), (.27, .3, .2), (.13, .16, .085)), .062, .0085, 14, .44, .011),
+ 'cipres': lambda g: spruce(g, 1.7, -.03, ((.03, .062, .026), (.04, .08, .03), (.05, .092, .036)), (.085, .13, .05), .95, .3),
+ 'buganvilla': lambda g: lanza(g, ((.1, .17, .045), (.13, .21, .06)), .05, .017, 11, .5, .03, .35, .07, petalos(((.62, .03, .23), (.7, .05, .3), (.52, .02, .25)), .022, 3, .95, .15)),
+ 'adelfa': lambda g: lanza(g, ((.07, .125, .04), (.095, .15, .05), (.06, .1, .035)), .1, .012, 11, .4, .017, .9, 0, petalos(((.72, .26, .34), (.75, .42, .46), (.7, .2, .3)), .024, 5, .3, .82)),
+ 'limonero': lambda g: lanza(g, ((.06, .125, .03), (.085, .16, .038), (.11, .19, .045)), .075, .019, 12, .42, .02, .5, .04, frutos((.75, .55, .04), .026, .4)),
+ 'maquia': lambda g: lanza(g, ((.1, .125, .055), (.13, .15, .07), (.085, .11, .05), (.17, .175, .09)), .036, .0075, 17, .46, .0085, .7, 0),
+ 'retama': lambda g: lanza(g, ((.09, .13, .045), (.115, .16, .055)), .03, .004, 16, .5, .012, 1.3, -.02, petalos(((.75, .52, .03), (.8, .6, .06)), .012, 3, .9, .35)),
  'fern': fern, 'fernDry': lambda g: fern(g, ((.33, .19, .06), (.27, .17, .06))),
 }
 def mats(g, sets, mode):

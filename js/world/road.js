@@ -10,10 +10,10 @@ import { SSR } from '../render/chunks.js';
 export const ROAD = {
   gp: { tone: [0.098, 0.098, 0.101], age: 0.35, dust: [0.27, 0.235, 0.165], grass: [0.078, 0.122, 0.031], stone: [0.42, 0.37, 0.28] },
   urban: { tone: [0.086, 0.087, 0.091], age: 0.75, dust: [0.22, 0.21, 0.19], grass: [0.08, 0.108, 0.036], stone: [0.4, 0.38, 0.34] },
-  coast: { tone: [0.135, 0.132, 0.127], age: 0.5, dust: [0.4, 0.34, 0.23], grass: [0.15, 0.14, 0.06], stone: [0.5, 0.43, 0.31] },
+  coast: { tone: [0.108, 0.107, 0.107], age: 0.5, dust: [0.36, 0.315, 0.23], grass: [0.092, 0.122, 0.036], stone: [0.47, 0.42, 0.335] },
   mount: { tone: [0.095, 0.095, 0.1], age: 0.6, dust: [0.22, 0.2, 0.16], grass: [0.07, 0.098, 0.034], stone: [0.34, 0.33, 0.31] },
   forest: { tone: [0.09, 0.091, 0.094], age: 0.55, dust: [0.18, 0.15, 0.1], grass: [0.075, 0.094, 0.034], stone: [0.36, 0.32, 0.26] },
-  night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.45, 0.34, 0.2], grass: [0.42, 0.31, 0.18], stone: [0.45, 0.38, 0.28] },
+  night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.46, 0.305, 0.175], grass: [0.45, 0.285, 0.155], stone: [0.47, 0.36, 0.25] },
 };
 
 // pista viva: agua, goma pegada y restos sueltos de la simulación (rejilla de 11 carriles × 20 m, sim.track) en una textura
@@ -104,9 +104,10 @@ const GRASS = `
 `;
 const GRAVEL = `
 { vec3 a = det( rU ), b = det( rU.yx * 0.43 + 0.6 ); rAlb = uColA * mix( vec3( 1.0 ), a, 0.9 ) * mix( vec3( 1.0 ), b, 0.35 ) * ( 0.78 + 0.24 * rN1 + 0.2 * rN2 );
-  float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.55, fade = 1.0 - smoothstep( 0.2, 0.7, fwidth( ph ) );   // surcos del rastrillo
-  float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.34 * fade * dist; rAlb *= 1.0 + 0.2 * sin( ph * 6.2831853 ) * dist * fade;
-  float lump = sfNoise( rP * 2.3 ); rG += ( vec2( sfNoise( rP * 2.3 + vec2( 0.2, 0.0 ) ), sfNoise( rP * 2.3 + vec2( 0.0, 0.2 ) ) ) - lump ) * 0.8 * rNear;
+  float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.3, fade = 1.0 - smoothstep( 0.12, 0.45, fwidth( ph ) );   // surcos del rastrillo
+  float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.2 * fade * dist; rAlb *= ( 1.0 + 0.09 * sin( ph * 6.2831853 ) * dist * fade ) * ( 0.95 + 0.1 * dist );
+  vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
+  rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear;
   rAlb = mix( rAlb, uTone, smoothstep( 1.2, 0.0, abs( rD ) - rHw - 3.0 + 1.4 * ( rN3 - 0.5 ) ) * 0.4 ); rRough = 0.93; rBump = 1.6; }
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca

@@ -21,7 +21,7 @@ const LEVERS = [
 ];
 // lo que cuesta cada opción (medido solo en pista y sin aprender, media de 4 circuitos): [en el botón, debajo al elegirla]
 const COST = {
-  pace: { save: ['+1,3 s/v', 'Gasta la mitad de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,9 s/v', 'Goma ×1,8 y más errores: salidas y trompos.'] },
+  pace: { save: ['+1,3 s/v', 'Gasta la mitad de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,6 s/v', 'Casi el triple de goma y más errores: para unas vueltas, no para toda la carrera.'] },
   ers: { charge: ['+0,6 s/v', 'Menos potencia; recarga la batería (40 % por vuelta).'], normal: ['—', 'Batería estable.'], boost: ['−0,6 s/v', 'Más potencia en recta; vacía la batería en 2 vueltas.'] },
   fight: { calm: ['no defiende', 'Ni cierra la puerta ni se tira. En libres y clasificación se aparta en cuanto llega alguien lanzado.'], normal: ['—', 'Ataca y defiende según su carácter.'], hard: ['+riesgo', 'Ataca antes y se tira más en la frenada. En libres y clasificación no cede y se quita de encima a los lentos: aire libre.'] },
 };
@@ -50,6 +50,7 @@ const rightTyre = (l) => { const w = waterOf(l); return w < 0.2 ? !COMPOUNDS[l.c
 const usable = (l) => l.ok && rightTyre(l);
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const PIT_LOSS = 22;
+export const FOCUS_N = { frenada: 'la frenada', paso: 'el paso por curva', gas: 'el gas a la salida', trazada: 'la trazada' };
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -195,6 +196,7 @@ export class Manager {
       case 'simnow': this.applySim(car); break;
       case 'nlaps': M.next.laps = Math.max(1, Math.min(30, (M.next.laps || 1) + +v)); break;
       case 'ntest': M.next.test = v === '1'; break;
+      case 'lfocus': M.focus = ['frenada', 'paso', 'gas', 'trazada'].includes(v) ? v : null; this.note(car, M.focus ? `Que trabaje ${FOCUS_N[M.focus]}` : 'Que aprenda de todo'); break;
       case 'stc': if (TYRES.includes(v)) this.setCompound(car, +c.x, v); break;
       case 'stadd': this.addStop(car); break;
       case 'stdel': this.delStop(car, +v); break;
@@ -225,6 +227,7 @@ export class Manager {
       case 'trust': M.trust = Math.max(0.1, Math.min(1, M.trust + (+x || 0))); break;
       case 'stint': if (this.race()) this.stretch(car, +x || 0); break;
       case 'start': if (this.race()) { M.startMode = x; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); } else if (x === 'clean') this.setLever(car, 'fight', 'calm'); } break;
+      case 'restart': if (this.race()) { M.restart = car.lap + 2; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); this.setLever(car, 'ers', 'boost'); } else this.setLever(car, 'fight', 'calm'); } break;
       case 'all': this.lever(car, 'pace', 'push', true); this.lever(car, 'ers', 'boost', true); this.lever(car, 'fight', 'hard', true); break;
       case 'bring': this.lever(car, 'pace', 'save', true); this.lever(car, 'ers', 'charge', true); this.lever(car, 'fight', 'calm', true); break;
       case 'next': Object.assign(M.next, x); break;
@@ -485,7 +488,7 @@ export class Manager {
     if (e.type === 'session' && !isFP(e.id)) for (const m of this.cars) this.applySim(m);
     if (e.type === 'session') {
       this.alerts = []; this.ord = { hold: false, yield: null }; sim.gridReady = new Set();
-      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, lapSeen: -9 }); }
+      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, restart: null, lapSeen: -9 }); }
       if (e.id === 'RACE') {
         sim.gridHold = true;
         for (const m of this.cars) m.mgr.plan0Wear = m.tyre.wear;
@@ -524,6 +527,8 @@ export class Manager {
       if (M.pend && (car.lap >= M.pend.lap || car.inPit || car.retired)) { const p = M.pend; M.pend = null; if (!car.retired && !car.finished) { this.setLever(car, p.k, p.v); this.say(car, [['d', 'Vale. Ahora sí.']], 1); } }
       // la salida ordenada dura una vuelta
       if (M.startMode && car.lap >= 1) { M.startMode = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); }
+      // lo pedido para el relanzamiento dura hasta completar la primera vuelta en verde
+      if (M.restart != null && car.lap >= M.restart) { M.restart = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); this.setLever(car, 'ers', 'normal'); }
       if (car.lap !== M.lapSeen) { M.lapSeen = car.lap; this.ownWill(car); }
     }
   }
@@ -646,7 +651,7 @@ export class Manager {
       <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'} · ${st.map((x) => x.c).join(' → ')}</span>
       <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > 0.72 ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
       <span>${sug ? (Math.abs(diff) < 0.3 ? '<b>Igual que el sugerido</b>' : `<b class="${diff > 3 ? 'warn' : ''}">≈ ${diff > 0 ? '+' : '−'}${nf(Math.abs(diff))} s</b> frente al sugerido (${sug.st.map((x) => x.c).join('-')})`) : ''}</span>
-      ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Regla: en seco hay que usar dos compuestos distintos</span>' : ''}
+      ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
     const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last} · antes de la salida` : `Plan de carrera de ${c.drv.last} · vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last} · ${N} vueltas`;
     const note = P.live ? (this.onGrid() ? 'Arrastra las paradas (V…) para moverlas. La goma de la primera tanda es con la que sale.' : 'Arrastra las paradas para moverlas: el plan te avisa de cada parada, pero el coche solo entra cuando lo pides. Línea continua: desgaste real; discontinua: previsto.')

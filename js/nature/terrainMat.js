@@ -59,6 +59,9 @@ const BODY = /* glsl */`
   float px = max(length(gDx), length(gDy)); gLod = max(0.0, log2(max(px, 1e-4) / 0.028) / 1.585);
   vec4 n1 = texture2D(tNoise, P.xz / 610.0), n2 = texture2D(tNoise, P.zx / 97.0 + 0.3), n3 = texture2D(tNoise, P.xz / 17.0);
   vec2 cu = (P.xz - uRect.xy) * uRect.zw; vec4 c1 = texture2D(tC1, cu), c2 = texture2D(tC2, cu); gAO = c1.a; gSun = c1.b;
+  #ifdef CORTADO   // acantilado (malla propia): oclusión en el vértice, sin el mapa de sol
+  gAO = vTrk.y; gSun = 1.0; c1.r = c1.g = 0.0; c2 = vec4(0.0);
+  #endif
   float slope = 1.0 - N.y, alt = P.y; vec2 dx = gDx.xz, dy = gDy.xz; float H = 0.5;
   float e = vTrk.x * 64.0;
   // hierba: dos tonos por manchas anchas y por altura
@@ -106,28 +109,35 @@ const BODY = /* glsl */`
     float band = texture2D(tNoise, vec2(P.y / 90.0 + bend * 0.01, 0.31)).g; put(s, rock, 4, uTint[4] * (0.72 + 0.56 * band) * (0.85 + 0.3 * n1.g), dn, H);
   }
   float ice = c2.r, snow = uSnow.w * smoothstep(uSnow.x, uSnow.y, alt + (n1.r - 0.5) * 380.0 + (n2.g - 0.5) * 130.0 + (n3.g - 0.5) * 30.0 - slope * uSnow.z) * smoothstep(0.52, 0.36, slope + (n2.b - 0.5) * 0.2); snow = max(snow, smoothstep(0.3, 0.7, ice));
+  #ifdef ARENA   // playa y fondo de las calas: arena, mojada donde lame el agua
+  snow *= smoothstep(9.0, 5.5, alt) * smoothstep(0.5, 0.3, slope); if (snow > 0.04) { Smp s = smp(6, P.xz, dx, dy); float mj = smoothstep(uAlt.w + 0.75, uAlt.w + 0.2, alt + (n3.r - 0.5) * 0.35); put(s, snow, 6, uTint[6] * mix(1.0, 0.5, mj) * (0.9 + 0.2 * n2.r), gn(s.n) * (1.0 - 0.7 * mj), H); gRough = mix(gRough, 0.35, mj * snow); }
+  #else
   if (snow > 0.04) { Smp s = smp(6, P.xz, dx, dy); vec3 t = uTint[6]; if (ice > 0.3) { float dk = smoothstep(0.62, 0.35, gAO); t = mix(t, t * vec3(0.42, 0.66, 0.82), clamp(dk + slope * 1.3 * step(alt, 700.0), 0.0, 1.0)); t *= mix(1.0, 0.62 + 0.5 * n3.r, step(alt, 420.0) * 0.8); } put(s, snow, 6, t, gn(s.n), H); }
+  #endif
   #ifdef LAWN
     gAlb *= 1.0 + 0.10 * (smoothstep(-0.12, 0.12, sin(vUvT.y * 3.14159 * 0.75)) - 0.5) * smoothstep(260.0, 60.0, gDist);
+  #endif
+  #ifdef CORTADO   // franja mojada y algas a ras de agua, chorreras oscuras y manchas ocres
+  { float w = P.y - uAlt.w + (n3.g - 0.5) * 1.2; gAlb *= mix(vec3(0.30, 0.31, 0.26), vec3(1.0), smoothstep(0.2, 1.5, w)); gRough = mix(0.35, gRough, smoothstep(0.1, 1.2, w)); float ch = texture2D(tNoise, vec2((P.x + P.z) / 31.0, P.y / 210.0)).b; gAlb *= mix(vec3(1.0), vec3(0.62, 0.60, 0.60), smoothstep(0.54, 0.72, ch) * rock); gAlb *= mix(vec3(1.0), vec3(1.16, 0.97, 0.74), smoothstep(0.5, 0.72, n1.b) * rock); }
   #endif
   gNrm = normalize(N + gNrm * (1.0 - 0.45 * smoothstep(150.0, 1500.0, gDist)));
   diffuseColor.rgb *= gAlb;
 }
 `;
-export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt, fields }, kind = 'near') {
+export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt, fields, mar }, kind = 'near') {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   const u = { tA: { value: tA }, tN: { value: tN }, tNoise: { value: noiseTex() }, tC1: { value: c1 }, tC2: { value: c2 }, uRect: { value: rect }, uLay: { value: layers.map((l) => new THREE.Vector4(l.scale, l.nrm ?? 1, l.rough ?? 0.95, 0)) }, uTint: { value: layers.map((l) => new THREE.Vector3(...(l.tint || [1, 1, 1]))) }, uRock: { value: new THREE.Vector4(...rock) }, uSnow: { value: new THREE.Vector4(...snow) }, uAlt: { value: new THREE.Vector4(...alt) } };
-  m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}), ...(fields ? { FIELDS: 1 } : {}) };
+  m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}), ...(kind === 'cliff' ? { CORTADO: 1 } : {}), ...(fields ? { FIELDS: 1 } : {}), ...(mar ? { ARENA: 1 } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;${kind === 'near' ? ' attribute vec4 trk;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal; vTrk = ${kind === 'near' ? 'trk' : 'vec4(1.0)'}; vUvT = ${kind === 'lawn' ? 'uv' : 'vec2(0.0)'};`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;${kind === 'near' || kind === 'cliff' ? ' attribute vec4 trk;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal; vTrk = ${kind === 'near' || kind === 'cliff' ? 'trk' : 'vec4(1.0)'}; vUvT = ${kind === 'lawn' ? 'uv' : 'vec2(0.0)'};`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <map_fragment>', BODY)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * gRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO;');
   };
-  m.customProgramCacheKey = () => 'nat-terreno-' + kind + (fields ? 'c' : '');
+  m.customProgramCacheKey = () => 'nat-terreno-' + kind + (fields ? 'c' : '') + (mar ? 'm' : '');
   return m;
 }

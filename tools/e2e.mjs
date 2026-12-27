@@ -93,6 +93,7 @@ async function run() {
     }
     return;
   }
+  if (mode === 'season') return season();
   if (!['mgr','watch','quick'].includes(mode)) throw new Error('Modo de prueba desconocido: ' + mode);
   await click(`[data-mode="${mode === 'mgr' ? 'weekend' : mode}"]`);
   check('seis circuitos', await p.locator('.tcard').count() === 6);
@@ -249,4 +250,43 @@ async function run() {
   // nuevo fin de semana
   await click('#mNext'); await p.waitForSelector('#studio.ready');
   check('nuevo fin de semana vuelve a la portada', !!(await p.$('[data-mode=quick]')));
+}
+
+// temporada: paddock -> gran premio de verdad -> parte de la carrera -> guardado
+async function season() {
+  const ev = (fn, arg) => p.evaluate(fn, arg);
+  const click = async sel => { await p.locator(sel).first().click(); await p.waitForTimeout(200); };
+  const shot = async name => { if (!capture) return; await p.waitForTimeout(500); await p.screenshot({ path: path.join(out, name + '.png'), animations: 'disabled' }); };
+  const save = () => ev(() => JSON.parse(localStorage.getItem('ngp-season-v1')));
+  await click('[data-mode="season"]');
+  await click(`.club[data-team="${team}"]`);
+  await click('[data-seg="laps"] [data-v="8"]');
+  await click('[data-hub="start"]');
+  check('temporada creada y guardada', (await save())?.team === team && (await save()).laps === 8);
+  await click('[data-tab="factory"]'); await click('[data-hub="dev"][data-area="aero"]');
+  check('mejora en el taller', (await save()).dev.length === 1);
+  await click('[data-tab="drivers"]'); await click('.drvCard [data-v="gomas"]');
+  check('práctica elegida', Object.values((await save()).drivers).some(d => d.focus === 'gomas'));
+  await click('[data-tab="gp"]'); await shot('01-paddock');
+  await click('[data-hub="race"]');
+  await p.waitForFunction(() => window.__sim?.session, null, { timeout: 240000 });
+  await p.waitForTimeout(900);
+  check('gran premio de la temporada', await ev(t => __app.choice.season && __sim.raceLaps === 8 && __app.manager.teamId === t, team));
+  check('la mejora aún no está montada', await ev(() => __sim.cars.length === 22));
+  await click('#dock [data-a="start"]');
+  await ev(() => { const r = __app.replay; r.auto = false; });
+  await click('#bSkip');
+  await p.waitForSelector('.modal #mNext', { timeout: 600000 });
+  check('botón para volver al paddock', (await p.textContent('.modal #mNext')).includes('paddock'));
+  check('carrera guardada', (await save()).round === 1);
+  await shot('02-resultado');
+  await click('#mNext');
+  await p.waitForSelector('#paddock .dbGrid', { timeout: 60000 });
+  check('parte de la carrera al volver', true);
+  await shot('03-parte');
+  await click('[data-hub="continue"]');
+  check('siguiente gran premio', (await p.textContent('.sTitle h1')).includes('GP 2 de 6'));
+  check('la mejora ha llegado', (await save()).cars[team].lv.aero === 1);
+  await click('[data-hub="home"]');
+  check('la portada ofrece continuar', (await p.textContent('[data-mode="season"] small')).includes('Continuar'));
 }

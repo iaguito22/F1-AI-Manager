@@ -10,11 +10,25 @@ const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 export const tyre = (c) => `<span class="ty" style="--tc:${COMPOUNDS[c].color}" title="${COMPOUNDS[c].name}">${c}</span>`;
 const LEVERS = [
-  ['pace', 'Ritmo', [['save', 'Cuidar', '+1,3 s/v · media goma'], ['normal', 'Normal', ''], ['push', 'Atacar', '−0,9 s/v · goma ×1,8']]],
+  ['pace', 'Ritmo', [['save', 'Cuidar', '+1,3 s/v · media goma'], ['normal', 'Normal', ''], ['push', 'Atacar', '−0,6 s/v · casi el triple de goma']]],
   ['ers', 'Motor', [['charge', 'Recargar', '+0,6 s/v · llena batería'], ['normal', 'Normal', ''], ['boost', 'Ataque', '−0,6 s/v · gasta batería']]],
   ['fight', 'Pelea', [['calm', 'Prudente', 'no arriesga'], ['normal', 'Normal', ''], ['hard', 'Agresivo', 'más riesgo de toque']]],
 ];
-const NEEDS_BOX = { inter: ['I', 'W'] };
+// en libres: en qué se fija cada uno (lo demás lo sigue probando, menos a menudo)
+const FOCUS = [['', 'Todo', 'Aprende de todo'], ['frenada', 'Frenar', 'Insiste en apurar la frenada'], ['paso', 'Curva', 'Insiste en entrar más deprisa en las curvas'], ['gas', 'Gas', 'Insiste en abrir gas antes a la salida'], ['trazada', 'Línea', 'Busca una trazada mejor']];
+// lo que está probando el piloto, dicho como lo diría un ingeniero
+export function trialText(r) {
+  const up = r.delta > 0;
+  return { frenada: up ? 'frenar más tarde' : 'frenar antes', paso: up ? 'entrar más deprisa' : 'entrar más despacio', gas: up ? 'dar gas antes' : 'dar gas más suave' }[r.kind] || 'otra trazada';
+}
+// dónde gana y dónde pierde frente a otro piloto (mejor paso limpio de cada curva, en segundos; + es perder)
+export function cornerGaps(sim, c, o) {
+  // misma condición para los dos (la memoria de seco o la de mojado de cada uno)
+  const a = c.kb, b = c.kb === c.brain ? o.brain : o.brain.wet, out = [];
+  if (!a || !b?.zoneN) return out;
+  for (let z = 0; z < a.zoneN.length; z++) if (a.zoneN[z] > 0 && b.zoneN[z] > 0) out.push({ z, name: sim.T.corners[z]?.name || `T${z + 1}`, d: a.zoneBase[z] - b.zoneBase[z] });
+  return out;
+}
 
 export class Dock {
   constructor(M) {
@@ -25,6 +39,7 @@ export class Dock {
     this.cols = [...this.el.children];
     this.calls = document.createElement('div'); this.calls.id = 'calls';
     hud.append(this.el, this.calls);
+    new ResizeObserver(() => { if (this.el.offsetHeight) hud.style.setProperty('--dockh', this.el.offsetHeight + 'px'); }).observe(this.el);
     const down = (e) => { if (e.button === 0) this.down(e); };
     this.el.addEventListener('pointerdown', down); this.calls.addEventListener('pointerdown', down);
     window.addEventListener('keydown', (e) => {
@@ -91,12 +106,31 @@ export class Dock {
         <span class="bt" title="Batería ${Math.round(c.ers * 100)} %"><i style="height:${Math.round(c.ers * 100)}%" class="${c.ers < 0.2 ? 'low' : ''}"></i></span>
       </header>`;
     return head + this.gaps(c) + `<div class="body">
-        <div class="levers">${LEVERS.map(([key, label, opts]) => `<div class="lv"><span>${label}</span><div class="seg">${opts.map(([v, l, cost]) => {
+        <div class="levers">${isFP(ss.id) ? `<div class="lv fc"><span>Aprende</span><div class="seg">${FOCUS.map(([v, l, t]) => `<button data-a="lfocus" data-v="${v}" data-i="${c.i}" class="${(m.focus || '') === v ? 'on' : ''}" ${off ? 'disabled' : ''} title="${t}">${l}</button>`).join('')}</div></div>` : ''}${LEVERS.filter(([key]) => !(isFP(ss.id) && key === 'ers')).map(([key, label, opts]) => `<div class="lv"><span>${label}</span><div class="seg">${opts.map(([v, l, cost]) => {
     const pend = m.pend?.k === key && m.pend.v === v;
     return `<button data-a="lev" data-k="${key}" data-v="${v}" data-i="${c.i}" class="${v} ${m[key] === v ? 'on' : ''} ${pend ? 'pend' : ''}" ${off ? 'disabled' : ''} title="${pend ? 'Aún no hace caso: pulsa otra vez para insistir' : cost || l}">${l}</button>`;
   }).join('')}</div></div>`).join('')}</div>
         ${this.action(c)}
-      </div>` + this.sayLine(c);
+      </div>` + (race ? '' : this.learnLine(c)) + this.sayLine(c);
+  }
+
+  // libres y clasificación: qué está probando, cómo le ha salido y dónde pierde frente al compañero
+  learnLine(c) {
+    const M = this.M, sim = M.sim, r = c.trial, mate = M.cars.find((x) => x !== c);
+    let now = '<span class="muted">Sale a pista y aquí verás qué prueba en cada curva.</span>';
+    if (c.testRun) now = '<span class="muted">Modo consistente: hoy no prueba nada.</span>';
+    else if (r) {
+      const what = trialText(r), where = esc(r.corner);
+      now = r.state === 'va' ? `<i class="dot"></i><span>Probando <b>${what}</b> en ${where}${r.imit ? `, como ${r.imit}` : ''}</span>`
+        : r.state === 'mejor' ? `<i class="ok">✓</i><span>${where}: ${what} ${r.gain > 0.005 ? `le da <b class="good">${nf(r.gain, 2)} s</b>` : 'le convence'}</span>`
+        : r.state === 'error' ? `<i class="bad">!</i><span>${where}: se pasa y vuelve atrás</span>`
+        : r.state === 'tráfico' ? `<i class="muted">–</i><span class="muted">${where}: tráfico, no cuenta</span>`
+        : `<i class="muted">✗</i><span class="muted">${where}: ${what} no le da nada</span>`;
+    }
+    const g = mate ? cornerGaps(sim, c, mate).sort((a, b) => b.d - a.d) : [];
+    const lose = g[0]?.d > 0.02 ? g[0] : null, win = g.length && g[g.length - 1].d < -0.02 ? g[g.length - 1] : null;
+    const cmp = lose || win ? `<span class="cmp">Frente a ${mate.code}: ${[lose ? `pierde <b class="bad">${nf(lose.d, 2)}</b> en ${esc(lose.name)}` : '', win ? `gana <b class="good">${nf(-win.d, 2)}</b> en ${esc(win.name)}` : ''].filter(Boolean).join(' · ')}</span>` : '';
+    return `<div class="lrn"><p>${now}</p>${cmp}</div>`;
   }
 
   gaps(c) {
@@ -158,7 +192,20 @@ export class Dock {
       orders = `<div class="ord"><span>Equipo</span>${[['free', 'Libres', 'Pueden pelear entre ellos'], ['hold', 'Mantener', 'No se atacan entre ellos'], ['swap', `Pasa ${trail.code}`, `${lead.code} deja pasar a ${trail.code}`]].map(([v, l, t]) => `<button data-a="order" data-v="${v}" class="${cur === v ? 'on' : ''}" title="${t}" ${v === 'swap' && cur === 'swap' ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
     }
     const start = M.onGrid() ? (mine ? `<button class="start" disabled>Listo ${ready}/${n}</button>` : `<button data-a="start" class="start">${n > 1 ? `Listo ${ready}/${n}` : 'Dar la salida'}</button>`) : '';
-    return `<button data-a="garage" class="garage ${M.gOpen ? 'on' : ''}" title="Estrategia · Reglaje · Rendimiento · Radar (G)">Garaje <kbd>G</kbd></button>${orders}${start}`;
+    return `<button data-a="garage" class="garage ${M.gOpen ? 'on' : ''}" title="Estrategia · Reglaje · Rendimiento · Radar (G)">Garaje <kbd>G</kbd></button>${orders}${start}${isFP(sim.session.id) ? this.fpPlan() : ''}`;
+  }
+
+  // plan de libres: tres cosas que sirven para luego, con lo que llevas de cada una
+  fpPlan() {
+    const [a, b] = this.M.cars, laps = [...a.mgr.laps, ...b.mgr.laps].filter((l) => l.s[0] === 'F');
+    const byRun = new Map(); for (const c of [a, b]) for (const l of c.mgr.laps) if (l.s[0] === 'F' && l.ok) byRun.set(c.code + l.c, (byRun.get(c.code + l.c) || 0) + 1);
+    const run = Math.max(0, ...byRun.values()), wings = new Set(laps.map((l) => l.trim)).size, got = Math.min(a.trials?.ok || 0, b.trials?.ok || 0);
+    const items = [
+      ['Medir la goma', `${Math.min(run, 5)}/5`, run >= 5, 'Cinco vueltas limpias con el mismo compuesto: el plan de paradas saldrá de vuestros datos.'],
+      ['Dos alerones', `${Math.min(wings, 2)}/2`, wings >= 2, 'Rodar con dos cargas de alerón y comparar en Garaje › Rendimiento.'],
+      ['Los dos aprenden', `${Math.min(got, 5)}/5`, got >= 5, 'Cinco pruebas que ganen tiempo cada uno (se conservan para clasificación y carrera).'],
+    ];
+    return `<div class="fpp ${items.every((i) => i[2]) ? 'all' : ''}"><span>Plan de libres</span>${items.map(([l, n, ok, t]) => `<p class="${ok ? 'ok' : ''}" title="${t}"><i>${ok ? '✓' : '○'}</i>${l}<em>${n}</em></p>`).join('')}</div>`;
   }
 
   // tarjetas de decisión: cada una se crea una vez (la barra de tiempo es una animación CSS)

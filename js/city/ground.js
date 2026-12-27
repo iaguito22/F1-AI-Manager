@@ -73,7 +73,7 @@ function farMat() {
 export function sandMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 });
   m.onBeforeCompile = (sh) => {
-    const U = surfaces().u; for (const k of ['uSA', 'uSB', 'uLit', 'uLitB', 'uTime']) sh.uniforms[k] = U[k];
+    const U = surfaces().u; for (const k of ['uSA', 'uSB', 'uLit', 'uLitB', 'uLitF', 'uTime']) sh.uniforms[k] = U[k];
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP, vWN;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray uSA, uSB; varying vec3 vWP, vWN; vec3 gN, gE; ${LIT_F}

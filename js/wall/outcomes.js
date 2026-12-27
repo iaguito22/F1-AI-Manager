@@ -1,6 +1,7 @@
 // Consecuencias: qué pasó de verdad después de cada decisión («paraste en la 14 y ganaste 2 puestos»). Solo observa.
 
-const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}` : a[0] || '');
+// (con muchos nombres no se entiende nada: tres y el resto contados)
+const list = (a) => (a.length > 4 ? `${a.length} coches (${a.slice(0, 3).join(', ')}…)` : a.length > 1 ? `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}` : a[0] || '');
 
 export class Outcomes {
   constructor(M) { this.M = M; this.reset(); }

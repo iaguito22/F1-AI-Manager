@@ -46,9 +46,9 @@ export function buildDof(post) {
   let A = null, B = null, full = null;
   const D = {
     on: false, n: 4, focus: 20, high: false, max: 9,
-    heat: 0, ex: [], time: 0,
+    heat: 0, air: 1, ex: [], time: 0,
     draw(post, camera) {
-      const zoom = 1 / Math.tan(camera.fov * Math.PI / 360), u = mix.uniforms, hot = Math.min(0.0016, 0.000085 * zoom) * this.heat, exh = this.ex.length ? 0.0034 * Math.min(1, this.heat + 0.35) : 0, warm = (hot > 0.0002 ? hot : 0) + exh > 0;
+      const zoom = 1 / Math.tan(camera.fov * Math.PI / 360), u = mix.uniforms, hot = Math.min(0.0016, 0.000085 * zoom) * this.heat * this.air, exh = this.ex.length ? 0.0034 * Math.min(1, this.heat + 0.35) : 0, warm = (hot > 0.0002 ? hot : 0) + exh > 0;
       if (!this.on && !warm) return;
       u.uHeat.value.set(hot > 0.0002 ? hot : 0, exh, this.time, camera.aspect); for (let i = 0; i < 4; i++) { const e = this.ex[i]; u.uEx.value[i].set(e?.[0] ?? 0, e?.[1] ?? 0, e?.[2] ?? 0, e?.[3] ?? 0); }
       const f = 0.012 / Math.tan(camera.fov * Math.PI / 360), s = Math.max(this.focus, f * 2), hw = post.z.width, hh = post.z.height, max = this.high ? hh * 0.032 : this.max * hh / 450;

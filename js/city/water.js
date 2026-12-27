@@ -64,6 +64,7 @@ export class Water {
           if (uRef > 0.5) { vec2 ru = vR.xy / vR.w + s * vec2(0.075, 0.16) * clamp(28.0 / dist + 0.25, 0.25, 1.0); rf = mix(sky, texture2D(tR, clamp(ru, 0.003, 0.997)).rgb, 0.93); }
           float path = max(dep, 0.0) / max(0.35, nv * 0.7 + 0.3), k = 1.0 - exp(-path / uClar);
           vec3 body = mix(uShal, mix(uMid, uDeep, smoothstep(0.35, 1.0, k)), smoothstep(0.0, 0.7, k)); body *= 0.82 + 0.5 * e.b;
+          body = mix(vec3(0.92, 1.02, 1.04) * dot(body, vec3(0.2126, 0.7152, 0.0722)), body, max(0.38 + 0.62 * sol, step(0.5, uAtm[5].x)));   // sin sol, el mar se vuelve gris
           body += uMid * 1.3 * max(0.0, dot(normalize(vec3(uSun.x, 0.0, uSun.z)), -V) * 0.5 + 0.5) * max(0.0, vH / max(uAmp, 0.05)) * 0.5;   // luz que atraviesa la cresta
           vec3 col = mix(body * lm, rf, F);
           vec3 Hv = normalize(uSun + V); float nh = max(dot(N, Hv), 0.0), gl = pow(nh, 520.0) * 9.0 + pow(nh, 90.0) * 0.35; col += uSunC * gl * step(0.0, uSun.y) * uLum * sol;

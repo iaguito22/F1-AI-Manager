@@ -3,6 +3,7 @@
 // simulación: cada máquina genera solo las tarjetas de su propio equipo.
 import { COMPOUNDS } from '../teams.js';
 import { rejoin, forecast, tyreLaps, rainWord, pitLoss } from './intel.js';
+import { owesCompound } from '../sim/timing.js';
 
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -16,6 +17,8 @@ export class Calls {
   reset() { this.seen.clear(); this.quiet.clear(); this.radar = null; }
 
   get sim() { return this.M.sim; }
+  // temporada: el piloto con el que hay rivalidad
+  rival(c, o) { return this.M.app.choice?.rivals?.[c.code] === o?.code; }
   once(car, key) { const k = car.code + key; if (this.seen.has(k)) return false; this.seen.set(k, true); return true; }
   // una sola tarjeta «de criterio» por coche y vuelta: las urgentes (lluvia, VSC, daños) no cuentan
   free(c) { return (this.quiet.get(c.code) ?? -1) < c.lap && !this.M.alerts.some((a) => a.car === c && !a.urgent); }
@@ -36,6 +39,18 @@ export class Calls {
         const R = rejoin(sim, m);
         this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
           [this.stop(m, null, 'Box ahora', R ? `sale P${R.pos}` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag !== 'GREEN' && !m.inPit });
+      }
+      return;
+    }
+    // el coche de seguridad se va: cómo quieres la vuelta del relanzamiento (con todos pegados es donde más se gana y se pierde)
+    if (e.type === 'scEnding' && race) {
+      for (const m of M.cars) {
+        if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap < 1) continue;
+        const { ah, bh } = M.around(m);
+        this.card(m, 'restart' + m.lap, 'Relanzamiento', `El coche de seguridad entra. ${m.code} reanuda P${M.posOf(m)}${ah ? `, detrás de ${ah.code}` : ', en cabeza'}${bh && !bh.retired ? ` y con ${bh.code} pegado` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+          [{ l: 'A por ellos', s: 'motor, goma y riesgo', op: ['restart', m.i, 'attack'], reply: 'Relanzamiento a fondo. Aprovecha el rebufo.', kind: 'go' },
+            { l: 'Sin riesgos', s: 'no perder lo ganado', op: ['restart', m.i, 'safe'], reply: 'Sin líos en el relanzamiento.', kind: 'calm' },
+            { l: 'Como él vea', s: 'sin órdenes' }], { urgent: true, ttl: 20, tone: 'vsc', valid: () => sim.flag === 'SC' && !m.inPit });
       }
       return;
     }
@@ -105,6 +120,20 @@ export class Calls {
     const sts = c.strategy.stints, st = sts[c.stint], slick = !COMPOUNDS[c.tyre.c].wet;
     const toStop = c.stint < sts.length - 1 ? st.to - c.lap : null, R = rejoin(sim, c);
     const salida = R ? (R.traffic ? `sale P${R.pos} en tráfico` : `sale P${R.pos}`) : '';
+    // reglamento: en seco, dos compuestos o descalificado. Se avisa con margen y, en la última oportunidad, el ingeniero
+    // lo mete en boxes por su cuenta (nadie pierde una carrera por despiste; cancelarlo es cosa suya)
+    if (owesCompound(c) && !m.stopNow && !sim.autoMgr && (left === 3 || left === 2) && this.once(c, 'regla' + left)) {
+      // (con la pista mojada, goma de agua: es lo que toca y además libra de la regla)
+      const u = c.tyre.used, pref = left < sim.raceLaps * 0.42 ? ['S', 'M', 'H'] : ['H', 'M', 'S'];
+      const others = W.line > 0.75 ? ['W', 'I'] : W.line > 0.25 ? ['I', 'W'] : pref.filter((x) => !u.has(x));
+      if (left === 2) {
+        M.cmd({ a: 'op', op: ['stopNow', c.i, others[0]], i: c.i, txt: 'Parada obligatoria' });
+        M.say(c, [['e', `Box, box. Hay que usar dos compuestos: entras ahora al ${nm(others[0])}.`], ['d', 'Copiado.']], 4);
+        return;
+      }
+      return this.card(c, 'regla', 'Regla de gomas', `${c.code} solo ha usado el ${nm(c.tyre.c)}. Tiene que cambiar de compuesto: si no lo pides tú, el ingeniero lo mete en la próxima vuelta.`,
+        [this.stop(c, others[0], `Box: ${COMPOUNDS[others[0]].name}`, salida), this.stop(c, others[1], `Box: ${COMPOUNDS[others[1]].name}`, salida), { l: 'Aún no', s: 'entra en la siguiente' }], { urgent: true, ttl: 24, tone: 'pit', valid: () => !c.inPit && !m.stopNow });
+    }
     // parada del plan: la tarjeta (no entra si no se pide)
     if (toStop != null && toStop <= 1 && !m.stopNow && left > 0 && this.once(c, 'due' + c.stint + '-' + st.to)) {
       const nx = sts[c.stint + 1].c;
@@ -120,9 +149,18 @@ export class Calls {
     }
     if (m.ers === 'boost' && c.ers <= 0.02 && this.once(c, 'bat' + c.lap)) return this.card(c, 'bat', 'Batería', `${c.code} sin batería: el modo ataque ya no da nada.`, [this.set(c, 'ers', 'charge', 'Recargar', '40 % por vuelta'), this.set(c, 'ers', 'normal', 'Normal', 'estable')], { tone: 'motor', ttl: 14 });
     if (slick && W.line > 0.3 && left > 1 && this.free(c)) return this.card(c, 'wet' + c.lap, 'Sin agarre', 'Con lisos sobre agua se pierde muchísimo por vuelta.', [this.stop(c, W.line > 0.75 ? 'W' : 'I', W.line > 0.75 ? 'Lluvia' : 'Intermedios', 'box ya'), { l: 'Aguantar', s: 'una vuelta más', reply: 'Aguanta una vuelta más.' }], { urgent: true, tone: 'rain', voice: [['d', pick(['No hay agarre, es una pista de hielo.', '¡No puedo con los lisos!'])]], valid: () => !c.inPit });
-    if (!slick && W.line < 0.14 && W.target < 0.1 && left > 2 && this.once(c, 'dry' + c.stint)) {
+    if (!slick && W.line < 0.2 && W.target < 0.1 && left > 2 && this.once(c, 'dry' + c.stint)) {
       const d = left < sim.raceLaps * 0.42 ? 'S' : 'M';
       return this.card(c, 'dry' + c.stint, 'Se seca', 'La trazada se seca: las gomas de agua se deshacen en pocas vueltas.', [this.stop(c, d, COMPOUNDS[d].name, 'box ya'), this.stop(c, 'H', COMPOUNDS.H.name, 'box ya'), { l: 'Aguantar', s: 'en la de agua' }], { urgent: true, tone: 'rain', voice: [['d', 'La trazada está seca.']], valid: () => !c.inPit });
+    }
+    // el cambio de gomas de agua: cuándo pasar de lluvia a intermedios (se seca) o al revés (arrecia)
+    if (c.tyre.c === 'W' && W.line < 0.7 && W.line >= 0.14 && W.target < W.line && left > 2 && this.once(c, 'cruce' + c.stint + (W.line < 0.45 ? 'b' : 'a'))) {
+      return this.card(c, 'cross' + c.stint, 'Hora de intermedios', `La trazada ya no pide lluvia extrema (agua ${Math.round(W.line * 100)} %). Con intermedios se rueda bastante más rápido${salida ? `; entrando ya, ${salida}` : ''}.`,
+        [this.stop(c, 'I', 'Intermedios', 'box ya'), { l: 'Aguantar', s: 'en lluvia', reply: 'Seguimos con las de lluvia.' }], { urgent: true, ttl: 24, tone: 'rain', voice: [['d', 'Las de lluvia se están calentando demasiado.']], valid: () => !c.inPit && !m.stopNow });
+    }
+    if (c.tyre.c === 'I' && W.line > 0.82 && W.target >= W.line - 0.05 && left > 2 && this.once(c, 'mas' + c.stint)) {
+      return this.card(c, 'deluge', 'Demasiada agua', `Los intermedios ya no evacuan (agua ${Math.round(W.line * 100)} %). Las de lluvia extrema agarran más.`,
+        [this.stop(c, 'W', 'Lluvia', 'box ya'), { l: 'Aguantar', s: 'en intermedios', reply: 'Aguanta un poco más.' }], { urgent: true, ttl: 22, tone: 'rain', voice: [['d', 'Hago aquaplaning.']], valid: () => !c.inPit && !m.stopNow });
     }
     // radar: viene agua (puede que sí, puede que no)
     const F = forecast(sim);
@@ -151,13 +189,13 @@ export class Calls {
     // ataque: tiene al de delante a tiro
     if (gA != null && pA != null && gA < 1.6 && gA > 0.3 && pA - gA > 0.1 && left > 1 && ah.team !== c.team && !ah.inPit && this.once(c, 'att' + ah.code)) {
       const ask = c.drv.agg >= 0.84 && m.pace !== 'push' && (m.trust ?? 0.7) >= 0.4;
-      return this.card(c, 'att', ask ? 'Pide atacar' : 'A tiro', `${ah.code} a ${nf(gA)} s y ${closing(pA - gA)}. Batería al ${Math.round(c.ers * 100)} %.`,
+      return this.card(c, 'att', this.rival(c, ah) ? 'Tu rival delante' : ask ? 'Pide atacar' : 'A tiro', `${ah.code} a ${nf(gA)} s y ${closing(pA - gA)}. Batería al ${Math.round(c.ers * 100)} %.`,
         [{ ...this.set(c, 'ers', 'boost', 'Motor a ataque', `${Math.round(c.ers * 100)} % batería`, 'Modo ataque: a por él.') }, this.set(c, 'fight', 'hard', 'Atacar en la frenada', 'más riesgo de toque', 'Ve a por él en la frenada.'), ask ? { l: 'Todavía no', s: 'paciencia', op: ['trust', c.i, -0.03], reply: 'Aguanta, aún no.' } : { l: 'Paciencia', s: 'cuida la goma' }],
         { tone: 'attack', rival: ah, ttl: 15, voice: ask ? [['d', pick([`Voy más rápido que ${ah.code}. ¿Voy a por él?`, 'Déjame atacar ahora.'])]] : null });
     }
     // defensa
     if (gB != null && pB != null && gB < 1.6 && pB - gB > 0.1 && left > 1 && bh.team !== c.team && this.once(c, 'def' + bh.code)) {
-      return this.card(c, 'def', 'Te atacan', `${bh.code} a ${nf(gB)} s y ${closing(pB - gB)}.`,
+      return this.card(c, 'def', this.rival(c, bh) ? 'Tu rival detrás' : 'Te atacan', `${bh.code} a ${nf(gB)} s y ${closing(pB - gB)}.`,
         [this.set(c, 'fight', 'hard', 'Cerrar la puerta', 'agresivo', 'Cierra la puerta, no le dejes nada.'), this.set(c, 'ers', 'boost', 'Motor a ataque', `${Math.round(c.ers * 100)} % batería`, 'Modo ataque en el motor.'), this.set(c, 'fight', 'calm', 'Dejarle ir', 'sin arriesgar', 'No merece la pena: déjale.')],
         { tone: 'defend', rival: bh, ttl: 15 });
     }

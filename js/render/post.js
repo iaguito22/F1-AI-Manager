@@ -147,11 +147,11 @@ export class Post {
             f += uSunC * vec3( 0.7 + 0.3 * sin( fi * 2.1 ), 0.85, 0.7 + 0.3 * cos( fi * 1.7 ) ) * 0.0095 * smoothstep( 1.0, 0.9, q ) * ( 0.35 + 0.65 * q * q ); }
           c += f * vSun * ( 1.0 + 2.0 * dr ); }
         float ev = clamp( ( uAuto.x - texture2D( tL, vec2( 0.5 ) ).r ) * uAuto.y, uAuto.z, uAuto.w );
-        c *= uExp * exp2( ev + 0.12 * uMood ) * vec3( 1.0 + uG.z * ( 1.0 - 0.8 * uMood ) - 0.02 * uMood, 1.0, 1.0 - uG.z * ( 1.0 - 0.8 * uMood ) + 0.015 * uMood );
+        c *= uExp * exp2( ev + 0.42 * uMood ) * vec3( 1.0 + uG.z * ( 1.0 - 0.8 * uMood ) - 0.02 * uMood, 1.0, 1.0 - uG.z * ( 1.0 - 0.8 * uMood ) + 0.015 * uMood );
         vec2 q = vUv - 0.5; c *= 1.0 - uG.w * smoothstep( 0.12, 0.62, dot( q, q ) * 1.3 );
         c = agx( c );
         float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c *= mix( uSh, mix( uLi, vec3( 1.0 ), 0.7 * uMood ), smoothstep( 0.1, 0.75, l ) );
-        c = pow( max( c, 0.0 ), vec3( ( 1.34 + 0.2 * uMood ) * uG.x ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + ( c - l ) * 1.28 * uG.y;   // «punchy»: AgX pelado sale lavado
+        c = pow( max( c, 0.0 ), vec3( ( 1.34 + 0.32 * uMood ) * uG.x ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + ( c - l ) * 1.28 * uG.y;   // «punchy»: AgX pelado sale lavado
         c = clamp( agxEnd( c ) * 1.085 - 0.022, 0.0, 1.0 );   // (ya en curva de pantalla)
         c = mix( c, vec3( 1.0 ), uFlash );
         gl_FragColor = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`);

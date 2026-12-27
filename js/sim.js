@@ -68,7 +68,7 @@ export class Sim {
       state: 'garage', inPit: true, pitPhase: 'box', pitT: 0, pitReq: false, stopTime: 0, stops: 0,
       tyre: { c: 'M', wear: 0, temp: 0.4, age: 0, flat: 0, used: new Set() }, fuel: 20, dmg: 0, parts: { fw: 0, rw: 0, susp: 0 },
       drs: false, drsOk: false, mode: 'free', target: null, defMoved: false, dive: 0, squeeze: 0,
-      mistake: null, off: 0, retired: false, finished: false, finishT: 0,
+      mistake: null, off: 0, retired: false, finished: false, finishT: 0, dsq: false,
       lapStart: 0, sectorStart: 0, curSectors: [0, 0, 0], sector: 0, lastLap: 0, best: Infinity, bestSec: [Infinity, Infinity, Infinity], laps: [],
       lapClean: true, lapKind: 'out', runLaps: 0, plan: null, lapCP: [], cpK: -1, delta: null,
       cpt: [], zoneIn: -1, zoneT0: 0, zoneClean: true, zoneMist: false, cand: null,

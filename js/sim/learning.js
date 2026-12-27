@@ -187,7 +187,9 @@ export class Learning {
     // la frenada; los finos, en la trazada y el gas
     const D = car.drv, sc = (0.02 * Math.exp(-exp / 28) + 0.0055) * scale * (0.7 + 0.45 * D.learn);
     const cand = { z, lo, hi, vals: null, commit: b.commit[z], brk: b.brk[z], gas: b.gas[z], pred: 0, imit: null, t0: this.t, kind: 'trazada', delta: 0 };
-    const wl = 0.5, wb = 0.1 + 0.2 * D.agg, wc = 0.2, wg = 0.05 + 0.14 * D.cons;
+    // (muro: en qué le han pedido fijarse; sin encargo, los pesos de siempre)
+    const F = car.mgr?.focus, k4 = (k) => (F === k ? 5 : 1);
+    const wl = 0.5 * k4('trazada'), wb = (0.1 + 0.2 * D.agg) * k4('frenada'), wc = 0.2 * k4('paso'), wg = (0.05 + 0.14 * D.cons) * k4('gas');
     let x0 = this.rng() * (wl + wb + wc + wg);
     // lo que acaba de salir bien en esta curva, otra vez y un poco más
     const again = b.last?.[z];
