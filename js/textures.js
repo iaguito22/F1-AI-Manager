@@ -399,12 +399,16 @@ export function livery(team, num) {
     g.fillRect(0, 0, W * 0.14, H);
     g.fillRect(W * 0.86, 0, W * 0.14, H);
 
-    // Patrón sutil de carbono en los bajos
-    g.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let y = 0; y < H; y += 8) {
-      for (let x = 0; x < W * 0.14; x += 8) { if (((x + y) / 8) % 2 === 0) g.fillRect(x, y, 4, 4); }
-      for (let x = W * 0.86; x < W; x += 8) { if (((x + y) / 8) % 2 === 0) g.fillRect(x, y, 4, 4); }
+    // Patrón sutil de carbono en los bajos (patrón 16×16 en vez de 4,600 fillRect por coche)
+    if (!livery._carbPat) {
+      const pc = canvas(16, 16), pg = pc.getContext('2d');
+      pg.fillStyle = 'rgba(255,255,255,0.03)';
+      pg.fillRect(0, 0, 4, 4); pg.fillRect(8, 8, 4, 4);
+      livery._carbPat = pc;
     }
+    g.fillStyle = g.createPattern(livery._carbPat, 'repeat');
+    g.fillRect(0, 0, W * 0.14, H);
+    g.fillRect(W * 0.86, 0, W * 0.14, H);
 
     // Líneas de corte inferior en color terciario c3
     g.fillStyle = team.c3;

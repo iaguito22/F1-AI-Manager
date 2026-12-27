@@ -13,8 +13,8 @@ Base post-merge (`a14d929`) → Bloque 2 (`CarPool` GPU instanciado + vallas fus
 
 | Escenario | Cámara | Carga (base v2 → perf) | FPS (base v2 → perf) | p95 ms (base v2 → perf) | Calls (base v2 → perf) | Geo (base v2 → perf) |
 |---|---|---:|---:|---:|---:|---:|
-| `gp` dry `q=high` (salida 22 coches) | chase | 6.3 s → **4.8 s** (**−1.5 s**) | 138.5 → **164.7** (**+19 %**) | 9.5 → **8.0** | 716 → **505** (**−29 %**) | 657 → **457** |
-| `gp` dry `q=high` (salida 22 coches) | heli | 6.3 s → **4.8 s** (**−1.5 s**) | 122.9 → **176.4** (**+44 %**) | 12.9 → **8.5** | 1,192 → **354** (**3.4× menos**) | 657 → **457** |
+| `gp` dry `q=high` (salida 22 coches) | chase | 6.3 s → **4.8–5.7 s** | 138.5 → **190.6** (**+38 %**) | 9.5 → **8.2** | 716 → **520** (**−27 %**) | 657 → **457** |
+| `gp` dry `q=high` (salida 22 coches) | heli | 6.3 s → **4.8–5.7 s** | 122.9 → **176.4** (**+44 %**) | 12.9 → **8.5** | 1,192 → **354–451** (**2.6–3.4× menos**) | 657 → **457** |
 | `mount` wet `q=high` (salida 22 coches) | chase | 6.7 s → **6.2 s** (**−0.5 s**) | 146.0 → **176.0** (**+21 %**) | 8.8 → **8.3** | 758 → **554** (**−27 %**) | 618 → **429** |
 | `mount` wet `q=high` (salida 22 coches) | heli | 6.7 s → **6.2 s** (**−0.5 s**) | 142.7 → **169.3** (**+19 %**) | 9.8 → 10.3 | 799 → **496** (**−38 %**) | 618 → **429** |
 
@@ -22,9 +22,9 @@ En `tools/render/prof.mjs` (`gp` `heli`): las draw calls exclusivas de los **22 
 
 ### Simulación 4 ruedas y determinismo (Node headless)
 
-| Prueba | Base `v2-fisica` | Después (`driving.js`) | Estado |
+| Prueba | Base `v2-fisica` | Después (Bloque 3) | Estado |
 |---|---:|---:|---|
-| `node tools/mpsync.mjs 12345 gp` (`n=144580`) | 15.2 s | **13.7 s** (**−10 %**) | **100 % determinista bit a bit** (`FP 3959ac51`, `FP2 c840d07c`, `Q1 11c37b4b`, `grid 53903f0d`, `RACE 69e9fc63`) |
+| `node tools/mpsync.mjs 12345 gp` (`n=144580`) | 15.2 s | **13.5 s** (**−11 %**) | **100 % determinista bit a bit** (`FP 3959ac51`, `FP2 c840d07c`, `Q1 11c37b4b`, `grid 53903f0d`, `RACE 69e9fc63`) |
 | `node tools/weekend.mjs track=gp laps=10 only=RACE` | 6.7 s | **6.3 s** | **Clasificación y tiempos 100 % idénticos** (`simT=982s`, 22 coches) |
 
 ---

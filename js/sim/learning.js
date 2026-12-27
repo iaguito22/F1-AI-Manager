@@ -42,45 +42,58 @@ export class Learning {
     this.mVEnd = car.vprof[(w0 + wl) % N];
     this.mVStart = car.vprof[w0];
     this.mw.w0 = w0; this.mw.wl = wl;
+    // precalcular VBase (límite de curva) para toda la ventana; modelNode solo recalcula el tramo sucio
+    if (!this.mVBase) this.mVBase = new Float64Array(N);
+    const K = this.mK, VB = this.mVBase, crest = this.mRoad.crest, bank = T.bank, inDRS = T.inDRS;
+    const aero = this.mAero, aeroDrs = aero * 0.8;
+    i = w0;
+    for (let q = 0; q < wl; q++) {
+      const mu = MUA[i], k = K[i], den = (k < 0 ? -k : k) - mu * ((inDRS[i] ? aeroDrs : aero) + crest[i]);
+      if (den <= 1e-6) VB[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; VB[i] = u > 12100 ? 110 : Math.sqrt(u); }
+      if (++i === N) i = 0;
+    }
   }
   // recalcula el tramo que mueve el nodo j; con save guarda antes lo que había para poder deshacerlo con modelUndo
   modelNode(nodes, j, save) {
     const T = this.T, N = T.N, [a, cnt] = nodeSpan(T, nodes.length, j, j);
     if (save) {
-      const B = this.mBak || (this.mBak = { L: new Float64Array(600), K: new Float64Array(600), E: new Float64Array(600) });
-      const mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
+      const B = this.mBak || (this.mBak = { L: new Float64Array(600), K: new Float64Array(600), E: new Float64Array(600), V: new Float64Array(600) });
+      const mL = this.mL, mK = this.mK, mLen = this.mLen, mVB = this.mVBase, BL = B.L, BK = B.K, BE = B.E, BV = B.V;
       let i = a - 10; if (i < 0) i += N;
       const tot = cnt + 20;
-      for (let q = 0; q < tot; q++) { BL[q] = mL[i]; BK[q] = mK[i]; BE[q] = mLen[i]; if (++i === N) i = 0; }
+      for (let q = 0; q < tot; q++) { BL[q] = mL[i]; BK[q] = mK[i]; BE[q] = mLen[i]; BV[q] = mVB[i]; if (++i === N) i = 0; }
       B.a = a; B.cnt = cnt;
     }
     buildLine(T, { nodes }, this.mL, a, cnt); lineGeometry(T, this.mL, this.mK, this.mLen, a, cnt);
-  }
-  modelUndo() {
-    const N = this.T.N, B = this.mBak, mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
-    let i = B.a - 10; if (i < 0) i += N;
-    const tot = B.cnt + 20;
-    for (let q = 0; q < tot; q++) { mL[i] = BL[q]; mK[i] = BK[q]; mLen[i] = BE[q]; if (++i === N) i = 0; }
-  }
-  modelRun(car, nodes, z) {
-    const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, MUA = this.mMu;
-    const w0 = this.mw.w0, wl = this.mw.wl, crest = this.mRoad.crest, bank = T.bank, inDRS = T.inDRS;
-    const aero = this.mAero, aeroDrs = aero * 0.8, drag = this.mDrag, pw = this.mPw, roll = this.mRoll, brk = this.mBrk, gas = this.mGas;
-    // velocidad límite por curva
-    let i = w0;
-    for (let q = 0; q < wl; q++) {
+    // actualizar solo VBase en el tramo modificado [a, a+cnt) en vez de toda la ventana en modelRun
+    const K = this.mK, VB = this.mVBase, MUA = this.mMu, crest = this.mRoad.crest, bank = T.bank, inDRS = T.inDRS;
+    const aero = this.mAero, aeroDrs = aero * 0.8;
+    let i = a;
+    for (let q = 0; q < cnt; q++) {
       const mu = MUA[i], k = K[i], den = (k < 0 ? -k : k) - mu * ((inDRS[i] ? aeroDrs : aero) + crest[i]);
-      if (den <= 1e-6) V[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; V[i] = u > 12100 ? 110 : Math.sqrt(u); }
+      if (den <= 1e-6) VB[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; VB[i] = u > 12100 ? 110 : Math.sqrt(u); }
       if (++i === N) i = 0;
     }
-    // frenada hacia atrás desde la salida de la ventana (con la elipse de agarre)
+  }
+  modelUndo() {
+    const N = this.T.N, B = this.mBak, mL = this.mL, mK = this.mK, mLen = this.mLen, mVB = this.mVBase, BL = B.L, BK = B.K, BE = B.E, BV = B.V;
+    let i = B.a - 10; if (i < 0) i += N;
+    const tot = B.cnt + 20;
+    for (let q = 0; q < tot; q++) { mL[i] = BL[q]; mK[i] = BK[q]; mLen[i] = BE[q]; mVB[i] = BV[q]; if (++i === N) i = 0; }
+  }
+  modelRun(car, nodes, z) {
+    const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, VB = this.mVBase, MUA = this.mMu;
+    const w0 = this.mw.w0, wl = this.mw.wl;
+    const aero = this.mAero, drag = this.mDrag, pw = this.mPw, roll = this.mRoll, brk = this.mBrk, gas = this.mGas;
+    // frenada hacia atrás desde la salida de la ventana (parte de VB precalculado)
     let vn = this.mVEnd;
-    i = w0 + wl - 1; if (i >= N) i -= N;
+    let i = w0 + wl - 1; if (i >= N) i -= N;
     for (let q = wl - 1; q >= 0; q--) {
       const v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const lim = Math.sqrt(v2 + 2 * (brk * cap * el + drag * v2) * LENS[i]);
-      if (lim < V[i]) V[i] = lim; vn = V[i];
+      const vb = VB[i];
+      vn = V[i] = lim < vb ? lim : vb;
       if (--i < 0) i = N - 1;
     }
     // aceleración hacia delante

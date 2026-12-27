@@ -132,65 +132,86 @@ export class Tactics {
     const zc = T.zoneOf[i] >= 0 ? T.corners[T.zoneOf[i]] : null;
     const fastC = race && !car.alt && zc && car.vprof[T.idx(zc.apex)] > 45;
     const startK = race && this.raceStart != null && car.gridD != null ? Math.max(0, 1 - (this.t - this.raceStart) / 4.5) : 0;
+    // precalcular propiedades invariantes en dc para cada vecino (evita repetirlo ~32 veces)
+    const nNear = near.length;
+    const nKind = this._nKind || (this._nKind = new Int8Array(32));
+    const nDj = this._nDj || (this._nDj = new Float64Array(32));
+    const nOd = this._nOd || (this._nOd = new Float64Array(32));
+    const nRad = this._nRad || (this._nRad = new Float64Array(32));
+    const nPen = this._nPen || (this._nPen = new Float64Array(32));
+    const nPull = this._nPull || (this._nPull = new Int8Array(32));
+    let atkCoef = 0;
+    if (car.mode === 'attack' && car.target && !car.alt) {
+      const k = (1 + car.drv.craft) / hwC;
+      const tgtSide = Math.sign(car.target.d - car.d) || 1;
+      if ((plan === 'inside' || !plan) && toCorner < 320 && toCorner > 0) atkCoef = -0.35 * inside * k;
+      else if (plan === 'outside' && (toCorner < 320 || car.atkPhase !== 'setup')) atkCoef = 0.35 * inside * k;
+      else if (plan === 'cutback') {
+        if (car.atkPhase === 'exit') atkCoef = 0.45 * tgtSide * k;
+        else if (toCorner < 320) atkCoef = 0.2 * inside * k;
+      }
+    }
+    const defOk = car.mode === 'defend' && !car.defMoved && toCorner < 380 && toCorner > brakeDist;
+    const defPen = 1.4 * car.drv.craft, defX = inside * 3.5;
+    const yieldMove = car.mode === 'yield' && yMove;
+    const carD = car.d, edgeLim = hwC - 1.6;
+    for (let q = 0; q < nNear; q++) {
+      const e = near[q], o = e.o, rel = e.rel;
+      nDj[q] = 0.5 * o.d + 0.5 * o.targetAbs;
+      nOd[q] = o.d;
+      nPull[q] = 0;
+      if (Math.abs(rel) < LEN + 1.2) {
+        nKind[q] = 1;
+      } else if (rel > 0) {
+        nKind[q] = 2;
+        const isTgt = car.mode === 'attack' && car.target === o;
+        const clearAdv = isTgt && car.gripAdv > 1.06;
+        const closing = car.v - o.v;
+        const wide = isTgt && onStraight && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
+        nRad[q] = SEP + (wide ? 1.3 : clearAdv && !onStraight ? 1.4 : 0.4);
+        if (fastC && !clearAdv) nPen[q] = 0.25 * (1 - Math.min(rel, 110) / 130);
+        else if (isTgt) {
+          const pullOut = onStraight && toCorner > brakeDist * 0.6 && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
+          if (pullOut) { nPull[q] = 1; nPen[q] = 9 * (1 - Math.min(rel, 110) / 130); }
+          else if (onStraight && toCorner > brakeDist + (clearAdv ? 260 : 110) && rel < 60) nPen[q] = -(clearAdv ? 0.3 : 1.2);
+          else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) nPen[q] = 0.3;
+          else nPen[q] = 7 * (1 - Math.min(rel, 110) / 130);
+        } else {
+          const need = closing > 0 ? closing * closing / (2 * Math.max(0.5, rel - LEN - 1)) : 0;
+          nPen[q] = (!race ? (closing > 1.5 ? 4 : 0.4) : need > 16 ? 4 : need > 9 ? 1.2 : 0.12) * (1 - Math.min(rel, 130) / 140);
+        }
+      } else if (rel < 0 && rel > -45) {
+        nKind[q] = (defOk && o === car.attacker ? 4 : 0) | (car.mode === 'yield' && o === yieldTo ? 8 : 0);
+      } else {
+        nKind[q] = 0;
+      }
+    }
     for (let dc = -lim; dc <= lim + 1e-6; dc += 0.5) {
-      let c = wlx * (dc - lineP) * (dc - lineP) + 0.03 * (dc - curAbs) * (dc - curAbs);
-      if (Math.abs(dc) > hwC - 1.6) c += 1.2 * (Math.abs(dc) - (hwC - 1.6));
-      if (car.mode === 'attack' && car.target && !car.alt) {
-        const k = (1 + car.drv.craft) / hwC;
-        const tgtSide = Math.sign(car.target.d - car.d) || 1;
-        if ((plan === 'inside' || !plan) && toCorner < 320 && toCorner > 0) c -= 0.35 * inside * dc * k;
-        else if (plan === 'outside' && (toCorner < 320 || car.atkPhase !== 'setup')) c += 0.35 * inside * dc * k;
-        else if (plan === 'cutback') {
-          if (car.atkPhase === 'exit') c -= 0.45 * -tgtSide * dc * k;            // cruzar por el lado contrario al rival
-          else if (toCorner < 320) c += 0.2 * inside * dc * k;                   // entrar abierto, sin tirarse
+      const dlp = dc - lineP, dca = dc - curAbs;
+      let c = wlx * dlp * dlp + 0.03 * dca * dca;
+      const adc = Math.abs(dc);
+      if (adc > edgeLim) c += 1.2 * (adc - edgeLim);
+      if (atkCoef !== 0) c += atkCoef * dc;
+      if (yieldMove) { const yd = ySide * dlp; if (yd > 0) c -= 0.35 * yd; }
+      if (startK > 0) { const dg = dc - car.gridD; c += 0.6 * startK * dg * dg; }
+      for (let q = 0; q < nNear; q++) {
+        const kd = nKind[q];
+        if (kd === 2) {
+          if (Math.abs(dc - nDj[q]) < nRad[q]) {
+            if (nPull[q]) car.passOutNext = near[q].o;
+            c += nPen[q];
+          }
+        } else if (kd === 1) {
+          const od = nOd[q];
+          if (Math.abs(dc - od) < SEP + 0.25) c += 400;
+          const d0 = od - carD;
+          if (d0 * (od - dc) < 0 && Math.abs(d0) > 0.3) c += 400;
+        } else if (kd > 0) {
+          if ((kd & 4) && Math.abs(dc - defX) < 1.2 && dc * inside > 0) c -= defPen;
+          if ((kd & 8) && Math.abs(dc - nDj[q]) < 3) c += 3;
         }
       }
-      // ceder: apartarse de la trazada por el lado en el que ya va (no cruzar la pista entera delante del que llega)
-      // (en la curva no: ahí sigue su trazada levantando el pie; apartarse al límite en plena curva lo sacaba de la pista)
-      if (car.mode === 'yield' && yMove) c -= 0.35 * Math.max(0, ySide * (dc - lineP));
-      // arrancada: cada uno sigue por su fila los primeros segundos y luego se va juntando
-      if (startK > 0) c += 0.6 * startK * (dc - car.gridD) * (dc - car.gridD);
-      for (const { o, rel } of near) {
-        const dj = 0.5 * o.d + 0.5 * o.targetAbs;
-        const g = Math.abs(dc - dj);
-        if (Math.abs(rel) < LEN + 1.2) {
-          if (Math.abs(dc - o.d) < SEP + 0.25) c += 400;
-          if ((o.d - car.d) * (o.d - dc) < 0 && Math.abs(o.d - car.d) > 0.3) c += 400;
-        } else if (rel > 0) {
-          // con mucha más goma que él (intermedios contra lisos en mojado) no espera detrás: se pone al lado en la curva,
-          // en un carril limpio (con solo SEP + 0,4 se quedaba medio solapado y el tope de seguir le frenaba igual)
-          const clearAdv = car.mode === 'attack' && car.target === o && car.gripAdv > 1.06;
-          // (pasando en recta: con un carril bien separado; medio solapado le seguía frenando el «no comérselo»)
-          const wide = car.mode === 'attack' && car.target === o && onStraight && (car.passOut === o || rel < 12 + Math.max(0, car.v - o.v) * 3);
-          if (g < SEP + (wide ? 1.3 : clearAdv && !onStraight ? 1.4 : 0.4)) {
-            const closing = car.v - o.v;
-            // en curva rápida, detrás y por su trazada (fuera de ella tenía que levantar: frenaba mucho siguiendo a otro)
-            if (fastC && !clearAdv) c += 0.25 * (1 - Math.min(rel, 110) / 130);
-            else if (car.mode === 'attack' && car.target === o) {
-              // (con ventaja clara no se esconde al rebufo: en mojado no hay DRS y en recta los lisos corren igual; se abre antes)
-              // en recta: al rebufo mientras está lejos; cuando ya se le echa encima (tendría que levantar), sale a pasarle en la
-              // misma recta (antes se quedaba detrás hasta la frenada y lo intentaba todo con un «dive bomb» en la curva)
-              // (una vez fuera, sigue fuera hasta la frenada: si no, al perder el rebufo volvía detrás y repetía toda la recta)
-              const pullOut = onStraight && toCorner > brakeDist * 0.6 && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
-              if (pullOut) { car.passOutNext = o; c += 9 * (1 - Math.min(rel, 110) / 130); }
-              else if (onStraight && toCorner > brakeDist + (clearAdv ? 260 : 110) && rel < 60) c -= clearAdv ? 0.3 : 1.2;
-              else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) c += 0.3; // paciencia: detrás hasta la salida
-              else c += 7 * (1 - Math.min(rel, 110) / 130);
-            } else {
-              // (se queda en la fila y frena; solo se echa a un lado si ya no le da para frenar detrás)
-              const need = closing > 0 ? closing * closing / (2 * Math.max(0.5, rel - LEN - 1)) : 0;
-              c += (!race ? (closing > 1.5 ? 4 : 0.4) : need > 16 ? 4 : need > 9 ? 1.2 : 0.12) * (1 - Math.min(rel, 130) / 140);
-            }
-          }
-        } else if (rel < 0 && rel > -45) {
-          if (car.mode === 'defend' && o === car.attacker && !car.defMoved && toCorner < 380 && toCorner > brakeDist) {
-            // un solo movimiento: tapar el interior antes de la frenada
-            if (Math.abs(dc - inside * 3.5) < 1.2 && dc * inside > 0) c -= 1.4 * car.drv.craft;
-          }
-          if (car.mode === 'yield' && o === yieldTo && g < 3) c += 3;
-        }
-      }
-      if (rejoin) c += 0.4 * Math.abs(dc - car.d);
+      if (rejoin) c += 0.4 * Math.abs(dc - carD);
       LC[nK] = c;
       if (c < bestC) { bestC = c; best = dc; bestK = nK; }
       nK++;
