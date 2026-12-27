@@ -7,11 +7,12 @@ const ramp = (x, a, b) => clamp((x - a) / (b - a));
 const set = (p, value, t, tau = .035) => p.setTargetAtTime(value, t, tau);
 const live = c => c && !c.retired && !c.out && c.state !== 'garage';
 const params = new URLSearchParams(globalThis.location?.search);
-const variant = params.get('motor') || 'grave';
-const grave = variant === 'grave';
+const variant = params.get('motor') || '2012';
+const classic = variant === '2012';
+const grave = classic || variant === 'grave';
 const v8 = variant === 'v8';
 const racing = v8 || variant === 'v6';
-const options = grave ? { org: 1, low: 1, grave } : racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
+const options = grave ? { org: 1, low: 1, grave, v8: classic, classic } : racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
 
 function gain(ctx, bus, value = 0) {
   const g = ctx.createGain();
@@ -212,7 +213,8 @@ export class EngineAudio {
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
     this.ignition = gain(ctx, this.air, 1);
-    this.motor = gain(ctx, grave ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition, 1);
+    this.exhaustBus = grave ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition;
+    this.motor = gain(ctx, this.exhaustBus, 1);
     this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), grave ? .78 : .55);
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
@@ -410,8 +412,8 @@ export class EngineAudio {
     this.prevGas = throttle;
     this.prevGear = gear;
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
-    const gas = Math.max(throttle, .49 * blip);
-    const rpm = Math.min(15000, revs(c, lights, t, launch) + 780 * blip);
+    const gas = Math.max(throttle, classic ? .34 * blip * blip : .49 * blip);
+    const rpm = Math.min(15000, revs(c, lights, t, launch) + (classic ? 520 : 780) * blip);
     // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
     const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
@@ -426,12 +428,13 @@ export class EngineAudio {
         if (cut) set(gate, 0, this.cut, .004);
       }
     } else if (this.v6) Object.assign(this.v6, { rpm: pitch, load: gas, cut: +cut });
+    if (classic) set(this.exhaustBus.frequency, (onboard ? 1450 : 2400) + gas * 1150, t);
     set(this.motor.gain, .85 + .15 * gas, t, .015);
     const mid = ramp(rpm, 5100, 8600), high = ramp(rpm, 8200, 12400);
     const layer = (name, base, level) => {
       const l = this.layers[name];
       if (!l) return;
-      const ratio = grave ? (base >= 8000 ? .5 : 1) : v8 ? (base >= 8000 ? .9 : 1.35) : 1;
+      const ratio = classic ? (base >= 8000 ? .9 : 1.35) : grave ? (base >= 8000 ? .5 : 1) : v8 ? (base >= 8000 ? .9 : 1.35) : 1;
       set(l.rate, clamp(pitch / base * ratio, .25, 2.8), t, .013);
       set(l.level, grave && base >= 8000 ? level * .48 : level, t, .024);
     };

@@ -34,7 +34,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
   let combLp = 0;
   // Presi?n desigual en el colector y vibraci?n transmitida al chasis.
   // El ciclo completo sigue dos vueltas del cig?e?al, incluso durante reducciones.
-  let pressure = 1, body = 0, rasp = 0;
+  let firing = 1, pressure = 1, body = 0, rasp = 0;
   const bodyRate = 1 - Math.exp(-2 * Math.PI * 330 / sr);
   let phase = 0, env = 0, nEnv = 0, lp = 0, last = 0, dc = 0, next = 0;
   return function process(out, n, rpm, load, cut) {
@@ -69,6 +69,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       const k = Math.floor(phase * cyl.length);
       if (k !== next) {
         next = k;
+        if (opt.classic) firing = .65 + .7 * rnd();
         if (opt.grave && k === 0) pressure = .4 + 1.2 * rnd();
         // explosión: fuerza según gas; en corte de encendido no hay
         const onLoad = 0.28 + 0.72 * load;
@@ -115,6 +116,16 @@ export function makeV6(sr, seed = 1, opt = {}) {
         const push = (pulse - 1.42 / 7) * pressure + 1.65 * rasp;
         body += bodyRate * (push - body);
         last = .30 * s + .55 * Math.tanh((body + .19 * rasp) * (1.35 + 2.4 * load) * (1 - cut));
+        if (opt.classic) {
+          // Colectores del V8. Cuatro pulsos por bancada y ciclo, con
+          // el segundo escape desfasado medio encendido. Conservar el grano al soltar gas.
+          const bankPhase = 4 * phase - Math.floor(4 * phase);
+          const u = 1 - bankPhase, v = bankPhase < .5 ? .5 - bankPhase : 1.5 - bankPhase;
+          const pipes = u ** 4 + .29 * v ** 4 - .258;
+          const bark = pipes * (firing + .45 * (pressure - 1) + .62 * rasp);
+          const exhaust = Math.tanh((bark + .16 * noise) * (2 + 1.8 * load));
+          last = .77 * last + (.16 + .14 * load) * exhaust * (1 - cut);
+        }
       } else last = s * .80;
       out[i] = last;
     }
