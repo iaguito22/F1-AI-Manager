@@ -98,7 +98,9 @@ const POOL = {
 };
 export function goalsFor(S) {
   const r = rngFor(S, 31), pool = POOL[TEAM_TIER[S.team]], pick = (a) => a[Math.floor(r() * a.length)];
-  const board = pick(pool.board); let sponsor = pick(pool.sponsor); if (sponsor === board) sponsor = pool.sponsor[(pool.sponsor.indexOf(sponsor) + 1) % pool.sponsor.length];
+  // el patrocinador pide algo de otra clase: dos encargos casi iguales no dan nada que decidir
+  const family = (g) => (g.startsWith('gain') ? 'gain' : g.startsWith('both') ? 'both' : 'place');
+  const board = pick(pool.board), sponsor = pick(pool.sponsor.filter((g) => family(g) !== family(board)));
   const reward = { win: 9, podium: 6, both10: 5, top8: 5, points: 4, top13: 3, both: 2.5, gain3: 3, gain5: 5, fast: 2.5 };
   return { board: { id: board, reward: reward[board] * 0.6 }, sponsor: { id: sponsor, reward: reward[sponsor] } };
 }
