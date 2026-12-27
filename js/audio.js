@@ -7,8 +7,10 @@ const ramp = (x, a, b) => clamp((x - a) / (b - a));
 const set = (p, value, t, tau = .035) => p.setTargetAtTime(value, t, tau);
 const live = c => c && !c.retired && !c.out && c.state !== 'garage';
 const params = new URLSearchParams(globalThis.location?.search);
-const variant = params.get('motor') || 'd';
-const options = { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
+const variant = params.get('motor') || 'v8';
+const v8 = variant === 'v8';
+const racing = v8 || variant === 'v6';
+const options = racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
 
 function gain(ctx, bus, value = 0) {
   const g = ctx.createGain();
@@ -428,17 +430,19 @@ export class EngineAudio {
     const layer = (name, base, level) => {
       const l = this.layers[name];
       if (!l) return;
-      set(l.rate, clamp(pitch / base, .38, 2.8), t, .013);
+      set(l.rate, clamp(pitch / base * (v8 ? (base >= 8000 ? .9 : 1.35) : 1), .38, 2.8), t, .013);
       set(l.level, level, t, .024);
     };
-    // 67 y 85 Hz siguen al cigüeñal. A 400, 500 y 560 Hz seguimos las tres explosiones por vuelta.
+    // Afinar el escape a una bancada (1,35 ? 4 / 3 / 2) deja el registro alto al DSP.
+    // V8: el cig?e?al gira 1,35 veces m?s r?pido y hay cuatro encendidos por vuelta.
+    // V6: 67 y 85 Hz siguen al cigüeñal. A 400, 500 y 560 Hz seguimos las tres explosiones por vuelta.
     layer('bloque', 4020, (.52 - .27 * gas) * (1 - mid));
     layer('admision', 5100, (.16 + .14 * (1 - gas)) * (1 - .86 * high) * (onboard ? 1 : .65));
     layer('gas', 8000, (.25 + .50 * gas) * Math.sqrt(1 - high) * (.24 + .76 * mid));
     layer('escape', 10000, Math.sqrt(mid) * (.19 + .27 * gas) * (1 - .78 * high));
     layer('recta', 11200, Math.sqrt(high) * (.16 + .42 * gas) * (onboard ? .85 : 1.1));
     set(this.turbo.freq, (2350 + rpm * .21) * doppler, t, .12);
-    set(this.turbo.level, .085 * gas, t);
+    set(this.turbo.level, v8 ? 0 : .085 * gas, t);
     const assist = c.ersMode === 'boost' && (c.ers ?? 1) > 0;
     const charge = c.ersMode === 'charge' && (c.ers ?? 0) < 1;
     const recovery = Math.max(brake, charge ? .52 * (1 - .5 * gas) : 0);

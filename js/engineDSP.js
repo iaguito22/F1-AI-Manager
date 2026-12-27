@@ -1,5 +1,5 @@
-// Motor V6 por explosiones: en vez de osciladores (sonaba a sintetizador), un tren de pulsos de presión —uno por
-// cilindro, 3 por vuelta del cigüeñal— con pequeñas diferencias entre cilindros y de un ciclo a otro, que pasa por
+// Motor V6/V8 por explosiones: en vez de osciladores (sonaba a sintetizador), un tren de pulsos de presión —uno por
+// cilindro, 3 o 4 por vuelta del cigüeñal— con pequeñas diferencias entre cilindros y de un ciclo a otro, que pasa por
 // el escape (resonancias + tubo). Con gas los pulsos son densos, graves y con cuerpo; sin gas, suaves.
 // Es una función pura para poder usarla dentro de un AudioWorklet y también en node (tools/engineWav.mjs).
 // opt (variantes a probar; sin opt, el sonido de siempre): org = irregularidad orgánica (explosiones menos iguales,
@@ -9,7 +9,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
   let wob = 0, wobV = 0, whoosh = 0, wl = 0, wb = 0;
   let rs = seed >>> 0 || 1;
   const rnd = () => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return (rs >>> 0) / 4294967296; };
-  const cyl = [1.02, 0.88, 1.08, 0.92, 1.05, 0.85];      // balance y asimetría de flujo entre cilindros / bancadas
+  const cyl = opt.v8 ? [1.04, .97, .94, 1.02, .98, 1.06, 1.03, .96] : [1.02, 0.88, 1.08, 0.92, 1.05, 0.85];      // balance y asimetría de flujo entre cilindros / bancadas
   // resonador de 2 polos (paso banda) con frecuencia y Q
   const res = (f, q) => ({ f, q, y1: 0, y2: 0 });
   const fs = 1 - 0.15 * low;
@@ -22,6 +22,11 @@ export function makeV6(sr, seed = 1, opt = {}) {
     r.a2 = pole * pole;
     r.b = (1 - pole) * (48000 / sr);
   }
+  if (opt.racing) {
+    // Resonancias de los colectores y de la caja de admisi?n.
+    R[1].f = opt.v8 ? 1120 : 710;
+    R[2].f = opt.v8 ? 2350 : 1540;
+  }
   R.forEach(tune);
   // medio orden (media frecuencia de encendido): el «bramido» grave del escape de un V6, que sigue a las vueltas
   const half = res(200, 2.2);
@@ -29,17 +34,23 @@ export function makeV6(sr, seed = 1, opt = {}) {
   let combLp = 0;
   let phase = 0, env = 0, nEnv = 0, lp = 0, last = 0, dc = 0, next = 0;
   return function process(out, n, rpm, load, cut) {
-    const cycleHz = rpm / 120;                          // ciclo de 4 tiempos = 2 vueltas
-    const fire = cycleHz * 6;
+    const cycleHz = rpm * (opt.v8 ? 1.35 : 1) / 120;                          // ciclo de 4 tiempos = 2 vueltas
+    const fire = cycleHz * cyl.length;
     const tau = Math.max(0.0006, (0.35 + 0.22 * load) / fire); // pulso con mayor masa acústica bajo carga
     const dEnv = Math.exp(-1 / (sr * tau)), dNoise = Math.exp(-1 / (sr * 0.0013));
-    const bright = 0.18 + 0.15 * load;                  // brillo controlado con gas para evitar silbido de sintetizador
+    const bright = opt.racing ? .28 + .28 * load : 0.18 + 0.15 * load;                  // brillo controlado con gas para evitar silbido de sintetizador
     // Ganancias de formantes: con gas dominan los subgraves y cuerpo (80 y 150 Hz)
     RG[0] = 0.80 - 0.10 * load;
     RG[1] = 0.45 - 0.25 * load;
     RG[2] = (0.22 - 0.12 * load) * (1 - 0.4 * low);
     RG[3] = 0.60 + 0.45 * load;
     RG[4] = 0.90 + 0.55 * load;
+    if (opt.racing) {
+      RG[1] = .65 + .57 * load;
+      RG[2] = .72 + 1.6 * load;
+      RG[3] *= .44;
+      RG[4] *= .20;
+    }
     half.f = Math.min(900, fire * 0.5);
     tune(half);
     // Al acercarse en TV el Doppler puede llevar el tono por encima de 20.000 rpm.
@@ -51,7 +62,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       if (org) { wobV += (rnd() * 2 - 1) * 0.0000014 * org - wob * 0.00001 - wobV * 0.002; wob += wobV; }
       phase += (cycleHz * (1 + jitter + wob)) / sr;
       if (phase >= 1) phase -= 1;
-      const k = Math.floor(phase * 6);
+      const k = Math.floor(phase * cyl.length);
       if (k !== next) {
         next = k;
         // explosión: fuerza según gas; en corte de encendido no hay
@@ -66,7 +77,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       }
       // Textura mecánica / raspado de combustión
       const noise = (rnd() * 2 - 1) * nEnv;
-      const x = env + noise * (0.50 + 0.18 * load);
+      const x = env + noise * (opt.racing ? .21 : 0.50 + 0.18 * load);
       env *= dEnv; nEnv *= dNoise;
       lp += bright * (x - lp);
       let y = lp * (0.32 + 0.06 * (1 - load));
@@ -76,7 +87,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       }
       { const v = half.b * lp - half.a1 * half.y1 - half.a2 * half.y2; half.y2 = half.y1; half.y1 = v; y += v * (1.0 + 0.35 * low) * load; }
       // (org) soplido de admisión y turbo: ruido en banda media-alta que sube con el gas y las vueltas
-      if (org) { const nz = rnd() * 2 - 1; wl += 0.18 * (nz - wl); wb += 0.02 * (wl - wb); whoosh += 0.0005 * ((0.15 + 0.85 * load) * Math.min(1, rpm / 12000) - whoosh); y += (wl - wb) * whoosh * 0.9 * org; }   // (sin gas, nada: la retención gustaba como estaba)
+      if (org) { const nz = rnd() * 2 - 1; wl += 0.18 * (nz - wl); wb += 0.02 * (wl - wb); whoosh += 0.0005 * ((0.15 + 0.85 * load) * Math.min(1, rpm * (opt.v8 ? 1.35 : 1) / 12000) - whoosh); y += (wl - wb) * whoosh * 0.9 * org; }   // (sin gas, nada: la retención gustaba como estaba)
       // Tubo de escape con amortiguación de agudos en la realimentación
       const rp = cw - dly, i0 = Math.floor(rp), fr = rp - i0, L = comb.length;
       const del = comb[(i0 + L) % L] * (1 - fr) + comb[(i0 + 1 + L) % L] * fr;
