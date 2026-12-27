@@ -14,8 +14,8 @@ try {
       const s = __sim, d = __dir, post = __render.post, soft = post.soft; __app.replay.auto = false; __app.setSpeed(1);
       while (s.t < s.raceStart + t || !s.raceStart) __app.stepOnce();
       d.setAuto(false); d.setFocus(s.raceOrder[pos]); d.setType(cam);
-      const frames = async (ms) => { const t0 = performance.now(); let l = t0; while (l - t0 < ms) l = await new Promise(requestAnimationFrame); };
-      const list = async (n) => { const o = []; let l = await new Promise(requestAnimationFrame); while (o.length < n) { const x = await new Promise(requestAnimationFrame); o.push(x - l); l = x; } return o; };
+      const frames = async (ms) => { const t0 = performance.now(); let l = t0; while (l - t0 < ms) l = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); };
+      const list = async (n) => { const o = []; let l = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); while (o.length < n) { const x = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); o.push(x - l); l = x; } return o; };
       const med = (o) => +o.sort((x, y) => x - y)[o.length >> 1].toFixed(2);
       await frames(2500); __app.setSpeed(0); await frames(300);
       // por turnos cortos, para que la carga ajena de la máquina caiga igual en todos

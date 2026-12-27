@@ -32,7 +32,7 @@ try {
   const files = [];
   for (const V of list) {
     await p.evaluate((x) => { window.__view = x; }, V); await p.waitForTimeout(+(a.ms || 350)); const f = path.join(out, V[0] + '.jpg');
-    const st = await p.evaluate(async () => { const n = 8; let l = performance.now(); const t = l; for (let i = 0; i < n; i++) l = await new Promise(requestAnimationFrame); const r = __renderer.info.render; return [Math.round(n * 1000 / (l - t)), r.calls, +(r.triangles / 1e6).toFixed(2)]; });
+    const st = await p.evaluate(async () => { const n = 8; let l = performance.now(); const t = l; for (let i = 0; i < n; i++) l = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); const r = __renderer.info.render; return [Math.round(n * 1000 / (l - t)), r.calls, +(r.triangles / 1e6).toFixed(2)]; });
     if (a.evalv) console.log('  ', JSON.stringify(await p.evaluate(a.evalv))); await p.screenshot({ path: f, type: 'jpeg', quality: 90 }); files.push(f); console.log(V[0], V[1].map((x) => +x.toFixed(1)).join(','), 'fps', st[0], 'draws', st[1], 'Mtris', st[2]);
   }
   if (a.sheet !== '0' && files.length > 1) { const c = +(a.sheet || 3), w = Math.round(1950 / c); const r = spawnSync('python', ['-c', `import sys\nfrom PIL import Image\nc=${c};w=${w};h=int(w*${H}/${W});F=sys.argv[2:]\nfor q in range(0,len(F),c*4):\n  f=F[q:q+c*4];S=Image.new('RGB',(w*c,h*((len(f)+c-1)//c)))\n  for i,x in enumerate(f): S.paste(Image.open(x).resize((w,h),Image.LANCZOS),((i%c)*w,(i//c)*h))\n  n=sys.argv[1]+'/hoja%d.jpg'%(q//(c*4));S.save(n,quality=88);print(n)`, out, ...files], { encoding: 'utf8' }); console.log(r.stdout, r.stderr); }

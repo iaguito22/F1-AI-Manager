@@ -32,7 +32,7 @@ for (const track of (a.track || 'gp').split(',')) {
         __dir.type = 'track'; __dir.update = function () { const m = this.cam; m.position.set(...c); m.fov = fov; m.updateProjectionMatrix(); m.lookAt(...l); };
       }, { v, num, fixed, opt });
       await p.waitForTimeout(perf ? 1500 : 900);
-      const st = await p.evaluate(async (ms) => { const ts = []; let t0 = performance.now(), l = t0; while (l - t0 < ms) { const n = await new Promise(requestAnimationFrame); ts.push(n - l); l = n; } ts.sort((x, y) => x - y); const i = __renderer.info; return `${(1000 * ts.length / (l - t0)).toFixed(0)} fps · p95 ${ts[Math.floor(ts.length * 0.95)].toFixed(1)} ms · ${i.render.calls} llamadas · ${(i.render.triangles / 1e6).toFixed(2)} Mtri · ${i.memory.textures} tex`; }, perf ? 3500 : 400);
+      const st = await p.evaluate(async (ms) => { const ts = []; let t0 = performance.now(), l = t0; while (l - t0 < ms) { const n = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); ts.push(n - l); l = n; } ts.sort((x, y) => x - y); const i = __renderer.info; return `${(1000 * ts.length / (l - t0)).toFixed(0)} fps · p95 ${ts[Math.floor(ts.length * 0.95)].toFixed(1)} ms · ${i.render.calls} llamadas · ${(i.render.triangles / 1e6).toFixed(2)} Mtri · ${i.memory.textures} tex`; }, perf ? 3500 : 400);
       const f = path.join(out, `${track}-${++n}-${fixed ? 'fija' : v}.png`); await p.screenshot({ path: f }); console.log(f, '·', st);
     }
     console.log(`${track}: carga ${load} s`);

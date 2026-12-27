@@ -81,7 +81,7 @@ try {
         const ts = [], modes = {}, costs = [];
         const t0 = performance.now(); let last = t0;
         while (last - t0 < ms) {
-          const t = await new Promise(requestAnimationFrame);
+          const t = await new Promise((ok) => { const f0 = __render.frames, t0 = performance.now(), w = (t) => (__render.frames === f0 && t - t0 < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); });
           if (t > last) ts.push(t - last); last = t;
           modes[__dir.type] = (modes[__dir.type] || 0) + 1;
           const i = __renderer.info; costs.push([i.render.calls, i.render.triangles]);
@@ -95,7 +95,7 @@ try {
       await p.screenshot({ path: stem + '-perf.png' });
     } else {
       await p.evaluate(cfg => {
-        if (!window.renderFrame) throw Error('Bucle principal no capturado');
+        if (!window.renderFrame) throw Error('Bucle principal no capturado'); __render.cola = Infinity;   // (a mano: ningún fotograma se salta)
         const s = __sim, d = __dir, v = __vis, a = __app, V = __THREE.Vector3;
         const { cols, rows, tw, every, count, hz, race } = cfg;
         const th = Math.round(tw / d.cam.aspect), sheet = document.createElement('canvas'), screen = document.getElementById('view');
