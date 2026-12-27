@@ -300,7 +300,7 @@ async function main(choice) {
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt, alpha));
     safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
-    photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
+    photo.frame(dt, visuals); title.update(); ghost.update(dt);
     // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
     if (camera.userData.cut !== lastCut) { lastCut = camera.userData.cut; for (const car of sim.cars) dress(car, visuals[car.i], 0, car.state === 'garage' || car.out ? 0 : visuals[car.i].visSteer || 0); }
     carPool.update();
@@ -370,7 +370,7 @@ async function main(choice) {
   if (!params.get('autostart')) startSession(choice.start || 'FP');
   if (params.get('autostart')) { ui.closeModal(); startSession(params.get('autostart')); }
   requestAnimationFrame(loop);
-  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx;
+  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__ghost = ghost; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx;
 }
 
 startScreen(params).then(main).catch((e) => { console.error(e); const el = document.getElementById('loadMsg'); if (el) el.textContent = 'Error: ' + e.message; });
