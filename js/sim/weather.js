@@ -2,6 +2,10 @@
 import { COMPOUNDS } from '../teams.js';
 import { gauss, ensureWet } from '../brain.js';
 import { DT, SESSIONS, wetGrip } from './const.js';
+import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
+
+// aire y asfalto (°C) de cada circuito a su hora
+const CLIMA = { gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47] };
 
 export class Weather {
   // ---------------------------------------------------------------- tiempo: lluvia y agua en pista
@@ -22,30 +26,47 @@ export class Weather {
       ev.push({ t: 0, rain: 0 }, { t: a, rain: 0.3 + r() * 0.65 }, { t: a + dur * (0.18 + r() * 0.3), rain: r() < 0.6 ? 0 : 0.12 });
     } else ev.push({ t: 0, rain: 0 });
     const w0 = kind === 'wet' ? Math.min(1, ev[0].rain * 1.1) : 0;
-    this.wx = { kind, ev, next: 1, rain: ev[0].rain, target: ev[0].rain, wet: w0, line: w0, noDRS: w0 > 0.3 };
+    // temperatura del aire y del asfalto: la del sitio y la hora, algo distinta cada sesión; al llover baja
+    const base = CLIMA[this.T.meta?.id] || [24, 36], dT = (r() - 0.5) * 8;
+    this.wx = { kind, ev, next: 1, rain: ev[0].rain, target: ev[0].rain, wet: w0, line: w0, noDRS: w0 > 0.3,
+      air: base[0] + dT * 0.5 - 5 * w0, road: base[1] + dT * 1.3 - 14 * w0, air0: base[0] + dT * 0.5, road0: base[1] + dT * 1.3 };
+    this.pudSess = null;
+    const g = this.track ||= newTrackState(this.T);
+    if (w0 > 0.05) for (let k = 0; k < g.rub.length; k++) { g.rub[k] *= 0.55; g.marb[k] = 0; }
+    for (let k = 0; k < g.marb.length; k++) g.marb[k] *= 0.25;      // barren la pista entre sesiones
+    for (let c = 0; c < g.n; c++) { const s = (c + 0.5) * g.step, w = Math.min(1, w0 * this.puddle(s) * this.rainCell(s)); for (let l = 0; l < LANES; l++) g.wat[c * LANES + l] = w; g.lineWat[c] = w; }
+    summarize(g); this.wx.wet = g.meanOff; this.wx.line = g.meanLine; this.watN = 0;
   }
 
   updateWeather() {
-    const W = this.wx;
+    const W = this.wx, g = this.track;
     while (W.next < W.ev.length && this.t >= W.ev[W.next].t) {
       const prev = W.target; W.target = W.ev[W.next++].rain;
       this.emit({ type: 'weather', what: W.target > prev + 0.05 ? (prev < 0.05 ? 'rainStart' : 'rainMore') : W.target < 0.05 ? 'rainStop' : 'rainLess' });
     }
     W.rain += (W.target - W.rain) * DT / 45;
-    // agua: la lluvia moja rápido; seca despacio, y la trazada antes (los coches la barren)
-    const eq = Math.min(1, W.rain * 1.12);
-    const traffic = this.session.id === 'RACE' ? 1.6 : 1;
-    W.wet += (eq - W.wet) * DT / (eq > W.wet ? 70 : 440);
-    W.line += (eq - W.line) * DT / (eq > W.line ? 70 : 330 / traffic);
-    if (W.line > W.wet) W.line = W.wet;
+    const cloud = Math.min(1, W.rain * 2 + W.wet);
+    W.road += (W.road0 - 14 * cloud - W.road) * DT / 260; W.air += (W.air0 - 5 * cloud - W.air) * DT / 500;
+    // agua: llueve por tramos; se seca despacio y donde pisan los coches antes (la barren al pasar: ver tyreEnv)
+    if (W.rain > 0.004 || g.meanOff > 0) weatherSlice(this.T, g, DT, 5, W.rain, 1 / 420, (s) => this.rainCell(s), (s) => this.puddle(s));
+    else if ((g.cur = (g.cur + 1) % g.n) === 0) summarize(g);
+    W.wet = g.meanOff; W.line = g.meanLine;
     const nd = W.line > 0.3 || (W.noDRS && W.line > 0.2);
     if (nd !== W.noDRS) { W.noDRS = nd; this.emit({ type: 'weather', what: nd ? 'drsOff' : 'drsOn' }); }
   }
-  // agua donde pisa el coche: por la trazada seca antes; fuera de ella, más charcos
-  wetAt(car) {
-    const W = this.wx; if (!W || W.wet < 1e-3) return 0;
-    const off = Math.min(1, Math.max(0, (Math.abs(car.dev || 0) - 1.8) / 3));
-    return Math.min(1, (W.line + (W.wet - W.line) * off) * this.puddle(car.s) * this.rainCell(car.s));
+  // agua donde pisa el coche
+  wetAt(car) { return this.wx && this.wx.wet > 1e-3 ? waterAt(this.T, this.track, car.s, car.d) : 0; }
+  // por tramos, lo que agarra la trazada respecto a la media que calcula: ve los charcos y las zonas secas, no del todo.
+  // Se rehace cada pocos segundos; la comparten su plan de velocidad y lo que pide en cada curva
+  waterPlan(car) {
+    const g = this.track;
+    if (!car.watK || car.watK.length !== g.n) { car.watK = new Float32Array(g.n); car.watT = -9; }
+    if (this.t - car.watT > 3 || this.t < car.watT || car.watC !== car.tyre.c) {
+      car.watT = this.t; car.watC = car.tyre.c;
+      const est = car.wetEst || 0, see = 0.55 + 0.35 * car.drv.craft, g0 = wetGrip(car.tyre.c, est);
+      for (let c = 0; c < g.n; c++) car.watK[c] = wetGrip(car.tyre.c, Math.max(0, est + (g.lineWat[c] - est) * see)) / g0;
+    }
+    return car.watK;
   }
   // cuánta agua hay en s respecto a la media de la vuelta (1 en todos los circuitos menos el bosque): entre 0,5 y 1,8,
   // con media ~1, así que el piloto (que estima por la media) llega al núcleo del chubasco con más agarre del que hay
@@ -69,7 +90,7 @@ export class Weather {
   // lo que el piloto cree que hay de agua (le llega con retraso; los agresivos la subestiman) y si cambia de gomas
   senseWet(car) {
     if (car.inPit) return;                                      // en el pit lane no se ve cómo está la pista
-    // lo que hay en la trazada (fuera de ella lo ve: ver offWet)
+    // lo que hay en la trazada (fuera de ella lo ve: ver offLineK)
     const real = this.wx.line;
     // (con lisos sobre agua lo nota enseguida: la goma no agarra)
     const lag = (4 + 14 * (1 - car.drv.cons)) * (!COMPOUNDS[car.tyre.c].wet && real > 0.2 ? 0.5 : 1);
@@ -84,13 +105,6 @@ export class Weather {
     car.kb = wet ? car.brain : ensureWet(car.brain, car.drv, this.rng);
     this.rebuildLine(car);
     return true;
-  }
-  // agarre que espera fuera de la trazada respecto a sobre ella (ve que hay más agua; se queda algo corto)
-  offWet(car, dev) {
-    const W = this.wx; if (W.wet - W.line < 0.02) return 1;
-    const off = Math.min(1, Math.max(0, (Math.abs(dev) - 1.8) / 3)); if (off <= 0) return 1;
-    const est = car.wetEst || 0;
-    return wetGrip(car.tyre.c, est + (W.wet - W.line) * off * 0.95) / wetGrip(car.tyre.c, est);
   }
   // la otra memoria (para lo poco que pasa de una a otra)
   otherKB(car) { return car.kb === car.brain ? car.brain.wet : car.brain; }

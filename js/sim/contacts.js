@@ -106,7 +106,7 @@ export class Contacts {
     const r = this.rng();
     this.emit({ type: 'contact', car: back, other: front, sev });
     if (sev > 3) { this.damage(back, 'fw', sev > 7 ? 0.5 + sev * 0.02 : sev * 0.04); this.damage(front, 'rw', sev > 9 ? sev * 0.03 : 0); }
-    if (sev > 11 && r < 0.3) { front.beta = (this.rng() < 0.5 ? 1 : -1) * 0.5; this.startSpin(front, 0, 2.5); }
+    if (sev > 11 && r < 0.3) { front.beta = (this.rng() < 0.5 ? 1 : -1) * 0.5; this.startSpin(front, 2.5 * Math.sign(front.beta)); }
     if (sev > 16 && r < 0.25) this.retire(back, 'daños');
     if (back.dmg > 0.3 && this.session.id === 'RACE') back.pitReq = true;
   }

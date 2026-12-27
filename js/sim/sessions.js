@@ -1,7 +1,8 @@
 // Sesiones: libres, clasificación, parrilla y control de carrera.
 import { TEAMS, DRIVERS, COMPOUNDS } from '../teams.js';
 import { gauss } from '../brain.js';
-import { readWheels } from '../physics/wheels.js';
+import { resetChassis } from '../physics/wheels.js';
+import { mountTyre, BLANKET } from '../physics/tyres.js';
 import { MASS, SESSIONS, isFP, idealTyre } from './const.js';
 
 export class Sessions {
@@ -30,7 +31,7 @@ export class Sessions {
         car.state = 'garage'; car.inPit = true; car.pitPhase = 'box';
         const box = T.pit.boxes[TEAMS.indexOf(car.team)];
         car.s = box.s + (car.drv === DRIVERS.find((d) => d.team === car.team.id) ? 5 : -5); car.d = T.pit.d - 9; car.lap = 0;
-        car.tyre = { c: 'M', wear: 0, temp: 0.4, age: 0, used: new Set() };
+        car.tyre = null; mountTyre(car, 'M', 0, 40);
         car.fuel = 30;
         car.plan = car.mgr ? null : this.makePlan(car, id);
         if (car.mgr) { car.mgr.go = null; car.mgr.boxReq = false; }
@@ -40,7 +41,7 @@ export class Sessions {
     if (isRace) this.setupGrid();
     for (const car of this.cars) {
       car.a = car.alat = car.brake = car.throttle = car.lock = 0;
-      readWheels(T, car, MASS + car.fuel, 0, 0);
+      resetChassis(car, MASS + car.fuel);
     }
     this.emit({ type: 'session', id });
   }
@@ -99,7 +100,7 @@ export class Sessions {
       if (wc) car.strategy.stints = [{ c: wc, from: 0, to: this.raceLaps }];
       const dr = car.mgr?.draft;
       if (dr && dr.length && dr[dr.length - 1].to === this.raceLaps) car.strategy.stints = dr.map((x) => ({ ...x }));
-      car.tyre = { c: car.strategy.stints[0].c, wear: wc ? 0 : car.qualiWear ?? 0.05, temp: 0.75, age: wc ? 0 : 1, used: new Set([car.strategy.stints[0].c]) };
+      car.tyre = null; mountTyre(car, car.strategy.stints[0].c, wc ? 0 : 0.03, BLANKET[car.strategy.stints[0].c]);
       car.stint = 0; car.lapW0 = car.tyre.wear;
       if (car.mgr) { car.mgr.stopNow = false; car.mgr.stopsLog = []; car.mgr.plan0 = car.strategy.stints.map((x) => ({ ...x })); }
       car.lapStart = 0; car.sector = 0; car.sectorStart = 0;
@@ -152,11 +153,12 @@ export class Sessions {
     const wc = idealTyre(car.wetEst = this.wx.wet);
     if (this.mgrHand(car)) { /* goma que elige el mánager */ } else if (wc) run = { ...run, c: wc }; else if (COMPOUNDS[run.c].wet) run = { ...run, c: 'S' };
     const fresh = this.mgrHand(car) ? run.fresh || car.tyre.c !== run.c : run.kind === 'quali' || car.tyre.c !== run.c || car.tyre.wear > 0.5;
-    if (fresh) car.tyre = { c: run.c, wear: 0, temp: 0.55, age: 0, used: car.tyre.used };
+    if (fresh) mountTyre(car, run.c); else for (const w of car.w) { w.core = Math.max(w.core, 60); w.temp = Math.max(w.temp, 60); }
     car.tyre.used.add(run.c);
     car.fuel = run.fuel; car.run = run; car.runLaps = 0; car.runGood = false;
     car.state = 'track'; car.inPit = true; car.pitPhase = 'out'; car.d = T.pit.d - 3.5; car.v = 0; car.psi = 0; car.beta = 0;
     const box = T.pit.boxes[TEAMS.indexOf(car.team)]; car.s = box.s;
+    resetChassis(car, MASS + car.fuel);
     car.lapKind = 'out'; car.lapClean = false; car.pitReq = false; car.lapW0 = car.tyre.wear; car.pushN = 0; car.testRun = !!(this.mgrHand(car) && run.test);
     this.rebuildProfile(car);
     this.emit({ type: 'leave', car });

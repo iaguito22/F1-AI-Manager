@@ -2,6 +2,7 @@
 import { between } from '../track.js';
 import { TEAMS, COMPOUNDS } from '../teams.js';
 import { gauss } from '../brain.js';
+import { mountTyre } from '../physics/tyres.js';
 import { DT, live, isFP, idealTyre } from './const.js';
 
 export class Pit {
@@ -112,7 +113,7 @@ export class Pit {
         }
         M.stopNow = false;
         M.stopsLog.push({ lap: L, from: car.tyre.c, c, wear: car.tyre.wear, time: car.stopTime, pos: car.pos });
-        car.tyre = { c, wear: 0, temp: 0.6, age: 0, used: car.tyre.used };
+        mountTyre(car, c);
         car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.pitReq = false;
         car.pitPhase = 'out'; car.lapKind = 'race';
         this.rebuildProfile(car);
@@ -135,7 +136,7 @@ export class Pit {
       // (salían con duros a pista empapada y trompeaban vuelta tras vuelta)
       const wc = idealTyre(Math.max(car.wetEst || 0, this.wx.line));
       if (wc && !COMPOUNDS[c].wet) { c = wc; car.strategy.stints = car.strategy.stints.slice(0, car.stint).concat([{ c, from: car.lap, to: this.raceLaps }]); }
-      car.tyre = { c, wear: 0, temp: 0.6, age: 0, used: car.tyre.used };
+      mountTyre(car, c);
       car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.pitReq = false;
       car.pitPhase = 'out'; car.lapKind = 'race';
       this.rebuildProfile(car);

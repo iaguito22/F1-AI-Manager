@@ -75,7 +75,6 @@ export class Timing {
     const valid = (wasKind === 'push' || wasKind === 'race') && car.sector === 2 && !car.inPit;
     car.lapBad = wasKind === 'push' ? 'error' : null;   // (lo afina abajo si la vuelta es válida)
     car.lap++;
-    this.evo += 1 / 20;
     car.tyre.age++;
     if (race) car.dist = car.lap * T.L + car.s;
     if (valid) {

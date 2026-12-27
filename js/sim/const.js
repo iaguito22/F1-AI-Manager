@@ -2,8 +2,10 @@
 import { HALF_W, CAR_HALF } from '../track.js';
 
 // (24/09: algo menos de agarre y bastante menos carga aerodinámica: en las curvas rápidas iban a 6,5-7 g; ahora ~6)
-export const G = 9.81, MU = 1.53, AERO = 0.0038, MASS = 798, CD = 0.96, ROLL = 160, POWER = 0.96;
-export const BRK = 0.67;           // fracción del agarre usable frenando
+export const G = 9.81, MU = 1.78, AERO = 0.0038, MASS = 798, CD = 0.96, ROLL = 160, POWER = 0.96;
+// carga aerodinámica con la que cuenta el piloto: algo menos que la real, porque a alta velocidad la goma cargada rinde
+// menos y las traseras gastan parte del agarre en empujar contra el aire
+export const AEROP = AERO * 0.89;
 // aceleración en 5ª, 6ª y 7ª (≈200-305 km/h): un 8 % menos de empuje (transiciones suaves)
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // (desde 3.ª, a partir de ~130 km/h, un 7 % menos: empujaba demasiado en las marchas largas)
@@ -11,7 +13,6 @@ const gearPowerX = (v) => (1 - 0.08 * sstep(52, 57, v) * (1 - sstep(82, 87, v)))
 // (atajos para los tramos planos: mismos números exactos, sin las tres sstep en cada muestra del modelo del piloto)
 const GP_HI = gearPowerX(45), GP_MID = gearPowerX(70);
 export const gearPower = (v) => (v <= 34 ? 1 : v >= 38 && v <= 52 ? GP_HI : v >= 57 && v <= 82 ? GP_MID : v >= 87 ? GP_HI : gearPowerX(v));
-export const TRAC = 0.58;          // fracción del agarre usable acelerando
 export const LIMN = HALF_W - CAR_HALF - 0.25; // límite lateral de los nodos de trazada (donde la pista es estrecha, menos: clampN)
 export const CP_STEP = 50;         // checkpoints de cronometraje
 export const LEN = 5.6;            // largo del coche

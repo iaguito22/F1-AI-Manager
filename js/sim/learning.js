@@ -2,7 +2,11 @@
 import { CAR_HALF } from '../track.js';
 import { COMPOUNDS } from '../teams.js';
 import { buildLine, lineGeometry, nodeSpan, gauss } from '../brain.js';
-import { G, MU, AERO, MASS, CD, ROLL, POWER, BRK, TRAC, LIMN, EXEC_SD, MGR, isFP, vCorner, gearPower } from './const.js';
+import { G, MU, AEROP, MASS, CD, ROLL, POWER, LIMN, EXEC_SD, MGR, isFP, gearPower } from './const.js';
+import { roadData } from '../physics/wheels.js';
+
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const LIM_BRK = [0.45, 0.93], LIM_GAS = [0.34, 0.6];   // límites de los pedales aprendidos (el físico está por medio)
 
 export class Learning {
   // nodo j de n de una trazada, dentro de la pista (su anchura en ese punto)
@@ -34,34 +38,35 @@ export class Learning {
     for (let q = -10; q < cnt + 10; q++) { const i = ((a + q) % N + N) % N; this.mL[i] = B.L[q + 10]; this.mK[i] = B.K[q + 10]; this.mLen[i] = B.E[q + 10]; }
   }
   modelRun(car, nodes, z) {
-    const T = this.T, N = T.N, K = this.mK, LEN = this.mLen, V = this.mV, { w0, wl } = this.mw;
-    const aero = AERO * this.aeroK(car), mass = MASS + car.fuel, drag = CD * this.dragK(car) / mass, inDRS = T.inDRS, zoneOf = T.zoneOf;
+    const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, { w0, wl } = this.mw, R = roadData(T), crest = R.crest, bank = T.bank;
+    const aero = AEROP * this.aeroK(car), mass = MASS + car.fuel, drag = CD * this.dragK(car) / mass, inDRS = T.inDRS, zoneOf = T.zoneOf;
     // agarre que cree tener en cada muestra de la ventana
     const MUA = this.mMu || (this.mMu = new Float64Array(N));
-    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit;
+    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit, brk = this.brkAt(car, z), gas = this.gasAt(car, z);
     // (y sabe que en las rectas de DRS irá con el alerón abierto: menos carga)
     for (let q = 0; q < wl; q++) {
-      const i = (w0 + q) % N, zz = zoneOf[i], mu = MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
-      V[i] = vCorner(K[i], mu, inDRS[i] ? aero * 0.8 : aero);
+      const i = w0 + q < N ? w0 + q : w0 + q - N, zz = zoneOf[i], mu = MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
+      const k = K[i], den = (k < 0 ? -k : k) - mu * ((inDRS[i] ? aero * 0.8 : aero) + crest[i]);
+      if (den <= 1e-6) V[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; V[i] = u > 12100 ? 110 : Math.sqrt(u); }
     }
     // frenada hacia atrás desde la salida de la ventana (con la elipse de agarre)
     let vn = car.vprof[(w0 + wl) % N];
     for (let q = wl - 1; q >= 0; q--) {
-      const i = (w0 + q) % N, v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
+      const i = w0 + q < N ? w0 + q : w0 + q - N, v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
-      const lim = Math.sqrt(v2 + 2 * (BRK * cap * el + drag * v2) * LEN[i]);
+      const lim = Math.sqrt(v2 + 2 * (brk * cap * el + drag * v2) * LENS[i]);
       if (lim < V[i]) V[i] = lim; vn = V[i];
     }
     // aceleración hacia delante
     let v = Math.min(V[w0], car.vprof[w0]), t = 0;
     const pw = car.team.power * 1000 * POWER / mass, roll = ROLL / mass;
     for (let q = 0; q < wl; q++) {
-      const i = (w0 + q) % N, v2 = v * v, cap = MUA[i] * (G + aero * v2);
+      const i = w0 + q < N ? w0 + q : w0 + q - N, v2 = v * v, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
-      const a = Math.min(TRAC * cap * el, pw * gearPower(v) / (v > 8 ? v : 8)) - drag * v2 - roll;
-      const vf = Math.sqrt(Math.max(1, v2 + 2 * (a > 0 ? a : 0) * LEN[i]));
+      const a = Math.min(gas * cap * el, pw * gearPower(v) / (v > 8 ? v : 8)) - drag * v2 - roll;
+      const vf = Math.sqrt(Math.max(1, v2 + 2 * (a > 0 ? a : 0) * LENS[i]));
       const vi = V[i] < vf ? V[i] : vf;
-      t += LEN[i] / Math.max(1, (v + vi) / 2); v = vi;
+      t += LENS[i] / Math.max(1, (v + vi) / 2); v = vi;
     }
     // trazada suave: los zigzags cuestan goma y estabilidad (penaliza la segunda diferencia de los nodos)
     const [lo, hi] = this.zRange[z], n = nodes.length;
@@ -130,9 +135,31 @@ export class Learning {
     const zone = T.zones[z], [lo, hi] = this.zRange[z], n = car.work.length;
     const exp = b.zoneN[z];
     const scale = phase === 'FP' ? 1 : phase === 'Q' ? 0.45 : 0.3;
-    // compromiso (cuánto agarre usa): sesgo hacia arriba para buscar el límite
-    const sc = (0.016 * Math.exp(-exp / 40) + 0.005) * scale * (1.2 - 0.4 * car.drv.learn);
-    const cand = { z, lo, hi, vals: null, commit: b.commit[z] + gauss(this.rng) * sc + sc * 0.45, pred: 0, imit: null, t0: this.t };
+    // qué prueba: una sola cosa cada vez, para saber a qué se debe lo que gane o pierda. Los que frenan tarde insisten en
+    // la frenada; los finos, en la trazada y el gas
+    const D = car.drv, sc = (0.02 * Math.exp(-exp / 28) + 0.0055) * scale * (0.7 + 0.45 * D.learn);
+    const cand = { z, lo, hi, vals: null, commit: b.commit[z], brk: b.brk[z], gas: b.gas[z], pred: 0, imit: null, t0: this.t, kind: 'trazada', delta: 0 };
+    const wl = 0.5, wb = 0.1 + 0.2 * D.agg, wc = 0.2, wg = 0.05 + 0.14 * D.cons;
+    let x0 = this.rng() * (wl + wb + wc + wg);
+    // lo que acaba de salir bien en esta curva, otra vez y un poco más
+    const again = b.last?.[z];
+    if (again && this.rng() < 0.55) {
+      x0 = again === 'frenada' ? 0 : again === 'paso' ? wb : again === 'gas' ? wb + wc : wb + wc + wg;
+      cand.again = true;
+    }
+    const up = (sd, bias) => gauss(this.rng) * sd + sd * bias;    // con sesgo hacia arriba: buscan el límite
+    if ((x0 -= wb) < 0) { cand.kind = 'frenada'; cand.brk = clamp(cand.brk + up(sc * 2.8, again ? 1 : 0.6), ...LIM_BRK); cand.delta = cand.brk - b.brk[z]; }
+    else if ((x0 -= wc) < 0) { cand.kind = 'paso'; cand.commit = Math.min(1.12, cand.commit + clamp(up(sc * 1.1, again ? 1 : 0.6), -0.03, 0.035)); cand.delta = cand.commit - b.commit[z]; }
+    else if ((x0 -= wg) < 0) { cand.kind = 'gas'; cand.gas = clamp(cand.gas + up(sc * 1.6, again ? 1 : 0.6), ...LIM_GAS); cand.delta = cand.gas - b.gas[z]; }
+    if (cand.kind !== 'trazada') {
+      // también puede fijarse en cómo lo hace el más rápido ahí
+      const zb = this.zBest(car)?.[z];
+      if (zb && zb.code !== car.code && b.zoneBase[z] > 0 && zb.t < b.zoneBase[z] - 0.015 && this.rng() < 0.3) {
+        const k = cand.kind === 'frenada' ? 'brk' : cand.kind === 'gas' ? 'gas' : 'commit';
+        if (Math.abs(zb[k] - b[k][z]) > 0.004) { cand[k] = b[k][z] + clamp((zb[k] - b[k][z]) * (0.4 + 0.4 * this.rng()), -0.03, k === 'brk' ? 0.05 : 0.025); cand.delta = cand[k] - b[k][z]; cand.imit = zb.code; }
+      }
+      return this.tryIt(car, cand, zone);
+    }
     // trazada: parte de la suya, mira la del más rápido en esa curva y la pule con su modelo interno
     const x = Float64Array.from(b.nodes);
     const base = this.modelTime(car, x, z);
@@ -166,14 +193,28 @@ export class Learning {
     if (bestX && base - bestT > 0.002) {
       cand.vals = []; for (let j = lo; j <= hi; j++) cand.vals.push(bestX[j % n]);
       cand.pred = base - bestT;
-    } else cand.imit = null;
+      cand.delta = Math.max(...cand.vals.map((q, j) => Math.abs(q - b.nodes[(lo + j) % n])));
+    } else return;
+    this.tryIt(car, cand, zone);
+  }
+
+  // pone en marcha la prueba y la publica: car.trial = { kind, corner, delta, pred, imit, state } (ver docs/v2/fisica.md)
+  tryIt(car, cand, zone) {
     car.candNext = cand;
-    if (cand.vals) this.writeNodes(car, lo, hi, cand.vals);
+    if (cand.vals) this.writeNodes(car, cand.lo, cand.hi, cand.vals);
     this.rebuildProfile(car, zone);
+    car.trial = { kind: cand.kind, z: cand.z, corner: this.T.corners[cand.z].name, delta: cand.delta, pred: cand.pred, imit: cand.imit, state: 'va', gain: 0, t: this.t };
+  }
+  endTrial(car, state, gain) {
+    const r = car.trial; if (!r || r.state !== 'va') return;
+    r.state = state; r.gain = gain; r.t1 = this.t;
+    const S = car.trials ||= { n: 0, ok: 0, mal: 0, por: {} }, P = S.por[r.kind] ||= { n: 0, ok: 0, mal: 0, gain: 0 };
+    S.n++; P.n++; if (state === 'mejor') { S.ok++; P.ok++; P.gain += gain; } else if (state === 'error') { S.mal++; P.mal++; }
+    this.emit({ type: 'trial', car, trial: r });
   }
 
   zoneEnter(car, z) {
-    car.zoneIn = z; car.zoneT0 = this.t; car.zoneClean = !car.inPit && car.mistake == null; car.zoneMist = false; car.zoneSlide = 0; car.zoneWide = false;
+    car.zoneIn = z; car.zoneT0 = this.t; car.zoneClean = !car.inPit && car.mistake == null; car.zoneMist = false; car.zoneSlide = 0; car.zoneWide = false; car.zoneLock = false;
     // cuánto aprieta en esta entrada: nunca igual (los constantes varían menos); bajo presión, algo más
     const ss = this.session, press = ss.id === 'RACE' ? (car.mode === 'attack' || car.mode === 'defend' ? 0.006 : 0) : car.lapKind === 'push' && !isFP(ss.id) ? 0.003 : 0;
     // en libres busca el límite (más variación), en una vuelta de clasificación arriesga, y con agua le cuesta más medir
@@ -181,16 +222,16 @@ export class Learning {
     const wetSd = 1 + (COMPOUNDS[car.tyre.c].wet ? 0.9 : 0.4) * Math.min(1, this.wetAt(car) * 2);
     // (modo prueba del mánager: conduce de forma repetible, casi igual en cada curva)
     const sdM = (car.mgr ? MGR.pace[car.mgr.pace].sd : 1) * (car.testRun ? 0.35 : 1);
-    car.exec = 1 + gauss(this.rng) * EXEC_SD * (1.3 - car.drv.cons) * Math.min(2.1, explore * wetSd) * sdM + press * (1.2 - car.drv.cons);
+    const sd = (1.3 - car.drv.cons) * Math.min(2.1, explore * wetSd) * sdM, hot = press * (1.2 - car.drv.cons) * (car.nerve ?? 1);
+    car.exec = 1 + gauss(this.rng) * EXEC_SD * 0.8 * sd + hot;
+    car.brkLate = clamp(gauss(this.rng) * 4.2 * sd + hot * 260, -9, 11);           // metros que se pasa (o se queda corto) al frenar
+    car.gasExec = 1 + gauss(this.rng) * 0.075 * sd + hot;                             // lo brusco que abre gas esta vez
     car.zoneV0 = car.v;
-    // a veces, al abrir gas a la salida, se le va la trasera (y la caza): más los agresivos y con agua
-    const wet = COMPOUNDS[car.tyre.c].wet ? Math.min(1, this.wetAt(car) * 3) : 0;   // (con lisos en mojado ya tiene bastante)
-    car.kick = !car.inPit && this.rng() < (car.testRun ? 0.004 : 0.016) * (0.6 + car.drv.agg) * (1 + 1.5 * wet) * (ss.id === 'RACE' ? 1 : 1.3) ? 0.08 + this.rng() * (0.17 + 0.15 * wet) : 0;
     const c = car.candNext;
     if (c && c.z === z) {
       car.candNext = null;
       if (car.mode === 'free' && !car.inPit && this.flag === 'GREEN') { car.cand = c; car.cand.t0 = this.t; }
-      else this.revertCand(car, c);
+      else { this.revertCand(car, c); car.trial = null; }
     }
   }
 
@@ -227,35 +268,47 @@ export class Learning {
     const cand0 = car.cand; car.cand = null;
     if (!this.canLearn(car)) {
       if (cand0?.vals) this.writeNodes(car, cand0.lo, cand0.hi, null);
-      if (cand0) this.rebuildProfile(car, this.T.zones[z]);
+      if (cand0) { this.rebuildProfile(car, this.T.zones[z]); car.trial = null; }
       if (car.otTry && car.otTry.zone === z) { this.planResult(car, car.otTry, false); car.otTry = null; }
       car.zoneIn = -1; return;
     }
     const cand = cand0;
     const clean = car.zoneClean && !car.zoneMist;
+    // un bloqueo le dice que ha frenado más de lo que hay, aunque haya salvado la curva
+    if (car.zoneLock) { b.brk[z] = clamp(b.brk[z] - 0.012 * (0.5 + 0.7 * car.drv.learn), ...LIM_BRK); if (cand0) cand0.brk = Math.min(cand0.brk, b.brk[z]); }
     if (car.alt && car.alt.z === z) this.clearAlt(car);
     if (cand) {
       B.exp++; this.lstat(car).exp++;
+      const gain = b.zoneN[z] > 0 ? b.zoneBase[z] - norm : 0, rough = car.zoneSlide > 0.05 || car.zoneLock;
       let accept = false;
-      if (clean && b.zoneN[z] > 0 && norm < b.zoneBase[z] - 0.008) accept = true;
+      if (clean && b.zoneN[z] > 0 && gain > 0.008) accept = true;
       // trazada que su modelo da por mejor: basta con que la pista no la desmienta
-      if (cand.pred && clean && b.zoneN[z] > 0 && norm < b.zoneBase[z] + 0.015 && car.zoneSlide < 0.04) accept = true;
+      if (cand.pred && clean && b.zoneN[z] > 0 && gain > -0.015 && car.zoneSlide < 0.04) accept = true;
       if (clean && b.zoneN[z] === 0) accept = true;
-      if (car.zoneMist) { b.commit[z] = Math.min(b.commit[z], cand.commit) - 0.012 * (0.6 + car.drv.learn * 0.6); this.learnNote(car, 'prudente', z, 0); }
-      else if (car.zoneSlide > 0.04 && cand.commit > b.commit[z]) accept = false;
+      if (rough && !cand.vals && cand.delta > 0) accept = false;          // más rápido pero cruzado: no se fía
+      if (car.zoneMist || (rough && !accept && cand.delta > 0)) {
+        // se ha pasado: sabe por dónde está el límite y se queda algo por debajo
+        const k = (car.zoneMist ? 1 : 0.35) * (0.6 + car.drv.learn * 0.6);
+        if (cand.kind === 'frenada') b.brk[z] = clamp(Math.min(b.brk[z], cand.brk) - 0.016 * k, ...LIM_BRK);
+        else if (cand.kind === 'gas') b.gas[z] = clamp(Math.min(b.gas[z], cand.gas) - 0.01 * k, ...LIM_GAS);
+        else b.commit[z] = Math.min(b.commit[z], cand.commit) - 0.01 * k;
+        if (car.zoneMist) this.learnNote(car, 'prudente', z, 0);
+      }
       if (accept) {
         // un poco de lo aprendido vale también para la otra condición
         const o = this.otherKB(car), n = b.nodes.length;
-        o.commit[z] += (cand.commit - b.commit[z]) * 0.15;
+        for (const k of ['commit', 'brk', 'gas']) { o[k][z] += (cand[k] - b[k][z]) * 0.15; b[k][z] = cand[k]; }
         if (cand.vals) for (let j = cand.lo; j <= cand.hi; j++) o.nodes[j % n] += (cand.vals[j - cand.lo] - b.nodes[j % n]) * 0.12;
-        B.acc++; b.commit[z] = cand.commit; cand.accepted = true;
+        B.acc++; cand.accepted = true;
         const st = this.lstat(car); st.acc++; st.xfer++;
-        this.learnNote(car, cand.vals ? (cand.imit ? 'copia' : 'trazada') : 'limite', z, b.zoneN[z] > 0 ? Math.max(0, b.zoneBase[z] - norm) : 0);
+        this.learnNote(car, cand.imit ? 'copia' : cand.vals ? 'trazada' : cand.kind === 'paso' ? 'limite' : cand.kind, z, Math.max(0, gain));
         if (cand.vals) for (let j = cand.lo; j <= cand.hi; j++) b.nodes[j % n] = cand.vals[j - cand.lo];
         if (cand.imit) B.imit = (B.imit || 0) + 1;
         b.zoneBase[z] = b.zoneN[z] > 0 ? b.zoneBase[z] * 0.5 + norm * 0.5 : norm; b.zoneN[z]++;
       } else if (cand.vals) this.writeNodes(car, cand.lo, cand.hi, null);
       if (clean && !accept && b.zoneN[z] > 0) b.zoneBase[z] = b.zoneBase[z] * 0.9 + norm * 0.1;
+      (b.last ||= [])[z] = accept && cand.kind !== 'trazada' && gain > 0.004 ? cand.kind : null;
+      this.endTrial(car, car.zoneMist ? 'error' : accept ? 'mejor' : clean ? 'peor' : 'tráfico', gain);
       this.rebuildProfile(car, this.T.zones[z]);
     } else if (clean && (car.lapKind === 'push' || car.lapKind === 'race')) {
       if (b.zoneN[z] === 0) { b.zoneBase[z] = norm; b.zoneN[z] = 1; }
@@ -265,7 +318,7 @@ export class Learning {
     // mejor paso por curva visto en la sesión (lo que los demás pueden estudiar)
     if (clean && (!cand || cand.accepted || !cand.vals)) {
       const zbs = this.zBest(car, true), zb = zbs[z];
-      if (!zb || norm < zb.t) zbs[z] = { t: norm, code: car.code, nodes: b.nodes.slice(), commit: b.commit[z] };
+      if (!zb || norm < zb.t) zbs[z] = { t: norm, code: car.code, nodes: b.nodes.slice(), commit: b.commit[z], brk: b.brk[z], gas: b.gas[z] };
     }
     // ¿salió el adelantamiento?
     if (car.otTry && car.otTry.zone === z) {
