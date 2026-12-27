@@ -2,6 +2,7 @@
 // rompeolas y barcos, pueblo blanco en la colina con el túnel por debajo, faro en el cabo, pinos, olivos y cipreses,
 // villas con piscina, molinos, una playa con sombrillas y veleros. Todo instanciado o en geometrías juntas.
 import * as THREE from 'three';
+import { bakeTunnel } from './render/tunnel.js';
 import { between } from './track.js';
 import { inst, chunked, merged, tintMat, lin, flagAtlas } from './forest.js';
 
@@ -1014,7 +1015,7 @@ export function buildCoast(ctx) {
       niches.push({ x, y, z, yaw, sx: 0.12, sy: 2.4, sz: 1.6 }); const [sx2, sy2, sz2] = at(s, side * (B - 0.05)); signs.push({ x: sx2, y: sy2 + 2.9, z: sz2, yaw, sx: 0.1, sy: 0.35, sz: 1.0 });
     }
     const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
-    inst(scene, boxAt(0.5, 0.1, 2.8, 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0xfff7e8, emissive: 0xffe0a8, emissiveIntensity: 2.4 }), lights);
+    inst(scene, boxAt(0.5, 0.1, 2.8, 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0xfff7e8, emissive: 0xffefd8, emissiveIntensity: 8 }), lights);
     const fanG = merged([{ g: new THREE.CylinderGeometry(0.55, 0.55, 4, 12).rotateX(Math.PI / 2), c: lin(0x9ea4a8), tint: 0 }, { g: boxAt(0.15, 0.9, 0.15, 0, 0.9, -1.2), c: lin(0x5f6468), tint: 0 }, { g: boxAt(0.15, 0.9, 0.15, 0, 0.9, 1.2), c: lin(0x5f6468), tint: 0 }]);
     inst(scene, fanG, tintMat({ roughness: 0.4, metalness: 0.5 }), fans);
     inst(scene, box, new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.8 }), niches);
@@ -1057,7 +1058,7 @@ export function buildCoast(ctx) {
       if (ad < T.hw[nr.i] + 20.1) return h < BH + 0.3 || y < G(x, z);
       return y < G(x, z);
     };
-    world.tunnel = { t0, t1, RH };
+    world.tunnel = { t0, t1, RH }; bakeTunnel(T, { t0, t1, RH, row: 2.9, step: 4.5, lamp: [2.8, 0.5], phase: 3, half: world.barrier(T.wrap((t0 + t1) / 2), 1) });   // luz de dentro: js/render/tunnel.js
     // luz dentro: sin sol (lo tapa el techo), poca luz ambiente y el ojo que se adapta (la exposición sube despacio)
     tunnelUpd.update = (dt, camPos) => {
       if (!camPos) return;
@@ -1068,11 +1069,9 @@ export function buildCoast(ctx) {
         if (Math.abs(dd) < world.barrier(s, dd >= 0 ? 1 : -1) + 0.3 && camPos.y < T.y[qn.i] + RH + 0.5) inside = 1;
       }
       tunnelUpd.k += (inside - tunnelUpd.k) * Math.min(1, dt * 12);                     // luz: casi de golpe
-      const eT = 1 + 1.7 * inside;                                                       // ojo: se adapta en ~0,6 s al entrar
+      const eT = 1 + 0.5 * inside;                                                       // ojo: se adapta en ~0,6 s al entrar
       tunnelUpd.e += (eT - tunnelUpd.e) * Math.min(1, dt * (eT > tunnelUpd.e ? 1.6 : 1.1)); // (y algo más despacio al salir)
-      world.tunnelK = tunnelUpd.k; world.tunnelDim = 1 - 0.72 * tunnelUpd.k; world.exposureK = tunnelUpd.e;
-      // visto desde fuera, el túnel es una boca oscura (dentro no llega el sol); desde dentro, con el ojo hecho, se ve normal
-      const lit = 0.3 + 0.7 * tunnelUpd.k; tileM.color.setScalar(lit); ceilM.color.setHex(0x45474a).multiplyScalar(lit);
+      world.tunnelK = tunnelUpd.k; world.exposureK = tunnelUpd.e;
     };
     parts.push(tunnelUpd);
   }

@@ -43,6 +43,11 @@ vec3 sky( sampler2D t, vec4 P, vec3 d ) {
 void main() {
   vec3 d = normalize( vDir ), c = vec3( 0.0 ); float cs = dot( d, uAtm[2].xyz );
   if ( uCloud < 0.999 ) c = sky( uA, uPA, d );
+  if ( uNight > 0.5 && uEnv < 0.5 ) {   // noche: fuera el gris de la exposición larga; azul profundo arriba, estrellas y Vía Láctea limpias, y el resplandor de la ciudad
+    float y = max( d.y, 0.0 ), ci = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) );
+    c = max( vec3( 0.0 ), c - vec3( 0.0112, 0.0105, 0.0108 ) ) * vec3( 1.5, 1.6, 1.85 ) * smoothstep( 0.06, 0.4, y ) + mix( vec3( 0.0095, 0.0145, 0.028 ), vec3( 0.0022, 0.0038, 0.0095 ), sqrt( y ) )
+      + vec3( 0.052, 0.03, 0.015 ) * exp( - y * 7.0 ) * ( 0.25 + 0.75 * ci * ci );
+  }
   if ( uCloud < 0.999 && uEnv < 0.5 && uNight < 0.5 ) c += uSunC * smoothstep( 0.99994, 0.99998, cs ) * ( 1.0 - uCloud );
   if ( uCloud > 0.001 ) c = mix( c, sky( uB, uPB, d ) * uTB, smoothstep( 0.0, 1.0, uCloud ) );
   if ( uCloud > 0.05 && uEnv < 0.5 && d.y > -0.05 ) {   // nubes bajas que corren y chubascos descolgándose a lo lejos

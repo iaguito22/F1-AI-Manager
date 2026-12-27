@@ -120,7 +120,6 @@ export function buildNight(ctx) {
   const pm = new THREE.MeshStandardMaterial({ color: 0x5d636b, metalness: 0.7, roughness: 0.4 });
   const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf2f6ff, emissiveIntensity: 45 });
   const ip = new THREE.InstancedMesh(pole, pm, towers.length), iF = new THREE.InstancedMesh(frame, pm, towers.length), iL = new THREE.InstancedMesh(panel, lm, towers.length);
-  const glowPts = [];
   const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.55);
   towers.forEach((t, k) => {
     const h = t.short ? 6 : H;
@@ -130,12 +129,10 @@ export function buildNight(ctx) {
     m4.compose(v.set(t.x, t.y + h + 1.2, t.z), q, sc.set(1, 1, 1)); iF.setMatrixAt(k, m4);
     const fwd = new THREE.Vector3(0, 0, 0.3).applyQuaternion(q);
     m4.compose(v.set(t.x + fwd.x, t.y + h + 1.2 + fwd.y, t.z + fwd.z), q, sc.set(1, 1, 1)); iL.setMatrixAt(k, m4);
-    glowPts.push(t.x + fwd.x * 3, t.y + h + 1.2, t.z + fwd.z * 3);
+    const nd = new THREE.Vector3(0, 0, 1).applyQuaternion(q); (world.floods ||= []).push({ x: t.x + nd.x * 0.6, y: t.y + h + 1.2, z: t.z + nd.z * 0.6, gy: t.y - (t.short ? 12 : 0), dx: nd.x, dy: nd.y, dz: nd.z, k: 1000 });   // (focos para la luz del suelo, lluvia, humo y aire: js/render/floods.js)
   });
   ip.castShadow = true; scene.add(ip, iF, iL);
-  // halos de los focos (se ven de lejos)
-  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
-  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: TX.glow(), size: 34, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.22, color: 0xf4f6ff, fog: false })));
+  // (los halos los pone el aire iluminado del posprocesado: js/render/floods.js)
   // luces en los tejados de las gradas
   const strips = [];
   for (const st of world.stands) for (let s = st.s0; s < st.s0 + st.len; s += 9) { const B = world.barrier(s, st.side); const p = pos(s, st.side * (B + 6 + st.depth * 0.5)); strips.push(p[0], p[1] + st.h - 0.2, p[2]); }
@@ -158,7 +155,7 @@ export function buildNight(ctx) {
     scene.add(b.mesh(hm)); scene.add(b.roofMesh(new THREE.MeshStandardMaterial({ color: 0x30343a })));
     const crown = new THREE.Mesh(new THREE.TorusGeometry(46, 1.6, 8, 64), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x3aa0ff, emissiveIntensity: 3, toneMapped: false }));
     crown.rotation.x = Math.PI / 2; crown.position.set(hotel[0], hy + 84, hotel[2]); scene.add(crown);
-    ctx.claim(hotel[0], hotel[2], 70);
+    ctx.claim(hotel[0], hotel[2], 70); (world.glows ||= []).push({ x: hotel[0], z: hotel[2], r: 75, e: 0.4, y: hy + 14 });
     lit.push(crown.material);
   }
   // ciudad encendida en el horizonte (anillo lejano)

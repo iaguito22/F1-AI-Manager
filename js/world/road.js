@@ -2,6 +2,7 @@
 // escapatorias de hierba, grava y asfalto pintado. Un solo sombreador con variantes; todo se calcula en metros sobre el
 // trazado (s, d), así que no se repite ni se estira. Con lluvia: película de agua, charcos con ondas y carril que se seca.
 import * as THREE from 'three';
+import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { surf, SURF } from '../render/materials.js';
 import { SSR } from '../render/chunks.js';
 
@@ -125,6 +126,14 @@ if ( rLw > 0.001 ) {
   ssrWet = max( film * 0.9, rPud );
 }
 `;
+// noche: el brillo de cada torre de focos en el suelo; con agua, estelas largas hacia la cámara (los reflejos de pantalla no ven las torres de fuera del encuadre)
+const LAMPS = `
+{ vec3 lV = normalize( - vFogW ), lN = normalize( mix( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, ssrNrm, ssrWet ) ), lS = vec3( 0.0 ); float nv = max( dot( lN, lV ), 0.02 ), al = material.roughness; al = al * al + 0.035; al *= al;
+  for ( int i = 0; i < 8; i ++ ) { if ( uFlP[ i ].w <= 0.0 ) continue; vec3 l = uFlP[ i ].xyz - rW; float d2 = dot( l, l ); l /= sqrt( d2 ); float nl = dot( lN, l ), bm = smoothstep( -0.05, 0.6, - dot( l, uFlD[ i ].xyz ) ); if ( nl <= 0.0 || bm <= 0.0 ) continue;
+    vec3 h = normalize( l + lV ); float nh = dot( lN, h ), q = nh * nh * ( al - 1.0 ) + 1.0, vh = 1.0 - max( dot( lV, h ), 0.0 ), f = vh * vh; f = 0.025 + 0.975 * f * f * vh;
+    lS += uFlC * ( uFlP[ i ].w * bm / ( d2 + 30.0 ) * nl * f * al / ( 3.1416 * q * q ) * 0.5 / ( nl * sqrt( nv * nv * ( 1.0 - al ) + al ) + nv * sqrt( nl * nl * ( 1.0 - al ) + al ) ) ); }
+  reflectedLight.directSpecular += min( lS * ( 0.62 + 0.5 * rN3 ), vec3( 9.0 ) ); }
+`;
 // track/pit/verge comparten exactamente el mismo cuerpo ASPHALT (los parámetros van por uniform uR0/uR1, sin hinchar el CFG de FXC)
 const ASPHALT_RAGGED = `if ( uR1.z > 0.5 && vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n` + ASPHALT;
 const KINDS = {
@@ -148,11 +157,13 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
   const U = { tDet: { value: t.map }, tDetN: { value: t.nr }, uTone: { value: v(kind === 'grass' ? R.grass : R.tone) }, uMean: { value: v(SURF[name].mean) }, uDust: { value: v(R.dust) }, uAge: { value: R.age }, uSize: { value: SURF[name].size },
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
+  const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
   m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, SSR, TRK);
+    Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + PARS)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + PARS)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : ''))
       .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
@@ -160,7 +171,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
         vec3 dS = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), dD = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );   // hacia dónde crecen s y d
         ssrNrm = normalize( nW + 0.035 * vec3( h.x, 0.0, h.y ) - ( dS * rG.x + dD * rG.y ) * 0.35 ); nW = normalize( nW + vec3( h.x, 0.0, h.y ) - dS * rG.x - dD * rG.y ); normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }`);
   };
-  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '');
+  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '');
   cache.set(key, m); return m;
 }
 

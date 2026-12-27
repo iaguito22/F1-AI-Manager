@@ -44,7 +44,8 @@ export function addCrowd(scene, items, { seed = 1, fans = 0.45, colors = null } 
     const [x, y, z] = it.p; aP.set([x, y, z, it.yaw || 0], i * 4); box.expandByPoint(v.set(x, y, z));
     aK.set([it.cell ?? (it.sit ? Math.floor(r() * SIT) : SIT + Math.floor(r() * (COLS - SIT))), r(), 0.93 + r() * 0.13, it.out ? 1 : 0], i * 4);
     const team = TEAMS[Math.floor(cl(x, z) * TEAMS.length)], own = it.color ?? (colors ? colors[Math.floor(r() * colors.length)] : r() < fans ? (r() < 0.75 ? team.c1 : team.c2) : NEUTRAL[Math.floor(r() * NEUTRAL.length)]);
-    c.set(own); const k = 0.72 + r() * 0.2; aC.set([c.r * k + 0.012, c.g * k + 0.012, c.b * k + 0.012], i * 3); c.set(PANTS[Math.floor(r() * PANTS.length)]); aD.set([c.r, c.g, c.b], i * 3);
+    c.set(own); const k = 0.66 + r() * 0.2, w = 0.14 + r() * 0.2, gr = (c.r * 0.3 + c.g * 0.6 + c.b * 0.1) * w + 0.012; aC.set([(c.r * (1 - w) + gr) * k, (c.g * (1 - w) + gr) * k, (c.b * (1 - w) + gr) * k], i * 3);   // tela lavada: ningún color de camiseta es puro
+    c.set(PANTS[Math.floor(r() * PANTS.length)]); aD.set([c.r, c.g, c.b], i * 3);
   });
   const g = quad(); g.instanceCount = n;
   for (const [k, arr, s] of [['aP', aP, 4], ['aK', aK, 4], ['aC', aC, 3], ['aD', aD, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(arr, s));

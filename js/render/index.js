@@ -1,6 +1,6 @@
 // Montaje del render: motor, sol con cascadas, cielo + entorno y posprocesado. API corta y ejemplos en docs/v2/luz.md.
 import * as THREE from 'three';
-import { ATM, SSR, SHOT } from './chunks.js';
+import { ATM, SSR, SHOT, setNight } from './chunks.js';
 import { QUALITY } from './quality.js';
 import { Sun, CAR_LAYER } from './light.js';
 import { PROFILES } from './profiles.js';
@@ -8,6 +8,8 @@ import { createSky } from './sky.js';
 export function sunDirOf(id) { const P = PROFILES[id] || PROFILES.gp; return new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - P.el), THREE.MathUtils.degToRad(P.az)); }
 import { Post } from './post.js';
 import { updateFloods } from './floods.js';
+import { NightCars } from './nightcars.js';
+import { tunnelInfo } from './tunnel.js';
 import { setAnisotropy, surfacesReady } from './materials.js';
 import { CarShadows, PROXY_LAYER } from './static.js';
 export { bakeStatic } from './static.js';
@@ -26,6 +28,7 @@ export function createRenderer(canvas, quality) {
 
 export async function createRender({ renderer, Q }, scene, camera, id) {
   scene.fog = new THREE.Fog(0xffffff, 1, 10000);                    // solo enciende la niebla: el color y la densidad salen de chunks.js
+  setNight(!!PROFILES[id]?.night);
   const sky = await createSky(id, renderer, scene, Q), P = sky.profile;
   const sun = new Sun(scene, Q, sky.sunDir, P.soft), E = sky.sunE, I = Math.max(E.x, E.y, E.z), col = new THREE.Color(E.x / I, E.y / I, E.z / I), grey = new THREE.Color(1, 1, 1);
   const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(), prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color(), pv = new THREE.Matrix4(), pp = new THREE.Matrix4();
@@ -65,6 +68,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       const m = (k) => { const n = performance.now(); wp[k] = +(n - t).toFixed(0); t = n; };
       await Promise.all([surfacesReady(), sky.rainReady]); m('surfacesReady');
       R.resize(); m('resize');
+      if (!R.nc && (P.night || tunnelInfo())) { R.nc = new NightCars(scene, R.cars); R.onBefore.push((cam) => R.nc.update(cam)); }
       const seen = new Set(), POOL_MASK = (1 << 31) >>> 0;
       scene.traverse((o) => {
         if (o.layers.mask === POOL_MASK) return;

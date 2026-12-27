@@ -74,6 +74,21 @@ En los sombreadores hay `sfHash(ivec2)` y `sfNoise(vec2)`, declarados en `<commo
 **Focos nuevos**: `world.floods.push({ x, y, z, dx, dy, dz, k: 1000 })` antes de `world.bake()`. Con eso ya iluminan la lluvia, el humo y
 el aire (el halo que se ve alrededor sale de ahí). No pintes halos con `Points`: se suman a este.
 
+**Mapa de luz de la noche** (`bakeNight` en `js/render/floods.js`): de noche la luz direccional hace de focos, y un mapa calculado desde
+`world.floods` dice cuánta llega a cada sitio. En la pista, charcos de luz suaves; a partir de ahí, oscuridad. Vale para cualquier
+material estándar sin tocar nada. No oscurezcas a mano lo lejano. Un foco puede llevar `gy` (altura del suelo bajo él).
+Para iluminar una zona sin torres (hotel, plaza, aparcamiento): `world.glows.push({ x, z, r, e, y })` antes de `world.bake()`; `r` radio en
+metros, `e` fuerza (1 = como la pista), `y` altura hasta la que llega. Lo que tiene luz propia sigue siendo `emissive`.
+Las sombras de los coches bajo las torres salen solas (`js/render/nightcars.js`).
+
+## Túneles
+
+`bakeTunnel(T, { t0, t1, RH, row, step, lamp: [largo, ancho], phase, half, color, power })` (`js/render/tunnel.js`), antes de `world.bake()`.
+`t0` y `t1`: metros de pista donde empieza y acaba; `RH`: alto; `row`: a qué distancia del centro va cada fila de lámparas; `step` y `phase`:
+cada cuántos metros hay una y dónde cae la primera; `half`: medio ancho entre paredes. Dentro, cualquier material estándar deja de ver el
+cielo y recibe la luz de las lámparas; se ven pasar por la carrocería y la pista. Las bocas funden con la luz de fuera. Las paredes van con
+su color normal: no las oscurezcas. Ejemplo en `js/coast.js`.
+
 ## Haces de sol
 
 Los calcula el posprocesado mirando las sombras: salen solos entre árboles, bajo los tejados y a la entrada de un túnel, si lo que
@@ -155,7 +170,7 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 - `js/decor.js`, `buildNight` (ciudades): los paneles de los focos emiten de verdad y sus halos pintados bajan de opacidad.
 - `js/decor.js`, `buildNight` (ciudades): cada foco se apunta en `world.floods` y desaparece la nube de halos. **Al llevarlo a `js/city/night.js`, conservad
   las dos cosas**: sin `world.floods` la lluvia de noche no brilla y el aire no se ilumina.
-- `js/coast.js` (ciudades): la roca llama al `onBeforeCompile` del terreno y no se multiplica por su tinte (salía morada).
+- `js/coast.js` (ciudades): luz del túnel con `bakeTunnel`, sin el oscurecido a mano de las paredes; la roca llama al `onBeforeCompile` del terreno y no se multiplica por su tinte (salía morada).
 - `js/scenery.js` (naturaleza): las torres de televisión las hace `buildCameraTowers` de `js/world/furniture.js`.
 - `tools/build-exe.mjs`: copia también `assets`. `tools/carview.html`: usa el three del repo.
 - Quitado `vendor/three/examples/jsm/objects/Sky.js`: ya no lo usa nadie.

@@ -8,7 +8,7 @@ import { coastTerrain } from './coast.js';
 import { albaTerrain } from './city/alba.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
-import { setFloods } from './render/floods.js';
+import { setFloods, bakeNight } from './render/floods.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
@@ -342,10 +342,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const base = park ? URB_PARK : URB_CONC;
         for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(base[k] * jit) * 1.45;
       } else if (night) {
-        // arena; iluminada cerca de la pista, a oscuras lejos (los focos no llegan)
-        const lit = 0.18 + 0.82 * Math.exp(-Math.max(0, dT - 30) / 220);
+        // arena; iluminada cerca de la pista, a oscuras lejos: lo dice el mapa de luz (render/floods.js)
         const sMul = jit * (0.9 + 0.1 * Math.sin(x * 0.05));
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(SAND_C[k] * sMul) * 1.45 * lit;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(SAND_C[k] * sMul) * 1.45;
       } else if (autumn) {
         // otoño: hierba apagada junto a la pista; bajo el bosque, hojarasca rojiza y ocre a manchas; algún prado
         const n1 = hash(Math.floor(x / 31) * 7.3 + Math.floor(z / 29) * 3.9), n2 = 0.5 + 0.5 * Math.sin(x * 0.021 + z * 0.017) * Math.sin(x * 0.007 - z * 0.012);
@@ -671,7 +670,15 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   };
   // incluye el decorado estático que otros módulos añaden antes de world.bake() (respeta userData.dynamic)
-  world.bake = () => { setFloods(world.floods); return bakeStatic(scene, scene.children.slice(first)); };
+  world.bake = () => {
+    setFloods(world.floods);
+    if (night) {   // noche: mapa de la luz que dan esos focos; gradas y boxes tienen la suya
+      const on = [], glows = [...(world.glows || [])]; for (let s = 0; s < T.L; s += 12) { const p = pos(s, 0); on.push([p[0], p[2]]); }
+      for (const st of stands) for (let s = st.s0; s < st.s0 + st.len; s += 12) { const p = pos(T.wrap(s), st.side * (world.barrier(T.wrap(s), st.side) + 5 + st.depth * 0.5)); glows.push({ x: p[0], z: p[2], r: st.depth * 0.75 + 6, e: 0.8, y: p[1] + st.h + 4 }); }
+      for (const b of T.pit.boxes) { const p = pos(b.s, -52); glows.push({ x: p[0], z: p[2], r: 30, e: 0.75, y: p[1] + 24 }); }
+      bakeNight(world.floods || [], glows, bb, on, quality === 'low' ? 512 : 1024);
+    }
+    return bakeStatic(scene, scene.children.slice(first)); };
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }
