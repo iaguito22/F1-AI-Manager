@@ -67,7 +67,7 @@ En los sombreadores hay `sfHash(ivec2)` y `sfNoise(vec2)`, declarados en `<commo
 - Cuánta agua hay donde pisa un coche: `waterAt(T, sim.track, s, d)` (`js/physics/trackstate.js`). El suelo dibuja ese mismo dato.
 - Lluvia ahora: `ATM[18]`. Viento: `world.render` lo acumula en `ATM[14]` y `ATM[15]` (metros).
 - De noche, la luz de los focos en un punto: en un `ShaderMaterial`, `uniforms: { ...FLOODS }`, el texto `FLOOD_GLSL` (`js/render/floods.js`)
-  y `floodAt(p)`, que da la irradiancia; `floodRain(p, v)` es la que devuelve una gota o una nube de agua hacia la cámara `v`.
+  y `floodAt(p)`, que da la irradiancia; `floodRain(p, v)` es la que devuelve una gota o una nube de agua (`v`: de la cámara al punto).
 - De día, el color del sol es `sun.lights[0].color` por su `intensity`, y el del cielo nublado ronda `ATM[0..2]`.
 - Las gotas de la lente: `post.lens` y `post.lensAir`, las lleva `js/weather.js`. Una salpicadura gorda puede subir `post.lens` un momento.
 
