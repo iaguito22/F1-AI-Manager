@@ -21,7 +21,7 @@ export class Coach {
     document.getElementById('hud').addEventListener('pointerdown', (e) => { const a = e.target.closest?.('[data-a]')?.dataset.a; if (a === 'lev' || a === 'stopc') this.used.add(a); }, true);
     this.steps = [
       { id: 'salida', when: (s) => s.grid && s.startCards, at: '#calls .call', text: 'Antes de salir, dile a cada piloto cómo quieres las primeras curvas. Pulsa un botón (o Z, X, C).', until: (s) => !s.startCards },
-      { id: 'semaforo', when: (s) => s.grid && !s.startCards, at: '#dock .start', text: 'Cuando quieras, da la salida.', until: (s) => !s.grid },
+      { id: 'semaforo', when: (s) => s.grid && !s.startCards, at: '#dock .start', width: 190, text: 'Cuando quieras, da la salida.', until: (s) => !s.grid },
       { id: 'palancas', when: (s) => s.green > 9, at: mine + '.levers', text: 'Ritmo, motor y pelea cambian lo que hace en pista. Deja el ratón encima para ver lo que cuesta cada uno. Con carácter fuerte, a veces no hará caso.', for: 20, until: () => this.used.has('lev') },
       { id: 'tarjeta', when: (s) => s.green > 0 && s.card, at: '#calls .call', text: 'Una decisión. La barra es el tiempo que te queda; si no contestas, todo sigue igual.', until: (s) => !s.card },
       { id: 'box', when: (s) => s.lap >= 2 && !s.card, at: mine + '.action', text: '«Box, box» te dice antes a qué puesto saldrías. La goma se elige debajo. Para una sola vez, cuando convenga.', for: 16, until: (s) => this.used.has('stopc') || s.boxed },
@@ -61,7 +61,7 @@ export class Coach {
   place() {
     const t = document.querySelector(this.cur.at);
     if (!t || !t.getClientRects().length) return this.hide();
-    const el = this.el; el.classList.remove('hidden');
+    const el = this.el; el.classList.remove('hidden'); el.style.width = this.cur.width ? `${this.cur.width}px` : '';
     const r = t.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, W = innerWidth, H = innerHeight;
     let side = 'top', x = Math.max(8, Math.min(W - w - 8, r.left + r.width / 2 - w / 2)), y = r.top - h - 12;
     if (this.cur.at.startsWith('#calls') && r.left - w - 14 > 8) { side = 'left'; x = r.left - w - 14; y = Math.max(8, r.top); }
