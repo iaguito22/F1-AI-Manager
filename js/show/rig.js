@@ -63,7 +63,8 @@ export class CameraRig {
     if (kind !== 'free') {
       if (car.state === 'garage' || car.out) kind = 'garage';
       else if (car.inPit && car.pitPhase === 'stop' && !isBoard(kind)) kind = 'pit';
-      else if (kind === 'heli' && race && (car.state === 'grid' || launch < 3.1)) kind = 'grid';
+      else if (kind === 'heli' && race && (car.state === 'grid' || launch < (d.auto ? 0 : 3.1))) kind = 'grid';
+      else if (kind === 'track' && race && !d.holdCam && (car.state === 'grid' || launch >= 0 && launch < 1.75)) kind = 'front';
       else if (kind === 'heli' && race && launch < 10 && !d.lockFocus && (d.clockT == null || d.pack)) kind = 'pack';
       else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
     }
@@ -83,7 +84,7 @@ export class CameraRig {
       case 'garage': case 'pit': fov = this.boxes(kind); break;
       case 'cockpit': case 'tcam': case 'rear': case 'nose': fov = this.onboard(kind); break;
       case 'heli': case 'aerial': case 'wide': fov = this.fly(kind); break;
-      case 'grid': case 'pack': fov = this.start(kind, launch); break;
+      case 'grid': case 'pack': case 'front': fov = this.start(kind, launch); break;
       case 'kerb': case 'track': fov = this.tv(kind === 'kerb'); break;
       case 'free': {
         const c = d.controls;
@@ -93,8 +94,9 @@ export class CameraRig {
       }
       default: fov = this.chase();
     }
+    if (this.redone) { this.redone = false; return; }   // (ya lo ha dejado todo puesto el plano nuevo)
     const actual = this.fallback || kind;
-    d.actualType = actual === 'pack' || actual === 'grid' ? 'heli' : actual === 'pit' || actual === 'garage' ? 'track' : actual;
+    d.actualType = actual === 'pack' || actual === 'grid' ? 'heli' : actual === 'pit' || actual === 'garage' || actual === 'front' ? 'track' : actual;
     this.fallback = null;
     // La distancia publicada no añade otra pasada de render.
     const range = this.distance || cam.position.distanceTo(this.centre);
@@ -143,6 +145,13 @@ export class CameraRig {
 
   start(kind, launch) {
     const d = this.d, T = this.T, sim = d.sim, cam = this.cam;
+    if (kind === 'front') {
+      // a ras de suelo delante de la primera fila, con un tele: toda la parrilla apretada
+      const g = T.grid[0].s;
+      this.point(g + 46 - Math.min(6, this.age * .6), 1.6, 2.5, cam.position);
+      this.point(g - 22, -.2, .9, this.look); cam.lookAt(this.look);
+      return 12.5 + 9 * clamp(launch / 1.7);
+    }
     if (kind === 'grid') {
       const grid = T.grid, t = Math.min(13, sim.t);
       this.point(grid[grid.length - 1].s - 62 + 1.64 * t, 1.4, 17.4 - .39 * t, cam.position);
@@ -270,8 +279,8 @@ export class CameraRig {
     const d = this.d, T = this.T, c = this.car, cam = this.cam, wide = kind === 'wide', heli = kind === 'aerial';
     const step = this.step, yaw = Math.atan2(this.front.x, this.front.z);
     const side = this.lastSide || (T.k[T.idx(c.s + 40)] >= 0 ? 1 : -1);
-    const span = wide ? 152 : heli ? 74 : 14.5;
-    const h = wide ? 88 : heli ? 40 : 4.4;
+    const span = wide ? 152 : heli ? 84 : 14.5;
+    const h = wide ? 88 : heli ? 35 : 3.3;
     const world = d.world;
     if (this.snap) {
       this.heading = yaw; this.flightSide = side; this.lead3 = !heli && !wide && Math.random() < .42;
@@ -434,6 +443,12 @@ export class CameraRig {
     return null;
   }
 
+  // segundos que esta cámara seguirá viendo al coche
+  left(station, low) {
+    const c = this.car, v = Math.max(20, c.v), a = this.T.rel(c.s, station.s) + v * .7;
+    return Math.min(a, station.covSet ? this.d.covLeft(station, c.s) : 1e9) / v;
+  }
+
   choose(low, avoid) {
     const d = this.d, T = this.T, c = this.car;
     const preferred = this.clock - (this.axisTime || -100) < 14 ? this.lastSide : 0;
@@ -453,7 +468,7 @@ export class CameraRig {
       const score = plan + Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
         + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
         + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
-      if (score <= top || !this.visible(cam, .73 * c.v)) continue;
+      if (score <= top || !this.visible(cam, .73 * c.v) || !this.visible(cam, .2 * c.v)) continue;
       best = cam; top = score;
     }
     return best || this.fixed(false, preferred);
@@ -463,9 +478,10 @@ export class CameraRig {
     const d = this.d, c = this.car, T = this.T, cam = this.cam;
     let station = d.trackCam;
     this.check -= this.dt;
-    if (station) {
+    if (d.holdCam && !low) { if (station !== d.holdCam) { station = d.trackCam = d.holdCam; station.pit = !!c.inPit; this.lastSide = station.side; this.safeMode = false; } }
+    else if (station) {
       const a = T.rel(c.s, station.s);
-      const lost = a < (low ? -1.2 : -Math.max(14, c.v * .47)) || a > 270 ||
+      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : .75)) || a > 270 ||
         (c.inPit !== !!station.pit) || (this.check <= 0 && !this.visible(station, c.v * .16, low));
       if (this.check <= 0) this.check = .11;
       if (lost) {
@@ -475,10 +491,10 @@ export class CameraRig {
         station = null;
       }
     }
-    if (!station && d.trackCam && !low && d.stationLost()) return this.redo();
     if (!station) {
       if (this.clock < this.retry) return this.safety();
       station = this.choose(low, d.trackCam);
+      if (d.trackCam && !this.snap && d.stationLost(station ? this.left(station, low) : 0)) return this.redo();
       if (!station) { d.trackCam = null; this.retry = this.clock + 1.6; return this.safety(); }
       station.pit = !!c.inPit;
       d.trackCam = station;

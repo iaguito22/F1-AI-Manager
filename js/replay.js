@@ -87,7 +87,7 @@ export class Replay {
     else if (e.type === 'overtake' && race && e.how !== 'cede') {
       const key = this.crossing(e.car, e.other, t), corner = typeof e.corner === 'string' ? e.corner : '';
       const side = this.sideBySide(e.car, e.other, key);
-      m = { kind: 'overtake', car: e.car, other: e.other, key, t0: key - 6, t1: Math.max(t, key + 3.5), v: up(e.pos) + Math.min(3, side) + (e.where === 'curva' ? 1 : 0) + mine(e.car) + mine(e.other) - (t - sim.raceStart < 25 ? 2.5 : 0) - (e.how === 'error' ? 1 : 0), text: `${surname(e.car)} pasa a ${surname(e.other)} por P${e.pos}`, sub: corner };
+      m = { kind: 'overtake', car: e.car, other: e.other, key, t0: key - 6, t1: Math.max(t, key + 3.5), v: up(e.pos) + Math.min(3, side) - (side < 0.2 ? 4 : 0) + (e.where === 'curva' ? 1 : 0) + mine(e.car) + mine(e.other) - (t - sim.raceStart < 25 ? 2.5 : 0) - (e.how === 'error' ? 1 : 0), text: `${surname(e.car)} pasa a ${surname(e.other)} por P${e.pos}`, sub: corner };
     } else if (e.type === 'mistake' && e.kind === 'spin') m = { kind: 'spin', car: e.car, key: t + 0.6, t0: t - 4, t1: t + 5, v: 4 + up(e.car.pos) * 0.6 + mine(e.car), text: `Trompo de ${surname(e.car)}` };
     else if (e.type === 'retire') m = { kind: 'crash', car: e.car, key: t, t0: t - 6, t1: t + 4, v: e.why === 'accidente' ? 8 + mine(e.car) : 2, text: e.why === 'accidente' ? `Accidente de ${surname(e.car)}` : `Abandona ${surname(e.car)}` };
     else if (e.type === 'contact' && e.sev > (e.wall ? 9 : 7)) m = { kind: 'crash', car: e.car, other: e.other, key: t, t0: t - 5, t1: t + 4, v: 4 + Math.min(3, e.sev / 6) + mine(e.car), text: e.other ? `Toque entre ${surname(e.car)} y ${surname(e.other)}` : `${surname(e.car)} contra el muro` };
@@ -121,9 +121,11 @@ export class Replay {
     const k = m.key, S = (type, a, b, r0, r1, car = m.car, other = m.other) => ({ type, car, other, t0: Math.max(m.t0, k + a), t1: Math.min(m.t1, k + b), r0, r1, key: k, m, src });
     let L;
     switch (m.kind) {
-      case 'overtake': L = [S('track', -4.2, 1.6, 1, 0.7), Math.random() < 0.5 ? S('rear', -3.4, 0.35, 0.8, 0.4) : S('tcam', -2.4, 1.3, 0.8, 0.4), S('heli', -2.0, 2.2, 0.8, 0.35)];
+      case 'overtake': L = [S('track', -4.2, 1.6, 1, 0.7), Math.random() < 0.5 ? S('rear', -3.4, 0.35, 0.8, 0.4) : S('tcam', -3, 0.55, 0.8, 0.4), S('heli', -2.0, 2.2, 0.8, 0.35)];
         // a bordo: del que ataca hacia delante, o del que se defiende mirando hacia atrás
-        L[1].car = L[1].type === 'rear' ? m.other : m.car; L[1].other = L[1].type === 'rear' ? m.car : m.other; break;
+        L[1].car = L[1].type === 'rear' ? m.other : m.car; L[1].other = L[1].type === 'rear' ? m.car : m.other;
+        { const t = this.reach(m.car, m.other, k, L[1].type === 'rear' ? 4.4 : -0.5, src || this.ring); L[1].t1 = Math.min(L[1].t1, t + 0.12); L[1].t0 = Math.max(m.t0, L[1].t1 - 2.7); L[1].key = t - 0.5; if (k - t > 4) L.splice(1, 1); }
+        break;
       case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
       case 'crash': L = [S('track', -3.4, 2.4, 1, 0.55), S('heli', -1.6, 2.4, 0.6, 0.28), S('tcam', -2.4, 1, 0.8, 0.4)]; break;
       case 'start': L = [S('heli', -5, 1.6, 1, 1), S('tcam', -2.4, 4.5, 1, 1), S('track', 3, 7.5, 1, 0.8)]; break;
@@ -132,6 +134,21 @@ export class Replay {
     }
     if (short) L = L.slice(0, m.kind === 'start' ? 2 : m.v >= 7 ? 2 : 1).map((x, i) => (i ? x : { ...x, r1: Math.min(x.r1, 0.5) }));
     return L.filter((x) => x.car && x.t1 - x.t0 > 0.8);
+  }
+
+  // último instante antes de k en el que a aún llevaba a b más de d metros por delante (después, b ya no cabe en el cuadro)
+  reach(a, b, k, d, R) { const T = this.sim.T; for (let t = k + 0.5; t > k - 8; t -= 0.05) if (T.rel(this.value(a, 's', t, R), this.value(b, 's', t, R)) > d) return t; return k; }
+  // una sola torre para todo el plano: la que ve el instante clave y lo que pasa antes y después
+  tower(g) {
+    const D = this.dir, R = g.src || this.ring; let best = null, top = 0;
+    for (const c of D.trackCams) {
+      if (c.tag === 'boxes' || !D.covers(c, this.value(g.car, 's', g.key, R))) continue;
+      const edge = (dir, max) => { let t = 0; while (t < max && D.covers(c, this.value(g.car, 's', g.key + dir * (t + 0.1), R))) t += 0.1; return t; };
+      const before = edge(-1, Math.min(4.2, g.key - g.t0)), after = edge(1, Math.min(3, g.t1 - g.key)); if (before < 1 || after < 0.5) continue;
+      const v = Math.min(before, 3.4) + 1.5 * Math.min(after, 1.6) + (g.m.kind === 'finish' && c.tag === 'meta' ? 5 : 0) - Math.abs(this.sim.T.rel(this.value(g.car, 's', g.key, R), c.s) - 32) / 70;
+      if (v > top) { top = v; best = { c, before, after }; }
+    }
+    if (!best) return null; g.t0 = Math.max(g.t0, g.key - best.before); g.t1 = Math.min(g.t1, g.key + best.after); return best.c;
   }
 
   // ---------------------------------------------------------------- reproducir
@@ -156,13 +173,13 @@ export class Replay {
   }
   nextSeg() {
     const L = this.list, was = L[this.i]; this.i++; const g = this.seg = L[this.i]; if (!g) { this.i--; this.seg = L[this.i]; this.stop(); return; }
-    const go = () => { const D = this.dir; this.t = g.t0; D.clockT = this.t; D.fight = g.other ? { a: g.car, b: g.other, key: -1, t0: 0, v: 9 } : null; D.wantLine = g.m.kind === 'finish'; D.pack = g.m.kind === 'start'; D.aim = { s: this.value(g.car, 's', g.key, g.src || this.ring) }; D.focus = g.car; D.type = g.type; D.first = true; D.trackCam = null; for (const v of D.vis) v.teleport = true; D.changed(); this.car = g.car; this.app.fx?.fresh?.(); this.drawBar(); SHOW.emit('cut', { type: g.type, car: g.car, replay: true }); };
+    const go = () => { const D = this.dir; D.holdCam = g.type === 'track' ? this.tower(g) : null; this.t = g.t0; D.clockT = this.t; D.fight = g.other ? { a: g.car, b: g.other, key: -1, t0: 0, v: 9 } : null; D.wantLine = g.m.kind === 'finish'; D.pack = g.m.kind === 'start'; D.aim = { s: this.value(g.car, 's', g.key, g.src || this.ring) }; D.focus = g.car; D.type = g.type; D.first = true; D.trackCam = null; for (const v of D.vis) v.teleport = true; D.changed(); this.car = g.car; this.app.fx?.fresh?.(); this.drawBar(); SHOW.emit('cut', { type: g.type, car: g.car, replay: true }); };
     if (was && was.m !== g.m && this.isReel) this.wipe('', go); else go();
   }
   stop() { if (!this.active || this.wiping) { if (this.active) this.endSoon = true; return; } this.wipe(this.isReel ? 'FINAL' : 'EN DIRECTO', () => this.end()); }
   end() {
     if (!this.active) return; this.restore();
-    const D = this.dir, S = this.savedDir; D.clockT = null; D.aim = null; D.pack = false; D.fight = S.fight; D.wantLine = S.want;
+    const D = this.dir, S = this.savedDir; D.clockT = null; D.aim = D.holdCam = null; D.pack = false; D.fight = S.fight; D.wantLine = S.want;
     // (setFocus sin «manual»: con él se apagaba el auto y la realización no volvía tras la repetición)
     D.setFocus(S.focus, false); D.auto = S.auto; D.lockFocus = S.lock; D.type = S.type; D.controls.enabled = S.free; D.first = true; D.trackCam = null; D.shotT = 0; for (const v of D.vis) v.teleport = true; D.changed();
     this.active = false; this.endSoon = false; this.rate = 1; this.bar.classList.remove('on'); document.body.classList.remove('replay'); this.lastAuto = this.sim.t; SHOW.now.replay = false; SHOW.now.rate = 1;

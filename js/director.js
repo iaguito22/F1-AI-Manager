@@ -359,7 +359,8 @@ export class Director {
   // ¿conviene esperar para meter una repetición?
   busy(m) { return this.sim.session?.id === 'RACE' ? this.race.busy(m) : !!this.qHold && this.sim.t < this.qHold || ['finish', 'mistake'].includes(this.story?.kind); }
   storyChanged(S) { this.fight = S.kind === 'duel' || S.kind === 'hunt' ? { a: S.a, b: S.b, key: S.id, t0: this.sim.t, v: S.v, gap: S.gap } : null; SHOW.emit('story', S); }
-  stationLost() { return this.auto && this.clockT == null && this.sim.session?.id === 'RACE' && this.race.stationLost(); }
+  stationLost(left) { return this.auto && this.clockT == null && this.sim.session?.id === 'RACE' && this.race.stationLost(left); }
+  mine() { return window.__app?.manager?.cars || []; }
 
   direct(dt) {
     this.shotT += dt;
