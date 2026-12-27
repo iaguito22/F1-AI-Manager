@@ -18,7 +18,7 @@ const [width, height] = (args.size || (perf ? '1600x900' : '960x540')).split('x'
 const cams = (args.cam || 'auto').split(',');
 const cols = +(args.cols || (race ? 5 : 3)), rows = +(args.rows || (race ? 6 : 4)), tw = +(args.tile || (race ? 304 : 480));
 const every = +(args.every || (race ? 4 : 1 / 6)), count = +(args.count || (race ? 5000 : rows * cols));
-const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race ? 0 : 1.5)), ...args.probe && { probe: args.probe } };
+const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race || /^re(play|el)/.test(cams[0]) ? 0 : 1.5)), ...args.probe && { probe: args.probe } };
 const name = track + '-' + wx + '-' + seed;
 fs.mkdirSync(out, { recursive: true });
 let server, browser;
@@ -29,7 +29,7 @@ try {
   if (perf) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
   browser = await launch({ args: flags });
   const errors = new Set(); let p = null;
-  for (const spec of cams) {
+  for (const [n, spec] of cams.entries()) {
     const [cam, pos, at] = spec.split('@'), fresh = !p || perf || race;
     if (fresh) {
     await p?.close(); p = await browser.newPage({ viewport: { width, height } });
@@ -55,7 +55,14 @@ try {
       // El avance inicial permite repetir exactamente una maniobra con cámaras distintas.
       if (fresh) for (let k = 0; k < Math.round(cfg.t * 60) && !s.session.done; k++) a.stepOnce();
       if (at) while (s.t < (s.raceStart || 0) + +at && !s.session.done) a.stepOnce();
-      if (cam === 'auto') d.setAuto(true); else {
+      if (cam === 'replay' || cam === 'reel') {   // replay@overtake · reel: avanza grabando hasta que haya con qué
+        const R = a.replay; R.wipe = (l, f) => f(); a.setSpeed(1); const t1 = s.t + (cam === 'reel' ? 420 : 500), used = window.__usedM ||= new Set();
+        const ok = () => cam === 'reel' ? s.t > t1 : R.moments.find(m => m.kind === (pos || 'overtake') && m.clip && !used.has(m));
+        while (!ok() && s.t < t1 + 1 && !s.session.done) { a.stepOnce(); if (s.t * 40 % 2 < 1) R.record(); }
+        window.__moments = R.moments.map(m => [m.kind, m.text, +m.key.toFixed(1), +m.v.toFixed(1)]);
+        if (cam === 'reel') R.reel(); else { const m = ok(); if (!m) throw Error('sin ' + pos); used.add(m); R.start(m); }
+        cfg.warm = 0;
+      } else if (cam === 'auto') d.setAuto(true); else {
         d.setAuto(false);
         d.setFocus(cfg.focus != null ? s.cars[+cfg.focus] : s.raceOrder?.[+pos || 0] || s.cars[+pos || 0]);
         d.setType(cam);
@@ -65,7 +72,7 @@ try {
     }, { cfg, cam, pos, at, fresh });
     if (fresh) console.log(name, gl);
     if (args.eval) await p.evaluate(args.eval);
-    const stem = path.join(out, name + '-' + spec.replace(/@/g, '_'));
+    const stem = path.join(out, name + '-' + spec.replace(/@/g, '_') + (cams.indexOf(spec) !== n ? '_' + n : ''));
     if (perf) {
       await p.waitForTimeout(2000);
       const data = await p.evaluate(async ms => {
@@ -135,7 +142,7 @@ try {
             const b = v[rival.i].root.position.clone(); b.y += .6; b.project(cam);
             if (Math.abs(b.x) > 1 || Math.abs(b.y) > 1 || b.z > 1) minus(2, 'falta rival');
           }
-          return { t: +s.t.toFixed(2), cam: d.type, code: c.code, reason: d.reason, rival: rival?.code, score: Math.max(0, score), why: why.join(','),
+          return { t: +(d.clockT ?? s.t).toFixed(2), cam: d.type, code: c.code, reason: d.reason, rival: rival?.code, score: Math.max(0, score), why: why.join(','),
             fov: +cam.fov.toFixed(2), x: +pt.x.toFixed(2), y: +pt.y.toFixed(2), w: +span.toFixed(3), s: Math.round(c.s), v: Math.round(c.v * 3.6), axis: +dirX.toFixed(2) };
         };
         window.nextSheet = () => {
@@ -150,12 +157,12 @@ try {
             ctx.drawImage(screen, x, y, tw, th);
             ctx.fillStyle = sh.score <= 5 ? '#ff8d72' : sh.score < 9 ? '#f5cb6c' : '#cbe5e7';
             ctx.font = 'bold 12px monospace';
-            ctx.fillText(sh.t.toFixed(1) + 's  ' + sh.cam + ' ' + sh.code + '  ' + (sh.reason || '') + '  ' + sh.score + '/10 ' + sh.why, x + 5, y + th + 15, tw - 9);
-            if (s.session.done) { done = true; break; }
+            ctx.fillText(sh.t.toFixed(2) + 's  ' + sh.cam + ' ' + sh.code + '  ' + (sh.reason || '') + '  ' + sh.score + '/10 ' + sh.why, x + 5, y + th + 15, tw - 9);
+            if (s.session.done || (window.__moments && !a.replay.active)) { done = true; break; }
           }
           return { done: done || frame >= count, data: sheet.toDataURL('image/jpeg', .92), t: s.t, n: shots.length };
         };
-        window.report = () => ({ shots, cuts, events, laps: s.raceOrder?.[0]?.lap, done: s.session.done });
+        window.report = () => ({ moments: window.__moments, shots, cuts, events, laps: s.raceOrder?.[0]?.lap, done: s.session.done });
       }, cfg);
       for (let page = 1; ; page++) {
         const r = await p.evaluate(() => nextSheet());

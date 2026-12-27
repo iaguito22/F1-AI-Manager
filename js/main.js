@@ -138,7 +138,9 @@ async function main(choice) {
   sim.on((e) => {
     if (e.type === 'sessionEnd') {
       app.skipping = false; document.getElementById('skipBar')?.remove();
-      setTimeout(() => ui.results(e.id, e.cls), app.speed > 4 ? 300 : 2500);
+      // tras la carrera, resumen con los mejores momentos (se puede saltar) y luego la clasificación
+      const show = () => ui.results(e.id, e.cls), fast = app.speed > 4;
+      setTimeout(() => { if (e.id !== 'RACE' || fast || !replay.auto || !replay.reel(show)) show(); }, fast ? 300 : 3500);
     }
   });
 
@@ -215,7 +217,7 @@ async function main(choice) {
   function loop(now) {
     requestAnimationFrame(loop);
     lastFrame = performance.now();
-    try { tick(now); } catch (e) { console.error(e); }
+    try { tick(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -244,10 +246,10 @@ async function main(choice) {
       while (acc >= DT && n < maxSteps) { app.stepOnce(); acc -= DT; n++; }
       if (n >= maxSteps) acc = 0;
     }
-    if (!app.skipping) replay.record();
+    if (!app.skipping && !replay.active) replay.record(); else if (replay.active && app.mp) replay.record();   // (en red la carrera sigue por debajo)
     const replaying = replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
-    if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
+    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
     director.update(dt);
     visuals.forEach(lod);

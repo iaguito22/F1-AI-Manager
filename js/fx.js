@@ -178,6 +178,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
 
   // ---------------------------------------------------------------- gomas: humo, polvo, huellas
   const SM = [0.62, 0.63, 0.66];
+  let again = false;   // repitiendo: las huellas ya están en el suelo
   function tyres(car, st, V, o, lod, near, dt) {
     const wet = sim.wx?.wet || 0, dry = 1 - clamp(wet * 2.2), v = car.v, spin = car.mistake?.type === 'spin', w4 = car.w;
     let smoke = 0;
@@ -188,7 +189,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
       // cuánto se arrastra la goma por el suelo, 0..1
       const drag = spin ? clamp(v / 9) : Math.max(clamp((lock - 0.1) * 1.3), rear ? clamp((slip - 0.09) * 5) : 0, clamp((Math.max(ang, sl) - (rear ? 0.10 : 0.16)) * 4.5)) * clamp(v / 6 + slip * 4);
       if (surf === SURFACE.road || surf === SURFACE.kerb || surf === SURFACE.runoff) {
-        marks.wheel(car.i * 4 + i, W.x, W.y - 0.016, W.z, F.x, F.z, WW[i], drag * load * dry * (surf === SURFACE.kerb ? 0.5 : 0.8), 0);
+        if (!again) marks.wheel(car.i * 4 + i, W.x, W.y - 0.016, W.z, F.x, F.z, WW[i], drag * load * dry * (surf === SURFACE.kerb ? 0.5 : 0.8), 0);
         if (drag > 0.06 && dry > 0.05) {
           smoke = Math.max(smoke, drag * dry);
           const heat = drag * dry * Math.min(1.5, 0.35 + v / 22);
@@ -206,7 +207,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
         if (near > 0 && dry > 0.3 && v > 30 && off > 3) for (let n = due(st, 'm' + i, near * v * 0.06 * dt); n > 0; n--) bits.stone(W.x + spread(0.2), W.y + 0.04, W.z + spread(0.2), F.x * v * 0.35 + spread(2.5), 0.8 + rnd() * 2.4, F.z * v * 0.35 + spread(2.5), 1.6, 0.008 + rnd() * 0.012, o.y, 1.2, 0.3, 9.81, 0, 0.02, 0.02, 0.021);
       } else if (v > 2) {
         const gravelS = surf === SURFACE.gravel, k = clamp(v / 32) * (0.45 + 0.55 * clamp(ang * 5 + lock + slip * 4 + (spin ? 1 : 0))), mud = clamp(wet * 1.6);
-        marks.wheel(car.i * 4 + i, W.x, W.y - 0.012, W.z, F.x, F.z, WW[i] * 1.15, 0.35 + 0.5 * k, gravelS ? 2 : 1);
+        if (!again) marks.wheel(car.i * 4 + i, W.x, W.y - 0.012, W.z, F.x, F.z, WW[i] * 1.15, 0.35 + 0.5 * k, gravelS ? 2 : 1);
         for (let n = due(st, 'g' + i, k * lod * DETAIL * (gravelS ? 42 : 20) * dt * (1 - 0.8 * mud)); n > 0; n--) {
           const f = 0.12 + rnd() * 0.3, [r, g, b] = gravelS ? [0.56, 0.48, 0.37] : [0.34, 0.27, 0.18];
           soft.emit(W.x + spread(0.25), W.y + 0.08, W.z + spread(0.25), F.x * v * f + spread(1.8), 0.7 + rnd() * 2.6 * k, F.z * v * f + spread(1.8), 1.3 + rnd() * 2.6, 0.25, 1.4 + rnd() * 2.2 * (0.5 + k), (gravelS ? 0.42 : 0.24) * (0.5 + 0.5 * k), 1.5, -0.05, r, g, b, PUFF + Math.floor(rnd() * 8));
@@ -301,6 +302,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   function update(dt, camera, onboard = false, cut = false) {
     if (dt <= 0 || !camera) return;
     const app = window.__app, isReplay = !!app?.replay?.active;
+    again = isReplay;
     if (isReplay !== wasReplay) { wasReplay = isReplay; clearAir(); }
     if (app?.skipping) { if (soft.alive) clearAir(); return; }
     const mult = SHOW.now.photo ? 0 : isReplay ? app.replay.rate || 1 : sim.session && !sim.session.done ? app?.speed ?? 1 : 1;
@@ -325,5 +327,6 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     movePieces(simDt); gravel(dt); marks.flush();
     const cv = R3.renderer.domElement; bits.update(simDt, cv.width, cv.height);
   }
-  return { update, reset, replayEvent: (e) => onEvent(e, true), soft, bits, marks };
+  // cambio de ángulo en una repetición: se vuelve atrás en el tiempo, fuera lo que quedaba en el aire
+  return { update, reset, fresh: clearAir, replayEvent: (e) => onEvent(e, true), soft, bits, marks };
 }

@@ -4,14 +4,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CameraRig } from './show/rig.js';
 import { SESSIONS, isFP } from './sim.js';
+import { RaceStories, posW } from './show/stories.js';
+import { SHOW } from './show/signals.js';
 
 const SESSIONS_CUT = { Q1: SESSIONS.Q1.cut, Q2: SESSIONS.Q2.cut, Q3: 0 };
 
 export const CAM_TYPES = ['chase', 'cockpit', 'tcam', 'nose', 'rear', 'heli', 'track', 'wide', 'free', 'aerial', 'kerb'];
 export const CAM_LABEL = { chase: 'Exterior', cockpit: 'Cockpit', tcam: 'T-Cam', nose: 'Morro', rear: 'Trasera', heli: 'Dron', track: 'Pista', wide: 'Vista', free: 'Libre', aerial: 'Helicóptero', kerb: 'Piano' };
-
-// peso de una posición: arriba vale mucho más (victoria, podio, puntos)
-const posW = (p) => (p === 1 ? 1 : p <= 3 ? 0.85 : p <= 6 ? 0.7 : p <= 10 ? 0.55 : p <= 15 ? 0.33 : 0.22);
 
 export class Director {
   constructor(camera, dom, T, sim, world, visuals) {
@@ -23,8 +22,8 @@ export class Director {
     this.controls = new OrbitControls(camera, dom);
     this.controls.enabled = false; this.controls.enableDamping = true; this.controls.maxDistance = 400; this.controls.minDistance = 4;
     this.buildTrackCams();
-    this.rig = new CameraRig(this);
-    this.events = []; this.seen = [];
+    this.rig = new CameraRig(this); this.race = new RaceStories(this);
+    this.events = []; this.seen = []; this.clock = 0; this.clockT = null; this.aim = null;
     sim.on((e) => this.onEvent(e));
     this.listeners = [];
   }
@@ -101,7 +100,7 @@ export class Director {
       this.controls.target.copy(cp);
       this.cam.position.set(cp.x + 18, cp.y + 10, cp.z + 18);
     }
-    this.type = t; this.controls.enabled = t === 'free'; this.first = true; this.trackCam = null; this.shotT = 0;
+    this.aim = null; this.type = t; this.controls.enabled = t === 'free'; this.first = true; this.trackCam = null; this.shotT = 0;
     this.changed();
   }
   setFocus(car, manual = true) {
@@ -154,66 +153,6 @@ export class Director {
       if (v > 0) m.set(c, v);
     }
     return m;
-  }
-
-  // ---- interés de cada coche
-  score(car) {
-    const sim = this.sim, T = this.T, ss = sim.session;
-    if (!ss || car.out || car.state === 'garage' || car.parked) return -1;
-    let s = 0; const why = [];
-    const race = ss.id === 'RACE';
-    let battle = 0;
-    if (race) {
-      const started = ss.phase === 'green' || ss.phase === 'flag';
-      const early = started && sim.t - sim.raceStart < 20;
-      if (!started || early) s += car.pos === 1 ? 20 : car.pos <= 5 ? 6 - car.pos : 0;
-      if (car.finished && this.sim.t - car.finishT < 6 && car.finishPos <= 3) { s += 25; why.push('meta'); }
-      const gb = this.gamble().get(car);
-      if (gb) { s += gb; why.push('lap'); }
-      const ah = sim.carAheadOnTrack(car);
-      if (ah && !car.inPit && !ah.inPit && started && !early && !car.finished) {
-        const rel = T.ahead(car.s, ah.s);
-        const gap = rel / Math.max(20, car.v);
-        const lapDiff = Math.round((ah.dist - car.dist - rel) / T.L);
-        if (rel > 0 && gap < 1.0 && lapDiff === 0 && !ah.retired) {
-          // la pelea vale más cuanto más arriba: por la victoria, por el podio, por los puntos
-          const w = posW(ah.pos);
-          battle = (8 + 10 * (1 - gap) + (rel < 8 ? 5 : 0)) * w + 4 * w;
-          s += battle; why.push('battle');
-          if (rel < 8) why.push('side');
-          if (car === this.focus || ah === this.focus) s += 1.5 + 3 * w;   // seguir con la misma pelea (más cuanto más arriba)
-        }
-        // se está acercando al de delante (a menos de 2 s) en las posiciones de arriba
-        else if (rel > 0 && gap < 2.2 && lapDiff === 0 && ah.pos <= 6) { s += 5 * posW(ah.pos) * (2.2 - gap); why.push('chase'); }
-      }
-      if (car.mode === 'attack') s += 1.5 * posW(car.pos);
-      // muy rápido ahora mismo (remontando): algo de prioridad
-      if (car.lastLap && sim.fastest && car.lastLap < sim.fastest.t + 0.4 && car.lap > 1) { s += 2; why.push('fast'); }
-      if (car.lap === sim.raceLaps - 1 && car.pos <= 3) s += 4;
-      if (car.pos === 1) s += 1;                               // el líder solo, apenas
-    } else if (car.lapKind === 'push' && !car.inPit) {
-      // clasificación/libres: manda la vuelta lanzada, según lo buena que va
-      s += 3;
-      const best = sim.fastest?.t;
-      if (car.delta != null && best) {
-        const proj = best + car.delta;
-        const cls = sim.classification(); let pp = cls.findIndex((c) => !(c.best < proj)); if (pp < 0) pp = cls.length;
-        s += Math.max(0, 9 - pp * 1.1); why.push('lap');
-        if (car.delta < 0) { s += 6; why.push('purple'); }
-        const cut = !isFP(ss.id) ? SESSIONS_CUT[ss.id] : 0;
-        if (cut && Math.abs(pp - cut) <= 2 && ss.dur - sim.t < 200) { s += 5; why.push('bubble'); }
-        if (car.sector === 2) s += 2 + Math.max(0, 3 - Math.abs(car.delta) * 5);      // final de una vuelta buena
-      } else if (!car.lapClean) s -= 3;
-      else s += 1;
-      if (car.secCol?.includes('purple')) { s += 2; why.push('purple'); }
-      if (ss.id.startsWith('Q') && ss.phase === 'flag') s += 4;
-      if (car === this.focus && car.lapClean) s += 5;              // no cortar una vuelta buena a medias
-    } else if (car.lapKind === 'out') s += 0.5;
-    else s -= 1;
-    for (const ev of this.events) if (ev.car === car && sim.t < ev.until) { s += ev.w; why.push(ev.pit ? 'pit' : ev.big ? 'crash' : 'event'); }
-    if (car.mistake?.type === 'spin') { s += 8; why.push('mistake'); }
-    if (car.inPit && car.pitPhase === 'stop' && race) { s += 1 + 5 * posW(car.pos); why.push('pit'); }
-    return { s, why, battle };
   }
 
   // ---- libres y clasificación: realización por historias
@@ -371,76 +310,9 @@ export class Director {
     return true;
   }
 
-  // ---- carrera: peleas. Cada pareja a menos de 1,6 s es una pelea posible; se valora por la posición, lo cerca que
-  // van, si el de detrás es más rápido (sus últimas vueltas), si lleva goma más blanda o más nueva y si tiene DRS.
-  // Se elige una y se sigue entera (alternando los dos coches) hasta que se deshace; solo se deja por otra que valga
-  // claramente más o, tras un buen rato, por variedad (y por un accidente gordo: eso lo lleva la lógica general)
-  battles() {
-    const sim = this.sim, T = this.T, out = [];
-    const RANK = { S: 2, M: 1, H: 0, I: 1, W: 1 };
-    const pace = (c) => { const L = c.laps, n = L.length; if (n < 2) return null; const a = L.slice(-2).filter((x) => x > 0); return a.length ? a.reduce((x, y) => x + y) / a.length : null; };
-    for (const car of sim.cars) {
-      if (car.out || car.retired || car.finished || car.inPit || car.state !== 'track') continue;
-      const ah = sim.carAheadOnTrack(car);
-      if (!ah || ah.retired || ah.finished || ah.inPit) continue;
-      const rel = T.ahead(car.s, ah.s), gap = rel / Math.max(20, car.v);
-      if (gap > 1.6 || Math.round((ah.dist - car.dist - rel) / T.L) !== 0) continue;
-      const pa = pace(car), pb = pace(ah), dp = pa && pb ? Math.max(-1.5, Math.min(1.5, pb - pa)) : 0;   // + = el de detrás va más rápido
-      const comp = (RANK[car.tyre.c] ?? 1) - (RANK[ah.tyre.c] ?? 1), age = Math.max(-1, Math.min(1, (ah.tyre.age - car.tyre.age) / 12));
-      let v = (5 + 9 * (1 - gap / 1.6)) * (0.35 + posW(ah.pos)) + 4 * dp + 2.5 * comp + 2 * age + (car.drs ? 2 : 0) + (rel < 8 ? 4 : 0);
-      if (dp < -0.7) v *= 0.6;                       // el de detrás es claramente más lento: no va a pasar nada
-      out.push({ a: car, b: ah, v, gap, key: car.i < ah.i ? car.i * 100 + ah.i : ah.i * 100 + car.i });
-    }
-    return out;
-  }
-
-  directBattle() {
-    const sim = this.sim, ss = sim.session, now = sim.t;
-    if (!ss || ss.id !== 'RACE' || !(ss.phase === 'green' || ss.phase === 'flag') || now - (sim.raceStart ?? 0) < 20) { this.fight = null; return false; }
-    // accidente o trompo gordo: manda la lógica general (y luego se vuelve a buscar pelea)
-    for (const e of this.events) if (e.big && now < e.until && e.car !== this.focus && !(this.fight && e.car === this.fight.b)) { if (!this.fight || this.fight.v < 14 || e.w >= 16) { this.fight = null; return false; } }
-    const list = this.battles();
-    let F = this.fight;
-    if (F) {
-      let cur = list.find((b) => b.key === F.key);
-      // la pelea sigue con otro: el que se mete entre ellos, o uno de los dos con el siguiente del tren
-      if (!cur) { for (const b of list) if ((b.a === F.a || b.b === F.a || b.a === F.b || b.b === F.b) && (!cur || b.v > cur.v)) cur = b; if (cur) F.key = cur.key; }
-      if (cur) { F.v = cur.v; F.a = cur.a; F.b = cur.b; F.lost = null; }
-      else if ((F.lost ??= now) && now - F.lost > 5) F = this.fight = null;      // se ha deshecho: unos segundos más y fuera
-    }
-    // solo peleas que ya duran unos segundos (las que se hacen y deshacen en un momento hacían saltar la cámara)
-    const age = this.bAge || (this.bAge = new Map()), live = new Set();
-    for (const b of list) { live.add(b.key); if (!age.has(b.key)) age.set(b.key, now); }
-    for (const k of age.keys()) if (!live.has(k)) age.delete(k);
-    let best = null; for (const b of list) if (now - age.get(b.key) >= 4 && (!best || b.v > best.v)) best = b;
-    if (F && best && best.key !== F.key) {
-      const held = now - F.t0;
-      if ((held > 20 && best.v > F.v * 1.4 + 4) || (held > 75 && best.v > F.v + 1) || (F.lost && now - F.lost > 2 && best.v > 6)) F = null;
-    }
-    if (!F) {
-      if (!best || best.v < 6) { this.fight = null; return false; }
-      F = this.fight = { ...best, t0: now, lost: null };
-      this.shotT = 1e9;     // corte ya
-    }
-    if (this.focus !== F.a && this.focus !== F.b) this.shotT = 1e9;
-    // la cámara trasera, solo en el de delante (en el de detrás no se ve la pelea)
-    if (this.type === 'rear' && this.focus === F.a) this.shotT = 1e9;
-    if (this.shotT > this.shotLen && performance.now() - (this.lastCut || 0) > 3500 || this.shotT > 1e8) {
-      const r = Math.random(), chaser = this.focus !== F.a ? r < 0.6 : r < 0.4;   // alternar entre los dos
-      const car = chaser ? F.a : F.b, q = Math.random();
-      // preferencia: T-cam, pista y, en el de delante, la trasera (que enseña al que le persigue)
-      const type = chaser ? (q < 0.45 ? 'tcam' : q < 0.85 ? 'track' : q < 0.93 ? 'cockpit' : 'chase')
-        : (q < 0.55 ? (F.gap < 1.2 ? 'rear' : 'track') : q < 0.85 ? 'track' : 'tcam');
-      this.focus = car; this.first = true; this.trackCam = null; this.type = type === this.type && type !== 'track' ? 'track' : type;
-      this.shotT = 0; this.shotLen = 6 + Math.random() * 5; this.holdFocus = 8; this.reason = 'battle'; this.lastCut = performance.now();
-      this.changed();
-    }
-    return true;
-  }
-
   cutTo(type, len, line = false) {
     this.type = type; this.first = true; this.trackCam = null; this.shotT = 0; this.wantLine = line;
-    this.shotLen = len || 5 + Math.random() * 4; this.lastCut = performance.now(); this.shotN = (this.shotN || 0) + 1;
+    this.shotLen = len || 5 + Math.random() * 4; this.lastCut = this.clock; this.shotN = (this.shotN || 0) + 1;
     this.changed();
   }
 
@@ -450,36 +322,29 @@ export class Director {
     // vistas amplias: el circuito y lo que lo rodea (en libres, a menudo; en clasificación, alguna; nunca en el final de vuelta)
     const fp = isFP(this.sim.session?.id), calm = !st || ['filler', 'traffic', 'pitexit'].includes(st.kind) || (st.kind === 'hotlap' && st.toLine > 1500);
     if (calm && this.type !== 'wide' && Math.random() < (fp ? 0.3 : 0.08)) return 'wide';
-    if (!st) return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.9 ? 'chase' : 'heli';
+    const calmT = () => (r < 0.36 ? 'track' : r < 0.6 ? 'tcam' : r < 0.72 ? 'aerial' : r < 0.84 ? 'kerb' : r < 0.95 ? 'heli' : 'chase');
+    if (!st) return calmT();
     switch (st.kind) {
       case 'mistake': return r < 0.7 ? 'track' : 'heli';
       case 'pitexit': return r < 0.45 ? 'track' : r < 0.7 ? 'tcam' : 'heli';
       case 'traffic': return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.9 ? (this.focus && this.chasedBy(this.focus) ? 'rear' : 'heli') : 'chase';
       case 'finish': case 'hotlap': {
         if (st.toLine < 330) return 'track';
-        if (n % 2 === 0) return r < 0.8 ? 'track' : 'heli';
+        if (n % 2 === 0) return r < 0.6 ? 'track' : r < 0.78 ? 'kerb' : r < 0.9 ? 'heli' : 'aerial';
         // dentro del coche: la T-cam es la preferida
         return r < 0.7 ? 'tcam' : r < 0.85 ? 'cockpit' : r < 0.93 ? 'nose' : 'chase';
       }
-      default: return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.88 ? 'chase' : r < 0.94 ? 'heli' : (this.focus && this.chasedBy(this.focus) ? 'rear' : 'track');
+      default: return calmT();
     }
   }
 
-  shotCycleS(cur) {
-    if (this.shotT <= this.shotLen) return;
+  shotCycleS(cur, force = false) {
+    if (this.shotT <= this.shotLen && !force) return;
     if (this.wantLine && this.qHold && this.sim.t < this.qHold) return;   // viendo el tiempo: no cortar
     const st = cur || { kind: this.story?.kind || 'filler', toLine: 1e9 };
     let t = this.sessionShot(st);
     if (t === this.type && t !== 'track') t = 'track';
     this.cutTo(t, st.kind === 'filler' ? 6 + Math.random() * 5 : 5 + Math.random() * 4);
-  }
-
-  shotCycle() {
-    if (this.shotT <= this.shotLen) return;
-    const sc = this.score(this.focus);
-    this.type = this.pickType(sc === -1 ? [] : sc.why); this.first = true; this.trackCam = null; this.shotT = 0; this.shotLen = 6 + Math.random() * 6;
-    this.lastCut = performance.now();
-    this.changed();
   }
 
   // ¿hay alguien pegado detrás? (entonces la trasera de este coche enseña algo)
@@ -491,71 +356,31 @@ export class Director {
     return best;
   }
 
-  // preferencia de planos: T-cam y pista sobre todo; la trasera, solo en el coche de delante (con uno pegado detrás)
-  pickType(why) {
-    const r = Math.random();
-    const has = (w) => why.includes(w);
-    const avoid = this.type;
-    let t;
-    if (this.sim.session?.id === 'RACE' && ['grid', 'lights'].includes(this.sim.session.phase)) return 'heli';
-    if (this.sim.session?.id === 'RACE' && this.sim.t - (this.sim.raceStart ?? 0) < 12) return 'heli';
-    const rear = this.chasedBy(this.focus, 30);   // (trasera: solo con uno bien pegado, que se vea grande)
-    if (has('pit')) t = 'track';
-    else if (has('mistake') || has('crash') || has('event')) t = r < 0.65 ? 'track' : 'heli';
-    else if (has('side') || has('battle')) t = rear && r < 0.45 ? 'rear' : r < 0.7 ? 'tcam' : r < 0.93 ? 'track' : 'cockpit';
-    else if (has('purple') || has('lap')) t = r < 0.45 ? 'tcam' : r < 0.82 ? 'track' : r < 0.92 ? 'cockpit' : 'chase';
-    else t = rear && r < 0.35 ? 'rear' : r < 0.55 ? 'track' : r < 0.85 ? 'tcam' : r < 0.92 ? 'chase' : r < 0.96 ? 'cockpit' : r < 0.985 ? 'heli' : 'wide';
-    if (t === avoid && t !== 'track') t = avoid === 'tcam' ? 'track' : 'tcam';
-    if (t === 'rear' && !rear) t = 'tcam';
-    return t;
-  }
+  // ¿conviene esperar para meter una repetición?
+  busy(m) { return this.sim.session?.id === 'RACE' ? this.race.busy(m) : !!this.qHold && this.sim.t < this.qHold || ['finish', 'mistake'].includes(this.story?.kind); }
+  storyChanged(S) { this.fight = S.kind === 'duel' || S.kind === 'hunt' ? { a: S.a, b: S.b, key: S.id, t0: this.sim.t, v: S.v, gap: S.gap } : null; SHOW.emit('story', S); }
+  stationLost() { return this.auto && this.clockT == null && this.sim.session?.id === 'RACE' && this.race.stationLost(); }
 
   direct(dt) {
-    this.shotT += dt; this.holdFocus -= dt;
-    this._acc = (this._acc || 0) + dt; if (this._acc < 0.4) return; this._acc = 0;
-    // trasera sin nadie detrás (se ha quedado o ya ha pasado): fuera, no tiene gracia
+    this.shotT += dt;
+    const ss = this.sim.session; if (!ss) return;
+    if (ss.id === 'RACE') { this.race.update(dt); const S = this.race.story; if (S && this.fight) { this.fight.a = S.a; this.fight.b = S.b; this.fight.gap = S.gap; this.fight.v = S.v; } return; }
+    this._acc = (this._acc || 0) + dt; if (this._acc < 0.3) return; this._acc = 0;
     if (this.type === 'rear' && this.shotT > 1.2 && !this.chaser(this.focus, 60)) this.shotT = Math.max(this.shotT, this.shotLen + 1);
     // auto fijo en un piloto: solo cambia de plano
     if (this.lockFocus) {
-      if (this.shotT > this.shotLen || (this.focus.mistake?.type === 'spin' && this.type !== 'track' && this.type !== 'heli' && this.shotT > 1.5)) {
-        const sc = this.score(this.focus);
-        this.type = this.pickType(sc === -1 ? [] : sc.why); this.first = true; this.trackCam = null; this.shotT = 0; this.shotLen = 5 + Math.random() * 6;
-        this.changed();
-      }
+      const spin = this.focus.mistake?.type === 'spin', st = { kind: spin ? 'mistake' : this.focus.inPit ? 'pitexit' : this.focus.lapKind === 'push' ? 'hotlap' : 'filler', toLine: this.T.ahead(this.focus.s, 0) };
+      if (this.shotT > this.shotLen || (spin && this.onboard && this.shotT > 1.5)) this.shotCycleS(st, true);
       return;
     }
-    // clasificación: siempre en el coche que va en la vuelta más rápida (proyección con el delta en vivo)
-    // libres y clasificación: historias
-    if (this.directSession()) return;
-    if (this.directBattle()) return;
-    let best = null, bs = -1e9, cur = null;
-    for (const car of this.sim.cars) {
-      const sc = this.score(car); if (sc === -1) continue;
-      if (car === this.focus) cur = sc;
-      if (sc.s > bs) { bs = sc.s; best = { car, ...sc }; }
-    }
-    if (!best) return;
-    const curS = cur ? cur.s : -1;
-    // corte inmediato solo por un trompo o un accidente, y nunca dejando una pelea buena (salvo que el accidente sea gordo)
-    const bigEv = best.why.includes('crash') || best.why.includes('mistake');
-    const urgent = bigEv && best.car !== this.focus && !this.focus.mistake && (!cur || cur.battle < 14 || best.why.includes('crash') && best.s > curS + 10);
-    // sin cortes seguidos: al menos 4 s entre planos salvo trompo/accidente
-    if (!urgent && cur && performance.now() - (this.lastCut || 0) < 4000) return;
-    if ((this.holdFocus <= 0 && best.car !== this.focus && best.s > curS + 2.5) || urgent || !cur) {
-      this.focus = best.car; this.first = true; this.trackCam = null;
-      this.type = this.pickType(best.why); this.shotT = 0; this.shotLen = 6 + Math.random() * 6; this.holdFocus = 8;
-      this.reason = best.why[0] || '';
-      this.lastCut = performance.now();
-      this.changed();
-    } else if (this.shotT > this.shotLen) {
-      this.type = this.pickType(cur?.why || []); this.first = true; this.trackCam = null; this.shotT = 0; this.shotLen = 6 + Math.random() * 6;
-      this.lastCut = performance.now();
-      this.changed();
-    }
+    this.directSession();
   }
 
   update(dt) {
+    this.clock += dt;
     if (this.auto) this.direct(dt);
     this.rig.update(dt);
+    const N = SHOW.now; N.cam = this.actualType || this.type; N.focus = this.focus;
+    if (this.rig.snap) { N.cut++; if (this.clockT == null) SHOW.emit('cut', { type: N.cam, car: this.focus, replay: false }); }
   }
 }

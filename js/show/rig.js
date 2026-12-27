@@ -56,15 +56,15 @@ export class CameraRig {
     this.centre.copy(p); this.centre.y += .61;
     this.clock += dt; this.age += dt;
     // El filtro sigue al coche a velocidad de simulación. A 8× no puede ir ocho coches por detrás.
-    const delta = sim.t - (this.simT ?? sim.t);
-    this.step = clamp(delta > 0 ? delta : dt, 0, .15); this.simT = sim.t;
-    const race = sim.session?.id === 'RACE', launch = sim.t - (sim.raceStart ?? sim.t);
+    const now = d.clockT ?? sim.t, delta = now - (this.simT ?? now);   // (repetición: su propio reloj, a cámara lenta)
+    this.step = clamp(delta > 0 ? delta : d.clockT != null ? 0.0005 : dt, 0, .15); this.simT = now;
+    const race = sim.session?.id === 'RACE', launch = now - (sim.raceStart ?? now);
     let kind = d.type;
     if (kind !== 'free') {
       if (car.state === 'garage' || car.out) kind = 'garage';
       else if (car.inPit && car.pitPhase === 'stop' && !isBoard(kind)) kind = 'pit';
       else if (kind === 'heli' && race && (car.state === 'grid' || launch < 3.1)) kind = 'grid';
-      else if (kind === 'heli' && race && launch < 10 && !d.lockFocus) kind = 'pack';
+      else if (kind === 'heli' && race && launch < 10 && !d.lockFocus && (d.clockT == null || d.pack)) kind = 'pack';
       else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
     }
     const change = d.first || this.index !== car.i || this.request !== d.type || kind !== this.kind || delta < -.005 || delta > 3;
@@ -112,6 +112,9 @@ export class CameraRig {
     }
     d.first = false;
   }
+
+  // el realizador ha cambiado de plano a mitad del cálculo: se hace el nuevo en este mismo fotograma
+  redo() { this.fallback = null; this.update(0); this.redone = true; return this.d.fov; }
 
   companion() {
     const d = this.d, c = this.car;
@@ -211,7 +214,7 @@ export class CameraRig {
     this.shock = Math.max(road, this.snap ? 0 : (this.shock || 0) * Math.exp(-this.step * 13));
     // Ondas ligadas a metros de pista y al tiempo de la grabación. La suspensión filtra
     // el firme. Sobre el piano, la cámara del morro transmite más que el casco.
-    const s = c.s, t = this.d.sim.t, j = c.i * .47;
+    const s = c.s, t = this.simT, j = c.i * .47;
     const wave = .55 * Math.sin(s * 1.37 + j) + .28 * Math.sin(s * 3.41 - .6) + .17 * Math.sin(t * 104 + j);
     const strike = Math.sin(s * 4.81) * .6 + Math.sin(s * 2.23 + j) * .4;
     const amp = (nose ? 1.42 : driver ? .74 : 1) * (.0037 * v * v + .0021 * v + .024 * this.shock * Math.sqrt(v) + .038 * sig.travel);
@@ -267,23 +270,27 @@ export class CameraRig {
     const d = this.d, T = this.T, c = this.car, cam = this.cam, wide = kind === 'wide', heli = kind === 'aerial';
     const step = this.step, yaw = Math.atan2(this.front.x, this.front.z);
     const side = this.lastSide || (T.k[T.idx(c.s + 40)] >= 0 ? 1 : -1);
-    const span = wide ? 152 : heli ? 66 : 19;
-    const h = wide ? 93 : heli ? 49 : T.meta.urban || T.meta.night ? 13 : 8.6;
+    const span = wide ? 152 : heli ? 74 : 14.5;
+    const h = wide ? 88 : heli ? 40 : 4.4;
     const world = d.world;
     if (this.snap) {
-      this.heading = yaw; this.flightSide = side;
+      this.heading = yaw; this.flightSide = side; this.lead3 = !heli && !wide && Math.random() < .42;
       this.check = 0; this.flank = 0; this.boom = 1; this.lift = 0;
       this.vel.set(0, 0, 0);
     }
     const s = this.flightSide;
     this.heading += clamp(angle(yaw - this.heading), -1.5, 1.5) * ease(wide ? .22 : heli ? .39 : .94, step);
-    const orbit = s * (heli ? 1.18 : wide ? 1.54 : 1.78 + .48 * Math.cos(this.age * .49));
+    const orbit = s * (heli ? 1.18 : wide ? 1.54 : (this.lead3 ? .78 : 2.45) + .42 * Math.sin(this.age * .42 - .6));
     const azimuth = this.heading + orbit;
     const radius = span * (1 + .11 * Math.sin(this.age * .65));
     const target = this.target.copy(this.centre);
     const candidate = (az, r, lift) => {
       this.goal.set(target.x + Math.sin(az) * r, target.y + h + lift, target.z + Math.cos(az) * r);
       this.goal.y = Math.max(this.goal.y, world.groundY(this.goal.x, this.goal.z) + 3);
+      if (wide || heli) return;
+      // el dron vuela sobre la calzada; si el giro lo saca de ella, sube por encima de vallas y pianos
+      const n = world.nearest(this.goal.x, this.goal.z, 4), out = n.i >= 0 ? n.d - T.hw[n.i] - 2 : 8;
+      if (out > 0) this.goal.y = Math.max(this.goal.y, target.y + h + Math.min(7, out * 1.1));
     };
     this.check -= this.dt;
     if (this.check <= 0) {
@@ -337,7 +344,7 @@ export class CameraRig {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
       this.drone.copy(this.goal); cam.position.copy(this.goal); this.cut();
     }
-    const frame = this.compose(wide ? 195 : heli ? 46 : 20.5, wide ? 0 : .46, .06, false);
+    const frame = this.compose(wide ? 195 : heli ? 58 : 15.5, wide ? 0 : .46, .05, false);
     if (!wide && !heli) {
       const turn = clamp(angle(yaw - this.heading), -.9, .9);
       cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));
@@ -438,10 +445,12 @@ export class CameraRig {
     for (const cam of list) {
       if (cam === avoid || (cam.tag === 'boxes') !== !!c.inPit) continue;
       const a = T.rel(c.s, cam.s);
-      if (a < -8 || a > 248) continue;
+      if (a < -8 || a > (d.aim ? 330 : 248)) continue;
       const remain = c.inPit ? a + 15 : d.covLeft(cam, c.s);
       if (!finish && remain < Math.max(20, c.v * .83)) continue;
-      const score = Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
+      const aim = d.aim && !c.inPit ? T.ahead(c.s, d.aim.s) : 0, at = aim > 0 && aim < 420 ? T.rel(d.aim.s, cam.s) : null;
+      const plan = at != null && d.covers(cam, d.aim.s) ? 130 - 1.1 * Math.abs(at - 40) : 0;       // que vea la frenada, un poco más allá
+      const score = plan + Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
         + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
         + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
       if (score <= top || !this.visible(cam, .73 * c.v)) continue;
@@ -466,6 +475,7 @@ export class CameraRig {
         station = null;
       }
     }
+    if (!station && d.trackCam && !low && d.stationLost()) return this.redo();
     if (!station) {
       if (this.clock < this.retry) return this.safety();
       station = this.choose(low, d.trackCam);
