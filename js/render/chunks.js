@@ -103,6 +103,10 @@ float sunShadow( vec3 vp ) {
   getDirectionalLightInfo( directionalLight, directLight );
   if ( receiveShadow ) directLight.color *= sunShadow( geometryPosition );
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #ifdef SSS   // hojas, hierba, telas: el sol las atraviesa y a contraluz brillan (defines: { SSS: '0.8' })
+  { float sB = saturate( - dot( geometryNormal, directLight.direction ) ), sV = pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 5.0 );
+    reflectedLight.directDiffuse += directLight.color * pow( diffuseColor.rgb, vec3( 0.75 ) ) * ( sB * 0.55 + sV * 0.5 ) * float( SSS ) * RECIPROCAL_PI; }
+  #endif
 #else
 ` + src.slice(a, b) + '#endif\n' + src.slice(b);
 }
@@ -117,6 +121,67 @@ if ( uAtm[4].x > 0.0 ) {
 }
 #endif
 ` + C.lights_physical_fragment;
+
+// ---------------------------------------------------------------- materiales de la biblioteca (materials.js)
+//   PACK      la textura de normales lleva la rugosidad en el azul       WUV m  coordenadas de mundo: la textura mide m metros,
+//   SSS k     luz a través (hojas, telas)
+//   MACRO k   manchas grandes y segunda escala: rompe la repetición             proyectada por el eje que más mira la cara
+C.uv_pars_fragment += `
+#ifdef WUV
+vec2 sfUv = vec2( 0.0 );
+#define vMapUv sfUv
+#define vNormalMapUv sfUv
+#endif
+`;
+C.clipping_planes_fragment += `
+#ifdef WUV
+{ vec3 sfP = cameraPosition + vFogW, sfN = abs( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz;
+  sfUv = ( sfN.y > max( sfN.x, sfN.z ) ? sfP.xz : sfN.x > sfN.z ? sfP.zy : sfP.xy ) / float( WUV ); }
+#endif
+`;
+C.map_fragment += `
+#if defined( MACRO ) && defined( USE_MAP )
+{ vec2 mU = vMapUv; vec3 mB = texture2D( map, mU.yx * 0.23 + 0.37 ).rgb / max( vec3( 0.02 ), textureLod( map, vec2( 0.5 ), 12.0 ).rgb );
+  float mN = sfNoise( mU * 0.071 ) * 0.6 + sfNoise( mU * 0.29 + 3.1 ) * 0.4;
+  diffuseColor.rgb *= mix( vec3( 1.0 ), mB, 0.45 ) * ( 1.0 + float( MACRO ) * ( mN - 0.5 ) * 2.0 ); }
+#endif
+`;
+C.roughnessmap_fragment += `
+#if defined( PACK ) && defined( USE_NORMALMAP )
+roughnessFactor *= texture2D( normalMap, vNormalMapUv ).b;
+#endif
+`;
+
+// ---------------------------------------------------------------- reflejos de pantalla para suelos mojados (defines: { SSR: '' })
+// Sigue el rayo reflejado por la profundidad del fotograma anterior; donde no hay dato, queda el reflejo del cielo.
+export const SSR = { tSsrC: { value: null }, tSsrZ: { value: null }, uSsrV: { value: new THREE.Matrix4() }, uSsrP: { value: new THREE.Vector4() }, uSsrOn: { value: 0 } };
+C.lights_physical_pars_fragment += `
+#ifdef SSR
+uniform sampler2D tSsrC; uniform highp sampler2D tSsrZ; uniform mat4 uSsrV; uniform vec4 uSsrP; uniform float uSsrOn;
+vec4 ssr( vec3 P, vec3 R, float rough ) {   // P y R en el mundo
+  if ( uSsrOn < 0.5 || rough > 0.55 ) return vec4( 0.0 );
+  vec3 o = ( uSsrV * vec4( P, 1.0 ) ).xyz, r = mat3( uSsrV ) * R; float t = 0.25 + 0.01 * length( o ), pt = 0.0, j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); vec4 res = vec4( 0.0 );
+  t *= 1.0 + 0.45 * j;
+  for ( int i = 0; i < SSR_N; i ++ ) {
+    vec3 q = o + r * t; if ( q.z > -0.2 ) break;
+    vec2 u = q.xy * uSsrP.xy / - q.z * 0.5 + 0.5; if ( u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0 ) break;
+    float z = textureLod( tSsrZ, u, 0.0 ).r, dz = - q.z - z;
+    if ( dz > 0.0 && dz < 0.6 + ( t - pt ) * 1.3 ) {
+      float a = pt, b = t; for ( int k = 0; k < 4; k ++ ) { float m = 0.5 * ( a + b ); vec3 w = o + r * m; u = w.xy * uSsrP.xy / - w.z * 0.5 + 0.5; if ( - w.z > textureLod( tSsrZ, u, 0.0 ).r ) b = m; else a = m; }
+      vec2 e = smoothstep( vec2( 0.0 ), vec2( 0.08 ), u ) * smoothstep( vec2( 0.0 ), vec2( 0.08 ), 1.0 - u );
+      vec2 px = vec2( 0.003, 0.006 ) * ( 0.3 + rough * 9.0 ); vec3 c = textureLod( tSsrC, u, 0.0 ).rgb * 2.0 + textureLod( tSsrC, u + px, 0.0 ).rgb + textureLod( tSsrC, u - px, 0.0 ).rgb + textureLod( tSsrC, u + vec2( px.x, - px.y ), 0.0 ).rgb + textureLod( tSsrC, u + vec2( - px.x, px.y ), 0.0 ).rgb;
+      return vec4( c / 6.0, e.x * e.y * ( 1.0 - smoothstep( 0.35, 0.55, rough ) ) );
+    }
+    pt = t; t *= 1.42;
+  }
+  return res;
+}
+#endif
+`;
+C.lights_fragment_maps = C.lights_fragment_maps.replace('radiance += iblRadiance;', `#ifdef SSR
+  if ( ssrWet > 0.01 ) { vec3 sR = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz; sR.y = max( sR.y, 0.02 ); vec4 sC = ssr( cameraPosition + vFogW, sR, material.roughness ); iblRadiance = mix( iblRadiance, sC.rgb, sC.a * ssrWet ); }
+  #endif
+  radiance += iblRadiance;`);
 
 // ---------------------------------------------------------------- alfa = fracción de luz directa (post.js: oclusión ambiental)
 C.opaque_fragment = `
@@ -133,7 +198,14 @@ diffuseColor.a *= material.transmissionAlpha;
 #endif
 gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 `;
-C.common = C.common + '\n' + DECL;
+C.common = C.common + '\n' + DECL + `
+#ifndef SF_NOISE
+#define SF_NOISE
+float sfHash( ivec2 p ) { uvec2 v = uvec2( p ) * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; v ^= v >> 16u; v.x += v.y * 1664525u; v.y += v.x * 1664525u; return float( ( v.x ^ ( v.x >> 16u ) ) & 0xffffu ) / 65535.0; }
+float sfNoise( vec2 p ) { ivec2 i = ivec2( floor( p ) ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( sfHash( i ), sfHash( i + ivec2( 1, 0 ) ), f.x ), mix( sfHash( i + ivec2( 0, 1 ) ), sfHash( i + ivec2( 1, 1 ) ), f.x ), f.y ); }
+#endif
+`;
 
 THREE.UniformsLib.fog.uAtm = { value: ATM };
 for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uAtm = { value: ATM };

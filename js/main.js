@@ -56,12 +56,13 @@ async function main(choice) {
   msg('Preparando los 22 monoplazas…'); await frame();
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
   world.autoOccluders(scene);
+  world.bake();   // (lo que no se mueve, en pocas mallas)
   // (multijugador: la misma semilla en todas las máquinas -> el mismo fin de semana)
   const sim = configureGame(Sim, T, choice);
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root); return v; });
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; });
   const fx = buildFx(scene, T, sim, visuals, world);
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
@@ -78,7 +79,7 @@ async function main(choice) {
     });
     scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
     camera.position.set(0, 300, 0); camera.lookAt(0, 0, 0);
-    R3.warm();
+    await R3.warm();
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
   }
