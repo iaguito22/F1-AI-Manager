@@ -126,23 +126,26 @@ const SUNK = 'smoothstep(-1.2, 1.2, vLH - vI.y)';
 export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide });
   const u = { tFA: { value: tA }, tFN: { value: tN }, uTime: SHARED.uTime, uWind: SHARED.uWind, uZoom: zoom || { value: 1 }, uCover: { value: cover } }; m.userData.u = u;
-  const VP = `uniform float uZoom, uCover; attribute vec4 aT; attribute vec4 aI; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; ${WIND}`;
+  const VP = `uniform float uZoom, uCover; attribute vec4 aT; attribute vec4 aI; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; flat varying float vRama; ${WIND}`;
   const VB = `#include <begin_vertex>
-    vU = uv; vT = aT; vI = aI; vLH = position.y; { vec3 b = instanceMatrix[3].xyz; float sc = length(instanceMatrix[1].xyz); vec3 o = windAt(b + position, min(position.y, 30.0) * 0.045, aT.z, aI.w); transformed += (transpose(mat3(instanceMatrix)) * o) / (sc * sc); if (uCover > 0.5) { float cd = length(cameraPosition - b) / uZoom, r1 = uCover * (0.4 + 0.6 * aI.w); transformed *= 1.0 - smoothstep(r1 * 0.8, r1, cd); } }`;
+    vU = uv; vT = aT; vI = aI; vLH = position.y; vRama = fract(float(gl_VertexID / 6) * 0.61803399); { vec3 b = instanceMatrix[3].xyz; float sc = length(instanceMatrix[1].xyz); vec3 o = windAt(b + position, min(position.y, 30.0) * 0.045, aT.z, aI.w); transformed += (transpose(mat3(instanceMatrix)) * o) / (sc * sc); if (uCover > 0.5) { float cd = length(cameraPosition - b) / uZoom, r1 = uCover * (0.4 + 0.6 * aI.w); transformed *= 1.0 - smoothstep(r1 * 0.8, r1, cd); } }`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2DArray tFA, tFN; uniform float uCover; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; vec3 gNT; ${DITHER}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2DArray tFA, tFN; uniform float uCover; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; flat varying float vRama; vec3 gNT; ${DITHER}`)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT)
       .replace('#include <map_fragment>', `{
-        if (vI.z < 1.0) { float d = ign(gl_FragCoord.xy); if (vI.z >= 0.0 ? d > vI.z : d < 1.0 + vI.z) discard; }
+        if (vI.z < 1.0) {   // relevo: el árbol se va (o viene, en negativo) rama a rama, y solo la rama que está cambiando enseña la trama
+          float d = ign(gl_FragCoord.xy), f = abs(vI.z); if (vT.w > 0.5) f = (f * 1.25 - vRama) * 4.0; if (vI.z >= 0.0 ? d > f : 1.0 - d > f) discard; }
+
         vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl, -0.5).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 0.5);
         if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.10) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
         vec3 a = texture(tFA, uvl, -0.3).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75); { float s3 = fract(vI.w * 11.93); a = mix(a, dot(a, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.98, 0.62), vT.w * s3 * s3 * 0.3); }
         if (uCover > 0.5 && vT.w > 0.5) a *= vec3(1.5, 1.42, 1.25); diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vT.w > 0.5 ? 0.62 : 0.92;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 n0 = normalize(vNormal); if (dot(vViewPosition, vViewPosition) < 3600.0) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, n0), q0p = cross(n0, q0); vec3 Tn = q1p * s0.x + q0p * s1.x, Bn = q1p * s0.y + q0p * s1.y; float dt = max(dot(Tn, Tn), dot(Bn, Bn)); float sc = dt == 0.0 ? 0.0 : inversesqrt(dt);
-        normal = normalize(n0 * (vT.w > 0.5 ? 1.1 : 1.0) + (Tn * gNT.x - Bn * gNT.y) * sc * (vT.w > 0.5 ? 0.6 : 1.0)); } else { normal = n0; } }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 n0 = normalize(vNormal); float nk = 1.0 - smoothstep(1600.0, 3600.0, dot(vViewPosition, vViewPosition)); if (nk > 0.0) {   // (el relieve se apaga entre 40 y 60 m)
+        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, n0), q0p = cross(n0, q0); vec3 Tn = q1p * s0.x + q0p * s1.x, Bn = q1p * s0.y + q0p * s1.y; float dt = max(dot(Tn, Tn), dot(Bn, Bn)); float sc = dt == 0.0 ? 0.0 : inversesqrt(dt);
+        normal = normalize(n0 * (vT.w > 0.5 ? 1.1 : 1.0) + (Tn * gNT.x - Bn * gNT.y) * sc * nk * (vT.w > 0.5 ? 0.6 : 1.0)); } else { normal = n0; } }`)
       .replace('#include <aomap_fragment>', `{ float ao = uCover > 0.5 ? mix(vT.y, 1.0, 0.55 * step(0.5, vT.w)) : vT.y; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; if (vT.w > 0.5) reflectedLight.directDiffuse *= 0.45 + 0.55 * ao; }`);
   };
   m.customProgramCacheKey = () => 'nat-flora';
@@ -176,6 +179,10 @@ export function bakeImpostors(renderer, geos, tA, tN, hi = true) {
   renderer.setRenderTarget(keep); renderer.setClearColor(cc, ca); renderer.autoClear = auto; renderer.shadowMap.enabled = sh; ma.dispose(); mn.dispose();
   return { col: col.texture, nor: nor.texture, dims, rows, cols };
 }
+// Relevo de un árbol por su versión más ligera, dentro del intervalo de distancias en que cambia el bosque: cada uno empieza a su turno (parte
+// `turno` del intervalo) y tarda el resto. Entra el nuevo en el primer `tramo` y se va el viejo en el último: entre los dos siempre tapan el cielo.
+export const RELEVO = { turno: 0.4, tramo: 0.6 };
+export const entra = (t, seed) => clamp((t - RELEVO.turno * seed) / ((1 - RELEVO.turno) * RELEVO.tramo)), sale = (t, seed) => clamp((1 - (t - RELEVO.turno * seed) / (1 - RELEVO.turno)) / RELEVO.tramo);
 export function impostorMaterial(B, sunDir, uLod) {
   const dims = []; for (let k = 0; k < 24; k++) { const d = B.dims[k] || [1, 1, 1]; dims.push(new THREE.Vector3(...d)); }
   const u = { tIC: { value: B.col }, tIN: { value: B.nor }, uDim: { value: dims }, uSunD: { value: sunDir.clone().normalize() }, uLod, uTime: SHARED.uTime, uWind: SHARED.uWind };
@@ -184,7 +191,7 @@ export function impostorMaterial(B, sunDir, uLod) {
       int k = int(aQ.x + 0.5); vec3 dm = uDim[k] * aP.w; iC = aP.xyz + vec3(0.0, dm.z, 0.0); vec3 d = ${depth ? 'uSunD' : 'cameraPosition - iC'}; float dist = length(d); d /= dist; iD = d;
       float el = asin(clamp(d.y, -1.0, 1.0)) + (fract(aQ.w * 5.7) - 0.5) * 0.12, e = el < 0.21 ? 0.0 : el < 0.68 ? 1.0 : 2.0, az = atan(d.z, d.x) + aQ.y; az = fract(az / 6.283185) * 8.0; float a0 = floor(az); vMix = smoothstep(0.25, 0.75, az - a0); float a1 = mod(a0 + 1.0, 8.0); a0 = mod(a0, 8.0);
       iR = normalize(vec3(d.z, 0.0, -d.x)); iU = cross(d, iR); vec2 q = uv; vec2 p = q * 2.0 - 1.0; vA = vec2((e * 8.0 + a0 + q.x) / ${B.cols}.0, (float(k) + q.y) / ${B.rows}.0); vB = vec2((e * 8.0 + a1 + q.x) / ${B.cols}.0, vA.y);
-      vHt = q.y; vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : 'clamp(((dist * uLod.z - uLod.x) / (uLod.y - uLod.x) - 0.75 * aQ.w) * 8.0, 0.0, 1.0)'};
+      vHt = q.y; vSh = (p.y * dm.y * iU.y + dm.z) / aP.w - aQ.z; vYaw = aQ.y; vSeed = aQ.w; vFade = ${depth ? '1.0' : `clamp(((dist * uLod.z - uLod.x) / (uLod.y - uLod.x) - ${RELEVO.turno} * aQ.w) / ${(1 - RELEVO.turno) * RELEVO.tramo}, 0.0, 1.0)`};
       iC += (iR * p.x * dm.x + iU * p.y * dm.y) * step(0.001, vFade); iC.xz += uWind.xy * uWind.z * 0.02 * q.y * q.y * dm.z * (0.6 + 0.4 * sin(uTime * 1.3 + aQ.w * 6.28)); }`;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {

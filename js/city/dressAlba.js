@@ -17,7 +17,7 @@ const PUENTE = -1165, NORIA = [848, -28], CONCHA = [-862, -26], TORRE = [912, 12
 export function dressAlba(ctx, C) {
   const { T, world, scene } = ctx, { L, trk, low, quay, occ } = C, r = rng(777), cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), pick = (l) => l[Math.floor(r() * l.length)];
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
-  const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
+  const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000, desde: 105 * big }), TF = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
   // copa (desde, hasta, radio): tapa a las cámaras de TV
   const CROWN = { palma: [7.4, 10.6, 2.6], palmera: [4.8, 7.6, 2.8], platano: [4, 10.5, 2.6], tilo: [3.4, 9.6, 2], jacaranda: [5, 8.6, 2.7], olivo: [2.3, 4.9, 1.7], pino: [9, 11.6, 3.6], alamo: [2.6, 13, 1.1], cipres: [1, 9, 0.9] };
   const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()), C = CROWN[k]; if (C && T.nearest(x, z, 4).d < 110) world.addOccluder(x, z, C[2] * s, C[2] * s, 0, y + C[0] * sy, y + C[1] * sy); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
@@ -147,7 +147,7 @@ export function dressAlba(ctx, C) {
   for (let x = bb.x0 - 500; x < bb.x1 + 100; x += low ? 12 : 8.5) for (let z = -60; z < bb.z1 + 500; z += low ? 12 : 8.5) { const X = x + r() * 6, Z = z + r() * 6; if (r() < 0.3 || !C.hueco(X, Z) || world.trackDist(X, Z) > 560) continue; tree(pick(['platano', 'tilo', 'pino', 'jacaranda', 'olivo', 'palma']), X, L.G(X, Z), Z, 0.75 + r() * 0.5); }
   { const [cx, cz] = [700, 560]; for (let k = 0; k < 90; k++) { const a = r() * 6.28, q = 14 + r() * 44, x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q; if (occ.at(x, z) !== 4) continue; tree(pick(['jacaranda', 'pino', 'palmera', 'tilo', 'cipres']), x, L.G(x, z), z, 0.9 + r() * 0.5); } put(LM.fountain(), cx, top(cx, cz) + 0.1, cz); }
   // laderas y otra orilla: pinar suelto
-  for (let k = 0; k < (low ? 700 : 3600); k++) { const N2 = r() < 0.3, x = N2 ? -1300 + r() * 2300 : bb.x0 - 900 + r() * (bb.x1 - bb.x0 + 2300), z = N2 ? nz - 230 - r() * 420 : 1150 + r() * 1000; if (noise2(x * 0.008, z * 0.008) < 0.42) continue; const o = occ.at(x, z); if (o && o !== 255) continue; if (Math.abs(x - PUENTE) < 24 && z < 0) continue; const y = L.G(x, z); if (y < SEA + 1.5) continue; TL.add(pick(['pino_', 'olivo_', 'pino_', 'cipres_']), x, y - 0.2, z, r() * 6.28, 0.9 + r() * 0.6); }
+  for (let k = 0; k < (low ? 700 : 3600); k++) { const N2 = r() < 0.3, x = N2 ? -1300 + r() * 2300 : bb.x0 - 900 + r() * (bb.x1 - bb.x0 + 2300), z = N2 ? nz - 230 - r() * 420 : 1150 + r() * 1000; if (noise2(x * 0.008, z * 0.008) < 0.42) continue; const o = occ.at(x, z); if (o && o !== 255) continue; if (Math.abs(x - PUENTE) < 24 && z < 0) continue; const y = L.G(x, z); if (y < SEA + 1.5) continue; TF.add(pick(['pino_', 'olivo_', 'pino_', 'cipres_']), x, y - 0.2, z, r() * 6.28, 0.9 + r() * 0.6); }
 
   // ------------------------------------------------------------ tráfico: puente, calles largas que no cruzan el circuito; barcos y gaviotas
   { const P = []; for (let z = 420; z > -1320; z -= 20) P.push([PUENTE, br.deck(z) + 0.05, z]); const p = movers.path(P); for (let k = 0; k < (low ? 24 : 90); k++) movers.add(pick(['turismo', 'suv', 'compacto', 'furgon', 'turismo', 'bus']), p, (k % 2 ? 1 : -1) * (17 + (k % 5)), r() * p.L, pick(CP), { side: k % 4 < 2 ? 2.6 : 7 }); }
@@ -164,7 +164,7 @@ export function dressAlba(ctx, C) {
   for (let k = 0; k < 3; k++) movers.add('yate34', movers.path(loop(1250, -430 - k * 50, 620, 120), true), 5 + k, k * 1200, pick(YP), { bob: 0.08 });
   for (let k = 0; k < 54; k++) { const c = k % 3; movers.add('gull', movers.path(loop([560, 1290, -900][c] + r() * 60, [-90, 560 + r() * 500, -140][c] + r() * 50, 40 + r() * 70, 30 + r() * 50, 24, 16 + r() * 26), true), (r() < 0.5 ? 1 : -1) * (7 + r() * 4), r() * 300, 0, { flap: 6 + r() * 5, bank: 0.3, s: 1.5 }); }
   gen.finish();
-  for (const s of [S, TH, PE, V, CARS]) s.finish(); TL.finish(10); movers.finish();
+  for (const s of [S, TH, PE, V, CARS]) s.finish(); TL.finish(10); TF.finish(10); movers.finish();
   const cams = (list) => despeja([near, far], id, list);
   return { cams, near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); turn(dt); gen.ver(cam); } };
 }

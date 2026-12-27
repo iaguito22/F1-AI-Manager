@@ -38,7 +38,7 @@ export function surfaces() {
       uSA: { value: A }, uSB: { value: B },
       uSI: { value: SURF.map((s) => new THREE.Vector4(1 / Math.max(0.02, s.avg[0]), 1 / Math.max(0.02, s.avg[1]), 1 / Math.max(0.02, s.avg[2]), 1 / (SCALE[s.n] || s.m))) },
       uSK: { value: SURF.map((s) => DETAIL[s.n] ?? 1) },
-      uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null },
+      uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null }, uEye: { value: new THREE.Vector4(0, 0, 0, 1) }, uEyeK: { value: 1 },
       uLit: { value: blanco() }, uLitB: { value: new THREE.Vector4(0, 0, 0, 0) }, uLitF: { value: 'NIGHT' in CHUNKS ? 1 : 0 },   // mapa de luz de la noche (city/noor.js)
       uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
     },
@@ -112,6 +112,12 @@ export const LIT_F = /* glsl */`
       float ola = 0.35 + 1.5 * pow(0.5 + 0.5 * sin(uv.y * 0.045 + uv.x * 0.02 - T * 0.8), 3.0) + 1.4 * smoothstep(0.72, 0.9, sin(uv.x * 0.031 + T * 0.21) * sin(uv.y * 0.027 - T * 0.33)); return mix(c, ledPal(s * 1.6 - T * 0.035), 0.85) * (0.03 + g * ola * 4.2); }
     return c * (0.6 + 9.0 * pow(0.5 + 0.5 * sin(dot(uv, vec2(0.55)) - T * 3.0 + seed), 8.0));
   }`;
+// Relevos de detalle sin saltos: cada píxel de una trama fija decide según lo que falta para cambiar, así nada aparece de golpe.
+// uEye: cámara que elige el detalle (también en el espejo del agua) y zoom; uEyeK: alcance de las fachadas (calidad baja, la mitad).
+const FADE_F = 'float cTrama(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
+export const FADE = { fachada: 0.78, pieza: 0.8, tejado: [205, 260] };
+// alcance de una pieza instanciada, guardado con su tercer dato: d < hasta (0: siempre) y, si es el modelo ligero de otra, d > desde
+export const packLod = (hasta, desde = 0) => Math.round(hasta) + 4096 * Math.round(desde);
 const COMMON_F = /* glsl */`
   precision highp sampler2DArray;
   uniform sampler2DArray uSA, uSB, uM1; uniform vec4 uSI[${NL}]; uniform float uSK[${NL}]; uniform float uNight, uIn, uTime;
@@ -152,8 +158,8 @@ const GLASS_F = /* glsl */`
   void glassAt(vec2 cel, vec2 q, vec2 size, float seed, float lit, inout vec3 dif, inout float rough, inout vec3 emi){
     seed = mod(seed, 9973.0) * 0.0137;                                  // (con semillas de millones se perdían los decimales y se encendía el edificio entero)
     float lamp = 0.75; vec3 r; vec2 fw = fwidth(vWP.xz); float px = max(fw.x + fw.y, fwidth(vWP.y));
-    if (px < 0.12) { vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN)); r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp); }
-    else r = mix(vec3(0.42, 0.38, 0.32), vec3(0.36, 0.40, 0.44), ch(cel * 1.7 + seed * 3.1 + 4.0)) * (0.65 + 0.45 * ch(cel + seed * 7.13));   // ventana de pocos píxeles: tono medio de la habitación
+    vec3 lisa = mix(vec3(0.42, 0.38, 0.32), vec3(0.36, 0.40, 0.44), ch(cel * 1.7 + seed * 3.1 + 4.0)) * (0.65 + 0.45 * ch(cel + seed * 7.13)); r = lisa;   // ventana de pocos píxeles: tono medio de la habitación
+    if (px < 0.12) { vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN)); r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp); float kl = smoothstep(0.07, 0.12, px); r = mix(r, lisa, kl); lamp = mix(lamp, 0.75, kl); }
     float on = step(1.0 - lit, ch(cel * 3.7 + seed * 1.9)); float w = ch(cel * 5.1 + seed);
     vec3 lampC = mix(vec3(1.0, 0.62, 0.28), mix(vec3(1.0, 0.82, 0.6), vec3(0.75, 0.87, 1.0), step(0.8, w)), smoothstep(0.35, 0.8, w));
     if (uNight > 0.0) { float bt = ch(vec2(seed, 3.7)); lampC = mix(lampC, mix(vec3(0.66, 0.84, 1.0), vec3(1.0, 0.93, 0.82), step(0.62, bt)), 0.85 * step(0.3, bt)); }
@@ -177,19 +183,19 @@ const SURFACE_F = /* glsl */`
     // mugre y variación grande (rompe la repetición; más oscuro cerca del suelo lo ponen los edificios)
     float mac = cn(uv * 0.11 + vInst.y) * 0.6 + cn(uv * 0.47) * 0.4;
     col *= 0.88 + 0.24 * mac;
-    if (layer > 250.0 || fwidth(vWP.y) + fwidth(vWP.x) + fwidth(vWP.z) > 0.35) return;
+    float far = fwidth(vWP.y) + fwidth(vWP.x) + fwidth(vWP.z); if (layer > 250.0 || far > 0.35) return; float kf = 1.0 - smoothstep(0.18, 0.35, far);   // (el dibujo se funde con su media: sin una raya que avance por la pared)
     int l = int(layer + 0.5); vec4 I = uSI[l]; vec2 q = uv * I.w;
     vec3 a = texture(uSA, vec3(q, layer)).rgb, b = texture(uSB, vec3(q, layer)).rgb;
-    vec3 k = clamp(a * I.rgb, 0.0, 2.4); col *= mix(vec3(1.0), mix(vec3(dot(k, vec3(0.33))), k, 0.75), uSK[l]);
-    vec2 n = b.xy * 2.0 - 1.0; Nw = normalize(N + (Tg * n.x + Bt * n.y) * 0.9);
-    rough = clamp(rough * (0.62 + 0.55 * b.z), 0.04, 1.0);
+    vec3 k = clamp(a * I.rgb, 0.0, 2.4); col *= mix(vec3(1.0), mix(vec3(dot(k, vec3(0.33))), k, 0.75), uSK[l] * kf);
+    vec2 n = b.xy * 2.0 - 1.0; Nw = normalize(N + (Tg * n.x + Bt * n.y) * 0.9 * kf);
+    rough = clamp(rough * mix(1.0, 0.62 + 0.55 * b.z, kf), 0.04, 1.0);
   }`;
 
 // mat: MeshStandardMaterial; mode: 'inst' (módulos y objetos instanciados), 'flat' (fachadas planas), 'static' (geometría fija)
 function patch(mat, mode, opt = {}) {
   const U = surfaces().u; paletteTexture(); U.uPal.value = palTex;
-  mat.defines = { ...(mat.defines || {}), ['C_' + mode.toUpperCase()]: 1, ...(opt.leaf ? { C_LEAF: 1 } : {}), ...(opt.module ? { C_MODULE: 1 } : {}) };
-  mat.customProgramCacheKey = () => 'city-' + mode + (opt.leaf ? 'L' : '') + (opt.module ? 'M' : '');
+  mat.defines = { ...(mat.defines || {}), ['C_' + mode.toUpperCase()]: 1, ...(opt.leaf ? { C_LEAF: 1 } : {}), ...(opt.module ? { C_MODULE: 1 } : {}), ...(opt.det ? { C_DET: 1 } : {}) };
+  mat.customProgramCacheKey = () => 'city-' + mode + (opt.leaf ? 'L' : '') + (opt.module ? 'M' : '') + (opt.det ? 'D' : '');
   mat.userData.city = true;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U); if (opt.leaf) sh.uniforms.uLeaf = { value: leafTexture() };
@@ -197,7 +203,7 @@ function patch(mat, mode, opt = {}) {
       #ifdef C_LEAF
       varying vec2 vLeaf; flat varying float vTile;
       #endif
-      attribute vec4 aCol, aMat, aInst; uniform sampler2D uPal, uFlag; uniform float uTime;
+      attribute vec4 aCol, aMat, aInst; uniform sampler2D uPal, uFlag; uniform float uTime; uniform vec4 uEye; flat varying vec2 vLod;
       #ifdef C_FLAT
       attribute vec4 aFac; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
       #endif
@@ -210,7 +216,8 @@ function patch(mat, mode, opt = {}) {
         transformed.z += cos(uTime * 1.1 + o0.z * 0.11 + position.y * 0.2) * 0.01 * hh; }
       #endif
       #ifdef C_FLAT
-      if (texelFetch(uFlag, ivec2(int(aInst.z) & 127, int(aInst.z) >> 7), 0).r > 0.5) transformed = vec3(0.0, -5000.0, 0.0);
+      // x: 1 si el edificio tiene sus módulos puestos; y: su alcance. Con la fachada entera ya en detalle, el plano no se dibuja
+      vec2 fl = texelFetch(uFlag, ivec2(int(aInst.z) & 127, int(aInst.z) >> 7), 0).rg * 255.0; vLod = vec2(fl.x > 50.0 ? 1.0 : 0.0, fl.y); if (fl.x > 200.0) transformed = vec3(0.0, -5000.0, 0.0);
       #endif`)
       .replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 wp = vec4(transformed, 1.0); vec3 wn = objectNormal; vLoc = position; vSz = vec2(1.0);
@@ -218,6 +225,19 @@ function patch(mat, mode, opt = {}) {
           wp = instanceMatrix * wp; mat3 im = mat3(instanceMatrix); vSz = vec2(length(im[0]), length(im[1])); vFN = normalize(im[2]); wn = im * (wn / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
         #endif
         wp = modelMatrix * wp; vWP = wp.xyz; vWN = normalize(mat3(modelMatrix) * wn); vInst = aInst; vMat = aMat;
+        #ifndef C_FLAT
+        vLod = vec2(1.0, 0.0);
+        #endif
+        #ifdef USE_INSTANCING
+        { float hasta = mod(aInst.z, 4096.0); vInst.z = floor(aInst.z / 4096.0);
+          #ifdef C_MODULE
+          vLod.y = hasta;
+          #else
+          if (hasta > 0.0) { vec3 o = instanceMatrix[3].xyz; float d = distance(o, uEye.xyz) * uEye.w, h = 0.86 + 0.14 * fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453), e = hasta * h; vLod.x = clamp((e - d) / (e * ${(1 - FADE.pieza).toFixed(2)}), 0.0, 1.0);
+            if (vInst.z > 0.0) { e = vInst.z * h; vLod.y = clamp((e - d) / (e * ${(1 - FADE.pieza).toFixed(2)}), 0.0, 1.0); } }
+          #endif
+        }
+        #endif
         #ifndef USE_INSTANCING
           vFN = normalize(vec3(vWN.x, 0.0, vWN.z) + vec3(1e-5));
         #endif
@@ -229,12 +249,16 @@ function patch(mat, mode, opt = {}) {
           vTrim = texelFetch(uPal, ivec2(1, r), 0); vTrim.rgb *= vTrim.rgb; vTrim.a = floor(vTrim.a * 255.0 + 0.5);
           vAcc = texelFetch(uPal, ivec2(2, r), 0).rgb; vAcc *= vAcc;
         #endif
+        #if defined(USE_INSTANCING) && !defined(C_MODULE)
+        if (vLod.x <= 0.0 || vLod.y >= 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // no se ve: fuera de la pantalla
+        #endif
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       ${COMMON_F} ${GLASS_F} ${FAR_F} ${SURFACE_F}
       #ifdef C_LEAF
       uniform sampler2D uLeaf; varying vec2 vLeaf; flat varying float vTile; float cLeaf; ${LEAF_F}
       #endif
+      ${FADE_F} uniform vec4 uEye; uniform float uEyeK; flat varying vec2 vLod;
       varying vec4 vCol; flat varying vec4 vMat; varying vec3 vLoc; flat varying vec2 vSz; vec3 cNw; float cRough, cMetal, cAO; vec3 cEmi;
       #ifdef C_FLAT
       precision highp usampler2D; uniform sampler2DArray uM0, uM2; uniform usampler2D uRule; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
@@ -242,6 +266,20 @@ function patch(mat, mode, opt = {}) {
       #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
+        // la fachada plana y sus módulos se reparten los píxeles: mismo corte, uno por cada lado
+        #if defined(C_FLAT) || defined(C_MODULE)
+        if (vLod.y > 0.0) { float e = vLod.y * uEyeK, t = (e - distance(vWP, uEye.xyz) * uEye.w) / (e * ${(1 - FADE.fachada).toFixed(2)}), g = cTrama(gl_FragCoord.xy);
+          #ifdef C_FLAT
+          if (vLod.x > 0.5 && g < t) discard;
+          #else
+          if (g >= t) discard;
+          #endif
+        }
+        #elif defined(C_DET)
+        { float t = (${FADE.tejado[1].toFixed(1)} * uEyeK - distance(vWP, uEye.xyz) * uEye.w) / (${(FADE.tejado[1] - FADE.tejado[0]).toFixed(1)} * uEyeK); if (t < 1.0 && cTrama(gl_FragCoord.xy) >= t) discard; }
+        #elif defined(C_INST)
+        if (vLod.x < 1.0 || vLod.y > 0.0) { float g = cTrama(gl_FragCoord.xy); if (g >= vLod.x || g < vLod.y) discard; }
+        #endif
         vec3 N = normalize(vWN); cNw = N; cRough = vMat.z / 255.0; cMetal = vMat.w / 255.0; cAO = vCol.a; cEmi = vec3(0.0);
         #ifdef DOUBLE_SIDED
           if (!gl_FrontFacing) { N = -N; cNw = N; }
