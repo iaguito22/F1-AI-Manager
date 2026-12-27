@@ -40,13 +40,14 @@ export function vCorner(k, mu, aero) {
 // Agarre de cada compuesto según el agua en pista (0 seco … 1 empapado). Lisos: se hunden en cuanto hay agua.
 // Intermedio: el mejor con pista húmeda; lluvia extrema: el único que evacúa con mucha agua.
 export function wetGrip(c, w) {
-  if (c === 'I') return 0.875 - 0.26 * Math.pow(Math.max(0, w - 0.5), 1.15) - 0.05 * Math.max(0, 0.12 - w) / 0.12;
+  if (c === 'I') return 0.875 - 0.26 * Math.pow(Math.max(0, w - 0.5), 1.15) - 0.06 * Math.max(0, 0.18 - w) / 0.18;
   if (c === 'W') return 0.805 - 0.03 * Math.max(0, 0.3 - w);
   // (curva suave al principio: con cuatro gotas apenas se pierde; empapado, igual que antes)
   return 1 - 0.64 * Math.pow(w, 1.05);
 }
 // neumático que conviene con esa cantidad de agua
-export const idealTyre = (w) => (w < 0.2 ? null : w < 0.78 ? 'I' : 'W');
+export const CROSS = 0.16;   // agua en la trazada a la que lisos e intermedios dan la misma vuelta (tools/gomas.mjs agua)
+export const idealTyre = (w) => (w < CROSS ? null : w < 0.78 ? 'I' : 'W');
 
 // Palancas del mánager. Ritmo: g = agarre que saca de la goma (atacar la lleva más caliente y con más deslizamiento:
 // agarra más pero se gasta mucho más), k = límite que se pone, wear = desgaste, sd = variación de una curva a otra (errores).
@@ -55,8 +56,12 @@ export const MGR = {
   pace: { push: { g: 1.018, k: 1, wear: 2.75, sd: 1.45 }, normal: { g: 1, k: 1, wear: 1, sd: 1 }, save: { g: 0.985, k: 0.985, wear: 0.5, sd: 0.75 } },
   ers: { boost: { pw: 1.06, ers: -0.5 }, normal: { pw: 1, ers: 0.04 }, charge: { pw: 0.955, ers: 0.4 } },
   fight: { calm: { will: -0.35, dive: 0.4, def: false }, normal: { will: 0, dive: 1, def: true }, hard: { will: 0.3, dive: 1.6, def: true } },
-  WEAR_K: 0.58,   // desgaste medio por vuelta en carrera = compuesto.wear × WEAR_K / vueltas (tools/wearlap.mjs)
+  WEAR_K: 1,      // desgaste medio por vuelta en carrera = compuesto.wear × WEAR_K / vueltas (tools/wearlap.mjs)
 };
+
+// Vueltas entre las que se reparte el desgaste. En carreras largas la goma sufre algo más que en proporción: ahí
+// entran las dos paradas. En libres y clasificación, como en una carrera de 30.
+export const WEAR_LAPS = (laps, race) => (race ? laps / Math.max(1, Math.pow(laps / 12, 0.4)) : 30);
 
 export const isFP = (id) => id === 'FP' || id === 'FP2';
 export const SESSIONS = {
