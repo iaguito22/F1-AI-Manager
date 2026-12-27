@@ -2,6 +2,7 @@
 //   node tools/gomas.mjs planes [track=gp,coast] [laps=6,10,20,30]   curva de cada compuesto y lo que cuesta cada estrategia
 //   node tools/gomas.mjs agua [track=gp] [laps=10]                   vuelta de S/I/W con el agua fija: dónde se cruzan
 //   node tools/gomas.mjs seca|moja [track=gp] [laps=10]              pista que se seca (o se moja) en carrera: cuándo conviene parar
+import { pitCost, WARM } from '../js/sim/goma.js';
 import { buildTrack } from '../js/track.js';
 import { Sim } from '../js/sim.js';
 import { mountTyre } from '../js/physics/tyres.js';
@@ -11,7 +12,8 @@ import { MGR } from '../js/sim/const.js';
 const [mode = 'planes', ...rest] = process.argv.slice(2);
 const a = Object.fromEntries(rest.map((x) => x.split('=')));
 const tracks = (a.track || 'gp,mount,forest,urban,night,coast').split(','), Ns = (a.laps || (mode === 'planes' ? '6,10,20,30' : '10')).split(',').map(Number);
-const drivers = (a.piloto || 'SAI,GAS').split(','), PIT = +(a.pit || 22);
+const drivers = (a.piloto || 'SAI,GAS').split(',');
+const stopCost = (T) => a.pit == null ? pitCost(T) : +a.pit;
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '—'), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length;
 
 // rueda `run` vueltas con el compuesto c; water: número fijo o función(t) · stops: [[vuelta, compuesto]] sin pasar por boxes
@@ -44,8 +46,8 @@ if (mode === 'planes') for (const tr of tracks) {
     const C = {}; let ref = Infinity;
     for (const c of 'SMH') { C[c] = avgRuns(T, N, c, N); ref = Math.min(ref, ...C[c].slice(1).map((x) => x.t)); }
     // la primera vuelta sale parada: la goma nueva en plena carrera se toma de la segunda (con su calentamiento aparte)
-    const at = (c, age) => C[c][Math.max(1, age)].t - ref, WARM = { S: 0.4, M: 0.8, H: 1.6 };
-    const cost = (st) => st.reduce((s, [c, n], k) => { let t = k ? PIT + WARM[c] : 0; for (let x = 0; x < n; x++) t += at(c, x); return s + t; }, 0);
+    const at = (c, age) => C[c][Math.max(1, age)].t - ref;
+    const cost = (st) => st.reduce((s, [c, n], k) => { let t = k ? stopCost(T) + WARM[c] : 0; for (let x = 0; x < n; x++) t += at(c, x); return s + t; }, 0);
     const best = {}; const put = (st) => { const k = st.map((x) => x[0]).join('-'), t = cost(st); if (!best[k] || t < best[k].t) best[k] = { t, st }; };
     for (const x of 'SMH') { put([[x, N]]); for (const y of 'SMH') for (let p = 1; p < N; p++) { put([[x, p], [y, N - p]]); for (const z of 'SMH') for (let q = p + 1; q < N; q++) put([[x, p], [y, q - p], [z, N - q]]); } }
     const list = Object.entries(best).sort((x, y) => x[1].t - y[1].t), legal = list.filter(([k]) => new Set(k.split('-')).size > 1), L0 = legal[0][1].t;
@@ -68,7 +70,7 @@ if (mode === 'seca' || mode === 'moja') for (const tr of tracks) {
   const T = buildTrack(tr), N = Ns[0], dur = +(a.dur || 420), from = +(a.agua || 0.55), sec = mode === 'seca';
   const water = (t) => { const f = Math.max(0, Math.min(1, (t - 60) / dur)); return from * (sec ? 1 - f : f); };
   const [x, y] = sec ? ['I', N > 14 ? 'M' : 'S'] : ['S', 'I'], res = []; let ag = [];
-  for (let p = 1; p <= N; p++) { const L = avgRuns(T, N, x, N, { water, stops: p < N ? [[p, y]] : [] }); res.push(L.reduce((s, l) => s + l.t, 0) + (p < N ? PIT : 0)); if (p === N) ag = L; }
+  for (let p = 1; p <= N; p++) { const L = avgRuns(T, N, x, N, { water, stops: p < N ? [[p, y]] : [] }); res.push(L.reduce((s, l) => s + l.t, 0) + (p < N ? stopCost(T) : 0)); if (p === N) ag = L; }
   const m = Math.min(...res);
   console.log(`${tr} ${mode} ${x}→${y}: ` + res.map((t, k) => `${k + 1 < N ? 'v' + (k + 1) : 'nunca'} +${(t - m).toFixed(1)}`).join('  '));
   console.log(`   sin parar, agua/desgaste/carcasa: ${ag.map((l) => `${l.water.toFixed(2)}/${Math.round(l.w * 100)}%/${Math.round(l.core)}°/${l.t.toFixed(1)}`).join(' ')}`);
