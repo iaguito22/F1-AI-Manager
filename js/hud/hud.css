@@ -80,7 +80,8 @@
 #map { position: absolute; right: 10px; top: 10px; width: 186px; height: 128px; border-radius: 10px; }
 
 /* ---------- cinta de avisos de carrera */
-#feed { position: absolute; left: 236px; bottom: 208px; width: auto; max-width: 420px; display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; }
+/* --dockh: alto real de las tarjetas del muro (en libres son más altas que en carrera) */
+#feed { position: absolute; left: 236px; bottom: calc(var(--dockh, 188px) + 20px); width: auto; max-width: 420px; display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: none; }
 .note { border-radius: 7px; padding: 5px 10px 5px 5px; font-size: 12.5px; font-weight: 500; display: flex; gap: 8px; align-items: center; animation: noteIn .3s ease-out; line-height: 1.3; }
 .note b { font-weight: 800; }
 .note .t { font: italic 800 12.5px var(--title); text-transform: uppercase; padding: 2px 7px; border-radius: 4px; background: rgba(255,255,255,.14); white-space: nowrap; }
@@ -139,7 +140,7 @@ body.mgr #card, body.mgr #tele, body.mgr #battle { display: none !important; }
 #battle .d i { width: 4px; height: 20px; border-radius: 2px; }
 #battle .gap { padding: 4px 10px; font-weight: 700; font-size: 14px; background: rgba(255,255,255,.07); border-radius: 6px; }
 @media (max-width: 1200px) { #battle { bottom: 160px; } }
-#qlive { position: absolute; left: 50%; bottom: 204px; transform: translateX(-50%); display: flex; gap: 6px; }
+#qlive { position: absolute; left: 50%; bottom: calc(var(--dockh, 184px) + 20px); transform: translateX(-50%); display: flex; gap: 6px; }
 body:not(.mgr) #qlive { bottom: 10px; }
 #qlive .ql { width: 200px; border-radius: 9px; cursor: pointer; padding: 5px; }
 #qlive .ql.focus { border-color: rgba(255,255,255,.55); }
@@ -195,7 +196,7 @@ body.mgr #qlive { display: none; }
 .dc .gaps .pl { margin-left: auto; color: var(--soft-ink); }
 .dc .body { display: grid; grid-template-columns: minmax(0, 1fr) 172px; gap: 8px; margin-top: 3px; }
 .dc .levers { display: flex; flex-direction: column; gap: 3px; }
-.dc .lv { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 4px; }
+.dc .lv { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px; }
 .dc .lv > span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .seg { display: flex; gap: 2px; }
 .dc .seg button { flex: 1; min-width: 0; border: 0; border-radius: 5px; height: 27px; padding: 0 2px; font: 700 11.5px var(--font); background: rgba(255,255,255,.07); color: var(--soft-ink); cursor: pointer; white-space: nowrap; overflow: hidden; }
@@ -254,7 +255,7 @@ body.mgr #qlive { display: none; }
 body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed { visibility: hidden; }
 
 /* ---------- decisiones */
-#calls { position: absolute; right: 10px; top: 146px; bottom: 202px; width: 306px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; justify-content: flex-start; }
+#calls { position: absolute; right: 10px; top: 146px; bottom: calc(var(--dockh, 180px) + 20px); width: 306px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; justify-content: flex-start; }
 #calls .call:nth-child(n+3) p { display: none; }
 .call { border-radius: 10px; border-left: 4px solid var(--team, #888); padding: 7px 9px 8px; animation: callIn .28s cubic-bezier(.2,.9,.25,1.2); flex: none; }
 .call.urgent { border-color: rgba(255,210,63,.4); border-left-color: var(--team); }
@@ -296,7 +297,7 @@ body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.gara
 .mgrSum .dec li.up i { color: var(--green); } .mgrSum .dec li.down i { color: var(--red); }
 
 /* pantallas grandes: todo un poco más grande */
-@media (min-width: 1800px) and (min-height: 950px) { #tower, #top, #map, #dock, #calls, #feed, #card, #tele, #qlive { zoom: 1.18; } #calls { bottom: 204px; } }
+@media (min-width: 1800px) and (min-height: 950px) { #tower, #top, #map, #dock, #calls, #feed, #card, #tele, #qlive { zoom: 1.18; } }
 @media (min-width: 2400px) { #tower, #top, #map, #dock, #calls, #feed, #card, #tele, #qlive { zoom: 1.45; } }
 @media (min-height: 860px) { #rows li { height: 22px; font-size: 12.5px; } }
 /* portátil estrecho: las tarjetas del muro se aprietan */
@@ -314,6 +315,7 @@ body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.gara
   #dock { grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr); }
   .dc header .tw small { display: none; }
 }
+@media (max-width: 1250px) and (min-height: 521px) { .dc .lv.fc { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dc .lv.fc > span { visibility: visible; } }
 
 /* ---------- apaisado bajo (móvil tumbado) */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {

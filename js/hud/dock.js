@@ -39,6 +39,7 @@ export class Dock {
     this.cols = [...this.el.children];
     this.calls = document.createElement('div'); this.calls.id = 'calls';
     hud.append(this.el, this.calls);
+    new ResizeObserver(() => { if (this.el.offsetHeight) hud.style.setProperty('--dockh', this.el.offsetHeight + 'px'); }).observe(this.el);
     const down = (e) => { if (e.button === 0) this.down(e); };
     this.el.addEventListener('pointerdown', down); this.calls.addEventListener('pointerdown', down);
     window.addEventListener('keydown', (e) => {
