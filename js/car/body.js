@@ -1,19 +1,12 @@
 import { skin, surface, spline, mix, smooth } from './surface.js';
-import { panel } from './livery.js';
+import { panel, noseV, podV, NOSE_END } from './livery.js';
+import { noseRows, podRows } from './designs.js';
 import { CatmullRomCurve3 } from 'three';
 import { v3, Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
 
 // Secciones transversales abiertas por el habitáculo. El interior queda por debajo de las manos.
 function monocoque(b, d, level) {
-  const shape = [
-    [d.reach,0.008,0.19,0.2], [d.reach-0.012,d.tip*0.82,0.165,0.224],
-    [d.reach-0.058,d.tip,0.14,0.25], [2.67,d.tip+0.009,0.137,0.303],
-    [2.32,0.141,0.175,0.397], [1.8,0.184,0.185,d.bridge], [1.32,0.233,0.125,0.6],
-    [0.89,0.278,0.087,0.642], [0.705,0.298,0.075,0.649], [0.59,0.305,0.07,0.642,0.202],
-    [0.37,0.312,0.066,0.632,0.236], [0.07,0.32,0.066,0.645,0.231],
-    [-0.172,0.326,0.07,0.692,0.21], [-0.289,0.301,0.073,0.73], [-0.46,0.26,0.075,0.65],
-    [-0.79,0.202,0.085,0.45], [-1.22,0.148,0.093,0.3],
-  ];
+  const shape = noseRows(d);
   // Techo plano y hombro biselado entre el habitáculo y el eje delantero.
   // El radio crece hacia el extremo del morro y detrás de la abertura.
   for (const sign of [-1,1]) {
@@ -27,7 +20,7 @@ function monocoque(b, d, level) {
         [x(1),t-h*0.26,z],[sign*w*0.995,y+h*0.28,z],[sign*w*0.82,y,z],[sign*w*0.45,y,z],[0,y,z]];
     });
     b.add(skin(net,[20,10,7][level],[46,24,16][level], {flip:sign<0,
-      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-0.48),0.5+sign*(u<0.2?u:0.2+(u-0.2)*0.42))
+      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-NOSE_END),0.5+sign*noseV(u))
     }),0xffffff,'paint',true, (x,y)=>0.44+0.56*smooth(0.09,0.35,y));
     b.add(skin(net.map(r=>[r[0],[r[0][0]*0.89,0.31,r[0][2]]]).slice(8,15),1,12),DARK,'rubber');
   }
@@ -44,13 +37,7 @@ function monocoque(b, d, level) {
 
 // La primera sección vuelve hacia dentro para formar una boca con labio y radiador retranqueado.
 function pod(b,d,s,l) {
-  const rows = [
-    [0.827,0.736,0.574-d.aperture,0.574,0,1],[0.794,0.766,0.558-d.aperture,0.59,0,1],
-    [0.681,0.803,0.34,0.61,0.01,0.51],[0.37,0.825,0.271,0.632,0.04,0],
-    [0.09,0.831,0.193,0.622,d.trough,0],[-0.27,0.812,0.142,0.583,d.trough,0],
-    [-0.62,0.735,0.108,0.468,d.trough*0.85,0],[-0.93,d.tail,0.091,0.309,0.041,0],
-    [-1.29,d.tail*0.72,0.091,0.19,0.016,0],[-1.53,0.327,0.106,0.166,0,0],[-1.76,0.19,0.131,0.152,0,0]
-  ].map(([z,w,bottom,top,q,lip])=>{
+  const rows = podRows(d).map(([z,w,bottom,top,q,lip])=>{
     // Mantener el conducto fuera del hueco de los brazos al girar.
     const inner=mix(mix(0.12,0.241,smooth(-0.65,-0.16,z)),0.254,lip);
     return [[0,0.95],[0.16,1.04],[0.43,1],[0.7,1],[0.91,1.02],[0.995,0.961],
@@ -60,7 +47,7 @@ function pod(b,d,s,l) {
   });
   const lip=rows[0], shrink=(k,z)=>lip.map(([x,y,a])=>[mix(0.48*s,x,k),mix(0.574-d.aperture/2,y,k),a-z]);
   const wrapU=true, flip=s<0, n=[36,20,12][l];
-  b.add(skin(rows,n,[30,16,10][l],{wrapU,flip,uv:([x,y,z],u)=>panel(s>0?'podL':'podR',s>0?(0.95-z)/2.78:1-(0.95-z)/2.78,u*1.08)}),
+  b.add(skin(rows,n,[30,16,10][l],{wrapU,flip,uv:([x,y,z],u)=>panel(s>0?'podL':'podR',s>0?(0.95-z)/2.78:1-(0.95-z)/2.78,podV(u))}),
     0xffffff,'paint',true,(x,y)=>0.46+0.54*smooth(0.11,0.33,y));
   b.add(skin([shrink(0.86,0.026),shrink(0.92,-0.015),lip],n,l?2:6,{wrapU,flip}),d.a,'paint');
   b.add(skin([shrink(0,0.16),shrink(0.82,0.132),shrink(0.86,0.026)],n,l?2:4,{wrapU,flip}),BLACK,'void');
@@ -85,7 +72,10 @@ function engine(b,d,l) {
     }
   }
   const fin=plate([[0.52,0.89],[0.56,0.996],[1.78,0.803],[1.91,0.763],[1.82,0.527],[1.74,0.47],[1.02,0.695]],0.016,l?0:0.003).rotateY(Math.PI/2);
-  b.add(remap(fin,(x,y,z)=>panel('tail0',0.5+Math.sign(x)*(-z-1.618)/0.44,(0.834-y)/0.186)),0xffffff,'paint',true);
+  b.add(fin,d.fin,'paint');
+  // El dorsal va en su propia superficie plana, sin deformarse con el contorno de la aleta.
+  for(const k of [-1,1])b.add(surface(1,1,(u,v)=>[k*0.0135,0.805-v*0.17,-1.61-k*(u-0.5)*0.38],
+    {flip:true,uv:(_,u,v)=>panel('tail0',u,v)}),0xffffff,'paint',true);
   b.add(rod([0,0.99,-0.555],[0,0.798,-1.785],0.008,6),d.c,'paint');
   const mouth = [[0,1.014],[0.128,1.005],[0.133,0.941],[0.063,0.811],[0,0.803],[-0.063,0.811],[-0.133,0.941],[-0.128,1.005]];
   const ring=(k,z)=>mouth.map(([x,y])=>[k*x,mix(0.932,y,k),z-(y-0.92)*0.18]);
@@ -209,7 +199,7 @@ function surround(b,d,l) {
 }
 
 export function bodywork(d,l) {
-  const b = new Batch();
+  const b = new Batch(d.finish);
   monocoque(b,d,l);
   engine(b,d,l);
   surround(b,d,l);

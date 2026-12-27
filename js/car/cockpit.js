@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch, box, ball, rod, plate, tube, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
-import { panel, paintCanvas, texture, word } from './livery.js';
+import { panel, paintCanvas, print, texture, word } from './livery.js';
 import { clamp, smooth, spline, surface } from './surface.js';
 import { gauntlet, WRIST } from './hand.js';
 
@@ -82,7 +82,7 @@ function dialLegends(){
 }
 
 // Mono del equipo, algo más oscuro que la carrocería para que el guante destaque.
-const suit=d=>new THREE.Color(d.a).multiplyScalar(d.light?0.62:0.8);
+const suit=d=>{const k=new THREE.Color(d.a);return k.multiplyScalar(k.r+k.g+k.b>1.2?0.6:0.85);};
 
 function controls(parent,d,material) {
   const column=group(parent,0,0.655,0.5); column.rotation.x=-0.16;
@@ -183,29 +183,30 @@ function helmetTrim() {
   }
   return trim.bake();
 }
+// Casco: color del piloto, una banda del equipo que envuelve la nuca y dorsales sin contorno.
 function helmetMap(d,drv){
   const g=paintCanvas(1024,512);g.scale(2,2);
   g.fillStyle=drv.helmet;g.fillRect(0,0,512,256);
-  for(const [color,y,h] of [[d.a,52,26],['#fbfbfe',84,4],[d.b,90,8],[d.a,157,49],[d.b,216,10]]) {
-    g.fillStyle=color; g.beginPath();
-    for(let x=0;x<=512;x+=4) g.lineTo(x,y+21*Math.sin(x*Math.PI/128));
-    for(let x=512;x>=0;x-=4) g.lineTo(x,y+h+21*Math.sin(x*Math.PI/128));g.fill();
-  }
-  for(const x of [126,386]) word(g,String(drv.num),'#fff',x,153,52,36,0.12,'#151826');
-  for(const side of [-1,1]){
-    g.save();g.translate(256,0);g.scale(side,1);
-    for(const [w,color] of [[15,d.a],[7,d.b],[2,'#fff']]){
-      g.beginPath();g.moveTo(98,0);g.bezierCurveTo(101,38,66,55,34,72);
-      g.strokeStyle=color;g.lineWidth=w;g.stroke();
-    }
-    g.restore();
-  }
+  const dark=c=>{const k=new THREE.Color(c);return k.r*.3+k.g*.59+k.b*.11<.25;};
+  const own=dark(drv.helmet), band=dark(d.a)===own?(own?'#eef0f2':'#14171c'):d.a;
+  const ink=dark(band)?'#f3f4f5':'#101318';
+  const wave=(x,y,k)=>y+k*Math.cos(x*Math.PI/256);
+  const sweep=(color,y0,k0,y1,k1)=>{
+    g.fillStyle=color;g.beginPath();
+    for(let x=0;x<=512;x+=4)g.lineTo(x,wave(x,y0,k0));
+    for(let x=512;x>=0;x-=4)g.lineTo(x,wave(x,y1,k1));g.fill();
+  };
+  // El centro del lienzo es el visor y los bordes, la nuca.
+  sweep(band,150,-34,212,-6);
+  sweep(d.b===d.a?d.c:d.b,146,-35,149,-34.4);
+  sweep('#14171c',222,0,256,0);
+  for(const x of [126,386])print(g,String(drv.num),{x,y:176,sx:1000,sy:1000,h:27,max:50,ink,slant:d.slant});
+  // Coronilla y lectura desde la T-Cam.
   for(const x of [0,512]){
-    for(const [r,color] of [[74,d.a],[64,d.b],[59,'#fafafa'],[54,d.a]]){
-      g.fillStyle=color;g.beginPath();g.ellipse(x,0,r,r*.61,0,0,7);g.fill();
-    }
-    word(g,String(drv.num),'#fff',x,23,56,17,.06,'#11151a');
-    word(g,d.partner,'#fff',x,49,94,11,.05,'#141821');
+    g.fillStyle=band;g.beginPath();g.ellipse(x,0,66,38,0,0,7);g.fill();
+    g.strokeStyle=d.b===d.a?d.c:d.b;g.lineWidth=1.5;g.beginPath();g.ellipse(x,0,71,41.5,0,0,7);g.stroke();
+    print(g,String(drv.num),{x,y:21,sx:1500,sy:620,h:27,max:60,ink});
+    print(g,d.partner,{x,y:55,sx:1000,sy:1000,h:8,max:84,ink:own?'#f3f4f5':'#101318',track:.08});
   }
   return texture(g);
 }
