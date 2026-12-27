@@ -40,7 +40,8 @@ function tyreGeo(w,steps) {
 function contactMaterial() {
   const m=new THREE.MeshStandardMaterial({map:tread('dry',false),roughness:0.75});
   const state={value:new THREE.Vector4()};
-  m.userData.individual=true;
+  m.userData.carTread=state;
+  m.customProgramCacheKey=()=>'car-tread';
   m.onBeforeCompile=shader=>{
     shader.uniforms.contact=state;
     shader.uniforms.worn={value:tread('dry',true)};
@@ -128,7 +129,7 @@ export function makeWheels(hi,lo,d,paint) {
     mesh(spin,shared('nut',()=>rod([-0.015,0,0],[0.015,0,0],0.032,12)),rim,false).position.x=s*(w-0.006);
     mesh(spin,shared('barrel'+w,()=>rod([-w,0,0],[w,0,0],0.232,40,0.232,true)),rim,false);
     const discMat=new THREE.MeshStandardMaterial({color:0x504542,metalness:0.61,roughness:0.53,emissive:0xff3605,emissiveIntensity:0});
-    discMat.userData.individual=true;
+    discMat.userData.carDisc=true;
     const disc=mesh(steer,shared('disc',()=>rod([-0.014,0,0],[0.014,0,0],0.172,32)),discMat,false);
     disc.position.x=-s*(w-0.027);
     const duct=mesh(steer,shared('duct'+w+s,()=>hub(w,s,front)),paint,false);
