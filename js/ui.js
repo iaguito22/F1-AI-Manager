@@ -289,7 +289,7 @@ export class UI {
     const sim = this.sim, el = $('battle');
     const car = this.dir.focus;
     const ph = sim.session?.phase;
-    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
+    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.flag !== 'GREEN' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
     const order = this.order(); const p = order.indexOf(car);
     let a = null, b = null;
     const ah = order[p - 1], bh = order[p + 1];

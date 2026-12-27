@@ -101,8 +101,7 @@ Sale por boxes, o por un acceso de servicio si el líder acaba de pasar por all�
 
 ## Peticiones
 
-- **Juego:** `car.move`, `car.stress`, `car.ersPlan` y `car.trial` están listos para el HUD y la radio. El rótulo «Lucha por P1»
-  debería callarse con `sim.flag !== 'GREEN'`.
+- **Juego:** `car.move`, `car.stress`, `car.ersPlan` y `car.trial` están listos para el HUD y la radio.
 - **Coches:** `js/safetycar.js` es un modelo sencillo. Si se rehace, basta con conservar `update(dt, sim, lead, hide)`.
 - **Coches y efectos:** `car.w[j].puncture` y `car.parts` permiten dibujar la rueda en llanta y el alerón caído.
 
