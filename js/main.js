@@ -58,7 +58,8 @@ async function main(choice) {
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
   world.autoOccluders(scene);
   // (multijugador: la misma semilla en todas las máquinas -> el mismo fin de semana)
-  const sim = new Sim(T, { raceLaps: choice.raceLaps, brains: {}, seed: choice.mp?.seed });
+  const seed = choice.mp?.seed ?? (params.has('seed') ? Number(params.get('seed')) : crypto.getRandomValues(new Uint32Array(1))[0]);
+  const sim = new Sim(T, { raceLaps: choice.raceLaps, brains: {}, seed });
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
@@ -169,7 +170,8 @@ async function main(choice) {
     const lead = (car.inPit && car.pitPhase === 'stop') || car.state === 'grid' ? 0 : simLead;   // parado en la parrilla: sin extrapolar
     // saltos de lado de la física (al apartarse de otro coche que ya estaba encima: hasta 2 m en un paso): se dibujan como
     // un deslizamiento de ~0,15 s en vez de un teletransporte
-    if (car.jumpD) { V.offD = V.teleport ? 0 : (V.offD || 0) - car.jumpD; car.jumpD = 0; }
+    const jump = car.jumpD || 0;
+    if (V.teleport || jump !== V.lastJump) { V.offD = V.teleport ? 0 : (V.offD || 0) - jump + (V.lastJump || 0); V.lastJump = jump; }
     if (V.offD) { V.offD *= Math.exp(-realDt * 14); if (Math.abs(V.offD) < 0.01) V.offD = 0; }
     const sv = car.s + (car.vs ?? car.v) * lead, dv = car.d + (V.offD || 0) + (car.inPit ? 0 : (car.d - (car.dPrev ?? car.d)) / DT * lead);
     T.pos(sv, dv, P);
