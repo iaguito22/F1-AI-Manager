@@ -13,7 +13,7 @@ Realización, cámaras, repeticiones, modo foto y efectos. El sonido no es de es
 | `sparks` | `car, k, x, y, z` | El fondo empieza a rascar (ráfagas de 0,1 a 0,5 s) |
 | `smoke` | `car, k, x, y, z` | Bloqueo o derrape con humo (como mucho una cada 1,2 s por coche) |
 | `cut` | `type, car, replay` | Cambio de plano, en directo o en repetición |
-| `story` | historia: `kind, a, b, v…` | La realización cambia de historia |
+| `story` | historia: `kind, a, b, v…` | La realización cambia de historia. `kind`: `duel`, `hunt`, `climb`, `trouble`, `pit`, `rejoin`, `gamble`, `incident`, `calm`, `leader`, `line`, `flag`, `safety` (coche de seguridad en pista) y `restart` (relanzamiento) |
 | `replay` | `on, reel` | Empieza o acaba una repetición o el resumen |
 | `wipe` | `label` | Cortinilla (el cambio ocurre a los 0,4 s) |
 | `photo` / `shutter` | `on` / nada | Se abre o se cierra el modo foto / se guarda una foto |
@@ -36,6 +36,10 @@ Estado continuo en `SHOW.now`, puesto al día en cada fotograma: `rate` (ritmo: 
 
 Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nacer y la tarjeta calcula su movimiento. `app.roll(grabación, desde, hasta)` vuelve a pasar unos segundos sin dibujarlos para que una repetición o una foto empiece ya con su humo y su agua.
 
+**Ritmo de tele.** `dir.race.tempo()` devuelve 1, 2, 4 o `null` según lo que pasa en la historia elegida, y `ui.tvSpeed` lo usa para el botón «TV»: duelo cerrado, incidente, salida, relanzamiento y meta a 1×; el resto se acelera. En modo mánager, las historias de otros equipos van como mínimo a 2×. No corre durante una repetición ni en el modo foto.
+
+**Coche de seguridad.** Mientras la bandera no es verde los duelos pesan la cuarta parte, la historia es la fila (`safety`) y, al apagarse las luces, `restart`: helicóptero con el grupo, cámara del segundo, punto de frenada y plano alto. La repetición graba también el coche de seguridad.
+
 `urban` no tiene ninguna cámara puesta a mano: todas salen del trazado.
 
 ## Cambios en archivos de otros
@@ -43,8 +47,10 @@ Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nac
 - `js/render/post.js` (Luz): dos llamadas tras la oclusión (`soft.draw`, `dof.draw`), la profundidad a media resolución se calcula también si hay partículas, y la caja de coche del desenfoque llega a 3,9 m (el alerón delantero salía barrido).
 - `js/render/index.js` (Luz): un corte del realizador (`camera.userData.cut`) también invalida el fotograma anterior.
 - `js/weather.js` (Luz): apagado el spray antiguo.
+- `js/city/dressAlba.js` (Ciudades): las copas de los árboles cuentan como obstáculo para las cámaras.
+- `js/nature/forestry.js` e `index.js` (Naturaleza): `world.treeBlocked(a, b)`, si un árbol tapa la línea entre dos puntos.
 - `js/main.js`: detalle del coche y reserva de coches después de mover la cámara; repetición sin tocar la simulación; modo foto, rótulo y fantasma.
-- `js/ui.js` e `index.html` (Juego): botón y tecla de foto, repetición también en multijugador, barra inferior en una fila entre 1100 y 1760 px, estilos nuevos.
+- `js/ui.js` e `index.html` (Juego): botón y tecla de foto, ritmo de tele guiado por la historia, repetición también en multijugador, barra inferior en una fila entre 1100 y 1760 px, estilos nuevos.
 
 ## Referencias
 
