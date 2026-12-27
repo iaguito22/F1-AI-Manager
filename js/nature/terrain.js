@@ -83,6 +83,16 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
   const thr = hi ? { 1280: 1000, 640: 420, 320: 95 } : { 1280: 700, 640: 260, 320: -1 };
   const split = (tx, tz, size) => { const d = dTrack(tx + size / 2, tz + size / 2) - size * 0.72; if (size > 160 && d < thr[size]) { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(tx + a * size / 2, tz + b * size / 2, size / 2); } else make(tx, tz, size); };
   for (let a = 0; a < (2 * HALF) / 1280; a++) for (let b = 0; b < (2 * HALF) / 1280; b++) split(x0 + a * 1280, z0 + b * 1280, 1280);
+  // costura con la vecina más gruesa: el borde fino se pega a sus aristas (si no, queda un escalón con el faldón a la vista)
+  const tileAt = (x, z) => look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160));
+  for (const t of tiles) {
+    const W = Q + 1, p = t.m.geometry.attributes.position, d = t.st * 1.6;
+    for (const [ax, sd] of [[0, 0], [0, 1], [1, 0], [1, 1]]) for (let k = 0; k <= Q; k++) {
+      const i = ax ? sd * Q : k, j = ax ? k : sd * Q, x = t.x + i * t.st, z = t.z + j * t.st, e = sd ? 1 : -1, kk = k === Q ? -0.01 : 0.01, o = tileAt(ax ? x + e : x + kk, ax ? z + kk : z + e); if (!o || o.st <= t.st) continue;
+      const u = ax ? (z - o.z) / o.st : (x - o.x) / o.st, i0 = Math.min(Q - 1, Math.floor(u + 1e-6)), f = u - i0, far = sd ? 0 : Q, y = ax ? o.h[i0 * W + far] * (1 - f) + o.h[(i0 + 1) * W + far] * f : o.h[far * W + i0] * (1 - f) + o.h[far * W + i0 + 1] * f;
+      t.h[j * W + i] = y; p.array[(j * W + i) * 3 + 1] = y; const sk = W * W + (ax ? 2 + sd : sd) * W + k; p.array[sk * 3 + 1] = y - d;
+    }
+  }
   // altura de la malla tal como se dibuja (mismos triángulos)
   const meshY = (x, z) => {
     const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return fit.H(x, z);

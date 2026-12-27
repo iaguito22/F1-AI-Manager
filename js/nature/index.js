@@ -10,7 +10,7 @@ import { clamp, sstep, noise2, fbm } from './noise.js';
 import { buildCover } from './cover.js';
 import { kitTextures, kitMaterial } from './kit.js';
 import { flags, smoke } from './life.js';
-import { paintWear } from './places.js';
+import { paintWear, setEdge } from './places.js';
 import * as MOUNT from './mount.js';
 import * as FOREST from './forest.js';
 import * as GP from './gp.js';
@@ -54,7 +54,7 @@ function build(nat, ctx) {
   world.groundY = world.meshY = ctx.G = nat.terrain.meshY; world.mat.terrain = nat.mats.near;
   nat.edge = edgeMap(nat, nat.terrain); 
   { const g = nat.relief.near, c = nat.relief.c; nat.edgeRaw = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.edge[j * g.n + i]; }; }
-  const SC = SCENES[nat.id]; SC?.design(nat, ctx); nat.group.name = 'decorado'; nat.group.userData.dynamic = true; scene.add(nat.group); if (SC) { nat.mats.kit = kitMaterial(nat.kit); SC.decorate(nat, ctx, nat.mats.kit); flags(nat.group, nat.flagList); smoke(nat.group, nat.smokes); } paintWear(nat); mark('decorado');
+  setEdge(nat.edgeRaw); const SC = SCENES[nat.id]; SC?.design(nat, ctx); nat.group.name = 'decorado'; nat.group.userData.dynamic = true; scene.add(nat.group); if (SC) { nat.mats.kit = kitMaterial(nat.kit); SC.decorate(nat, ctx, nat.mats.kit); flags(nat.group, nat.flagList); smoke(nat.group, nat.smokes); } paintWear(nat); mark('decorado');
   nat.blocked = (x, z) => (nat.blockR || []).some((b) => Math.hypot(x - b[0], z - b[1]) < b[2]) || (!!nat.waterY && world.meshY(x, z) < nat.waterY(x, z) + 0.15);
   if (plan.fields) nat.farmAt = (x, z) => SCENES[nat.id].fieldMask(x, z) > 0.5 && nat.densAt(x, z) < 0.1;
   nat.dens = densityMap(nat, nat.relief.near, nat.edge); nat.densF = densityMap(nat, nat.relief.far, null); mark('densidad');

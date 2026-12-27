@@ -32,7 +32,7 @@ export function buildBlades({ T, scene, world, quality, night, urban, nearest })
         vec2 wd = uAtm[3].zw; float wt = uAtm[4].w; vec2 sway = ( vec2( sin( wt * 2.3 + rP.x * 0.6 + rP.y * 0.35 ), cos( wt * 1.9 + rP.x * 0.4 - rP.y * 0.5 ) ) * 0.35 + 0.35 ) * ( 0.1 + 0.25 * uAtm[4].z ); transformed.xz += sway * hh * aB * aB; transformed += aP.xyz;
         float mow = smoothstep( -0.25, 0.25, sin( aS.z * 1.05 ) ) - 0.5; vG = uTone * ( 1.0 + 0.16 * mow ) * ( 0.72 + 0.3 * rN1 + 0.26 * rN2 ); float dry = smoothstep( 0.5, 0.8, rN1 * 0.6 + rN2 * 0.3 + rN3 * 0.2 );
         vG = mix( vG, dot( vG, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.75, 1.35, 0.55 ), clamp( dry * 0.55 + 0.75 * step( 0.86, aS.w ), 0.0, 1.0 ) ); vG *= ( 0.8 + 0.45 * aS.w ) * mix( 0.42, 1.5, aB ) * vec3( 1.0, 1.04, 0.9 ); vW = uAtm[4].x; vG *= 1.0 - 0.4 * vW;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; varying float vW;').replace('#include <color_fragment>', 'diffuseColor.rgb = vG;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.28, vW );')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; varying float vW;').replace('#include <color_fragment>', 'diffuseColor.rgb = clamp( vG, 0.0, 1.0 );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.28, vW );')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ), nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => 'cesped';

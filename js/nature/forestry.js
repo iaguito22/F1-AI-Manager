@@ -76,8 +76,8 @@ export function buildForest(nat, ctx, renderer) {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; const vis = !shadowOnly && fr.intersectsSphere(sph), sd = Math.min(Math.hypot(l.cx - fx - sx * 40, l.cz - fz - sz * 40), Math.hypot(l.cx - cx, l.cz - cz) + 20) < SR; if (!vis && !sd) return;
       for (const k of l.l) {
         if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); let seen = false; if (vis && d < R1) { sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; seen = fr.intersectsSphere(sph); }
-        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = de > uLod.value.x ? 1 - (de - uLod.value.x) / (uLod.value.y - uLod.value.x) : 1;   // (trama complementaria a la del impostor)
-        if (de < D0b) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, de < D0 ? 1 : clamp((D0b - de) / (D0b - D0), 0.01, 1)); if (de < D0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp((D0b - de) / (D0b - D0), 0.01, 0.99) - 1); continue; } }
+        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 2 * (de - uLod.value.x) / (uLod.value.y - uLod.value.x), 0.01, 1);   // (el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
+        if (de < D0b) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, clamp(2 * (D0b - de) / (D0b - D0), 0.01, 1)); if (de < D0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp(2 * (D0b - de) / (D0b - D0) - 1, 0.01, 0.99) - 1); continue; } }
         const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
       }
     };
