@@ -18,7 +18,7 @@ const [width, height] = (args.size || (perf ? '1600x900' : '960x540')).split('x'
 const cams = (args.cam || 'auto').split(',');
 const cols = +(args.cols || (race ? 5 : 3)), rows = +(args.rows || (race ? 6 : 4)), tw = +(args.tile || (race ? 304 : 480));
 const every = +(args.every || (race ? 4 : 1 / 6)), count = +(args.count || (race ? 5000 : rows * cols));
-const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race || /^re(play|el)/.test(cams[0]) ? 0 : 1.5)), ...args.probe && { probe: args.probe } };
+const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race || /^re(play|el)/.test(cams[0]) ? 0 : 1.5)), tv: args.tv === '1', ...args.probe && { probe: args.probe } };
 const name = track + '-' + wx + '-' + seed;
 fs.mkdirSync(out, { recursive: true });
 let server, browser;
@@ -53,7 +53,7 @@ try {
     }
     const gl = await p.evaluate(({ cfg, cam, pos, at, fresh }) => {
       const a = __app, s = __sim, d = __dir;
-      a.replay.auto = false; a.replay.pending = null;
+      a.replay.auto = false; a.replay.pending = null; if (!cfg.tv) { a.ui?.setTV?.(false); a.setSpeed(1); }
       // El avance inicial permite repetir exactamente una maniobra con cámaras distintas.
       if (fresh) for (let k = 0; k < Math.round(cfg.t * 60) && !s.session.done; k++) a.stepOnce();
       if (at) while (s.t < (s.raceStart || 0) + +at && !s.session.done) a.stepOnce();

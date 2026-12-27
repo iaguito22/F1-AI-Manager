@@ -115,6 +115,14 @@ export class RaceStories {
     }
     if (S) { const id = this.story.id; this.story = S; if (S.id !== id) { this.stage = 1; d.storyChanged(S); } this.beat(S, false); }
   }
+  // ritmo de tele (ui.js): a qué velocidad merece verse lo que se está contando; null = sin opinión
+  tempo() {
+    const S = this.story; if (!S || !this.d.auto) return null;
+    if (['incident', 'flag', 'line', 'rejoin'].includes(S.kind) || S.finish || this.critical()) return 1;
+    if (S.kind === 'pit') return S.phase === 'stop' ? 1 : 2;
+    if (S.kind === 'duel') return S.gap < 0.6 || S.v > 11 ? 1 : 2;
+    return S.kind === 'hunt' || S.kind === 'trouble' ? 2 : null;
+  }
   criticalOf(S) { const was = this.story; this.story = S; const c = this.critical(); this.story = was; return c; }
 
   // parrilla: vista general, unos cuantos planos de coches y, con los semáforos, toda la parrilla de frente
@@ -132,7 +140,7 @@ export class RaceStories {
     const d = this.d, sim = this.sim, lead = sim.raceOrder?.[0]; if (!lead) return false;
     if (d.events.some((e) => e.big && sim.t < e.until && e.car !== d.focus)) return false;
     const br = this.nextBrake(lead), step = this.open?.sess === this.sess ? this.open : (this.open = { sess: this.sess, n: 0 });
-    if (t < 1.7 && d.reason === 'lights') return true;                      // arrancan hacia la cámara y la rodean
+    if (d.reason === 'lights' && (t < 1.7 || t < 4 && this.T.rel(9, lead.s) < 0)) return true;                      // arrancan hacia la cámara y la rodean
     if (t < 5.4) { if (d.type !== 'heli' || d.reason !== 'start') this.shoot('heli', lead, 'start'); return true; }
     if (step.n === 0) { step.n = 1; const mid = sim.raceOrder[4 + Math.floor(Math.random() * 5)] || lead; if (br.t > 5) this.shoot('tcam', this.d.mine()[0] || mid, 'start'); return true; }
     if (step.n === 1 && (br.t < 2.8 || t > 11)) { step.n = 2; this.shoot('track', lead, 'start', { s: br.s }); return true; }

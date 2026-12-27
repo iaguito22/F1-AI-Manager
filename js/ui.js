@@ -460,6 +460,10 @@ export class UI {
       const o = sim.raceOrder || [], i = o.indexOf(c), ah = o[i - 1], bh = o[i + 1];
       if ((ah && !ah.retired && sim.gapTo(c, ah) < 0.7) || (bh && !bh.retired && sim.gapTo(bh, c) < 0.7)) speed = 2;
     }
+    // lo que está contando la realización manda: una pelea, un incidente o la meta no se ven a cámara rápida
+    // (con muro, lo de los demás se queda en 2×: la carrera del jugador es la de sus coches)
+    const S = this.dir.race?.story, tempo = this.dir.race?.tempo?.();
+    if (tempo) speed = Math.min(speed, M && !M.cars.includes(S.a) && !M.cars.includes(S.b) ? Math.max(2, tempo) : tempo);
     return sim.flag === 'VSC' ? 2 : speed;
   }
   tvTick(dt) {

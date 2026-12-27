@@ -293,7 +293,7 @@ export class CameraRig {
     const orbit = s * (heli ? 1.18 : wide ? 1.54 : (this.lead3 ? .78 : 2.45) + .42 * Math.sin(this.age * .42 - .6));
     const azimuth = this.heading + orbit;
     const radius = span * (1 + .11 * Math.sin(this.age * .65));
-    const target = this.target.copy(this.centre);
+    const target = this.target.copy(this.centre), hidden = (a, b) => world.losBlocked(a, b) || !!world.treeBlocked?.(a, b);
     const candidate = (az, r, lift) => {
       this.goal.set(target.x + Math.sin(az) * r, target.y + h + lift, target.z + Math.cos(az) * r);
       if (c.inPit && !wide) this.offGarages(this.goal);
@@ -307,7 +307,7 @@ export class CameraRig {
     if (this.check <= 0) {
       this.check = wide ? .25 : .13;
       const prev = this.flank;
-      this.point(c.s + .35 * c.v, c.d * .75, .76, this.future);
+      this.point(c.s + (heli ? .7 : .35) * c.v, c.d * .75, .76, this.future);      // el helicóptero tarda más en apartarse
       // Se conserva una solución válida antes de cambiar de lado. Evita la oscilación
       // entre fachadas al bordear una manzana o atravesar una pasarela.
       let found = false;
@@ -318,13 +318,13 @@ export class CameraRig {
         const boom = [1, .84, .93, .53, .42, .69, .14][mode];
         const rise = [0, 3, 5, 8, 7, 9, 4][mode];
         candidate(azimuth + offset, radius * boom, rise);
-        if (world.losBlocked(this.goal, target) || heli && this.eaves(this.goal, target) || world.treeBlocked?.(this.goal, target)) continue;
+        if (hidden(this.goal, target) || heli && this.eaves(this.goal, target)) continue;
         if (mode < 6) {
           this.test.copy(this.goal).add(this.offset.copy(this.future).sub(target));
-          if (world.losBlocked(this.test, this.future)) continue;
+          if (hidden(this.test, this.future)) continue;
         }
         this.flank = mode; this.boom = boom; this.lift = rise; this.azOff = offset;
-        if (prev !== mode && !this.snap && world.losBlocked(cam.position, target)) this.cut();
+        if (prev !== mode && !this.snap && hidden(cam.position, target)) this.cut();
         found = true; break;
       }
       this.flightOK = found;
@@ -352,7 +352,7 @@ export class CameraRig {
     this.drone.y = Math.max(this.drone.y, this.pos.y + h * .7);
     if (c.inPit && !wide) this.offGarages(this.drone);
     cam.position.copy(this.drone);
-    if (this.check + this.dt >= (wide ? .25 : .13) && world.losBlocked(cam.position, target)) {
+    if (this.check + this.dt >= (wide ? .25 : .13) && hidden(cam.position, target)) {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
       this.drone.copy(this.goal); cam.position.copy(this.goal); this.cut();
     }
@@ -497,7 +497,7 @@ export class CameraRig {
     if (d.holdCam && !low) { if (station !== d.holdCam) { station = d.trackCam = d.holdCam; station.pit = !!c.inPit; this.lastSide = station.side; this.safeMode = false; } }
     else if (station) {
       const a = T.rel(c.s, station.s);
-      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : d.wantLine && c.finished ? 2.6 : .75)) || a > 270 ||
+      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : d.wantLine && c.finished ? 1.35 : .75)) || a > 270 ||
         (c.inPit !== !!station.pit) || (this.check <= 0 && !this.visible(station, c.v * .16, low));
       if (this.check <= 0) this.check = .11;
       if (lost) {
