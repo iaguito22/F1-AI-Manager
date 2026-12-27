@@ -80,6 +80,10 @@ async function main(choice) {
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
   const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv, quality); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
+  const previous = sim.cars.map(() => ({}));
+  const mix = THREE.MathUtils.lerp;
+  const angleMix = (a, b, u) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
+  let poseSession = null;
   const carPool = createCarPool(scene, visuals); lmark('carPool');
   const fx = buildFx(scene, T, sim, visuals, world, quality); lmark('buildFx');
 
@@ -118,9 +122,20 @@ async function main(choice) {
     leaveTo(where) { reopenAt(where); location.reload(); },
     restart() { if (choice.challenge) return this.leaveTo('retry:' + choice.challenge); if (this.mp) this.mp.propose('lobby'); else { if (choice.season) openOnReload(true); location.reload(); } },   // fin de semana nuevo: pilotos sin nada aprendido
     // un paso de simulación (y lo que los muros revisan en cada paso)
-    stepOnce() { sim.step(); for (const m of this.managers) m.tickLogic(); },
+    stepOnce() {
+      poseSession = sim.session;
+      for (const car of sim.cars) {
+        const p = previous[car.i];
+        p.s = car.s; p.d = car.d; p.v = car.v;
+        p.yaw = car.yaw; p.slide = car.slide; p.roll = car.roll;
+        p.jump = car.jumpD; p.hidden = car.state === 'garage' || car.out;
+      }
+      sim.step();
+      for (const m of this.managers) m.tickLogic();
+    },
     // (multijugador) se ha cargado la copia del estado del anfitrión: coches y paneles, a lo nuevo
     afterResync() {
+      poseSession = null;
       for (const v of visuals) v.teleport = true;
       for (const m of this.managers) if (!m.headless) { m.html = null; m.gHTML = null; m.render(); if (m.gOpen) m.renderGarage(); }
       if (!sim.session?.done) document.getElementById('nextBar')?.remove();
@@ -151,6 +166,8 @@ async function main(choice) {
 
   const challenge = choice.challenge && challengeById(choice.challenge);
   function startSession(id) {
+    poseSession = null;
+    acc = 0;
     sim.startSession(id);
     if (challenge && id === 'RACE') applyChallenge(sim, challenge);
     app.setSpeed(DEFAULT_SPEED[id]);
@@ -180,7 +197,7 @@ async function main(choice) {
     V.update(car, { dt, sim, time: replay.active ? replay.t : sim.t, steer, distance: eff,
       camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
   }
-  function place(car, V, dt, realDt) {
+  function place(car, V, dt, realDt, alpha = 1) {
     const root = V.root, updateCar = (steer) => dress(car, V, dt, steer);
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
@@ -191,30 +208,38 @@ async function main(choice) {
       const i = T.idx(s);
       root.position.set(P[0], P[1] + 0.02, P[2]);
       root.rotation.set(0, Math.atan2(T.lx[i], T.lz[i]), 0, 'YXZ');
+      V.trackS = car.s; V.trackD = car.d; V.speed = car.v; V.slide = car.slide; V.roll = car.roll;
       updateCar(0); V.teleport = true;
       return;
     }
-    // interpolación: se dibuja donde estará tras el tiempo aún no simulado (evita saltos de 0/2 pasos por fotograma)
-    const lead = (car.inPit && car.pitPhase === 'stop') || car.state === 'grid' ? 0 : simLead;   // parado en la parrilla: sin extrapolar
+    // Un paso de retraso permite interpolar entre dos posiciones ya resueltas por la física.
+    const p = previous[car.i];
+    const interpolate = alpha < 1 && !p.hidden;
+    const sv = interpolate ? p.s + T.rel(p.s, car.s) * alpha : car.s;
+    const dv = interpolate ? mix(p.d, car.d, alpha) : car.d;
+    const yaw = interpolate ? angleMix(p.yaw, car.yaw, alpha) : car.yaw;
+    const slide = interpolate ? angleMix(p.slide, car.slide, alpha) : car.slide;
+    V.trackS = sv; V.trackD = dv; V.slide = slide;
+    V.speed = interpolate ? mix(p.v, car.v, alpha) : car.v;
+    V.roll = interpolate ? mix(p.roll, car.roll, alpha) : car.roll;
     // saltos de lado de la física (al apartarse de otro coche que ya estaba encima: hasta 2 m en un paso): se dibujan como
     // un deslizamiento de ~0,15 s en vez de un teletransporte
-    const jump = car.jumpD || 0;
+    const jump = interpolate ? mix(p.jump || 0, car.jumpD || 0, alpha) : car.jumpD || 0;
     if (V.teleport || jump !== V.lastJump) { V.offD = V.teleport ? 0 : (V.offD || 0) - jump + (V.lastJump || 0); V.lastJump = jump; }
     if (V.offD) { V.offD *= Math.exp(-realDt * 14); if (Math.abs(V.offD) < 0.01) V.offD = 0; }
-    const sv = car.s + (car.vs ?? car.v) * lead, dv = car.d + (V.offD || 0) + (car.inPit ? 0 : (car.d - (car.dPrev ?? car.d)) / DT * lead);
-    T.pos(sv, dv, P);
-    const i = T.idx(sv);
+    V.trackD += V.offD || 0;
+    T.pos(sv, V.trackD, P);
     const trackYaw = Math.atan2(T.lerp(T.tx, sv), T.lerp(T.tz, sv));
     // el rumbo relativo y el giro de volante se suavizan (la física trabaja a pasos discretos)
     const k = 1 - Math.exp(-realDt * 10);
-    if (V.visYaw == null || V.teleport) { V.visYaw = car.yaw; V.visSteer = car.steer; V.teleport = false; }
-    V.visYaw += (car.yaw - V.visYaw) * k;
+    if (V.visYaw == null || V.teleport) { V.visYaw = yaw; V.visSteer = car.steer; V.teleport = false; }
+    V.visYaw = angleMix(V.visYaw, yaw, k);
     V.visSteer += (car.steer - V.visSteer) * (1 - Math.exp(-realDt * 8));
-    T.pos(sv + 2, dv, P2); const yA = P2[1]; T.pos(sv - 2, dv, P2);
+    T.pos(sv + 2, V.trackD, P2); const yA = P2[1]; T.pos(sv - 2, V.trackD, P2);
     const grade = (yA - P2[1]) / 4;
-    const bank = Math.abs(dv) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
+    const bank = Math.abs(V.trackD) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
     root.position.set(P[0], P[1], P[2]);
-    root.rotation.set(-Math.atan(grade), trackYaw + V.visYaw + car.slide, -bank, 'YXZ');
+    root.rotation.set(-Math.atan(grade), trackYaw + V.visYaw + slide, -bank, 'YXZ');
     updateCar(V.visSteer);
   }
 
@@ -269,7 +294,10 @@ async function main(choice) {
     const replaying = photo.update(dt) || replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
-    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
+    const interpolate = !replaying && !app.skipping && !!poseSession && poseSession === sim.session && !sim.session.done;
+    const alpha = interpolate ? Math.max(0, Math.min(1, acc / DT)) : 1;
+    director.renderTime = sim.t - (1 - alpha) * DT;
+    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt, alpha));
     safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
     photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);

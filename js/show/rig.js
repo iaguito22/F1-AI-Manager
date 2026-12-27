@@ -56,8 +56,10 @@ export class CameraRig {
     this.centre.copy(p); this.centre.y += .61;
     this.clock += dt; this.age += dt;
     // El filtro sigue al coche a velocidad de simulación. A 8× no puede ir ocho coches por detrás.
-    const now = d.clockT ?? sim.t, delta = now - (this.simT ?? now);   // (repetición: su propio reloj, a cámara lenta)
-    this.step = clamp(delta > 0 ? delta : d.clockT != null ? 0.0005 : dt, 0, .15); this.simT = now;
+    const now = d.clockT ?? sim.t;
+    const renderTime = d.clockT ?? d.renderTime ?? now;
+    const delta = renderTime - (this.simT ?? renderTime);
+    this.step = clamp(delta > 0 ? delta : d.clockT != null ? 0.0005 : dt, 0, .15); this.simT = renderTime;
     const race = sim.session?.id === 'RACE', launch = now - (sim.raceStart ?? now);
     let kind = d.type;
     if (kind !== 'free') {
@@ -212,18 +214,19 @@ export class CameraRig {
 
   chase() {
     const c = this.car, cam = this.cam, f = this.front, T = this.T;
-    const spin = c.mistake?.type === 'spin', v = clamp(c.v / 88);
-    const yaw = Math.atan2(f.x, f.z) - (spin ? c.slide : 0);
+    const { trackS, speed, slide, roll } = this.V;
+    const spin = c.mistake?.type === 'spin', v = clamp(speed / 88);
+    const yaw = Math.atan2(f.x, f.z) - (spin ? slide : 0);
     if (this.snap || this.cyaw == null) this.cyaw = yaw;
     this.cyaw += angle(yaw - this.cyaw) * ease(spin ? 4 : 9, this.step);
     this.dir.set(Math.sin(this.cyaw), 0, Math.cos(this.cyaw));
     const length = 6.28 + .66 * v;
     cam.position.copy(this.pos).addScaledVector(this.dir, -length);
-    cam.position.y += 1.77 + .27 * (1 - v) + (T.lerp(T.y, c.s - length) - T.lerp(T.y, c.s));
+    cam.position.y += 1.77 + .27 * (1 - v) + (T.lerp(T.y, trackS - length) - T.lerp(T.y, trackS));
     this.look.copy(this.pos).addScaledVector(this.dir, 4.7);
     this.look.y += .71 + 4.7 * f.y;
     cam.lookAt(this.look);
-    cam.rotateZ(.18 * (c.roll || 0));
+    cam.rotateZ(.18 * (roll || 0));
     return 55 + 9 * v;
   }
 
@@ -363,7 +366,7 @@ export class CameraRig {
       this.drone.copy(this.goal);
       this.vel.copy(this.front).multiplyScalar(c.v * (wide ? .22 : heli ? .62 : .94));
     } else {
-      this.point(c.s + c.v / omega * (wide ? .82 : 1.65), c.d, .61, this.lead);
+      this.point(this.V.trackS + this.V.speed / omega * (wide ? .82 : 1.65), this.V.trackD, .61, this.lead);
       this.goal.add(this.lead.sub(this.centre));
       const decay = Math.exp(-omega * step);
       this.offset.copy(this.drone).sub(this.goal);
@@ -403,7 +406,7 @@ export class CameraRig {
   // Tamaño de plano en el plano focal: un coche longitudinal y uno de perfil ocupan
   // anchos distintos. Proyectar también el rival en vertical resuelve horquillas y peraltes.
   compose(baseWidth, amount, anticipation, fixed) {
-    const d = this.d, c = this.car, cam = this.cam, p = cam.position;
+    const d = this.d, speed = this.V.speed, cam = this.cam, p = cam.position;
     const dist = p.distanceTo(this.centre), step = this.step;
     this.dir.copy(this.centre).sub(p).normalize();
     this.right.crossVectors(this.dir, UP).normalize();
@@ -428,13 +431,13 @@ export class CameraRig {
       this.offset.multiplyScalar(amount * weight);
     }
     this.pan.lerp(this.offset, this.snap ? 1 : ease(7, step));
-    const lead = Math.min(width * .085, c.v * anticipation);
+    const lead = Math.min(width * .085, speed * anticipation);
     this.target.copy(this.centre).add(this.pan).addScaledVector(this.front, lead);
     this.target.y += fixed ? .18 : .05;
     // Cabeza fluida: retardo corto con velocidad aprendida y límite de error en el
     // visor. No arrastra el plano en las frenadas ni se adelanta en la salida de curva.
     if (this.snap) {
-      this.look.copy(this.target); this.lastAim.copy(this.target); this.path.copy(this.front).multiplyScalar(c.v);
+      this.look.copy(this.target); this.lastAim.copy(this.target); this.path.copy(this.front).multiplyScalar(speed);
     }
     this.test.copy(this.target).sub(this.lastAim).multiplyScalar(1 / Math.max(.002, step)).clampLength(0, 110);
     this.path.lerp(this.test, ease(11, step)); this.lastAim.copy(this.target);
@@ -444,7 +447,7 @@ export class CameraRig {
     this.distance = Math.max(1, p.distanceTo(this.look));
     const aim = lens(width, this.distance, cam.aspect);
     const safe = lens(minWidth, this.distance, cam.aspect);
-    const prediction = fixed ? clamp(this.dir.dot(this.front) * c.v * -.085 / Math.max(6, dist), -.2, .22) : 0;
+    const prediction = fixed ? clamp(this.dir.dot(this.front) * speed * -.085 / Math.max(6, dist), -.2, .22) : 0;
     const target = Math.log(clamp(aim * (1 + prediction), 2.65, 78));
     this.zoom = this.snap ? Math.log(aim) : this.zoom + clamp((target - this.zoom) * ease(10, step), -step * 2.6, step * 3.25);
     return clamp(Math.max(safe, Math.exp(this.zoom)), 2.65, 78);
