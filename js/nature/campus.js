@@ -7,7 +7,7 @@ import { SHARED } from './terrainMat.js';
 import { rng, clamp, lerp } from './noise.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = 6.28318531;
-export const SNOW = PAINT(0.72, 0.72, 0.7, { r: 0.42 }), CONC = { l: 'hormigon', c: [1.7, 1.7, 1.65] }, PANE = { c: [0.035, 0.065, 0.085], r: 0.06 }, PANE2 = { c: [0.02, 0.05, 0.05], r: 0.08 }, WOOD = { l: 'tablaClara', c: [1.35, 1.05, 0.75] }, SOLAR = { c: [0.008, 0.014, 0.045], r: 0.16, k: 0.25 }, GLOW = (r, g, b, e = 1.6) => ({ c: [r, g, b], r: 0.4, e }), TURF = PAINT(0.05, 0.11, 0.025, { r: 0.95 });
+export const SNOW = PAINT(0.72, 0.72, 0.7, { r: 0.42 }), CONC = { l: 'hormigon', c: [1.7, 1.7, 1.65] }, PANE = { c: [0.035, 0.065, 0.085], r: 0.06 }, PANE2 = { c: [0.02, 0.05, 0.05], r: 0.08 }, WOOD = { l: 'tablaClara', c: [1.35, 1.05, 0.75] }, SOLAR = { c: [0.010, 0.026, 0.095], r: 0.2 }, GLOW = (r, g, b, e = 1.6) => ({ c: [r, g, b], r: 0.4, e }), TURF = PAINT(0.05, 0.11, 0.025, { r: 0.95 });
 
 // superficie entre secciones cerradas (anillos de puntos en sentido antihorario vistos desde arriba), con normales suaves
 export function loft(k, rings, pick) {

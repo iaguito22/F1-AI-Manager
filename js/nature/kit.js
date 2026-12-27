@@ -74,7 +74,7 @@ export function ribbon(kit, Y, pts, w, m, lift = 0.05, step = 2) {
 // ------------------------------------------------------------------ piezas reutilizables
 const WOODS = [[1, 1, 1], [0.8, 0.72, 0.66], [1.15, 1.02, 0.9], [0.62, 0.55, 0.5]], SHUT = [[0.05, 0.14, 0.07], [0.28, 0.04, 0.03], [0.05, 0.1, 0.18], [0.3, 0.2, 0.1]];
 export function windowAt(k, x, y, z, w, h, side, r, shut = null, lit = 0.35) {   // en una pared que mira a ±z (side) — marco, cristal y contraventanas
-  const f = PAINT(0.55, 0.53, 0.48), zz = z + side * 0.05, g = r() < lit ? { c: [1, 0.55, 0.22], r: 0.4, e: 1.1 + r() * 1.4 } : GLASS, F = (a, b, c, d, zq, m) => k.face(side > 0 ? [[a, b, zq], [c, b, zq], [c, d, zq], [a, d, zq]] : [[c, b, zq], [a, b, zq], [a, d, zq], [c, d, zq]], m);
+  const f = PAINT(0.55, 0.53, 0.48), zz = z + side * 0.05, g = r() < lit * (k.lit ?? 1) ? { c: [1, 0.55, 0.22], r: 0.4, e: 1.1 + r() * 1.4 } : GLASS, F = (a, b, c, d, zq, m) => k.face(side > 0 ? [[a, b, zq], [c, b, zq], [c, d, zq], [a, d, zq]] : [[c, b, zq], [a, b, zq], [a, d, zq], [c, d, zq]], m);
   F(x - w / 2, y, x + w / 2, y + h, z + side * 0.02, g); for (const [a, b, c, d] of [[-w / 2 - 0.07, -0.07, w / 2 + 0.07, 0.05], [-w / 2 - 0.07, h - 0.05, w / 2 + 0.07, h + 0.07], [-w / 2 - 0.07, 0, -w / 2 + 0.05, h], [w / 2 - 0.05, 0, w / 2 + 0.07, h], [-0.03, 0, 0.03, h], [-w / 2, h * 0.52, w / 2, h * 0.52 + 0.05]]) F(x + a, y + b, x + c, y + d, zz, f);
   if (shut) for (const s of [-1, 1]) k.box(x + s * (w * 0.75 + 0.12), y - 0.02, z + side * 0.06, w * 0.5, h + 0.04, 0.06, shut, 'nsewtb');
 }
