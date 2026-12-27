@@ -311,7 +311,7 @@ export function createCarPool(scene, visuals, layer = 1) {
 
 export const CAM_MOUNTS = {
   cockpit: { pos: [0, 0.81, 0.117], look: [0, 0.25, 6] },
-  tcam: { pos: [0, 1.32, -0.42], look: [0, 0.3, 8] },
+  tcam: { pos: [0, 1.365, -0.39], look: [0, 0.09, 8] },
   nose: { pos: [0.0, 0.50, 2.65], look: [0, 0.40, 10] },
-  rear: { pos: [0.0, 1.16, -0.68], look: [0, 0.60, -8] },
+  rear: { pos: [0.0, 1.245, -0.68], look: [0, 0.60, -8] },
 };

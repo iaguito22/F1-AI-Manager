@@ -111,8 +111,8 @@ export function cockpit(hi,lo,d,drv,material){
   const hull=new THREE.MeshStandardMaterial({map:helmetMap(d,drv),metalness:0.32,roughness:0.23});
   const shell=shellGeo ??= surface(32,18,(u,v)=>{
     const a=(u-0.5)*Math.PI*2,t=(v-0.5)*Math.PI;
-    const r=Math.pow(Math.max(0,Math.cos(t)),0.78);
-    return [0.139*r*Math.sin(a),0.15*Math.sin(t),0.158*r*Math.cos(a)+0.029*(1-v)];
+    const r=Math.pow(Math.max(0,Math.cos(t)),v<0.5?0.48:0.76);
+    return [0.139*r*Math.sin(a),0.15*Math.sin(t),0.159*r*Math.cos(a)+0.029*(1-v)+0.02*Math.max(0,0.45-v)*Math.max(0,Math.cos(a))];
   },{wrapU:true});
   mesh(head,shell,hull);
   const visor=visorGeo ??= surface(26,7,(u,v)=>{
@@ -125,8 +125,15 @@ export function cockpit(hi,lo,d,drv,material){
     trim.add(rod([s*0.132,0.016,0.042],[s*0.152,0.016,0.042],0.017),STEEL,'chrome');
     trim.add(rod([s*0.149,0.016,0.042],[s*0.155,0.016,0.042],0.011),DARK);
   }
-  trim.add(tube([[-0.127,-0.021,0.089],[0,-0.018,0.183],[0.127,-0.021,0.089]],0.005));
-  trim.add(box(0.084,0.017,0.019,0.006).translate(0,-0.052,0.17),DARK);
+  for(const t of [-0.122,0.358]) {
+    const rim=Array.from({length:13},(_,i)=>{
+      const a=(i-6)*2.65/12;
+      return [0.148*Math.cos(t)*Math.sin(a),0.15*Math.sin(t),0.168*Math.cos(t)*Math.cos(a)+0.015];
+    });
+    trim.add(tube(rim,0.006,26,6),DARK,'rubber');
+  }
+  trim.add(ball(0.087,0.04,0.033).translate(0,-0.058,0.139),drv.helmet,'paint');
+  trim.add(box(0.061,0.017,0.019,0.006).translate(0,-0.052,0.169),DARK);
   mesh(head,trim.bake(),material,false);
   mesh(lo,smallGeo ??= ball(0.14,0.15,0.16,10,7),hull,false).position.copy(head.position);
   const seat=new Batch();

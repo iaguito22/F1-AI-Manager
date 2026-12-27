@@ -145,7 +145,7 @@ export function updateWheels(V,car,opts,compound,level) {
   if(level===2)return;
   for(let i=0;i<4;i++){
     const w=V.wheels[i], data=car.w?.[i];
-    if(studio&&i===1) w.steer.rotation.z=(car.parts?.susp??0)*0.38;
+    if(i===1) w.steer.rotation.z=(car.parts?.susp??0)*0.38;
     const omega=car.inPit?car.v/0.36:data?.omega??car.v/0.36;
     const lock=data?.lock??car.lock??0;
     w.spin.rotation.x=(w.spin.rotation.x+clamp(omega*dt,-0.91,0.91))%(Math.PI*2);
@@ -166,8 +166,8 @@ export function updateWheels(V,car,opts,compound,level) {
     w.disc.material.emissiveIntensity=Math.max(0,w.heat-0.16)**2*6;
     const wet=compound==='W'||compound==='I';
     w.band.material.map=tread(wet?compound:'dry',false);
-    const wear=clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0));
+    const wear=clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
     w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,clamp(data?.dirt??0));
-    w.band.material.roughness=(wet?0.45:0.73)+0.12*wear;
+    w.band.material.roughness=(wet?0.45:0.73)+0.12*wear-0.09*clamp(((data?.temp??90)-85)/50);
   }
 }
