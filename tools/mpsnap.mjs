@@ -47,7 +47,7 @@ if (half !== 'carrera') {
 }
 if (half !== 'libres') {
   if (!A) begin();
-  A.sim.startSession('RACE'); A.step(200); A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(15000);
+  A.sim.startSession('RACE'); A.step(200); const sc = process.argv[4] === 'sc';   // (con el coche de seguridad en pista al copiar) A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(sc ? 12000 : 15000); if (sc) { A.sim.callSC(50); A.step(3000); console.log('SC', A.sim.sc?.phase); }
   B = copy('carrera, a mitad');
   check('al copiar', A, B);
   both((X) => X.app.managers[1].exec({ a: 'stop', i: b0.i })); both((X) => X.step(30000)); check('final carrera', A, B);

@@ -41,9 +41,10 @@ export class Driving {
   tyreGrip(car, known) {
     return known ? car.gripEst * wetGrip(car.tyre.c, car.wetEst ?? 0) : car.gripReal * wetGrip(car.tyre.c, this.wetAt(car));
   }
-  aeroK(car) { return car.team.aero * (1 + 0.07 * (car.trim || 0)) * (1 + 0.05 * (car.susp || 0)); }
+  // (los daños se notan, pero no arruinan la carrera: un alerón roto cuesta unas décimas por vuelta)
+  aeroK(car) { return (1 - 0.05 * car.parts.fw - 0.04 * car.parts.rw) * car.team.aero * (1 + 0.07 * (car.trim || 0)) * (1 + 0.05 * (car.susp || 0)); }
   dragK(car) { return car.team.drag * (1 + 0.14 * (car.trim || 0)); }
-  gripK(car) { return car.team.grip * (1 - 0.01 * (car.susp || 0)); }
+  gripK(car) { return (1 - 0.03 * car.parts.susp) * car.team.grip * (1 - 0.01 * (car.susp || 0)); }
   paceG(car) { return car.mgr ? MGR.pace[car.mgr.pace].g : 1; }
   rebuildLine(car) {
     car.work = Float64Array.from(car.kb.nodes); car.cand = null; car.candNext = null; car.alt = null;
@@ -224,6 +225,7 @@ export class Driving {
     if (car.lapKind === 'out') target *= car.inPit ? 1 : 0.86;
     if (car.lapKind === 'in' || car.lapKind === 'cool') target *= 0.8;
     if (car.finished) target *= 0.7;
+    if (car.puncture && !car.inPit) target = Math.min(target * 0.7, 33);   // rueda pinchada: a rastras hasta el box
     if (!race && car.lapKind === 'out') {
       // hacer hueco para la vuelta rápida
       for (const { o, rel } of car.nb) {
@@ -295,7 +297,14 @@ export class Driving {
     const kFF = I.kFF = klI / Math.max(0.3, 1 - klI * e);
     // su punto (trazada + desvío), pero nunca fuera de la pista
     const lim = Math.min(T.hwAt(car.s), T.hwAt(car.s + 10)) - CAR_HALF - 0.15;
-    const err = Math.max(-lim, Math.min(lim, Ls + car.devTarget)) - car.d;
+    let goal = Math.max(-lim, Math.min(lim, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
+    // los que lleva al lado: no se les echa encima (ve cuánto hueco queda y a qué velocidad se cierra)
+    for (const { o, rel } of car.nb) {
+      if (rel > LEN + 2.5 || rel < -LEN - 1.5 || o.inPit || o.state === 'grid') continue;
+      const left = o.d > car.d, vo = o.v * Math.sin(o.psi), g = Math.abs(o.d - car.d) - SEP - 0.12, vc = g > 0 ? Math.sqrt(2 * 5 * g) : g * 3;
+      if (left) { goal = Math.min(goal, o.d - SEP - 0.2); vHi = Math.min(vHi, vo + vc); } else { goal = Math.max(goal, o.d + SEP + 0.2); vLo = Math.max(vLo, vo - vc); }
+    }
+    const err = Math.max(-lim, Math.min(lim, goal)) - car.d;
     car.laneErr = err;
     // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
     const fbMax = 0.35 * capP / (v * v);
@@ -303,9 +312,11 @@ export class Driving {
     const hMax = Math.abs(car.d) > T.hwAt(car.s) + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
     const de = Math.max(-hMax, Math.min(hMax, err));
     // velocidad lateral hacia su carril: nunca más de la que puede frenar con esa corrección
-    const vlat = v * Math.sin(pe), vWant = Math.sign(de) * Math.min(v * Math.abs(de) / Pp, Math.sqrt(2 * 0.45 * fbMax * v * v * Math.abs(de)));
+    const vlat = v * Math.sin(pe), vAlong = v * Math.sin(psiL);
+    let vWant = Math.sign(de) * Math.min(v * Math.abs(de) / Pp, Math.sqrt(2 * 0.45 * fbMax * v * v * Math.abs(de))), fb = fbMax;
+    if (vHi < 1e8 || vLo > -1e8) { const w = Math.max(vLo, Math.min(vHi, vWant + vAlong)) - vAlong; if (w !== vWant) { fb *= 1.7; vWant = w; } }
     I.kLine = car.kl[i] / Math.max(0.3, 1 - car.kl[i] * e);
-    return kFF + Math.max(-fbMax, Math.min(fbMax, 2 * (vWant - vlat) / (Pp * v)));
+    return kFF + Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v)));
   }
 
   // agarre que ve fuera de su trazada respecto a sobre ella (más agua, restos sueltos, asfalto verde); se queda algo corto
@@ -359,7 +370,7 @@ export class Driving {
     if (car.zoneIn >= 0) car.zoneSlide = (car.zoneSlide || 0) + (car.tyreSlip * 0.25 + Math.max(0, b - 0.09)) * DT;
     if (car.lock > 0.3 && !car.lockOn) { car.lockOn = true; car.lockT0 = this.t; }
     else if (car.lockOn && car.lock < 0.05) { car.lockOn = false; car.lockSaid = false; }
-    if (car.lockOn && !car.lockSaid && this.t - car.lockT0 > 0.12) {
+    if (car.lockOn && !car.lockSaid && this.t - car.lockT0 > 0.14 && car.lock > 0.34) {
       car.lockSaid = true; car.zoneLock = true; this.lstat(car).locks++; this.emit({ type: 'lockup', car, corner: this.cornerAt(car.s), sev: car.lock });
     }
     if (b > 0.13 && car.v > 14) {
@@ -420,6 +431,7 @@ export class Driving {
       const sgn = Math.sign(prevD - o.d) || (car.i < o.i ? 1 : -1);
       // (si el otro ya estaba encima, p. ej. al llegarle por detrás solapado, salta de lado hasta 2 m en un paso: la IA
       // cuenta con ello para no chocar; el dibujo lo suaviza, ver visD en main.js)
+      if ((sgn > 0 ? o.d + SEP - d : d - o.d + SEP) > 0) this.touch(car, o, rel, sgn);
       if (sgn > 0 && d < o.d + SEP) { car.jumpD = (car.jumpD || 0) + o.d + SEP - d; d = o.d + SEP; if (car.psi < 0) car.psi *= 0.3; }
       if (sgn < 0 && d > o.d - SEP) { car.jumpD = (car.jumpD || 0) + o.d - SEP - d; d = o.d - SEP; if (car.psi > 0) car.psi *= 0.3; }
     }

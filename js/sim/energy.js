@@ -23,6 +23,9 @@ export class Energy {
       const g = Math.abs(rel) / v;
       if (rel > 0) { if (g < gA) { gA = g; ahead = o; } } else if (g < gB) gB = g;
     }
+    // presión: con uno pegado detrás vuelta tras vuelta se empieza a fallar (los fríos aguantan más)
+    car.pressT = Math.max(0, Math.min(45, car.pressT + (gB < 0.75 ? 0.1 : -0.2)));
+    car.stress = car.pressT / 45; car.nerve = 1 + car.stress * (2.4 - 1.9 * car.drv.cons);
     const left = this.raceLaps - car.lap, end = left <= 1 ? 1 : 0, bat = car.ers, D = car.drv;
     // rato pegado al mismo coche sin poder con él
     if (ahead && gA < 1.4) car.stuckT = ahead === car.stuckO ? car.stuckT + 0.1 : 0; else car.stuckT = Math.max(0, car.stuckT - 0.3);

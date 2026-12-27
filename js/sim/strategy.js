@@ -125,7 +125,7 @@ export class Strategy {
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
     if (car.tyre.wear > 0.8 && lapsLeft > 2) want = true;
-    if (car.dmg > 0.3 && lapsLeft > 1) want = true;
+    if ((car.dmg > 0.3 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
     const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + 3 >= st.to;
     const ah = this.carAheadOnTrack(car);

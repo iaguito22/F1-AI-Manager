@@ -214,7 +214,7 @@ export class Timing {
           if (!st) { pr.set(key, { cur: now, conf: now, since: this.t }); continue; }
           if (now !== st.cur) {
             const c = now === 1 ? hi : lo, o = now === 1 ? lo : hi;
-            st.cur = now; st.since = this.t; st.how = o.mistake ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
+            st.cur = now; st.since = this.t; st.how = o.mistake || o.puncture ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
             // dónde: en plena recta, en la frenada (150 m antes de la curva) o en la curva
             { const T = this.T, i = T.idx(c.s), toC = T.ahead(c.s, T.corners[T.nextCorner[i]].sIn); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
             // el plan de ataque se da por bueno en el momento de pasar (la confirmación llega luego, quizá fuera de la curva)

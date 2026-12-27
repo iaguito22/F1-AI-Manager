@@ -22,7 +22,7 @@ export class Sessions {
       car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
       car.wetEst = this.wx.wet; car.wxC = null; car.wxPit = false; car.wxBias = null; this.pickKB(car);
       car.sector = 0; car.sectorStart = this.t; car.curSectors = [0, 0, 0]; car.prevSectors = []; car.secCol = []; car.prevSecCol = []; car.delta = null; car.deltaOwn = null; car.bestCP = null;   // (antes arrastraba los sectores de la sesión anterior: S1 negativo)
-      car.ers = 1; car.ersMode = 'normal'; car.ersWhy = ''; car.ersPlan = null; car.stuckT = 0; car.stuckO = null; car.lapW0 = 0;
+      car.ers = 1; car.ersMode = 'normal'; car.ersWhy = ''; car.ersPlan = null; car.stuckT = 0; car.stuckO = null; car.pressT = 0; car.stress = 0; car.nerve = 1; car.lastContact = -9; car.lapW0 = 0;
       car.stats = { ot: 0, lost: 0 }; car.runLaps = 0; car.pitReq = false; car.devTarget = 0; car.retired = false; car.otTry = null; car.parked = false; car.parkSide = 0;
       car.out = !active.includes(car);
       if (isRace) {

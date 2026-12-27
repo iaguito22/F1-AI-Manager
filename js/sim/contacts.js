@@ -10,6 +10,7 @@ export class Contacts {
     P[part] = Math.min(1, P[part] + amt);
     car.dmg = Math.max(car.dmg, P.fw * 0.7, P.rw * 0.8, P.susp);
     const broken = before < 0.5 && P[part] >= 0.5;
+    if (car.work) this.rebuildProfile(car);
     this.emit({ type: 'debris', car, part, sev: P[part] - before, broken, s: car.s, d: car.d });
     // libres y clasificación: con una pieza rota vuelve al garaje a cambiarla (el del mánager, si se lo dice: aviso)
     if (broken && this.session.id !== 'RACE' && !this.mgrHand(car) && !car.inPit && !car.retired) { car.lapKind = 'in'; car.pitReq = true; }
@@ -29,6 +30,34 @@ export class Contacts {
   }
 
   // ---------------------------------------------------------------- contactos
+  // Roce entre dos que van en paralelo. Se reparten la velocidad de lado; el golpe entra por el morro del de detrás y por
+  // la zaga del de delante, y los hace girar. Rueda contra rueda puede acabar en pinchazo o en un alerón roto.
+  touch(car, o, rel, sgn) {
+    const va = car.v * Math.sin(car.psi), vb = o.v * Math.sin(o.psi), hit = -sgn * (va - vb);
+    if (hit < 1.6 || car.v < 8 || o.inPit || o.retired) return;
+    const vm = (va + vb) / 2, away = hit * 0.12;
+    const set = (c, v) => { c.psi = Math.asin(Math.max(-0.6, Math.min(0.6, v / Math.max(8, c.v)))); };
+    set(car, vm + sgn * away); set(o, vm - sgn * away);
+    const back = rel > 0 ? car : o, front = back === car ? o : car, n = Math.sign(front.d - back.d) || 1, off = Math.min(1, Math.abs(rel) / LEN);
+    // (d y guiñada, + a la izquierda) al de delante le empujan la zaga hacia n: el morro se va al lado contrario
+    front.yawRate -= n * hit * 0.085 * off; back.yawRate -= n * hit * 0.05 * off;
+    if (this.t - (car.lastContact ?? -9) < 1.2 && this.t - (o.lastContact ?? -9) < 1.2) return;
+    car.lastContact = o.lastContact = this.t;
+    this.emit({ type: 'contact', car: back, other: front, sev: hit, side: true, s: back.s, d: (back.d + front.d) / 2 });
+    if (hit < 3.4) return;
+    const wheels = Math.abs(rel) > 1.8 && Math.abs(rel) < 5.2;              // ruedas a la altura de las del otro
+    if (Math.abs(rel) > 2.5) this.damage(back, 'fw', (hit - 3) * 0.085);
+    if (wheels && hit > 5.5) { this.damage(back, 'susp', (hit - 5) * 0.05); this.damage(front, 'susp', (hit - 5) * 0.04); }
+    if (wheels && this.rng() < (hit - 3) * 0.05) { const v = this.rng() < 0.6 ? front : back; this.cutTyre(v, v === front ? (n > 0 ? 3 : 2) : (n > 0 ? 0 : 1)); }
+  }
+  // pinchazo: la rueda pierde casi todo el agarre y vuelve a boxes a rastras (o hasta la meta si ya no queda carrera)
+  cutTyre(car, j) {
+    if (car.puncture || car.retired || car.inPit || car.finished) return;
+    car.puncture = true; car.w[j].puncture = true;
+    this.emit({ type: 'puncture', car, wheel: j });
+    if (this.session.id === 'RACE' ? !this.mgrHand(car) && car.lap < this.raceLaps - 1 : true) { car.pitReq = true; if (this.session.id !== 'RACE') car.lapKind = 'in'; }
+  }
+
   collide() {
     const T = this.T, cars = this.cars;
     const racing = this.session.id !== 'RACE' || this.session.phase === 'green' || this.session.phase === 'flag';
@@ -101,7 +130,9 @@ export class Contacts {
     const r = this.rng();
     this.emit({ type: 'contact', car: back, other: front, sev });
     if (sev > 3) { this.damage(back, 'fw', sev > 7 ? 0.5 + sev * 0.02 : sev * 0.04); this.damage(front, 'rw', sev > 9 ? sev * 0.03 : 0); }
-    if (sev > 11 && r < 0.3) { front.beta = (this.rng() < 0.5 ? 1 : -1) * 0.5; this.startSpin(front, 2.5 * Math.sign(front.beta)); }
+    // empuja la zaga del de delante hacia el lado contrario del golpe: si es fuerte, lo cruza
+    front.yawRate += (Math.sign(back.d - front.d) || 1) * Math.min(1.6, sev * 0.11 * Math.min(1, 0.25 + Math.abs(back.d - front.d)));
+    if (sev > 5 && r < sev * 0.02) this.cutTyre(front, back.d > front.d ? 2 : 3);
     if (sev > 16 && r < 0.25) this.retire(back, 'daños');
     if (back.dmg > 0.3 && this.session.id === 'RACE') back.pitReq = true;
   }

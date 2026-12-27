@@ -222,9 +222,10 @@ export class Learning {
     const wetSd = 1 + (COMPOUNDS[car.tyre.c].wet ? 0.9 : 0.4) * Math.min(1, this.wetAt(car) * 2);
     // (modo prueba del mánager: conduce de forma repetible, casi igual en cada curva)
     const sdM = (car.mgr ? MGR.pace[car.mgr.pace].sd : 1) * (car.testRun ? 0.35 : 1);
-    const sd = (1.3 - car.drv.cons) * Math.min(2.1, explore * wetSd) * sdM, hot = press * (1.2 - car.drv.cons) * (car.nerve ?? 1);
+    const sd = (1.3 - car.drv.cons) * Math.min(2.1, explore * wetSd) * sdM * car.nerve, hot = press * (1.2 - car.drv.cons) * car.nerve;
     car.exec = 1 + gauss(this.rng) * EXEC_SD * 0.8 * sd + hot;
-    car.brkLate = clamp(gauss(this.rng) * 4.2 * sd + hot * 260, -9, 11);           // metros que se pasa (o se queda corto) al frenar
+    const calm = ss.id === 'RACE' && car.mode === 'free' ? 0.62 : 1;                     // solo, en carrera, no se la juega frenando
+    car.brkLate = clamp(gauss(this.rng) * 4.2 * calm * sd + hot * 260, -9, 11);           // metros que se pasa (o se queda corto) al frenar
     car.gasExec = 1 + gauss(this.rng) * 0.075 * sd + hot;                             // lo brusco que abre gas esta vez
     car.zoneV0 = car.v;
     const c = car.candNext;

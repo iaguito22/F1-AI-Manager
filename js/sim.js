@@ -81,7 +81,7 @@ export class Sim {
       yawRate: 0.1, deltaSteer: 0.1, axLoad: 0.1, ayLoad: 0.1, ay: 0.1, ax: 0.1, brakeLift: 0.1, throttleLift: 0.1, rideHeight: 0.065, brakeBias: 0.55, diff: 0.5,
       grade: 0.1, bank: 0.1, understeer: 0.1, oversteer: 0.1, wheelspin: 0.1, tyreSlip: 0.1, slideOn: false, lockOn: false, lockSaid: false, lockT0: 0.1,
       passedBy: null, passedT: -99.5, planned: -1, excursion: false, wetEst: 0.1, wxC: null, wxPit: false, wxBias: null, wxRead: null, watK: null, watT: -9.5, watC: '',
-      prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1, ersMode: 'normal', ersWhy: '', ersPlan: null, stuckT: 0.1, stuckO: null, lapW0: 0.1, otTry: null, parked: false, parkSide: 0, out: false, lapFlag: false,
+      prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1, ersMode: 'normal', ersWhy: '', ersPlan: null, stuckT: 0.1, stuckO: null, pressT: 0.1, stress: 0.1, nerve: 1.01, lapW0: 0.1, otTry: null, parked: false, parkSide: 0, out: false, lapFlag: false,
       nb: [], run: null, runGood: false, pushN: 0, testRun: false, I: { target: 0.1, mult: 1.1, k: 0.1, kFF: 0.1, kLine: 0.1 }, olT: 0, olCap: 200.5, wake: 0.1, towK: 1, tyT: i * 0.0041,
       vs: null, dPrev: 0.1, idx: 0, lapBad: null, trafT: 0.1, yieldT: 0.1, zoneSlide: 0.1, zoneWide: false, zoneLock: false, brkLate: 0.1, gasExec: 1.01, zoneV0: 0.1, zoneVref: null,
       offN: 0, offK: 1.01, laneErr: 0.1, cell: -1, planT: 0, gripAdv: 1.01, atk: null, atkPhase: '', exitBoost: 0.1, brakeEarly: 1.01, followGap: 0.1, passOut: null, passOutNext: null, giveWay: null, giveT: -9.5, duelT: 0.1,
