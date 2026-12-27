@@ -12,6 +12,7 @@ import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
 import { buildPit } from './world/pit.js';
+import { pitLane } from './car/crew.js';
 import { buildBlades } from './world/blades.js';
 import { buildFurniture, drawScreen } from './world/furniture.js';
 
@@ -438,9 +439,10 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     along(wA, wLen, pit.wallD - 0.4, pit.wallD + 0.4, 1.2, mat.concrete, 1, 8);
     BAR.pitFence(wA, wLen, pit.wallD, -1);
     for (let q = 0; q < wLen; q += 2) { const a = pos(wA + q, pit.wallD, -0.2), b = pos(wA + q + 2, pit.wallD, -0.2); addWall(a[0], a[2], a[1], b[0], b[2], b[1], 4.8); }
-    // edificio, garajes, muros de equipo, podio y torre
-    world.crews = buildPit({ T, scene, world, pos, quality, night, sunset }).crews;
+    // edificio, garajes, muros de equipo, podio y torre (Luz) + mecánicos sincronizados (Coches)
+    for (const c of buildPit({ T, scene, world, pos, quality, night, sunset }).crews) c.grp.visible = false;
   }
+  const updateCrew = pitLane(scene, T);
 
   // ---------- gradas
   const stands = [];
@@ -654,20 +656,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
       m.mat.emissive.setHex(col); m.mat.emissiveIntensity = it;
     }
-    // mecánicos
-    for (const crew of world.crews) {
-      const car = sim.cars.find((cc) => cc.inPit && (cc.pitPhase === 'stop' || (cc.pitPhase === 'in' && T.ahead(cc.s, crew.s) < 120)) && T.pit.boxes[TEAMS.indexOf(cc.team)].s === crew.s);
-      crew.grp.visible = !!car && sim.session?.id === 'RACE';
-      if (crew.grp.visible) {
-        const tt = performance.now() / 1000;
-        crew.men.forEach((m, k) => {
-          const [x, z] = m.userData.base; const busy = car.pitPhase === 'stop';
-          const p = pos(crew.s + z, T.pit.d - 3.5 + x * (busy ? 0.85 : 1.6), 0);
-          m.position.set(p[0], p[1] + (busy ? -0.35 + Math.abs(Math.sin(tt * 6 + k)) * 0.05 : 0), p[2]);
-          m.rotation.y = Math.atan2(T.tx[T.idx(crew.s)], T.tz[T.idx(crew.s)]) + (x > 0 ? -Math.PI / 2 : Math.PI / 2);
-        }); crew.flush();
-      }
-    }
+    // mecánicos sincronizados (Coches)
+    updateCrew(sim);
     // pantallas: clasificación en directo
     scrT -= dt;
     if (scrT <= 0) {
