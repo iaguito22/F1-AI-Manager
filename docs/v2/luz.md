@@ -186,6 +186,7 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 - `js/decor.js`, `buildNight` (ciudades): cada foco se apunta en `world.floods` y desaparece la nube de halos. **Al llevarlo a `js/city/night.js`, conservad
   las dos cosas**: sin `world.floods` la lluvia de noche no brilla y el aire no se ilumina.
 - `js/coast.js` (ciudades): luz del túnel con `bakeTunnel`, sin el oscurecido a mano de las paredes; la roca llama al `onBeforeCompile` del terreno y no se multiplica por su tinte (salía morada).
+- `js/city/dressNoor.js` y `landNoor.js` (ciudades): los arcos de LED se apuntan en `world.glows` (sin focos, debajo no se veía nada) y las torres de focos no dan sombra.
 - `js/scenery.js` (naturaleza): las torres de televisión las hace `buildCameraTowers` de `js/world/furniture.js`.
 - `tools/build-exe.mjs`: copia también `assets`. `tools/carview.html`: usa el three del repo.
 - Quitado `vendor/three/examples/jsm/objects/Sky.js`: ya no lo usa nadie.
