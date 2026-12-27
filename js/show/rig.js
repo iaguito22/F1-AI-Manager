@@ -153,7 +153,7 @@ export class CameraRig {
     const box = T.pit.boxes[Math.max(0, TEAMS.indexOf(c.team))];
     const high = d.type === 'heli' || d.type === 'aerial';
     const side = d.sim.cars.find(o => o.team === c.team)?.i === c.i ? 1 : -1;
-    if (pit) this.point(box.s + (high ? -5.3 : 8.2), T.pit.d + (high ? 1 : 3.2), high ? 8.6 : 3.5, cam.position);   // (por encima de los mecánicos)
+    if (pit) this.point(box.s + (high ? -1.65 : 8.2), high ? box.d - 0.4 : T.pit.d + 3.2, high ? 12.8 : 3.5, cam.position);   // (por encima de los mecánicos)
     else this.point(box.s + side * (isBoard(d.type) ? 7 : .8), isBoard(d.type) ? -43 : -30.5, isBoard(d.type) ? 3.6 : 2.6, cam.position);
     cam.lookAt(this.centre);
     return pit ? (high ? 42 : 38) : isBoard(d.type) ? 62 : 50;

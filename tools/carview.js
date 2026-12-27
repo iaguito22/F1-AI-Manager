@@ -168,7 +168,7 @@ function render(now = performance.now()) {
     rpm: speed ? 7600 + (speed % 41) * 112 : 4400, throttle: speed ? 1 - brake : 0, brake,
     drs, ers: 0.68, lap: 5, tyre: { c: compound, wear }, parts: { fw: damage, rw: damage, susp: damage },
   };
-  if(car===cars.get('sc'))car.update(speed/3.6,dt,steer,speed?elapsed:0.1,true,brake>0.15);
+  if(car===cars.get('sc'))car.update(speed/3.6,dt,steer,speed?elapsed:0.06,true,brake>0.15);
   else car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
   renderer.render(scene, cam);
   const info = renderer.info.render;

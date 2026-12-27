@@ -65,7 +65,7 @@ function chassis(b){
         return [s*(z>0?0.978:0.991),0.343+0.389*Math.sin(a),z+0.389*Math.cos(a)];
       });
       b.add(tube(path,0.013,32,6),DARK,'rubber');
-      b.add(rod([s*0.69,0.344,z],[s*0.802,0.344,z],0.385,32),BLACK,'void');
+      b.add(rod([s*0.69,0.344,z],[s*0.802,0.344,z],0.335,32),BLACK,'void');
     }
     for(let i=0;i<5;i++){
       b.add(box(0.059,0.019,0.263,0.008).rotateX(0.139).rotateY(-s*0.22)

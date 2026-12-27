@@ -156,7 +156,8 @@ export function installMirrors(render, director, visuals, pool, quality) {
   let previous=null,last=0;
   render.onBefore.push((_,focus,cut)=>{
     const car=director.focus;
-    const use=focus&&car&&car.state!=='garage'&&!car.out&&(director.type==='cockpit'||director.type==='tcam');
+    const type=director.actualType||director.type;
+    const use=focus&&car&&car.state!=='garage'&&!car.out&&(type==='cockpit'||type==='tcam');
     if(!use){
       if(previous){glass.removeFromParent();glass.visible=false;previous=null;}
       return;
