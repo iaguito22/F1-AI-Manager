@@ -110,17 +110,34 @@ async function run() {
   if (mode === 'quick') {
     check('carrera rápida', await ev(id => __sim.raceLaps === 6 && __sim.session.id === 'RACE' && __app.manager.teamId === id, team));
     check('parrilla sin tapar la pista', !await ev(() => __app.manager.gOpen));
+    check('parrilla: tarjeta de salida de cada piloto', await p.locator('#calls .call.tone-start').count() === 2);
     await shot('03-parrilla');
+    await click('#calls .call.tone-start button[data-k="0"]');
+    check('salida a saco', await ev(() => __app.manager.cars.some((c) => c.mgr.startMode === 'attack' && c.mgr.pace === 'push')));
     await grid();
     await advance(27);
+    check('parrilla: las tarjetas de salida se van', await p.locator('#calls .call.tone-start').count() === 0);
     await shot('04-carrera');
-    await click('#mgr [data-a="lev"][data-k="pace"][data-v="push"]');
-    check('ritmo de ataque', await ev(() => __app.manager.car.mgr.pace === 'push'));
-    await click('#mgr [data-a="stop"]');
-    check('box esta vuelta', await ev(() => __app.manager.car.pitReq));
-    await click('#mgr [data-a="stop"]');
-    check('cancelar parada', !await ev(() => __app.manager.car.pitReq));
+    const mine = '#dock .dc[data-k="0"] ';
+    await ev(() => { const c = __app.manager.cars[0]; c.mgr.pace = 'normal'; c.mgr.pend = null; });
+    await click(mine + '[data-a="lev"][data-k="pace"][data-v="push"]');
+    check('ritmo de ataque', await ev(() => __app.manager.cars[0].mgr.pace === 'push'));
+    await click(mine + '[data-comp="H"]');
+    await click(mine + '[data-a="stopc"]');
+    check('box esta vuelta con la goma elegida', await ev(() => { const c = __app.manager.cars[0]; return c.pitReq && c.mgr.stopNow && c.strategy.stints[c.stint + 1]?.c === 'H'; }));
+    await click(mine + '[data-a="stopc"]');
+    check('cancelar parada', !await ev(() => __app.manager.cars[0].mgr.stopNow));
+    // vueltas enteras respondiendo lo que salga: las tarjetas aparecen y responderlas las quita
+    let answered = 0;
+    for (let i = 0; i < 24 && !await ev(() => __sim.session.done); i++) {
+      await ev(() => { const r = __app.replay; r.auto = false; if (r.active) r.end(); r.pending = null; });
+      await advance(8);
+      const card = p.locator('#calls .call:not(.out) button[data-k="0"]').first();
+      if (await card.count()) { const n = await ev(() => __app.manager.alerts.length); await card.dispatchEvent('pointerdown', { button: 0 }); if (await ev((k) => __app.manager.alerts.length < k, n)) answered++; }
+    }
+    check('el muro pide decisiones durante la carrera', answered >= 2, String(answered));
     await finish();
+    check('resumen del muro en el resultado', !!(await p.$('.mgrSum')));
     await shot('05-resultado');
     await click('#mNext');
     await p.waitForSelector('#studio.ready');
@@ -131,7 +148,7 @@ async function run() {
   check('10 vueltas de carrera', await ev(() => window.__sim.raceLaps === 10));
   check('tiempo variable', await ev(() => window.__sim.weatherMode === 'mixed'));
   if (mode === 'mgr') {
-    check('panel mánager', !!(await p.$('#mgr')));
+    check('panel mánager', !!(await p.$('#dock')));
     check('mánager: garaje abierto al empezar', await ev(() => !document.getElementById('garage').classList.contains('hidden')));
     await shot('03-garaje');
     await click('#garage [data-a="ntyre"][data-v="S"]'); await click('#garage [data-a="nprog"][data-v="quali"]');
@@ -146,6 +163,7 @@ async function run() {
   }
 
   // --- cámaras y controles
+  await click('#bCam'); check('menú de cámaras', await ev(() => !document.getElementById('camMenu').classList.contains('hidden')));
   for (const t of ['chase', 'cockpit', 'tcam', 'nose', 'rear', 'heli', 'track', 'wide', 'free']) {
     await click(`[data-cam="${t}"]`); await p.waitForTimeout(400);
     check(`cámara ${t}`, await ev((x) => window.__dir.type === x, t));
@@ -199,11 +217,11 @@ async function run() {
     if (mode === 'mgr' && want === 'RACE') {
       await p.waitForTimeout(2000);
       check('mánager: parrilla retenida', await ev(() => window.__sim.session.phase === 'grid' && window.__sim.gridHold));
-      await click('#mgr [data-a="start"]');
+      await click('#dock [data-a="start"]');
       check('mánager: dar la salida', await ev(() => !window.__sim.gridHold));
       await p.waitForTimeout(8000);
       const i = await ev(() => window.__app.manager.cars[0].i);
-      await p.click(`#mgr button[data-a="stop"][data-i="${i}"]`); await p.waitForTimeout(200);
+      await p.click(`#dock button[data-a="stopc"][data-i="${i}"]`); await p.waitForTimeout(200);
       check('mánager: parar en esta vuelta', await ev((k) => window.__sim.cars[k].mgr.stopNow && window.__sim.cars[k].pitReq, i));
     }
     await click('#bSkip');
