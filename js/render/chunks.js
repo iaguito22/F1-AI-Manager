@@ -10,7 +10,7 @@ import * as THREE from 'three';
 // Float32Array la deja tal cual: se escribe aquí una vez por fotograma y llega a todos)
 //  0 color de la bruma hacia el sol, densidad de bruma (1/m)      3 altura base, sombra de nubes 0..1, viento x, z
 //  1 color de la bruma al lado contrario, densidad del aire (1/m)  4 mojado, agua en la trazada, lluvia ahora, tiempo (s)
-//  2 dirección del sol, 1/altura de la bruma                       5 noche 0/1, luz dentro del túnel, brillo del sol, humedad del aire
+//  2 dirección del sol, 1/altura de la bruma                       5 noche 0/1, luz dentro del túnel, brillo del sol, relámpago 0..1
 export const ATM = new Float32Array(24);
 
 const DECL = `#ifndef U_ATM
@@ -101,8 +101,20 @@ float sunShadow( vec3 vp ) {
 #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3 && defined( SHADOWMAP_TYPE_PCF )
   DirectionalLight directionalLight = directionalLights[ 0 ];
   getDirectionalLightInfo( directionalLight, directLight );
+  #ifdef NIGHT_MAP   // la luz llega de varias torres: ninguna sombra es negra (las de los coches, en nightcars.js)
+  if ( receiveShadow ) directLight.color *= mix( 0.3, 1.0, sunShadow( geometryPosition ) );
+  #else
   if ( receiveShadow ) directLight.color *= sunShadow( geometryPosition );
+  #endif
+  #ifdef NIGHT_MAP
+  vec2 nLit = nightLit( cameraPosition + geometryPosition * mat3( viewMatrix ) ); directLight.color *= nLit.x;
+  #endif
+  #ifdef NIGHT_MAP
+  #define NIGHT_ON
+  #endif
+  vec3 dSpc = reflectedLight.directSpecular;
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  reflectedLight.directSpecular = mix( dSpc, reflectedLight.directSpecular, smoothstep( 0.05, 0.45, uAtm[5].z ) );   // (con el cielo cerrado no hay disco que se refleje en el agua)
   #ifdef SSS   // hojas, hierba, telas: el sol las atraviesa y a contraluz brillan (defines: { SSS: '0.8' })
   { float sB = saturate( - dot( geometryNormal, directLight.direction ) ), sV = pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 5.0 );
     reflectedLight.directDiffuse += directLight.color * pow( diffuseColor.rgb, vec3( 0.75 ) ) * ( sB * 0.55 + sV * 0.5 ) * float( SSS ) * RECIPROCAL_PI; }
@@ -118,9 +130,38 @@ if ( uAtm[4].x > 0.0 ) {
   float wUp = ( vec4( normal, 0.0 ) * viewMatrix ).y, wK = uAtm[4].x * smoothstep( -0.3, 0.55, wUp );
   diffuseColor.rgb *= 1.0 - 0.52 * wK * smoothstep( 0.25, 0.8, roughnessFactor ) * ( 1.0 - metalnessFactor );
   roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.12 + 0.35 * roughnessFactor ), wK );
+  #ifdef USE_NORMALMAP   // relieve más fino que el píxel (chapas, gradas): a mate, o el agua dibuja aguas
+  { vec3 nX = dFdx( normal ), nY = dFdy( normal ); roughnessFactor = sqrt( sqrt( pow( roughnessFactor, 4.0 ) + min( 0.35, 1.6 * ( dot( nX, nX ) + dot( nY, nY ) ) ) ) ); roughnessFactor = min( roughnessFactor, 1.0 ); }
+  #endif
 }
 #endif
 ` + C.lights_physical_fragment;
+
+// ---------------------------------------------------------------- gotas de lluvia en la pintura de los coches (de cerca)
+// Necesita vPoint: el punto en metros del propio coche (js/car/materials.js). Gotas quietas y regueros que el aire empuja hacia atrás.
+C.clearcoat_normal_fragment_maps += `
+#ifdef CAR_BEADS
+if ( uAtm[4].x > 0.02 && uAtm[5].y > 0.5 ) {
+  float bD = length( vViewPosition ), bF = min( 1.0, uAtm[4].x * 1.6 ) * ( 1.0 - smoothstep( 4.5, 10.0, bD ) );
+  if ( bF > 0.0 ) {
+    vec3 bN = abs( cross( dFdx( vPoint ), dFdy( vPoint ) ) ); vec2 bP = bN.y > 0.8 * max( bN.x, bN.z ) ? vPoint.xz : bN.x > bN.z ? vPoint.yz : vPoint.xy, bG = vec2( 0.0 ); float bw = length( fwidth( bP ) ), bM = 0.0;
+    for ( int k = 0; k < 3; k ++ ) {
+      vec2 S = k == 0 ? vec2( 0.024 ) : k == 1 ? vec2( 0.0125 ) : vec2( 0.03, 0.14 ), q = bP; float al = 1.0 - smoothstep( 0.35, 0.9, bw / S.x ); if ( al <= 0.0 ) continue;
+      if ( k == 2 ) { float c = floor( q.x / S.x ); q.y += uAtm[4].w * ( 0.25 + 0.6 * sfHash( ivec2( int( c ), 7 ) ) ); q.x += 0.004 * sin( q.y * 34.0 + c ); }
+      ivec2 c = ivec2( floor( q / S ) ); float h = sfHash( c + k * 57 ); if ( h > ( k == 2 ? 0.5 : 0.8 ) * bF ) continue;
+      vec2 o = ( vec2( 0.3 ) + 0.4 * vec2( sfHash( c + 11 ), sfHash( c + 23 ) ) ) * S, v = ( fract( q / S ) * S - o ); float r = S.x * ( 0.14 + 0.2 * sfHash( c + 31 ) );
+      if ( k == 2 ) { v.y = v.y > 0.0 ? v.y * 0.5 : v.y; v.y *= v.y > 0.0 ? 0.16 : 1.0; }   // cabeza redonda y cola que se afina
+      float e = dot( v, v ) / ( r * r ); if ( e < 1.0 ) { bG = v / r * ( 1.15 - 0.35 * e ) * al; bM = max( bM, al ); }
+    }
+    if ( bM > 0.0 ) {
+      vec3 px = - dFdx( vViewPosition ), py = - dFdy( vViewPosition ); vec2 qx = dFdx( bP ), qy = dFdy( bP ); float dt = qx.x * qy.y - qy.x * qx.y; dt = dt < 0.0 ? min( dt, -1e-12 ) : max( dt, 1e-12 );
+      vec3 tU = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), tV = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );
+      clearcoatNormal = normalize( clearcoatNormal + ( tU * bG.x + tV * bG.y ) * bF ); normal = normalize( mix( normal, clearcoatNormal, 0.35 ) );
+    }
+  }
+}
+#endif
+`;
 
 // ---------------------------------------------------------------- materiales de la biblioteca (materials.js)
 //   PACK      la textura de normales lleva la rugosidad en el azul       WUV m  coordenadas de mundo: la textura mide m metros,
@@ -169,16 +210,16 @@ vec4 ssr( vec3 P, vec3 R, float rough ) {
   float T = 40.0 + D * 1.5; if ( o.z + r.z * T > -0.3 ) T = ( -0.3 - o.z ) / r.z; if ( T <= 0.0 ) return vec4( 0.0 );
   vec3 e = o + r * T; vec2 a = o.xy * uSsrP.xy / - o.z * 0.5 + 0.5, d = e.xy * uSsrP.xy / - e.z * 0.5 + 0.5 - a; float ia = 1.0 / - o.z, ib = 1.0 / - e.z;
   vec2 dd = vec2( abs( d.x ) < 1e-5 ? 1e-5 : d.x, abs( d.y ) < 1e-5 ? 1e-5 : d.y ), q = ( step( vec2( 0.0 ), dd ) - a ) / dd; float S = min( min( 1.0, 0.7 / length( d ) ), min( q.x, q.y ) );
-  float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), pf = 0.0, pz = - o.z;
+  float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( floor( uAtm[4].w * 60.0 ), 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) ), pf = 0.0, pz = - o.z;
   for ( int i = 0; i < SSR_N; i ++ ) {
-    float f = ( float( i ) + 0.4 + 0.6 * j ) / float( SSR_N ); f = S * f * ( 0.35 + 0.65 * f ); float z = 1.0 / mix( ia, ib, f ), h = textureLod( tSsrZ, a + d * f, 0.0 ).r, dz = z - h;
+    float f = ( float( i ) + 0.5 + 0.5 * j ) / float( SSR_N ); f = S * f * ( 0.35 + 0.65 * f ); float z = 1.0 / mix( ia, ib, f ), h = textureLod( tSsrZ, a + d * f, 0.0 ).r, dz = z - h;
     if ( dz > 0.0 && dz < 0.5 + 0.02 * z + abs( z - pz ) * 1.2 ) {
       float lo = pf, hi = f; for ( int k = 0; k < 5; k ++ ) { float m = 0.5 * ( lo + hi ); if ( 1.0 / mix( ia, ib, m ) > textureLod( tSsrZ, a + d * m, 0.0 ).r ) hi = m; else lo = m; }
-      vec2 u = a + d * hi; float hz = textureLod( tSsrZ, u, 0.0 ).r; vec3 H = vec3( ( u * 2.0 - 1.0 ) / uSsrP.xy * hz, - hz ) - uSsrV[ 3 ].xyz; float hy = dot( uSsrV[ 1 ].xyz, H );
-      if ( hy > P.y + 0.06 + 0.0025 * D ) {   // (si no, es el propio suelo)
+      vec2 u = a + d * hi; float hz = textureLod( tSsrZ, u, 0.0 ).r; vec3 H = vec3( ( u * 2.0 - 1.0 ) / uSsrP.xy * hz, - hz ) - uSsrV[ 3 ].xyz; float hy = dot( uSsrV[ 1 ].xyz, H ), rs = abs( 1.0 / mix( ia, ib, hi ) - hz ) / ( 0.5 + 0.06 * hz );   // rs: lo lejos que se quedó del objeto (si pasa por detrás, no es un choque)
+      if ( rs < 1.0 && hy > P.y + 0.06 + 0.0025 * D ) {   // (si no, es el propio suelo)
         vec2 ed = smoothstep( vec2( 0.0 ), vec2( 0.07 ), u ) * smoothstep( vec2( 0.0 ), vec2( 0.07 ), 1.0 - u ); float Lh = length( H - P ), bl = clamp( rough * 2.6 * ( 0.35 + 0.13 * Lh ), 0.0, 1.0 ), sy = 0.006 + 0.034 * bl;
         vec3 sharp = textureLod( tSsrC, u, 0.0 ).rgb, soft = ( textureLod( tSsrB, u, 0.0 ).rgb * 2.0 + textureLod( tSsrB, u + vec2( 0.0, sy ), 0.0 ).rgb * 1.4 + textureLod( tSsrB, u - vec2( 0.0, sy ), 0.0 ).rgb * 1.4 + textureLod( tSsrB, u + vec2( 0.0, sy * 2.0 ), 0.0 ).rgb * 0.6 + textureLod( tSsrB, u - vec2( 0.0, sy * 2.0 ), 0.0 ).rgb * 0.6 ) / 6.0;
-        return vec4( mix( sharp, soft, smoothstep( 0.0, 0.35, bl ) ), ed.x * ed.y * ( 1.0 - smoothstep( 0.38, 0.55, rough ) ) );
+        return vec4( mix( sharp, soft, smoothstep( 0.0, 0.35, bl ) ), ed.x * ed.y * ( 1.0 - smoothstep( 0.5, 1.0, rs ) ) * ( 1.0 - smoothstep( 0.38, 0.55, rough ) ) * smoothstep( 0.06, 0.2 + 0.004 * D, hy - P.y ) );
       }
     }
     pf = f; pz = z;
@@ -187,7 +228,15 @@ vec4 ssr( vec3 P, vec3 R, float rough ) {
 }
 #endif
 `;
-C.lights_fragment_maps = C.lights_fragment_maps.replace('radiance += iblRadiance;', `#ifdef SSR
+C.lights_fragment_maps = C.lights_fragment_maps.replace('radiance += iblRadiance;', `
+  #ifdef NIGHT_ON
+  iblRadiance *= nLit.y;
+  #endif
+  #ifdef TUNNEL_MAP
+  vec3 tnP = cameraPosition + geometryPosition * mat3( viewMatrix ); Tn tn = tnAt( tnP );
+  if ( tn.k > 0.0 ) iblRadiance = mix( iblRadiance, tnRad( tn, ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz, material.roughness ), tn.k );
+  #endif
+  #ifdef SSR
   if ( ssrWet > 0.01 ) {
     #ifdef SSR_NRM
     vec3 sR = reflect( normalize( vFogW ), ssrNrm );
@@ -196,7 +245,30 @@ C.lights_fragment_maps = C.lights_fragment_maps.replace('radiance += iblRadiance
     #endif
     sR.y = max( sR.y, 0.015 ); vec4 sC = ssr( cameraPosition + vFogW, normalize( sR ), material.roughness ); iblRadiance = mix( iblRadiance, sC.rgb, sC.a * ssrWet ); }
   #endif
-  radiance += iblRadiance;`);
+  radiance += iblRadiance;`).replace('clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );', `vec3 ccR = getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );
+    #ifdef NIGHT_ON
+    ccR *= nLit.y;
+    #endif
+    #ifdef TUNNEL_MAP
+    if ( tn.k > 0.0 ) ccR = mix( ccR, tnRad( tn, ( vec4( reflect( - geometryViewDir, geometryClearcoatNormal ), 0.0 ) * viewMatrix ).xyz, material.clearcoatRoughness ), tn.k );
+    #endif
+    clearcoatRadiance += ccR;`) + `
+#if defined( TUNNEL_MAP ) && defined( RE_IndirectDiffuse )
+{ Tn tk = tnAt( cameraPosition + geometryPosition * mat3( viewMatrix ) ); if ( tk.k > 0.0 ) irradiance = mix( irradiance, tnE( tk, ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz ), tk.k ); }
+#endif
+#if defined( NIGHT_ON ) && defined( RE_IndirectDiffuse )
+  irradiance *= nLit.y;
+#endif
+`;
+
+// ---------------------------------------------------------------- noche: mapa de la luz de los focos (floods.js lo calcula)
+// De noche la luz direccional hace de focos; este mapa dice cuánta llega a cada sitio: charcos bajo las torres, oscuridad fuera.
+export const NIGHT = { tNl: { value: null }, uNl: { value: new Float32Array(8) } };   // x0, z0, 1/ancho, 1/fondo · y0, 1/alto, mínimo del ambiente, -
+let nightOn = false;
+export function setNight(on) {   // antes de compilar nada
+  if (on === nightOn) return; nightOn = on;
+  C.common = on ? '#define NIGHT_MAP\n' + C.common : C.common.replace('#define NIGHT_MAP\n', '');
+}
 
 // ---------------------------------------------------------------- alfa = fracción de luz directa (post.js: oclusión ambiental)
 C.opaque_fragment = `
@@ -222,5 +294,47 @@ float sfNoise( vec2 p ) { ivec2 i = ivec2( floor( p ) ); vec2 f = fract( p ); f 
 #endif
 `;
 
+// ---------------------------------------------------------------- túneles: dentro no hay cielo; alumbran sus dos filas de lámparas
+// La textura guarda el marco del túnel en cada punto: s (desde el centro), d, rumbo y altura del techo (tunnel.js)
+export const TUNNEL = { tTn: { value: null }, uTn: { value: new Float32Array(16) } };   // x0, z0, 1/ancho, 1/fondo · largo, alto, separación de filas, paso · color y fuerza, medio ancho · largo y medio ancho de cada lámpara
+export function setTunnel() { if (!C.common.includes('#define TUNNEL_MAP\n')) C.common = '#define TUNNEL_MAP\n' + C.common; }
+
+C.lights_pars_begin = `
+#ifdef TUNNEL_MAP
+uniform highp sampler2D tTn; uniform vec4 uTn[4];
+struct Tn { vec3 q; vec2 h; float k; };   // q: d, metros hasta el techo, s; h: rumbo; k: 0 fuera (o en la boca) .. 1 dentro
+Tn tnAt( vec3 p ) {
+  vec4 t = textureLod( tTn, ( p.xz - uTn[0].xy ) * uTn[0].zw, 0.0 ); float e = uTn[1].x * 0.5 - abs( t.r ); Tn o; o.q = vec3( t.g, t.a - p.y, t.r ); o.h = vec2( cos( t.b ), sin( t.b ) );
+  o.k = e > 0.0 && o.q.y > -0.4 && o.q.y < uTn[1].y + 2.5 && abs( t.g ) < uTn[2].w + 0.8 ? 1.0 - exp( - e / 9.0 ) : 0.0; return o;
+}
+vec3 tnLoc( Tn t, vec3 v ) { return vec3( v.x * t.h.x - v.z * t.h.y, v.y, v.x * t.h.y + v.z * t.h.x ); }   // a lo ancho, arriba, a lo largo
+// luz que llega a una cara (irradiancia): dos líneas de lámparas y el rebote de las paredes
+vec3 tnE( Tn t, vec3 n ) {
+  vec3 l = tnLoc( t, n ); float s = 0.0;
+  for ( int i = 0; i < 2; i ++ ) { vec2 v = vec2( ( i == 0 ? - uTn[1].z : uTn[1].z ) - t.q.x, max( t.q.y, 0.15 ) ); float r = length( v ), c = dot( l.xy, v ) / r; s += ( max( c, 0.0 ) * 0.85 + 0.09 * ( 1.0 + c ) ) * max( 0.0, v.y / r + 0.12 ) / ( r + 0.6 ); }
+  return uTn[2].rgb * ( s * ( 1.0 + 0.12 * cos( t.q.z / uTn[1].w * 6.2831853 ) ) + 0.05 + 0.03 * l.y );
+}
+// lo que se ve en el reflejo: techo oscuro con las lámparas pasando, y paredes claras
+vec3 tnRad( Tn t, vec3 r, float rough ) {
+  vec3 l = tnLoc( t, r ), q = t.q; float up = max( l.y, 1e-3 ), tc = max( q.y, 0.05 ) / up, tw = max( 0.0, uTn[2].w - sign( l.x ) * q.x ) / max( abs( l.x ), 1e-3 ), wall = smoothstep( -0.15, 0.15, ( tc - tw ) / ( tc + tw ) ), d = min( tc, tw );
+  float a = rough * rough, bl = 0.04 + a * d * 0.9, hy = q.y - l.y * tw; vec3 c = uTn[2].rgb * mix( 0.035, mix( 0.2, 0.11, smoothstep( 2.0, 6.0, hy ) ), wall );
+  if ( l.y > 0.0 ) {
+    float x = abs( abs( q.x + l.x * tc ) - uTn[1].z ), z = ( fract( ( q.z + l.z * tc + uTn[3].z ) / uTn[1].w ) - 0.5 ) * uTn[1].w; float bz = bl;
+    float m = smoothstep( uTn[3].y + bl, uTn[3].y - bl * 0.5, x ) * mix( smoothstep( uTn[3].x + bz, uTn[3].x - bz * 0.5, abs( z ) ), 2.0 * uTn[3].x / uTn[1].w, smoothstep( 0.5, 2.0, bz ) );
+    m *= uTn[3].y / ( uTn[3].y + bl * 0.8 ); c += uTn[2].rgb * 3.4 * m * ( 1.0 - wall ) * exp( - tc * 0.012 );
+  }
+  return c;
+}
+#endif
+#ifdef NIGHT_MAP
+uniform sampler2D tNl; uniform vec4 uNl[2];
+// x: luz directa de los focos (1 = en la pista)   y: luz ambiente
+vec2 nightLit( vec3 p ) {
+  vec4 t = textureLod( tNl, ( p.xz - uNl[0].xy ) * uNl[0].zw, 0.0 ); float top = uNl[1].x + t.g / uNl[1].y, up = 1.0 - smoothstep( -5.0, 9.0, p.y - top );
+  return vec2( max( t.r * 2.0 * up, 0.012 ), mix( uNl[1].z, 1.0, min( 1.0, t.b * 2.0 * mix( 0.35, 1.0, up ) ) ) );
+}
+#endif
+` + C.lights_pars_begin;
+
 THREE.UniformsLib.fog.uAtm = { value: ATM };
-for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uAtm = { value: ATM };
+for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uAtm = { value: ATM }, Object.assign(THREE.ShaderLib[k].uniforms, NIGHT, TUNNEL);

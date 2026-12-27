@@ -10,7 +10,7 @@ export class Strategy {
     const slope = {}; for (const c of 'SMH') slope[c] = degSlope(car.brain, c, baseDeg[c] * 20 / laps);
     const pace = { S: 0, M: 0.5, H: 0.9 };
     const life = { S: 0.42, M: 0.72, H: 1.1 }; // fracción de carrera antes del precipicio
-    const pitLoss = 21;
+    const pitLoss = 23;   // (la parada y el tráfico con que se vuelve)
     const cands = [];
     const HARD = { S: 0, M: 1, H: 2 }, warm = { S: 0.4, M: 0.8, H: 1.6 };   // (calentar la goma en la vuelta de salida)
     const add = (stints) => {
@@ -48,7 +48,7 @@ export class Strategy {
       // dentro del tipo, una de las buenas (la vuelta de parada varía)
       const c = list[Math.min(list.length - 1, Math.floor(r() * Math.min(5, list.length)))];
       const nS = (k.match(/S/g) || []).length, nH = (k.match(/H/g) || []).length, stops = c.stints.length - 1;
-      const taste = (nS * 1.5 + (stops - 1) * 2) * agg * 6 + nH * cons * 20 + (stops - 1) * teamB - (c.t - tBest) / 3.5;
+      const taste = (nS * 1.5 + (stops - 1) * 0.8) * agg * 6 + nH * cons * 20 + (stops - 1) * teamB * 0.5 - (c.t - tBest) / 2;
       opts.push({ c, w: Math.exp(taste + gauss(r) * 0.7) });
     }
     let sum = 0; for (const o of opts) sum += o.w;
@@ -125,19 +125,25 @@ export class Strategy {
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
     if (car.tyre.wear > 0.8 && lapsLeft > 2) want = true;
-    if (car.dmg > 0.3 && lapsLeft > 1) want = true;
+    if ((car.dmg > 0.42 || car.puncture) && lapsLeft > 1) want = true;
     // undercut / cubrir: el de delante ha parado y estamos en ventana
-    const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + 3 >= st.to;
-    const ah = this.carAheadOnTrack(car);
-    if (inWindow && this.rng() < 0.4 * car.drv.craft) want = true;
-    if (this.flag === 'VSC' && inWindow) want = true;
+    // (la ventana, según lo larga que sea la carrera: con 3 vueltas fijas, en una de 10 paraban en la primera)
+    const inWindow = car.stint < car.strategy.stints.length - 1 && car.lap + Math.max(1, Math.min(3, Math.round(this.raceLaps * 0.12))) >= st.to;
+    if (inWindow && car.tyre.age >= 2 && this.rng() < 0.4 * car.drv.craft) want = true;
+    // neutralizada: parar sale a mitad de precio. Adelanta la parada si no es una locura; y si solo queda llegar, pone
+    // goma nueva el que tenga poco que perder (gomas gastadas, va atrás o es de los que arriesgan)
+    if (this.flag !== 'GREEN' && lapsLeft > 1) {
+      const more = car.stint < car.strategy.stints.length - 1, sc = this.flag === 'SC';
+      if (inWindow || (more && car.tyre.age >= 2 && car.lap >= this.raceLaps * 0.22 && this.rng() < (sc ? 0.8 : 0.55))) want = true;
+      else if (sc && !more && lapsLeft > 2 && car.tyre.wear > 0.22 + 0.2 * (1 - car.pos / 22) && this.rng() < 0.25 + 0.5 * car.drv.agg) want = true;
+    }
     if (lapsLeft <= 1 && !needNew && car.tyre.wear < 0.9) want = false;
     if (needNew && lapsLeft <= 3) want = true;
     const wx = this.wxTyre(car);
     if (wx && lapsLeft > 0) { car.pitReq = true; car.wxC = wx; return; }
     // empieza a llover y va con lisos: la parada prevista se aguanta hasta la de gomas de agua (salvo gomas muertas)
     const W = this.wx;
-    if (want && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.3) want = false;
+    if (want && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.42 && !car.puncture) want = false;
     if (want && lapsLeft > 0) {
       car.pitReq = true;
       if (!car.strategy.stints[car.stint + 1]) {

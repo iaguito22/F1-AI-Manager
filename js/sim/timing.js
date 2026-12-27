@@ -110,6 +110,7 @@ export class Timing {
       if (clean && isFP(ss.id) && car.run?.kind === 'long' && this.wx.wet < 0.05) addDeg(car.brain, car.tyre.c, car.tyre.age, lapT - car.fuel * 0.03);
       if (race && clean && !car.lapFlag && car.tyre.age > 1 && this.wx.wet < 0.05) addDeg(car.brain, car.tyre.c, car.tyre.age, lapT - car.fuel * 0.03);
       this.emit({ type: 'lap', car, time: lapT, best: lapT === car.best });
+      if (race) this.reliability(car);
     }
     car.prevSectors = car.curSectors.slice(); car.prevSecCol = (car.secCol || []).slice();
     car.lapStart = this.t; car.sectorStart = this.t; car.sector = 0; car.lapClean = true; car.lapFlag = false; car.trafT = 0; car.yieldT = 0; car.secCol = [];
@@ -242,7 +243,7 @@ export class Timing {
           if (now !== st.cur) {
             const lo = loIsA ? A : B, hi = loIsA ? B : A;
             const c = now === 1 ? hi : lo, o = now === 1 ? lo : hi;
-            st.cur = now; st.since = this.t; st.how = o.mistake ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
+            st.cur = now; st.since = this.t; st.how = o.mistake || o.puncture ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
             // dónde: en plena recta, en la frenada (150 m antes de la curva) o en la curva
             { const i = T.idx(c.s), toC = T.ahead(c.s, T.corners[T.nextCorner[i]].sIn); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
             // el plan de ataque se da por bueno en el momento de pasar (la confirmación llega luego, quizá fuera de la curva)

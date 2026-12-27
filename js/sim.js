@@ -16,6 +16,8 @@ import { Weather } from './sim/weather.js';
 import { Sessions } from './sim/sessions.js';
 import { Strategy } from './sim/strategy.js';
 import { Pit } from './sim/pit.js';
+import { Energy } from './sim/energy.js';
+import { Control } from './sim/control.js';
 
 export { DT, setDT, mulberry, gearPower, wetGrip, idealTyre, MGR, SESSIONS, isFP } from './sim/const.js';
 
@@ -47,7 +49,7 @@ export class Sim {
     // (opts.only: solo ese piloto; lo usa el simulador del equipo del mánager)
     this.cars = DRIVERS.filter((d) => !opts.only || d.code === opts.only).map((drv, i) => this.makeCar(drv, i, brains[drv.code]));
     this.session = null;
-    this.flag = 'GREEN'; this.vscT = 0; this.vscEnd = false;
+    this.restartT = -99; this.resetControl();
     this.fastest = null;
   }
 
@@ -79,14 +81,14 @@ export class Sim {
       yawRate: 0.1, deltaSteer: 0.1, axLoad: 0.1, ayLoad: 0.1, ay: 0.1, ax: 0.1, brakeLift: 0.1, throttleLift: 0.1, rideHeight: 0.065, brakeBias: 0.55, diff: 0.5,
       grade: 0.1, bank: 0.1, understeer: 0.1, oversteer: 0.1, wheelspin: 0.1, tyreSlip: 0.1, slideOn: false, lockOn: false, lockSaid: false, lockT0: 0.1,
       passedBy: null, passedT: -99.5, planned: -1, excursion: false, wetEst: 0.1, wxC: null, wxPit: false, wxBias: null, wxRead: null, watK: null, watT: -9.5, watC: '',
-      prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1, lapW0: 0.1, otTry: null, parked: false, parkSide: 0, out: false, lapFlag: false,
+      prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1, ersMode: 'normal', ersWhy: '', ersPlan: null, stuckT: 0.1, stuckO: null, pressT: 0.1, stress: 0.1, nerve: 1.01, lapW0: 0.1, otTry: null, parked: false, lift: false, parkSide: 0, out: false, lapFlag: false,
       nb: [], run: null, runGood: false, pushN: 0, testRun: false, I: { target: 0.1, mult: 1.1, k: 0.1, kFF: 0.1, kLine: 0.1 }, olT: 0, olCap: 200.5, wake: 0.1, towK: 1, tyT: i * 0.0041,
       vs: null, dPrev: 0.1, idx: 0, lapBad: null, trafT: 0.1, yieldT: 0.1, zoneSlide: 0.1, zoneWide: false, zoneLock: false, brkLate: 0.1, gasExec: 1.01, zoneV0: 0.1, zoneVref: null,
-      offN: 0, offK: 1.01, laneErr: 0.1, cell: -1, planT: 0, gripAdv: 1.01, atk: null, atkPhase: '', exitBoost: 0.1, brakeEarly: 1.01, followGap: 0.1, passOut: null, passOutNext: null, giveWay: null, giveT: -9.5, duelT: 0.1,
+      wary: new Float64Array(T.zones.length), offN: 0, offK: 1.01, laneErr: 0.1, cell: -1, planT: 0, gripAdv: 1.01, atk: null, atkPhase: '', exitBoost: 0.1, brakeEarly: 1.01, followGap: 0.1, passOut: null, passOutNext: null, giveWay: null, giveT: -9.5, failP: null, feint: null, feintT: -99.5, cover: 0, move: null, moveT: 0.1, duelT: 0.1,
       trial: null, trials: null, alt: null, candNext: null, strategy: null, stint: 0, react: 0.2, launch: 1.01, attacker: null, gridD: null, lastContact: -9.5,
       pitD0: 0.1, pitS0: 0.1, pitTau: 15.5, pitM0: 0.1, ySide: 0, ySideT: -9.5, jumpD: 0.1, gravelT: null, gravelSide: 0, retiredWhy: '', retiredT: 0.1, finishPos: 0, qualiWear: null,
       mgr: null, trim: 0, susp: 0, kb: null, work: null,
-      biasTrim: 0, nerve: 1, nbPool: null, _ordKey: 0,
+      biasTrim: 0, nbPool: null, _ordKey: 0,
     };
     // (0.1 y 1.01 solo dicen «con decimales»: el valor de partida es 0 y 1)
     for (const o of [car, car.I]) for (const k of Object.keys(o)) if (o[k] === 0.1) o[k] = 0; else if (o[k] === 1.01) o[k] = 1;
@@ -104,12 +106,7 @@ export class Sim {
     const T = this.T;
     this.updateWeather();
     if (ss.id === 'RACE') this.raceControl(); else this.practiceControl();
-    if (this.vscT > 0) {
-      this.vscT -= DT;
-      // como en la F1: aviso de «VSC terminando» y verde unos segundos después (sigue prohibido adelantar hasta la verde)
-      if (this.vscT <= 10 && !this.vscEnd) { this.vscEnd = true; this.emit({ type: 'vscEnding' }); }
-      if (this.vscT <= 0) { this.flag = 'GREEN'; this.emit({ type: 'flag', flag: 'GREEN' }); }
-    }
+    this.flags();
     const cars = this.cars;
     // vuelta que no sirve de referencia (neutralizada o con paso por boxes): fuera de la gráfica de aprendizaje y de la degradación
     { const neutral = this.flag !== 'GREEN'; for (const c of cars) if (neutral || c.inPit) c.lapFlag = true; }
@@ -169,7 +166,7 @@ export class Sim {
   brains() { const o = {}; for (const c of this.cars) o[c.code] = c.brain; return o; }
 }
 
-for (const M of [Driving, Learning, Tactics, Timing, Contacts, Weather, Sessions, Strategy, Pit]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
+for (const M of [Driving, Learning, Tactics, Timing, Contacts, Weather, Sessions, Strategy, Pit, Energy, Control]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
   if (k === 'constructor') continue;
   if (k in Sim.prototype) throw Error('Método repetido: ' + k);
   Object.defineProperty(Sim.prototype, k, Object.getOwnPropertyDescriptor(M.prototype, k));

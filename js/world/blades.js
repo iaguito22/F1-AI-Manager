@@ -19,7 +19,7 @@ function tuft(n) {
 export function buildBlades({ T, scene, world, quality, night, urban, nearest }) {
   const D = DENS[quality] ?? 13; if (!D || night || urban || !T.runoff) return { update() {} };
   const { BL, BR, typeL, typeR } = T.runoff, M = BL.length, STEP = T.L / M, R = ROAD[T.id] || ROAD.gp, CH = Math.floor(T.L / LEN), SL = 28, MAX = Math.round(LEN * 11 * D), N = SL * MAX;
-  const g = tuft(7), aP = new Float32Array(N * 4), aS = new Float32Array(N * 4), bP = new THREE.InstancedBufferAttribute(aP, 4), bS = new THREE.InstancedBufferAttribute(aS, 4); bP.setUsage(THREE.DynamicDrawUsage); bS.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', bP); g.setAttribute('aS', bS); g.instanceCount = N;
+  const g = tuft(7), aP = new Float32Array(N * 4), aS = new Float32Array(N * 4), bP = new THREE.InstancedBufferAttribute(aP, 4), bS = new THREE.InstancedBufferAttribute(aS, 4); bP.setUsage(THREE.DynamicDrawUsage); bS.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', bP); g.setAttribute('aS', bS); g.instanceCount = 0;
   const U = { uC0: { value: new THREE.Vector4(0, 0, 0, 1) }, uC1: { value: new THREE.Vector4(0, 0, 0, 1) }, uTone: { value: new THREE.Vector3(...R.grass) }, uDust: { value: new THREE.Vector3(...R.dust) }, uH: { value: T.id === 'coast' ? 0.13 : 0.085 } };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }); m.defines = { ...m.defines, NO_WET: '', SSS: '0.7' };
   m.onBeforeCompile = (sh) => {
@@ -32,7 +32,7 @@ export function buildBlades({ T, scene, world, quality, night, urban, nearest })
         vec2 wd = uAtm[3].zw; float wt = uAtm[4].w; vec2 sway = ( vec2( sin( wt * 2.3 + rP.x * 0.6 + rP.y * 0.35 ), cos( wt * 1.9 + rP.x * 0.4 - rP.y * 0.5 ) ) * 0.35 + 0.35 ) * ( 0.1 + 0.25 * uAtm[4].z ); transformed.xz += sway * hh * aB * aB; transformed += aP.xyz;
         float mow = smoothstep( -0.25, 0.25, sin( aS.z * 1.05 ) ) - 0.5; vG = uTone * ( 1.0 + 0.16 * mow ) * ( 0.72 + 0.3 * rN1 + 0.26 * rN2 ); float dry = smoothstep( 0.5, 0.8, rN1 * 0.6 + rN2 * 0.3 + rN3 * 0.2 );
         vG = mix( vG, dot( vG, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.75, 1.35, 0.55 ), clamp( dry * 0.55 + 0.75 * step( 0.86, aS.w ), 0.0, 1.0 ) ); vG *= ( 0.8 + 0.45 * aS.w ) * mix( 0.42, 1.5, aB ) * vec3( 1.0, 1.04, 0.9 ); vW = uAtm[4].x; vG *= 1.0 - 0.4 * vW;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; varying float vW;').replace('#include <color_fragment>', 'diffuseColor.rgb = vG;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.28, vW );')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; varying float vW;').replace('#include <color_fragment>', 'diffuseColor.rgb = clamp( vG, 0.0, 1.0 );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.28, vW );')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ), nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => 'cesped';
@@ -60,6 +60,10 @@ export function buildBlades({ T, scene, world, quality, night, urban, nearest })
     const near = (x, zc, rad) => { const nr = nearest(x, zc, 5); if (nr.i < 0) return; const c0 = Math.round((nr.i * T.ds) / LEN), k = Math.ceil(rad / LEN); for (let j = 0; j <= k; j++) for (const e of j ? [1, -1] : [1]) { const c = (c0 + e * j + CH * 2) % CH; if (has[c] && !want.includes(c)) want.push(c); } };
     mesh.visible = far < 60 || camera.position.y - (world.groundY(camera.position.x, camera.position.z)) < 40; if (!mesh.visible) return;
     if (F && far < 60) near(F.x, F.z, 26); camera.getWorldDirection(V); near(camera.position.x + V.x * 14, camera.position.z + V.z * 14, 40); want.length = Math.min(want.length, SL);
-    let left = cut ? SL : 3; const need = new Set(want); for (const c of want) { if (where.has(c)) continue; if (left-- <= 0) break; let k = slot.findIndex((q) => q < 0 || !need.has(q)); if (k < 0) break; if (slot[k] >= 0) where.delete(slot[k]); slot[k] = c; where.set(c, k); fill(k, c); }
+    let left = cut ? SL : 3; const need = new Set(want);
+    for (let k = 0; k < SL; k++) if (slot[k] >= 0 && !need.has(slot[k])) { where.delete(slot[k]); slot[k] = -1; }
+    for (const c of want) { if (where.has(c)) continue; if (left-- <= 0) break; let k = slot.findIndex((q) => q < 0); if (k < 0) break; slot[k] = c; where.set(c, k); fill(k, c); }
+    let hiSlot = 0; for (let k = SL - 1; k >= 0; k--) if (slot[k] >= 0) { hiSlot = k + 1; break; }
+    g.instanceCount = hiSlot * MAX;
   } };
 }

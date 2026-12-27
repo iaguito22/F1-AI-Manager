@@ -63,7 +63,9 @@ export function drawScreen(scr, sim) {
 
 export function buildFurniture({ T, scene, world, pos, quality, night, HW, stands, groundY }) {
   const id = T.id, K = new Kit(T, pos), ppl = [], occ = [], spots = { tele: [], screen: [], bridge: [] }, DS = THREE.DoubleSide, L = T.L, cT = (i) => T.corners[i % T.corners.length], yaw = (s) => K.yaw(s), B = (s, d) => world.barrier(T.wrap(s), d), vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  const atlas = signAtlas(), gt = gantryTex(id), ads = TX.sponsorBoard(21, 96), sign = (map, e) => new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: DS, ...(night ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: e } : {}) });
+  const atlas = signAtlas(), gt = gantryTex(id), ads = TX.sponsorBoard(21, 96), sign = (map, e) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: DS, ...(night ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: e } : {}) });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat sgR = dFdx( vMapUv.x ) * dFdy( vMapUv.y ) - dFdx( vMapUv.y ) * dFdy( vMapUv.x ); if ( sgR < 0.0 ) diffuseColor.rgb = vec3( 0.05 );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( sgR < 0.0 ) totalEmissiveRadiance = vec3( 0.0 );'); };   // por detrás no se lee del revés: chapa oscura
+    m.customProgramCacheKey = () => 'rotulo'; return m; };
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: DS }); glow.color.setScalar(night ? 7 : 4);
   const mats = { alu: vc({ roughness: 0.34, metalness: 0.9 }), paint: vc({ roughness: 0.42 }), matte: vc({ roughness: 0.85 }), tarp: vc({ roughness: 0.75, side: DS }), glass: new THREE.MeshStandardMaterial({ color: 0x1b2226, roughness: 0.06, metalness: 0.7 }), conc: surface('hormigon', { color: 0xb5b2aa, size: 2.4 }), sign: sign(atlas, 0.5), gantry: sign(gt, 0.75), ads: sign(ads, 0.7), glow };
   const claim = (p, r) => (world.screenSpots ||= []).push({ x: p[0], z: p[2], r }), block = (p, r, h) => occ.push([p[0], p[2], r, r, 0, p[1] - 1, p[1] + h]);
@@ -80,18 +82,19 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
 
   // ---------- pórtico de salida
   {
-    const s = 6, dL = Math.min(B(s, 1) + 1.5, HW + 16), dR = -Math.min(B(s, -1), HW + 16), W = dL - dR, y0 = 6.75, y1 = 8.55;
+    const s = 6, dL = Math.min(B(s, 1) + 1.5, HW + 16), dR = B(s, -1) > 30 ? T.pit.wallD : -Math.min(B(s, -1), HW + 16), W = dL - dR, y0 = 6.75, y1 = 8.55;
     for (const d of [dL, dR]) { const p = pos(s, d, 0), h = d === dR ? 1.2 : -0.3; truss(K, [s, d, h], [s, d, y1 + 0.35], 1.1, 0.8, 'd', 0x9aa0a6, 0.07); if (d === dL) K.box('conc', s, d, 0.05, 2.4, 0.9, 2.2); K.box('matte', s, d, h + 0.05, 1.5, 0.1, 0.95, 0x2a2d31); block(p, 0.6, 9); }
     truss(K, [s, dR, (y0 + y1) / 2], [s, dL, (y0 + y1) / 2], 1.1, y1 - y0, 'y', 0x9aa0a6, 0.07, 1.8);
     for (const f of [-1, 1]) { const q = s + f * 0.66; across('gantry', q, dR + 0.6, dL - 0.6, y0 + 0.1, y1 + 0.2, f, [0, 0.5, 1, 1]); across('gantry', q, dR + 0.6, dL - 0.6, y0 - 0.12, y0 + 0.1, f, [0, 0.03, 1, 0.22]); across('glow', q + f * 0.01, dR + 0.6, dL - 0.6, y1 + 0.2, y1 + 0.25, f, undefined, 0xffffff); }
     world.overheads.push({ s, h0: 5.1, h1: 9, w: Math.max(dL, -dR) + 0.6, len: 1.2 });
     // cinco columnas de luces, colgadas de la cercha y mirando a la parrilla; detrás, el mismo cuadro para el muro
     const lampOff = new THREE.MeshStandardMaterial({ color: 0x2a0506, emissive: 0x000000, roughness: 0.18 }), yw = yaw(s); lampOff.userData.live = true;
+    const lensGeo = new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, 1.1);
     for (let k = 0; k < 5; k++) {
       const d = (k - 2) * 1.25, lamps = []; K.box('matte', s - 0.75, d, 5.92, 0.34, 1.62, 1.02, 0x0b0c0e, { r: 0.06 }); K.box('alu', s - 0.6, d, 6.8, 0.08, 0.3, 0.08, 0x8e9499);
       for (let j = 0; j < 4; j++) {
         const lm = lampOff.clone(), o = new THREE.Group(), y = 6.48 - j * 0.37; lm.userData.live = true;
-        for (const e of [-0.23, 0.23]) { const lens = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, 1.1), lm); lens.position.set(...pos(s - 0.985, d + e, y)); lens.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Object3D(); h.rotation.y = yw; h.position.copy(lens.position); lens.position.set(0, 0, 0); h.add(lens); o.add(h); K.cyl('matte', s - 0.95, d + e, y + 0.02, 0.17, 0.12, 0x0b0c0e, { rz: Math.PI / 2, n: 14 }); }
+        for (const e of [-0.23, 0.23]) { const lens = new THREE.Mesh(lensGeo, lm); lens.position.set(...pos(s - 0.985, d + e, y)); lens.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Object3D(); h.rotation.y = yw; h.position.copy(lens.position); lens.position.set(0, 0, 0); h.add(lens); o.add(h); K.cyl('matte', s - 0.95, d + e, y + 0.02, 0.17, 0.12, 0x0b0c0e, { rz: Math.PI / 2, n: 14 }); }
         o.traverse((m) => { m.userData.noOcclude = true; }); scene.add(o); lamps.push(lm);
       }
       world.lights.push(lamps);
@@ -170,7 +173,7 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
       const side = -(Math.sign(c.dir) || 1), s = T.wrap(c.apex ?? c.sIn); if (c.sIn - last < 160) continue; last = c.sIn;
       // manipulador telescópico: chasis, cabina, brazo con pluma y cuatro ruedas grandes
       const s2 = T.wrap(s - 26), d2 = side * (B(s2, side) + 6.5); if (tele < 5 && id !== 'urban' && clear(s2, side, 99, 12)) {
-        const p = G(s2, d2), h2 = G(s2, d2 + side * 3)[1] - p[1], h3 = G(T.wrap(s2 + 4), d2)[1] - p[1]; if (Math.abs(h2) > 0.9 || Math.abs(h3) > 0.9) continue; tele++; spots.tele.push([s2, d2]); claim(p, 6); block(p, 2, 2.6); const k = frame(K, p, yaw(s2)), c1 = [0xe0a800, 0x2c7a3f, 0xd8571b][tele % 3];
+        const p = G(s2, d2), h2 = G(s2, d2 + side * 3)[1] - p[1], h3 = G(T.wrap(s2 + 4), d2)[1] - p[1]; if (Math.abs(h2) > 0.9 || Math.abs(h3) > 0.9 || (world.nature?.plan?.viaducts || []).some(([a, b]) => s2 > a - 15 && s2 < b + 15)) continue; tele++; spots.tele.push([s2, d2]); claim(p, 6); block(p, 2, 2.6); const k = frame(K, p, yaw(s2)), c1 = [0xe0a800, 0x2c7a3f, 0xd8571b][tele % 3];
         k.box('paint', 0, 0, 0.95, 4.6, 0.6, 1.5, 0x26292d, { r: 0.08 }); k.box('paint', -0.3, side * 0.62, 1.42, 2.6, 0.75, 0.9, c1, { r: 0.12 }); k.box('glass', 0.1, -side * 0.62, 1.95, 1.5, 1.25, 0.86, 0, { r: 0.1 }); k.box('paint', 0.1, -side * 0.62, 2.62, 1.55, 0.09, 0.92, c1, { r: 0.03 }); k.box('paint', 0.1, -side * 0.62, 1.35, 1.6, 0.35, 0.95, c1, { r: 0.05 });
         for (const a of [-1.5, 1.5]) for (const b of [-0.98, 0.98]) { k.cyl('matte', a, b, 0.62, 0.62, 0.42, 0x131416, { rx: Math.PI / 2, n: 20 }); k.cyl('paint', a, b + Math.sign(b) * 0.02, 0.62, 0.3, 0.42, 0xd9d6cc, { rx: Math.PI / 2, n: 14 }); }
         k.bar('paint', k.pos(-2.1, side * 0.05, 2.05), k.pos(3.1, side * 0.05, 2.75), 0.19, c1, 4); k.bar('alu', k.pos(3.1, side * 0.05, 2.75), k.pos(4.5, side * 0.05, 2.94), 0.13, 0xb4b9bd, 4); k.bar('matte', k.pos(4.45, side * 0.05, 2.9), k.pos(4.45, side * 0.05, 1.9), 0.02, 0x222222, 5); k.box('paint', 4.45, side * 0.05, 1.8, 0.14, 0.2, 0.14, 0xc21a1a); k.box('glow', 0.1, -side * 0.62, 2.74, 0.2, 0.12, 0.2, 0xff8a1a);

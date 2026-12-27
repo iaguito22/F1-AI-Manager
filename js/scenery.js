@@ -1,15 +1,13 @@
-// Alrededores: cielo con nubes, paddock (motorhomes, camiones, carpas), aparcamientos, camping,
-// lago, noria, bosques, aerogeneradores, ciudad, torres de cámaras de TV y helicóptero de la tele.
+// Alrededores comunes: paddock, aparcamientos, torres de cámaras de TV y helicóptero de la tele. El decorado de cada circuito
+// está en js/nature (los tres mapas naturales), js/city (Puerto Alba y la noche) y js/coast.js.
 import { buildCameraTowers } from './world/furniture.js';
 import * as THREE from 'three';
 import * as TX from './textures.js';
-import { TEAMS } from './teams.js';
-import { HALF_W, between } from './track.js';
-import { buildMountain } from './decor.js';
+import { between } from './track.js';
 import { buildUrban } from './city/urban.js';
 import { buildNight } from './city/night.js';
-import { buildForest } from './forest.js';
 import { buildCoast } from './coast.js';
+import { buildPaddock, parkedCars, tvHelicopter } from './nature/paddock.js';
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), v = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
@@ -58,8 +56,10 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
-  const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
-  const rural = !night && !urban && !sunset && !autumn && !coast;
+  const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, coast = !!world.coast;
+  const nature = world.nature;
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack, out };
+  if (nature) nature.build(ctx);   // (primero el terreno: el paddock se apoya en él)
 
   // (el cielo, el sol y la bruma: js/render/sky.js)
 
@@ -69,7 +69,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   const yawAt = (s) => Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
   {
     const s0 = T.wrap(T.pit.boxes[0].s - 70), len = T.ahead(s0, T.wrap(T.pit.boxes[T.pit.boxes.length - 1].s + 90));
-    const pav = new THREE.MeshStandardMaterial({ map: TX.asphalt(), color: 0xa7abb1, roughness: 0.95 });
+    const pav = coast ? new THREE.MeshStandardMaterial({ map: TX.asphalt(), color: 0xa7abb1, roughness: 0.95 }) : world.mat.tarmac;
     if (coast) {
       // costa: el suelo no sigue a la pista; el asfalto se pega a la malla del terreno (antes iba a la altura de la pista,
       // flotando sobre la ladera, y los camiones y motorhomes, apoyados en el suelo, lo atravesaban)
@@ -85,51 +85,10 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const pm = new THREE.Mesh(pg, pav); pm.receiveShadow = true; scene.add(pm);
     } else world.along(s0, len, -150, -52, -0.05, pav, 9, 9);
     for (let s = 0; s < len; s += 40) { const p = pos(s0 + s, -100); claim(p.x, p.z, 60); }
-    TEAMS.forEach((team, k) => {
-      const s = T.pit.boxes[k].s;
-      // motorhome de dos plantas con franja acristalada
-      const grp = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(22, 4.2, 13), new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.4, metalness: 0.2 }));
-      base.position.y = 2.1; grp.add(base);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(21.6, 3.6, 12.6), new THREE.MeshStandardMaterial({ map: TX.glass(), metalness: 0.7, roughness: 0.1 }));
-      glass.position.y = 6; grp.add(glass);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(23, 0.5, 14), new THREE.MeshStandardMaterial({ color: team.c2, roughness: 0.5 }));
-      roof.position.y = 8.05; grp.add(roof);
-      const awn = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 6), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 }));
-      awn.position.set(0, 4.3, 9.4); grp.add(awn);
-      grp.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
-      grp.position.copy(pos(s, -78)); grp.rotation.y = yawAt(s) + Math.PI / 2 * 0 + Math.PI; grp.position.y = G(grp.position.x, grp.position.z) + 0.05;
-      grp.rotation.y = yawAt(s) - Math.PI / 2;
-      scene.add(grp);
-      // camiones del equipo
-      for (const off of [-8, 8]) {
-        const tr = new THREE.Group();
-        const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.55, 4, 13.6), new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.35, metalness: 0.3 }));
-        trailer.position.set(0, 2.3, 0); tr.add(trailer);
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 13.65), new THREE.MeshStandardMaterial({ color: team.c2 })); stripe.position.set(0, 1.4, 0); tr.add(stripe);
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.2, 2.4), new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.4, metalness: 0.4 })); cab.position.set(0, 1.9, 8.2); tr.add(cab);
-        tr.traverse((o) => { o.castShadow = true; });
-        const p = pos(s + off * 0.9, -112);
-        tr.position.set(p.x, G(p.x, p.z), p.z); tr.rotation.y = yawAt(s) - Math.PI / 2 + 0.02;
-        scene.add(tr);
-      }
-    });
-    // carpas de hospitality
-    const tentM = new THREE.MeshStandardMaterial({ color: 0xf7f7f7, roughness: 0.7 });
-    const tent = new THREE.ConeGeometry(6, 4, 4); tent.rotateY(Math.PI / 4); tent.translate(0, 5, 0);
-    const tentB = new THREE.BoxGeometry(8.4, 3, 8.4); tentB.translate(0, 1.5, 0);
-    const n = 12;
-    const im = new THREE.InstancedMesh(tent, tentM, n), ib = new THREE.InstancedMesh(tentB, tentM, n);
-    for (let k = 0; k < n; k++) {
-      const s = s0 + 20 + k * (len - 40) / n; const p = pos(s, -138);
-      m4.compose(v.set(p.x, G(p.x, p.z), p.z), q.setFromAxisAngle(Y, yawAt(s)), sc.set(1, 1, 1)); im.setMatrixAt(k, m4); ib.setMatrixAt(k, m4);
-    }
-    im.castShadow = ib.castShadow = true; scene.add(im); scene.add(ib);
+    buildPaddock(ctx, { follow: coast });
   }
 
   // -------------------------------------------------------------- aparcamientos con coches
-  const carGeo = new THREE.BoxGeometry(1.8, 1.3, 4.3); carGeo.translate(0, 0.65, 0);
-  const carTop = new THREE.BoxGeometry(1.6, 0.6, 2.2); carTop.translate(0, 1.55, -0.2);
   const parked = [];
   const lot = (x, z, w, d, yaw) => {
     // (pegado al terreno: plano en una ladera quedaba flotando o enterrado)
@@ -154,190 +113,29 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     return false;
   };
   const cn = (i) => T.corners[i % T.corners.length];
-  if (!urban) {
+  if (!urban && !night && !nature) {
     tryLot(T.wrap(-120), 1, 70, 180, 90);
     tryLot(T.wrap(cn(0).apex), -Math.sign(cn(0).dir) || 1, 60, 120, 80);
     tryLot(T.wrap(cn(7).sIn), -Math.sign(cn(7).dir) || 1, 60, 140, 70);
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack, out };
   if (urban) out.city = buildUrban(ctx);
   if (night) out.city = buildNight(ctx);
-  if (sunset) buildMountain(ctx);
-  if (autumn) buildForest(ctx);
   if (coast) out.coast = buildCoast(ctx);
-  {
-    const colors = [0xd32f2f, 0x1976d2, 0xfafafa, 0x212121, 0x9e9e9e, 0x388e3c, 0xfbc02d, 0x5d4037, 0x90a4ae, 0x0d47a1];
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5 });
-    const glassM = new THREE.MeshStandardMaterial({ color: 0x1b2530, roughness: 0.1, metalness: 0.8 });
-    const im = new THREE.InstancedMesh(carGeo, mat, parked.length), it = new THREE.InstancedMesh(carTop, glassM, parked.length);
-    const col = new THREE.Color();
-    parked.forEach(([x, z, yaw], k) => { m4.compose(v.set(x, G(x, z) + 0.18, z), q.setFromAxisAngle(Y, yaw), sc.set(1, 1, 1)); im.setMatrixAt(k, m4); it.setMatrixAt(k, m4); im.setColorAt(k, col.setHex(colors[Math.floor(r() * colors.length)])); });
-    scene.add(im); scene.add(it);
-  }
-
-  // -------------------------------------------------------------- camping
-  if (rural) {
-    let placed = false;
-    for (let t = 0; t < 200 && !placed; t++) {
-      const x = world.bb.x0 - 250 + r() * (world.bb.x1 - world.bb.x0 + 500), z = world.bb.z0 - 250 + r() * (world.bb.z1 - world.bb.z0 + 500);
-      if (!free(x, z, 70)) continue;
-      claim(x, z, 70); placed = true;
-      const tg = new THREE.ConeGeometry(1.6, 1.8, 4); tg.rotateY(Math.PI / 4); tg.translate(0, 0.9, 0);
-      const cols = [0xff7043, 0x42a5f5, 0x66bb6a, 0xffca28, 0xab47bc, 0xef5350, 0x26c6da];
-      const N = 110; const im = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ roughness: 0.8 }), N); const col = new THREE.Color();
-      for (let k = 0; k < N; k++) {
-        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 62; const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-        m4.compose(v.set(px, G(px, pz), pz), q.setFromAxisAngle(Y, r() * 3), sc.set(1 + r() * 0.8, 1, 1 + r() * 1.2)); im.setMatrixAt(k, m4); im.setColorAt(k, col.setHex(cols[k % cols.length]));
-      }
-      im.castShadow = true; scene.add(im);
-      const van = new THREE.BoxGeometry(2.3, 2.6, 6); van.translate(0, 1.3, 0);
-      const iv = new THREE.InstancedMesh(van, new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.6 }), 16);
-      for (let k = 0; k < 16; k++) { const a = r() * 6.28, d = 30 + r() * 35; const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; m4.compose(v.set(px, G(px, pz), pz), q.setFromAxisAngle(Y, r() * 3), sc.set(1, 1, 1)); iv.setMatrixAt(k, m4); }
-      iv.castShadow = true; scene.add(iv);
-    }
-  }
-
-  // -------------------------------------------------------------- lago y noria
-  {
-    let best = null, bd = 0;
-    for (let t = 0; t < 400; t++) {
-      const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
-      const d = world.trackDist(x, z);
-      if (d > bd && occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 120)) { bd = d; best = [x, z]; }
-    }
-    if (best && bd > 110 && rural) {
-      const rad = Math.min(140, bd - 70);
-      const y = G(best[0], best[1]);
-      const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: 0x2c5f7c, metalness: 0.7, roughness: 0.06, envMapIntensity: 1.2 }));
-      lake.scale.set(rad, rad * 0.6, 1); lake.rotation.x = -Math.PI / 2; lake.position.set(best[0], y + 0.35, best[1]); scene.add(lake);
-      const beach = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 48), new THREE.MeshStandardMaterial({ color: 0xcdbb8f, roughness: 1 }));
-      beach.scale.copy(lake.scale); beach.rotation.x = -Math.PI / 2; beach.position.set(best[0], y + 0.3, best[1]); scene.add(beach);
-      claim(best[0], best[1], rad + 10);
-    }
-    for (let t = 0; t < (night || sunset || autumn || coast ? 0 : 300); t++) {
-      const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
-      if (!free(x, z, 40)) continue;
-      claim(x, z, 40);
-      const fw = new THREE.Group(); fw.userData.dynamic = true; const gy = G(x, z);
-      const wm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.3 });
-      fw.add(new THREE.Mesh(new THREE.TorusGeometry(26, 0.6, 6, 48), wm));
-      fw.add(new THREE.Mesh(new THREE.TorusGeometry(22, 0.3, 6, 48), wm));
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 26, 0.3), wm); sp.position.set(Math.cos(a) * 13, Math.sin(a) * 13, 0); sp.rotation.z = a + Math.PI / 2; fw.add(sp);
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(2, 2.4, 2), new THREE.MeshStandardMaterial({ color: ['#e53935', '#fdd835', '#1e88e5', '#43a047'][k % 4] })); cab.position.set(Math.cos(a) * 26, Math.sin(a) * 26 - 1.5, 0); fw.add(cab);
-      }
-      fw.position.set(x, gy + 30, z); scene.add(fw);
-      for (const sd of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 33, 6), wm); leg.position.set(x + sd * 6, gy + 15, z); leg.rotation.z = sd * 0.2; scene.add(leg); }
-      out.ferris = fw; break;
-    }
-  }
+  parkedCars(scene, parked.map(([x, z, yaw]) => [x, G(x, z) + 0.18, z, yaw]));
 
   // -------------------------------------------------------------- torres de TV
-  out.addCameraTowers = (cams) => buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') });   // (js/world/furniture.js)
-
-  // -------------------------------------------------------------- aerogeneradores en las colinas
-  const turbines = [];
-  {
-    const cx = (world.bb.x0 + world.bb.x1) / 2, cz = (world.bb.z0 + world.bb.z1) / 2;
-    const tm = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.5 });
-    const blade = new THREE.BoxGeometry(1.4, 26, 0.4); blade.translate(0, 13, 0);
-    for (let k = 0; k < (rural ? 9 : 0); k++) {
-      const a = 2.1 + k * 0.16 + r() * 0.05, d = 1700 + r() * 500;
-      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, gy = G(x, z);
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 62, 10), tm); tower.position.set(x, gy + 31, z); scene.add(tower);
-      const hub = new THREE.Group(); hub.position.set(x, gy + 62, z); hub.rotation.y = -0.6;
-      const nac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6), tm); nac.position.z = -2; hub.add(nac);
-      const rot = new THREE.Group(); rot.userData.dynamic = true; rot.position.z = 1.2; hub.add(rot);
-      for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(blade, tm); bl.rotation.z = (b * Math.PI * 2) / 3; rot.add(bl); }
-      scene.add(hub); turbines.push({ rot, sp: 0.6 + r() * 0.3 });
-    }
-  }
-
-  // -------------------------------------------------------------- ciudad lejana
-  if (rural) {
-    const cx = world.bb.x1 + 1300, cz = world.bb.z0 - 900;
-    const bgeo = new THREE.BoxGeometry(1, 1, 1); bgeo.translate(0, 0.5, 0);
-    const n = 140; const im = new THREE.InstancedMesh(bgeo, new THREE.MeshStandardMaterial({ map: TX.buildingTex(3), roughness: 0.6, metalness: 0.2 }), n);
-    const col = new THREE.Color();
-    for (let k = 0; k < n; k++) {
-      const x = cx + (r() - 0.5) * 900 * (0.4 + r()), z = cz + (r() - 0.5) * 600 * (0.4 + r());
-      const center = 1 - Math.min(1, Math.hypot(x - cx, z - cz) / 500);
-      const h = 18 + r() * 40 + center * center * 160 * r();
-      m4.compose(v.set(x, G(x, z) - 1, z), q.setFromAxisAngle(Y, r() * 0.3), sc.set(18 + r() * 26, h, 18 + r() * 26)); im.setMatrixAt(k, m4);
-      im.setColorAt(k, col.setHSL(0.58, 0.05 + r() * 0.1, 0.62 + r() * 0.25));
-    }
-    scene.add(im);
-  }
-
-  // -------------------------------------------------------------- bosques y setos
-  if (rural) {
-    const nTrees = quality === 'low' ? 3500 : 8000;
-    const pine = new THREE.ConeGeometry(2.6, 9, 7); pine.translate(0, 6.5, 0);
-    const pine2 = new THREE.ConeGeometry(2.0, 5, 7); pine2.translate(0, 10, 0);
-    const trunkG = new THREE.CylinderGeometry(0.3, 0.45, 3, 5); trunkG.translate(0, 1.5, 0);
-    const round = new THREE.IcosahedronGeometry(3.6, 1); round.translate(0, 6.4, 0);
-    const poplar = new THREE.SphereGeometry(1.8, 8, 6); poplar.scale(1, 3.2, 1); poplar.translate(0, 7.5, 0);
-    const leaf = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-    const bark = new THREE.MeshStandardMaterial({ color: 0x5b4431, roughness: 1 });
-    const pts = [];
-    const x0 = world.bb.x0 - 1350, x1 = world.bb.x1 + 1350, z0 = world.bb.z0 - 1350, z1 = world.bb.z1 + 1350;
-    let tries = 0;
-    const dens = (x, z) => Math.sin(x * 0.004 + 1) * Math.cos(z * 0.0033) + 0.6 * Math.sin(x * 0.011 + z * 0.009) + 0.3 * Math.sin(x * 0.03 - z * 0.021);
-    while (pts.length < nTrees && tries < nTrees * 25) {
-      tries++;
-      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
-      const dn = dens(x, z);
-      if (dn < 0.35 && r() < 0.93) continue;
-      if (!free(x, z, 3)) continue;
-      pts.push([x, G(x, z) - 0.3, z, r(), dn]);
-    }
-    // setos de árboles detrás de las vallas en tramos sueltos
-    for (let s = 0; s < T.L; s += 14) {
-      if (Math.sin(s * 0.004) < 0.2) continue;
-      for (const side of [1, -1]) {
-        const p = pos(s, side * (world.barrier(s, side) + 16 + r() * 6));
-        if (free(p.x, p.z, 3)) pts.push([p.x, G(p.x, p.z) - 0.3, p.z, 0.5 + r() * 0.5, 1]);
-      }
-    }
-    const col = new THREE.Color();
-    const groups = { pine: [], round: [], poplar: [] };
-    for (const p of pts) (p[3] < 0.4 ? groups.pine : p[3] < 0.85 ? groups.round : groups.poplar).push(p);
-    const mk = (geo, material, list, colorFn, shadow) => {
-      const im = new THREE.InstancedMesh(geo, material, list.length);
-      list.forEach((p, k) => {
-        const s = 0.7 + ((p[3] * 7.13) % 1) * 0.9;
-        q.setFromAxisAngle(Y, p[3] * 40); sc.set(s, s * (0.85 + ((p[3] * 3.7) % 1) * 0.4), s); v.set(p[0], p[1], p[2]); m4.compose(v, q, sc); im.setMatrixAt(k, m4);
-        if (colorFn) im.setColorAt(k, colorFn(p));
-      });
-      im.castShadow = shadow; scene.add(im); return im;
-    };
-    const greens = (p) => col.setHSL(0.26 + ((p[3] * 13.1) % 1) * 0.08, 0.55, 0.07 + ((p[3] * 5.7) % 1) * 0.05);
-    mk(pine, leaf, groups.pine, (p) => col.setHSL(0.36, 0.5, 0.045 + ((p[3] * 9.1) % 1) * 0.03), true);
-    mk(pine2, leaf, groups.pine, (p) => col.setHSL(0.36, 0.5, 0.055 + ((p[3] * 9.1) % 1) * 0.03), false);
-    mk(trunkG, bark, groups.pine.concat(groups.round, groups.poplar), null, false);
-    mk(round, leaf, groups.round, greens, true);
-    mk(poplar, leaf, groups.poplar, (p) => col.setHSL(0.22 + ((p[3] * 3.3) % 1) * 0.06, 0.6, 0.09), true);
-  }
+  out.addCameraTowers = (cams) => { nature?.clearViews(T, cams); out.city?.cams?.(cams); buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') }); };   // (js/world/furniture.js)
 
   // -------------------------------------------------------------- helicóptero de la tele
   {
-    const heli = new THREE.Group(); heli.userData.dynamic = true;
-    const hm = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.4, metalness: 0.3 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), hm); body.scale.set(1, 0.9, 1.7); heli.add(body);
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 7, 6), hm); tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.3, -5); heli.add(tail);
-    const rotor = new THREE.Mesh(new THREE.BoxGeometry(11, 0.08, 0.35), new THREE.MeshStandardMaterial({ color: 0x222222 })); rotor.position.y = 1.7; heli.add(rotor);
-    const rotor2 = rotor.clone(); rotor2.rotation.y = Math.PI / 2; heli.add(rotor2);
-    const skid = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 3.6), new THREE.MeshStandardMaterial({ color: 0x888888 })); skid.position.y = -1.6; heli.add(skid);
+    const tv = tvHelicopter(), heli = tv.obj;
     heli.position.set(0, 160, 0); scene.add(heli);
     let a = 0;
     out.update = (dt, focus, camPos) => {
       if (out.coast) out.coast.update(dt, camPos);
       if (out.city) out.city.update(dt, world.camera, focus);
-      for (const t of turbines) t.rot.rotation.z += dt * t.sp;
-      if (out.ferris) out.ferris.rotation.z += dt * 0.03;
       a += dt * 0.12;
       if (focus) {
         const tx = focus.x + Math.cos(a) * 220, tz = focus.z + Math.sin(a) * 220;
@@ -346,7 +144,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
         heli.position.y = 150 + Math.sin(a * 3) * 6;
         heli.lookAt(focus.x, 150, focus.z);
       }
-      rotor.rotation.y += dt * 40; rotor2.rotation.y += dt * 40;
+      tv.spin(dt);
     };
   }
   return out;

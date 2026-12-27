@@ -17,6 +17,8 @@ function arrTex(srgb) {
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
+const blanco = () => { const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; };
+export function setLightMap(m, G) { const t = new THREE.DataTexture(m.bytes(G), m.N, m.N); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const U = surfaces().u; U.uLit.value = t; U.uLitB.value.set(m.box[0], m.box[1], 1 / (m.box[2] - m.box[0]), 1 / (m.box[3] - m.box[1])); }
 let shared = null;
 export function surfaces() {
   if (shared) return shared;
@@ -36,6 +38,7 @@ export function surfaces() {
       uSI: { value: SURF.map((s) => new THREE.Vector4(1 / Math.max(0.02, s.avg[0]), 1 / Math.max(0.02, s.avg[1]), 1 / Math.max(0.02, s.avg[2]), 1 / (SCALE[s.n] || s.m))) },
       uSK: { value: SURF.map((s) => DETAIL[s.n] ?? 1) },
       uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null },
+      uLit: { value: blanco() }, uLitB: { value: new THREE.Vector4(0, 0, 0, 0) },   // mapa de luz de la noche (city/noor.js)
       uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
     },
   };
@@ -93,9 +96,25 @@ export function leafDepth() {
 }
 
 // ---------------------------------------------------------------- trozos de GLSL
+// luz de la noche: cuánto llega de los focos (factor del color) y lo que añaden las farolas (irradiancia por el color)
+export const LIT_F = /* glsl */`
+  uniform sampler2D uLit; uniform vec4 uLitB;
+  float litAt(vec3 p, float ny, out vec3 add){ vec4 m = texture2D(uLit, (p.xz - uLitB.xy) * uLitB.zw); m.rgb *= m.rgb * 4.0; float h = max(0.0, p.y - (m.a * 63.75 - 4.0)), f = exp(-h / 7.5) * (0.62 + 0.38 * ny); add = (vec3(1.0, 0.56, 0.23) * m.g + vec3(0.16, 0.62, 1.0) * m.b) * f; return m.r * exp(-h / 90.0); }
+  // tira de LED: 0 fija · 1 ola de color en altura · 2 celosía · 3 luces que corren · 9 foco
+  vec3 ledPal(float t){ return max(vec3(0.0), vec3(0.42, 0.34, 0.5) + vec3(0.5, 0.36, 0.5) * cos(6.2832 * (t * vec3(1.0, 1.0, 1.0) + vec3(0.0, 0.42, 0.62)))); }
+  vec3 ledAt(int p, vec3 c, vec3 w, vec2 uv, float seed, float T){
+    if (p == 9) return c * 45.0;
+    if (p == 0) return c * (6.5 + 1.0 * sin(T * 0.7 + seed));
+    float s = w.x * 0.0028 + w.z * 0.0019 + w.y * 0.0052;
+    if (p == 1) return mix(c, ledPal(s - T * 0.05), 0.8) * (2.4 + 3.2 * pow(0.5 + 0.5 * sin(w.y * 0.055 - T * 1.1 + w.x * 0.012), 4.0));
+    if (p == 2) { vec2 q = vec2(uv.x + uv.y, uv.x - uv.y) / 5.2, f = abs(fract(q) - 0.5), a = fwidth(q); float px = max(a.x, a.y), g = max(smoothstep(0.40 - px, 0.47, f.x), smoothstep(0.40 - px, 0.47, f.y)); g = mix(g, 0.2, smoothstep(0.3, 0.9, px));
+      float ola = 0.35 + 1.5 * pow(0.5 + 0.5 * sin(uv.y * 0.045 + uv.x * 0.02 - T * 0.8), 3.0) + 1.4 * smoothstep(0.72, 0.9, sin(uv.x * 0.031 + T * 0.21) * sin(uv.y * 0.027 - T * 0.33)); return mix(c, ledPal(s * 1.6 - T * 0.035), 0.85) * (0.03 + g * ola * 4.2); }
+    return c * (0.6 + 9.0 * pow(0.5 + 0.5 * sin(dot(uv, vec2(0.55)) - T * 3.0 + seed), 8.0));
+  }`;
 const COMMON_F = /* glsl */`
   precision highp sampler2DArray;
   uniform sampler2DArray uSA, uSB, uM1; uniform vec4 uSI[${NL}]; uniform float uSK[${NL}]; uniform float uNight, uIn, uTime;
+  ${LIT_F}
   varying vec3 vWP; varying vec3 vWN; flat varying vec4 vInst; flat varying vec3 vFN;
   float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
@@ -130,12 +149,25 @@ const COMMON_F = /* glsl */`
 // cristal: deja en diffuseColor / roughnessFactor / totalEmissiveRadiance lo que toca
 const GLASS_F = /* glsl */`
   void glassAt(vec2 cel, vec2 q, vec2 size, float seed, float lit, inout vec3 dif, inout float rough, inout vec3 emi){
-    vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN));
-    float lamp; vec3 r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp);
+    seed = mod(seed, 9973.0) * 0.0137;                                  // (con semillas de millones se perdían los decimales y se encendía el edificio entero)
+    float lamp = 0.75; vec3 r; vec2 fw = fwidth(vWP.xz); float px = max(fw.x + fw.y, fwidth(vWP.y));
+    if (px < 0.12) { vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN)); r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp); }
+    else r = mix(vec3(0.42, 0.38, 0.32), vec3(0.36, 0.40, 0.44), ch(cel * 1.7 + seed * 3.1 + 4.0)) * (0.65 + 0.45 * ch(cel + seed * 7.13));   // ventana de pocos píxeles: tono medio de la habitación
     float on = step(1.0 - lit, ch(cel * 3.7 + seed * 1.9)); float w = ch(cel * 5.1 + seed);
     vec3 lampC = mix(vec3(1.0, 0.62, 0.28), mix(vec3(1.0, 0.82, 0.6), vec3(0.75, 0.87, 1.0), step(0.8, w)), smoothstep(0.35, 0.8, w));
+    if (uNight > 0.0) { float bt = ch(vec2(seed, 3.7)); lampC = mix(lampC, mix(vec3(0.66, 0.84, 1.0), vec3(1.0, 0.93, 0.82), step(0.62, bt)), 0.85 * step(0.3, bt)); }
     dif = vec3(0.01); rough = 0.06;
     emi += r * uIn + r * lampC * lamp * on * (0.05 + uNight * (1.4 + 1.6 * w));
+  }`;
+const FAR_F = /* glsl */`
+  // de noche y de lejos, cuando varias ventanas caen en un píxel: grupos de vanos con su media, para que no centelleen
+  vec3 lejos(vec2 fu, float seed, float lit, vec3 near){
+    seed = mod(seed, 9973.0) * 0.0137;
+    vec2 g = fwidth(fu); float px = max(g.x, g.y), k = smoothstep(0.3, 0.75, px); if (k <= 0.0) return near;
+    float n = max(0.0, log2(px * 2.2)), a = exp2(floor(n)); vec3 r = vec3(0.0); float m = fract(n);
+    for (int i = 0; i < 2; i++) { vec2 c = floor(fu / a) + seed; float h = ch(c * 1.31 + a), w = ch(c * 2.7 + 5.0), v = mix(step(1.0 - lit, h) / max(lit, 0.05), 1.0, min(0.75, log2(a + 1.0) * 0.22)); r += (i == 0 ? 1.0 - m : m) * v * mix(vec3(1.0, 0.66, 0.34), vec3(0.8, 0.9, 1.0), step(0.7, w)); a *= 2.0; }
+    float bt = ch(vec2(seed, 3.7)); r *= mix(vec3(1.0), mix(vec3(0.62, 1.05, 1.9), vec3(1.0, 1.2, 1.7), step(0.62, bt)), 0.85 * step(0.3, bt)) * (0.7 + 0.9 * ch(vec2(seed * 1.7, 8.1)));
+    return mix(near, r * lit * uNight * 0.75, k);
   }`;
 const SURFACE_F = /* glsl */`
   // detalle del material de la capa: modula el color, devuelve la normal en el mundo y la rugosidad
@@ -144,7 +176,7 @@ const SURFACE_F = /* glsl */`
     // mugre y variación grande (rompe la repetición; más oscuro cerca del suelo lo ponen los edificios)
     float mac = cn(uv * 0.11 + vInst.y) * 0.6 + cn(uv * 0.47) * 0.4;
     col *= 0.88 + 0.24 * mac;
-    if (layer > 250.0) return;
+    if (layer > 250.0 || fwidth(vWP.y) + fwidth(vWP.x) + fwidth(vWP.z) > 0.35) return;
     int l = int(layer + 0.5); vec4 I = uSI[l]; vec2 q = uv * I.w;
     vec3 a = texture(uSA, vec3(q, layer)).rgb, b = texture(uSB, vec3(q, layer)).rgb;
     vec3 k = clamp(a * I.rgb, 0.0, 2.4); col *= mix(vec3(1.0), mix(vec3(dot(k, vec3(0.33))), k, 0.75), uSK[l]);
@@ -189,7 +221,7 @@ function patch(mat, mode, opt = {}) {
           vFN = normalize(vec3(vWN.x, 0.0, vWN.z) + vec3(1e-5));
         #endif
         int slot = int(aMat.y) & 7; vCol = vec4(aCol.rgb * aCol.rgb, aCol.a);
-        if (slot > 0) { vec4 pl = texelFetch(uPal, ivec2(slot - 1, int(aInst.x)), 0); vCol.rgb *= pl.rgb * pl.rgb; if (slot < 3) vMat.x = floor(pl.a * 255.0 + 0.5); }
+        if (slot > 0) { vec4 pl = texelFetch(uPal, ivec2(slot - 1, int(aInst.x)), 0); vCol.rgb *= pl.rgb * pl.rgb; if (slot < 3 && int(aMat.y) >> 3 != 4) vMat.x = floor(pl.a * 255.0 + 0.5); }
         #ifdef C_FLAT
           vFU = uv; vFac = aFac; int r = int(aInst.x);
           vWall = texelFetch(uPal, ivec2(0, r), 0); vWall.rgb *= vWall.rgb; vWall.a = floor(vWall.a * 255.0 + 0.5);
@@ -198,7 +230,7 @@ function patch(mat, mode, opt = {}) {
         #endif
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      ${COMMON_F} ${GLASS_F} ${SURFACE_F}
+      ${COMMON_F} ${GLASS_F} ${FAR_F} ${SURFACE_F}
       #ifdef C_LEAF
       uniform sampler2D uLeaf; varying vec2 vLeaf; flat varying float vTile; float cLeaf; ${LEAF_F}
       #endif
@@ -224,6 +256,7 @@ function patch(mat, mode, opt = {}) {
           cRough = m1.z; cMetal = m2.a; cAO = m1.w; cNw = Nm;
           vec3 dn = N; float lyr = m2.r > 0.5 ? vWall.a : m2.g > 0.5 ? vTrim.a : 255.0; surfaceAt(lyr, N, c, dn, cRough); cNw = normalize(Nm + (dn - N) * 0.8);
           vec3 gd = vec3(0.0), ge = vec3(0.0); float gr = 0.06; if (m0.a > 0.02) glassAt(cel, q, vec2(3.2, 3.2), vInst.y, vInst.w, gd, gr, ge);
+          if (uNight > 0.0) ge = lejos(vFU, vInst.y, vInst.w, ge);
           c = mix(c, gd, m0.a); cRough = mix(cRough, gr, m0.a); cEmi += ge * m0.a; cNw = normalize(mix(cNw, N, m0.a)); cMetal *= 1.0 - m0.a;
           diffuseColor.rgb = c;
         #else
@@ -232,7 +265,8 @@ function patch(mat, mode, opt = {}) {
             { vec2 q = vec2(vLoc.x + 0.5, vLoc.y); vec2 mq = clamp(q, 0.01, 0.99); cAO *= mix(1.0, texture(uM1, vec3(mq, vInst.z)).a, 0.9);
               if (kind == 1) glassAt(vec2(mod(floor(vInst.w), 128.0), floor(floor(vInst.w) / 128.0)), q, vSz, vInst.y, fract(vInst.w), c, cRough, cEmi); }
           #else
-            if (kind == 1) { vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec2 fu = vec2(dot(vWP, Tg) / 3.2, vWP.y / 3.4); glassAt(floor(fu), fract(fu), vec2(3.2, 3.4), vInst.y, vInst.w, c, cRough, cEmi); }
+            if (kind == 1) { vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec2 fu = vec2(dot(vWP, Tg) / 3.2, vWP.y / 3.4); glassAt(floor(fu), fract(fu), vec2(3.2, 3.4), vInst.y, vInst.w, c, cRough, cEmi); if (uNight > 0.0) cEmi = lejos(fu, vInst.y, vInst.w, cEmi); }
+            if (kind == 4) { vec3 T1, B1; vec2 uv; frameOf(N, T1, B1, uv); cEmi += ledAt(int(vMat.x + 0.5), c, vWP, uv, vInst.y, uTime); c = vec3(0.03); cRough = 0.25; }
           #endif
           if (kind == 0) surfaceAt(vMat.x, N, c, cNw, cRough);
           if (kind == 2) { cEmi += c * (0.25 + uNight * 5.0); }
@@ -241,6 +275,7 @@ function patch(mat, mode, opt = {}) {
           #endif
           diffuseColor.rgb = c;
         #endif
+        if (uNight > 0.0) { vec3 ad; float li = litAt(vWP, max(N.y, 0.0), ad); cEmi += diffuseColor.rgb * ad * cAO; diffuseColor.rgb *= li; }
       }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal;')

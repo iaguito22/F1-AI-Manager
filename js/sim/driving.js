@@ -23,18 +23,23 @@ const fastLerp = (arr, s, L, ds, N) => {
 };
 
 export class Driving {
-  commitAt(car, z) {
+  commitAt(car, z) { return z < 0 ? 1 : this.commit0(car, z) * (1 - 0.35 * car.wary[z]); }
+  commit0(car, z) {
     if (car.cand && car.cand.z === z) return car.cand.commit;
     if (car.candNext && car.candNext.z === z) return car.candNext.commit;
     return car.kb.commit[z];
   }
   // fracción del agarre que se atreve a usar frenando / abriendo gas en la zona z (aprendidas, como el compromiso)
-  brkAt(car, z) { return z < 0 ? 0.68 : car.cand && car.cand.z === z ? car.cand.brk : car.candNext && car.candNext.z === z ? car.candNext.brk : car.kb.brk[z]; }
-  gasAt(car, z) { return z < 0 ? 0.52 : car.cand && car.cand.z === z ? car.cand.gas : car.candNext && car.candNext.z === z ? car.candNext.gas : car.kb.gas[z]; }
+  // (en carrera guarda margen: es largo, va cargado y un bloqueo cuesta goma; peleando apura más)
+  brkAt(car, z) { return this.margin(car, 0.055) * (z < 0 ? 1 : 1 - car.wary[z]) * this.brk0(car, z); }
+  gasAt(car, z) { return this.margin(car, 0.03) * this.gas0(car, z); }
+  margin(car, k) { return this.session?.id === 'RACE' ? 1 - k * (1.5 - 0.7 * car.drv.agg) : 1; }
+  brk0(car, z) { return z < 0 ? 0.68 : car.cand && car.cand.z === z ? car.cand.brk : car.candNext && car.candNext.z === z ? car.candNext.brk : car.kb.brk[z]; }
+  gas0(car, z) { return z < 0 ? 0.52 : car.cand && car.cand.z === z ? car.cand.gas : car.candNext && car.candNext.z === z ? car.candNext.gas : car.kb.gas[z]; }
 
   // Lo que el piloto cree que agarra el coche ahora: lo que ha notado en su goma, no la medida exacta
   plannedMu(car) {
-    return MU * this.gripK(car) * this.paceG(car) * (1 + 0.018 * (car.drv.pace - 0.88)) * this.tyreGrip(car, true) * this.evoFactor() * (1 - 0.00035 * car.fuel) * this.wxCare(car);
+    return MU * (this.session?.id === 'RACE' ? 0.988 : 1) * this.gripK(car) * this.paceG(car) * (1 + 0.018 * (car.drv.pace - 0.88)) * this.tyreGrip(car, true) * this.evoFactor() * (1 - 0.00035 * car.fuel) * this.wxCare(car);
   }
   wxCare(car) {
     const W = this.wx; if (!W || (W.rain < 0.02 && W.wet < 0.02)) return 1;
@@ -49,11 +54,11 @@ export class Driving {
   tyreGrip(car, known) {
     return known ? car.gripEst * wetGrip(car.tyre.c, car.wetEst ?? 0) : car.gripReal * wetGrip(car.tyre.c, this.wetAt(car));
   }
-  aeroK(car) { return car.team.aero * (1 + 0.07 * (car.trim || 0)) * (1 + 0.05 * (car.susp || 0)); }
+  // (los daños se notan, pero no arruinan la carrera: un alerón roto cuesta unas décimas por vuelta)
+  aeroK(car) { return (1 - 0.05 * car.parts.fw - 0.04 * car.parts.rw) * car.team.aero * (1 + 0.07 * (car.trim || 0)) * (1 + 0.05 * (car.susp || 0)); }
   dragK(car) { return car.team.drag * (1 + 0.14 * (car.trim || 0)); }
-  gripK(car) { return car.team.grip * (1 - 0.01 * (car.susp || 0)); }
+  gripK(car) { return (1 - 0.03 * car.parts.susp) * car.team.grip * (1 - 0.01 * (car.susp || 0)); }
   paceG(car) { return car.mgr ? MGR.pace[car.mgr.pace].g : 1; }
-  ersK(car) { const M = car.mgr; if (!M || car.inPit) return 1; const e = MGR.ers[M.ers]; return e.pw > 1 && car.ers <= 0 ? 1 : e.pw; }
   rebuildLine(car) {
     car.work = Float64Array.from(car.kb.nodes); car.cand = null; car.candNext = null; car.alt = null;
     buildLine(this.T, { nodes: car.work }, car.line);
@@ -76,7 +81,7 @@ export class Driving {
     let lz = -2, com = 1, br = 0.68;
     for (let q = 0; q < cnt; q++) {
       const i = i0 + q < N ? i0 + q : i0 + q - N, z = zoneOf[i];
-      if (z !== lz) { lz = z; com = z < 0 ? 1 : z === cz || z === nz ? this.commitAt(car, z) : kb.commit[z]; br = this.brkAt(car, z); }
+      if (z !== lz) { lz = z; com = z < 0 ? 1 : this.commitAt(car, z); br = this.brkAt(car, z); }
       let mu = mu0 * com; if (wat) mu *= wat[Math.min(g.n - 1, (i * T.ds / g.step) | 0)];
       MUA[i] = mu; BR[i] = br;
       const k = kl[i], kk = k < 0 ? -k : k, den = kk - mu * (aero + crest[i]);
@@ -111,9 +116,9 @@ export class Driving {
     for (const { o, rel } of car.nb) {
       if (o.inPit || rel <= 0 || rel > 95) continue;
       const lat = Math.abs(o.d - car.d);
-      if (rel < 60 && lat < 3) wake = Math.max(wake, 0.15 * (1 - rel / 60) * (1 - lat / 3));
+      if (rel < 60 && lat < 3) wake = Math.max(wake, 0.12 * (1 - rel / 60) * (1 - lat / 3));
       // (no detrás del que le acaba de pasar: con rebufo y DRS se lo devolvía en la recta siguiente)
-      if (lat < 2.4 && !(o === car.passedBy && this.t - car.passedT < 10)) tow = Math.min(tow, 1 - 0.2 * Math.pow(1 - rel / 95, 1.15));
+      if (lat < 2.4 && !(o === car.passedBy && this.t - car.passedT < 10)) tow = Math.min(tow, 1 - 0.25 * Math.pow(1 - rel / 95, 1.15));
     }
     car.wake = wake;
     // rebufo con inercia: al salir de detrás para pasar no se pierde de golpe sino en ~1,5 s (el «tirachinas»)
@@ -205,7 +210,7 @@ export class Driving {
     car.dPrev = prevD;
 
     // --- gasolina y batería
-    if (car.mgr) car.ers = Math.max(0, Math.min(1, car.ers + MGR.ers[car.mgr.ers].ers * ds / T.L));
+    this.ersStep(car, ds);
     if (race) car.fuel = Math.max(0, car.fuel - ds * 100 / (this.raceLaps * T.L) * 1.01);
     else car.fuel = Math.max(1, car.fuel - ds * 1.7 / T.L);
 
@@ -234,6 +239,7 @@ export class Driving {
     if (car.lapKind === 'out') target *= car.inPit ? 1 : 0.86;
     if (car.lapKind === 'in' || car.lapKind === 'cool') target *= 0.8;
     if (car.finished) target *= 0.7;
+    if (car.puncture && !car.inPit) target = Math.min(target * 0.7, 33);   // rueda pinchada: a rastras hasta el box
     if (!race && car.lapKind === 'out') {
       // hacer hueco para la vuelta rápida
       for (const { o, rel } of car.nb) {
@@ -243,6 +249,7 @@ export class Driving {
     }
     if (car.mode === 'yield') target *= 0.93;
     if (this.flag !== 'GREEN') target = Math.min(target, this.neutralSpeed(car, i));
+    else if (race && this.yellowAt(car.s)) target *= 0.955;   // amarilla: levanta un poco
     let mult = 1;
     if (car.dive && z >= 0) { target *= 1 + car.dive; mult *= 1 + car.dive; }
     if (car.brakeEarly && car.brakeEarly < 1) { target *= car.brakeEarly; mult *= car.brakeEarly; }
@@ -260,7 +267,7 @@ export class Driving {
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
         const j = T.idx(car.s + q), kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq), zj = T.zoneOf[j];
-        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] : 1), aero);
+        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] * (1 - 0.35 * car.wary[zj]) : 1), aero);
         const va = Math.sqrt(vl * vl + 2 * dec * q);
         if (va < car.olCap) car.olCap = va;
       }
@@ -271,6 +278,11 @@ export class Driving {
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
+      // neutralizado: prohibido adelantar; llega a la cola con suavidad vaya por el carril que vaya
+      if (this.flag !== 'GREEN' && rel > 0 && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4) {
+        const room = rel - LEN - 5, cap = room > 0 ? o.v + Math.sqrt(2 * 5 * room) - 1.2 : o.v + room * 0.8;
+        if (cap < target) target = Math.max(0, cap);
+      }
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
@@ -282,17 +294,12 @@ export class Driving {
         // le deja la curva: se descuelga lo justo para meterse detrás
         const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
         if (cap < target) target = Math.max(0, cap);
-      } else if (this.flag !== 'GREEN' && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4 && rel < 40) {
-        // neutralizado: prohibido adelantar; aunque vaya por otro carril se queda detrás
-        const cap = o.v + (rel - LEN - 6) * 1.4;
-        if (cap < target) target = Math.max(0, cap);
       }
     }
+    if (this.obst.length && !car.inPit) for (const o of this.obst) { const rel = T.rel(car.s, o.s); if (rel > 0 && rel < 130) target = Math.min(target, car.vprof[i] * 0.85); }
     if (car.state === 'grid') target = 0;
     I.target = target; I.mult = mult;
   }
-
-  neutralSpeed(car, i) { return Math.min(car.vprof[i] * 0.55, 18 + car.vprof[i] * 0.3); }
 
   // curvatura que pide con el volante para volver a su carril. Deja en I la de su trazada aquí (kLine)
   steerTo(car, i, v, capP) {
@@ -308,7 +315,19 @@ export class Driving {
     // su punto (trazada + desvío), pero nunca fuera de la pista
     const hwS = hw[i];
     const lim = Math.min(hwS, hw[fastIdx(cs + 10, L, dsT, N)]) - CAR_HALF - 0.15;
-    const err = Math.max(-lim, Math.min(lim, Ls + car.devTarget)) - car.d;
+    let goal = Math.max(-lim, Math.min(lim, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
+    // los que lleva al lado: no se les echa encima (ve cuánto hueco queda y a qué velocidad se cierra)
+    for (const { o, rel } of car.nb) {
+      if (rel > LEN + 2.5 || rel < -LEN - 1.5 || o.inPit || o.state === 'grid') continue;
+      const left = o.d > car.d, vo = o.v * Math.sin(o.psi), g = Math.abs(o.d - car.d) - SEP - 0.12, vc = g > 0 ? Math.sqrt(2 * 5 * g) : g * 3;
+      if (left) { goal = Math.min(goal, o.d - SEP - 0.2); vHi = Math.min(vHi, vo + vc); } else { goal = Math.max(goal, o.d + SEP + 0.2); vLo = Math.max(vLo, vo - vc); }
+    }
+    // coche averiado al borde de la pista: se pasa por el otro lado
+    if (this.obst.length && !car.inPit) for (const o of this.obst) {
+      const rel = T.rel(car.s, o.s); if (rel < -LEN || rel > Math.max(45, v * 1.7)) continue;
+      if (o.d > 0) { goal = Math.min(goal, o.d - SEP - 0.6); vHi = Math.min(vHi, Math.sqrt(10 * Math.max(0, o.d - car.d - SEP - 0.3))); } else { goal = Math.max(goal, o.d + SEP + 0.6); vLo = Math.max(vLo, -Math.sqrt(10 * Math.max(0, car.d - o.d - SEP - 0.3))); }
+    }
+    const err = Math.max(-lim, Math.min(lim, goal)) - car.d;
     car.laneErr = err;
     // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
     const fbMax = 0.35 * capP / (v * v);
@@ -316,9 +335,11 @@ export class Driving {
     const hMax = Math.abs(car.d) > hwS + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
     const de = Math.max(-hMax, Math.min(hMax, err));
     // velocidad lateral hacia su carril: nunca más de la que puede frenar con esa corrección
-    const vlat = v * Math.sin(pe), vWant = Math.sign(de) * Math.min(v * Math.abs(de) / Pp, Math.sqrt(2 * 0.45 * fbMax * v * v * Math.abs(de)));
+    const vlat = v * Math.sin(pe), vAlong = v * Math.sin(psiL);
+    let vWant = Math.sign(de) * Math.min(v * Math.abs(de) / Pp, Math.sqrt(2 * 0.45 * fbMax * v * v * Math.abs(de))), fb = fbMax;
+    if (vHi < 1e8 || vLo > -1e8) { const w = Math.max(vLo, Math.min(vHi, vWant + vAlong)) - vAlong; if (w !== vWant) { fb *= 1.7; vWant = w; } }
     I.kLine = car.kl[i] / Math.max(0.3, 1 - car.kl[i] * e);
-    return kFF + Math.max(-fbMax, Math.min(fbMax, 2 * (vWant - vlat) / (Pp * v)));
+    return kFF + Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v)));
   }
 
   // agarre que ve fuera de su trazada respecto a sobre ella (más agua, restos sueltos, asfalto verde); se queda algo corto
@@ -372,7 +393,7 @@ export class Driving {
     if (car.zoneIn >= 0) car.zoneSlide = (car.zoneSlide || 0) + (car.tyreSlip * 0.25 + Math.max(0, b - 0.09)) * DT;
     if (car.lock > 0.3 && !car.lockOn) { car.lockOn = true; car.lockT0 = this.t; }
     else if (car.lockOn && car.lock < 0.05) { car.lockOn = false; car.lockSaid = false; }
-    if (car.lockOn && !car.lockSaid && this.t - car.lockT0 > 0.12) {
+    if (car.lockOn && !car.lockSaid && this.t - car.lockT0 > 0.14 && car.lock > 0.34) {
       car.lockSaid = true; car.zoneLock = true; this.lstat(car).locks++; this.emit({ type: 'lockup', car, corner: this.cornerAt(car.s), sev: car.lock });
     }
     if (b > 0.13 && car.v > 14) {
@@ -390,7 +411,7 @@ export class Driving {
   drsStep(car, i, dev, muNow, prevS, race) {
     const T = this.T, L = T.L, dsT = T.ds, N = T.N, kl0 = car.kl[i], kk = kl0 / Math.max(0.3, 1 - kl0 * dev);
     const dz = T.inDRS[car.idx = fastIdx(car.s, L, dsT, N)];
-    const allowed = this.flag === 'GREEN' && (!race || car.lap >= 2) && !this.wx.noDRS;
+    const allowed = this.flag === 'GREEN' && (!race || (car.lap >= 2 && car.lap >= this.drsLap)) && !this.wx.noDRS && !(race && this.yellowAt(car.s));
     // el DRS se cierra antes de cualquier curva que sin el alerón no se pueda pasar a esta velocidad (mira ~1,3 s por delante)
     let safe = false;
     if (dz || car.drs) {
@@ -416,10 +437,15 @@ export class Driving {
   // abandonado: se aparta rodando y se queda en la escapatoria
   rollOut(car) {
     const T = this.T;
-    car.v = Math.max(0, car.v - 14 * DT); car.s = T.wrap(car.s + car.v * DT); car.dist += car.v * DT;
+    car.v = Math.max(0, car.v - (car.retiredWhy === 'avería' ? 7 : 14) * DT);   // sin motor se deja rodar
+    car.s = T.wrap(car.s + car.v * DT); car.dist += car.v * DT;
     car.vs = car.v; car.dPrev = car.d; car.slide = car.slide || 0; car.lock = 0; car.throttle = 0; car.brake = car.v > 0 ? 0.6 : 0;
     coastWheels(T, car, MASS + car.fuel, AERO, DT);
     if (car.inPit) { car.parked = true; return; }
+    if (car.lift) {                                                // la grúa lo pasa al otro lado de la barrera
+      const out = car.parkSide * (T.wallIn(car.s, car.parkSide) + 3), dd = Math.max(-0.9 * DT, Math.min(0.9 * DT, out - car.d));
+      car.d += dd; car.dev += dd; return;
+    }
     const side = car.parkSide || (car.parkSide = car.d >= 0 ? 1 : -1);
     const goal = side * Math.min(T.hwAt(car.s) + 9, T.wallIn(car.s, side) - 1.2);
     car.d += Math.max(-3 * DT, Math.min(3 * DT, goal - car.d));
@@ -442,6 +468,7 @@ export class Driving {
       const sgn = Math.sign(prevD - o.d) || (car.i < o.i ? 1 : -1);
       // (si el otro ya estaba encima, p. ej. al llegarle por detrás solapado, salta de lado hasta 2 m en un paso: la IA
       // cuenta con ello para no chocar; el dibujo lo suaviza, ver visD en main.js)
+      if ((sgn > 0 ? o.d + SEP - d : d - o.d + SEP) > 0) this.touch(car, o, rel, sgn);
       if (sgn > 0 && d < o.d + SEP) { car.jumpD = (car.jumpD || 0) + o.d + SEP - d; d = o.d + SEP; if (car.psi < 0) car.psi *= 0.3; }
       if (sgn < 0 && d > o.d - SEP) { car.jumpD = (car.jumpD || 0) + o.d - SEP - d; d = o.d - SEP; if (car.psi > 0) car.psi *= 0.3; }
     }
@@ -467,12 +494,18 @@ export class Driving {
     else if (car.excursion && ad < hwS) car.excursion = false;
   }
 
+  // ¿se acabó? En carrera, según lo fuerte que haya dado; en libres y clasificación solo con un golpe enorme (perdería el
+  // resto del fin de semana de aprendizaje)
+  wrecked(vn, max, from) {
+    if (this.session.id !== 'RACE') return vn > max || (vn > max - 7 && this.rng() < 0.3);
+    return vn > max - 4 || (vn > from && this.rng() < (vn - from) / 11);
+  }
   hitWall(car, side) {
     // (el tecpro amortigua: el mismo golpe hace menos daño que contra el hormigón)
     const T = this.T, soft = T.soft(car.s, side) && T.wall(car.s, side) === T.barrier(car.s, side);
     const vn = (car.v * Math.abs(Math.sin(car.psi)) + 0.4) * (soft ? 0.8 : 1);
     if (vn > 3) { this.emit({ type: 'contact', car, wall: true, sev: vn }); this.barrierHit(car, side, vn); }
-    if (vn > 22 || (vn > 15 && this.rng() < 0.35)) { this.damage(car, 'susp', 1); this.damage(car, 'fw', 0.8); car.v = 0; car.mistake = null; this.retire(car, 'accidente'); return; }
+    if (this.wrecked(vn, 22, 9)) { this.damage(car, 'susp', 1); this.damage(car, 'fw', 0.8); car.v = 0; car.mistake = null; this.retire(car, 'accidente'); return; }
     if (vn > 6) { this.damage(car, 'susp', vn > 10 ? 0.35 : 0.15); if (Math.abs(car.psi) > 0.25) this.damage(car, 'fw', vn * 0.04); }
     car.v *= 1 - Math.min(0.35, vn * 0.025);
     car.psi = -side * Math.abs(car.psi) * 0.25;
@@ -529,7 +562,7 @@ export class Driving {
         if (vn > 3) { this.emit({ type: 'contact', car, wall: true, sev: vn }); this.barrierHit(car, side, vn); }
         // de lado o de culo contra el muro: trasero y suspensión; de frente, el alerón delantero
         const tail = Math.cos(car.beta) < 0;
-        if (vn > 24 || (vn > 17 && this.rng() < 0.3)) { this.damage(car, 'susp', 1); this.damage(car, tail ? 'rw' : 'fw', 1); car.v = 0; m.phase = 'stop'; this.retire(car, 'accidente'); car.mistake = null; return; }
+        if (this.wrecked(vn, 24, 10)) { this.damage(car, 'susp', 1); this.damage(car, tail ? 'rw' : 'fw', 1); car.v = 0; m.phase = 'stop'; this.retire(car, 'accidente'); car.mistake = null; return; }
         if (vn > 7) { this.damage(car, 'susp', 0.25); this.damage(car, tail ? 'rw' : 'fw', vn * 0.05); }
         car.v *= 0.35; car.psi *= -0.3; car.yawRate *= 0.5;
       }
@@ -579,6 +612,8 @@ export class Driving {
 
   // un error enseña: aprieta algo menos en esa curva (y un poco en la otra condición)
   humble(car, z, k) {
+    // y a corto plazo le coge respeto a esa curva: frena antes unas vueltas y se le va pasando (zoneExit)
+    car.wary[z] = Math.min(0.14, car.wary[z] + (k >= 1 ? 0.06 : 0.012));
     const d = k * (0.003 + 0.004 * car.drv.learn), o = this.otherKB(car);
     // según cómo se le fue: por frenar tarde, por abrir gas antes de tiempo o por pasar demasiado deprisa
     const what = car.lock > 0.2 || car.brake > 0.5 ? 'brk' : car.wheelspin > 0.2 && car.throttle > 0.3 ? 'gas' : 'commit', m = what === 'commit' ? 1 : 1.6;
@@ -586,5 +621,5 @@ export class Driving {
   }
 }
 
-const WEAR = 1;
+const WEAR = 1.45;   // desgaste medio por vuelta = MGR.WEAR_K (tools/wearlap.mjs)
 const GEARS = [0, 95, 130, 165, 200, 240, 275, 310, 358];

@@ -9,6 +9,7 @@ import { Occ, occupyTrack, rng, sstep, fbm, noise2 } from './plan.js';
 import { groundMaterial, farLand } from './ground.js';
 import { QUAY, SEA, PROM, CASTILLO } from './alba.js';
 import { surface } from '../render/materials.js';
+import { murals } from './murals.js';
 import { trazaAereo, pasilloAereo } from './aereo.js';
 
 // monumentos: castillo, basílica, jardines, plaza de la fuente, auditorio, Torre del Alba (horquilla 3) y fuente de la 10
@@ -141,7 +142,8 @@ export function buildAlba(ctx) {
     }
     for (const [p, o] of todo) put(p, o);
   }
-  city.finish();
+  if (!low) murals(scene, lots);
+  city.finish((x, z) => L.sd(x, z) < 330);
   const slabMat = cityMaterial('static', { std: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } });
   const addStatic = (g, cast = false, mat = slabMat) => { if (!g.v) return null; const m = new THREE.Mesh(g.build(), mat); m.castShadow = cast; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.matrixAutoUpdate = false; m.raycast = () => {}; scene.add(m); return m; };
   // acera junto a los muros de la pista

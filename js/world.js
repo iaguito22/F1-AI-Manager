@@ -6,9 +6,11 @@ import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
 import { albaTerrain } from './city/alba.js';
+import { noorTerrain } from './city/noor.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
-import { setFloods } from './render/floods.js';
+import { setFloods, bakeNight } from './render/floods.js';
+import { bakeMist } from './render/mist.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
@@ -63,9 +65,9 @@ const pow22 = (x) => (x <= 0 ? 0 : x >= 2 ? Math.pow(x, 2.2) : POW22[(x * 2048 +
 
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
-export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
+export function buildWorld(T, scene, renderer, quality = 'high', render = null, nature = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.T = T; world.scene = scene; world.renderer = renderer; world.render = render; world.sunDir = render.sunDir;
+  world.T = T; world.scene = scene; world.render = render; world.sunDir = render.sunDir; world.renderer = renderer; world.nature = nature;   // (nature: mapas naturales con terreno y hierba propios, js/nature)
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const first = scene.children.length;
@@ -86,7 +88,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   const mat = {
     asphalt: roadMaterial('track', T.id, render.Q),
     tarmac: surface('asfalto', { color: 0x6a6a6c, rough: 1.5 }),   // asfalto corriente, para lo que no es la pista
-    pit: roadMaterial('pit', T.id, render.Q),
+    pit: roadMaterial('pit', T.id, render.Q, { offset: 2 }),   // (por encima de la escapatoria que pasa por debajo)
     white: roadMaterial('line', T.id, render.Q, { a: 0xd9d9d4, offset: 3 }),
     kerb: roadMaterial('kerb', T.id, render.Q, { a: 0xb3201c, b: 0xd6d4cc, offset: 2 }),
     kerbY: roadMaterial('kerb', T.id, render.Q, urban ? { a: 0x1f4fa0, b: 0xd6d4cc, offset: 2 } : { a: 0xd9a800, b: 0x23221f, offset: 2 }),
@@ -258,7 +260,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
   const CT = coast ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
-  const PT = world.alba = urban ? albaTerrain(T) : null;   // Puerto Alba: muelles, playa, laderas e isla (city/alba.js)
+  const PT = world.alba = urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
   const groundY = (x, z) => {
     if (CT) return CT.G(x, z);
     if (PT) return PT.G(x, z);
@@ -307,7 +309,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     return Math.sqrt(b);
   };
   world.groundY = groundY;
-  {
+  if (!nature) {
     const cs = quality === 'low' ? 16 : 10;
     const x0 = bb.x0 - EXT, x1 = bb.x1 + EXT, z0 = bb.z0 - EXT, z1 = bb.z1 + EXT;
     const nx = Math.ceil((x1 - x0) / cs), nz = Math.ceil((z1 - z0) / cs);
@@ -342,10 +344,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const base = park ? URB_PARK : URB_CONC;
         for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(base[k] * jit) * 1.45;
       } else if (night) {
-        // arena; iluminada cerca de la pista, a oscuras lejos (los focos no llegan)
-        const lit = 0.18 + 0.82 * Math.exp(-Math.max(0, dT - 30) / 220);
+        // arena; iluminada cerca de la pista, a oscuras lejos: lo dice el mapa de luz (render/floods.js)
         const sMul = jit * (0.9 + 0.1 * Math.sin(x * 0.05));
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(SAND_C[k] * sMul) * 1.45 * lit;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(SAND_C[k] * sMul) * 1.45;
       } else if (autumn) {
         // otoño: hierba apagada junto a la pista; bajo el bosque, hojarasca rojiza y ocre a manchas; algún prado
         const n1 = hash(Math.floor(x / 31) * 7.3 + Math.floor(z / 29) * 3.9), n2 = 0.5 + 0.5 * Math.sin(x * 0.021 + z * 0.017) * Math.sin(x * 0.007 - z * 0.012);
@@ -528,6 +529,12 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   };
   for (const o of furniture) world.addOccluder(...o);
+  // tejados y media grada alta, a tramos: el cálculo por la distancia al eje falla donde la pista vuelve sobre sí misma
+  for (const st of stands) for (let u = 6; u < st.len + 6; u += 12) {
+    const s = T.wrap(st.s0 + Math.min(u, st.len - 6)), B = world.barrier(s, st.side) + 6, i = T.idx(s), D = st.depth - 1, yaw = Math.atan2(-T.tz[i], T.tx[i]);
+    if (st.roof) { const p = pos(s, st.side * (B + (D - 3) / 2), st.roof); world.addOccluder(p[0], p[2], 6.4, (D + 5.4) / 2, yaw, p[1] + 0.3, p[1] + 1.5); }
+    const q = pos(s, st.side * (B + D * 0.75), 0), top = (st.roof || st.h) - (st.roof ? 5.2 : 0); world.addOccluder(q[0], q[2], 6.4, D / 4, yaw, q[1], q[1] + top);
+  }
   // todo lo alto y estrecho que haya en la escena cerca de la pista (postes, palmeras, torres, mástiles…) tapa también:
   // así ninguna pieza de decorado queda fuera por olvido (una cámara de pista enfocaba un poste)
   world.autoOccluders = (root) => {
@@ -604,7 +611,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const side = d > 0 ? 1 : -1, B = world.barrier(s, side), ad = Math.abs(d);
         const pitZone = side < 0 && B >= 33.9;
         if (pitZone && d < -33 && d > -52.6 && h < 16.2) return true;                 // edificio de boxes
-        for (const st of stands) if (st.side === side && between(T, s, st.s0, T.wrap(st.s0 + st.len)) && ad > B + 5 && ad < B + 7 + st.depth && h < st.h) return true;
+        for (const st of stands) if (st.side === side && between(T, s, st.s0, T.wrap(st.s0 + st.len)) && ad < B + 7 + st.depth && h < st.h && (ad > B + 5 || st.roof && ad > B + 1.8 && h > st.roof)) return true;      // (el tejado vuela 4 m hacia la pista)
       }
       for (const o of world.overheads) if (Math.abs(T.rel(o.s, s)) < o.len + 1.3 && Math.abs(d) < o.w && h > o.h0 && h < o.h1) return true; // puente y pórtico
       if (nr.d > 60 && y < world.groundY(x, z) + 0.5) return true;    // colinas
@@ -655,7 +662,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const flag = sim.flag;
     for (const m of world.marshal) {
       let col = 0x000000, it = 0;
-      if (flag === 'VSC') { col = 0xffc400; it = (Math.floor(performance.now() / 400) % 2) ? 2.2 : 0.4; }
+      if (flag !== 'GREEN') { col = 0xffc400; it = (Math.floor(performance.now() / 400) % 2) ? 2.2 : 0.4; }
       else {
         for (const car of sim.cars) if ((car.mistake || (car.retired && !car.parked)) && !car.out && Math.abs(T.rel(m.s, car.s)) < 350 && T.rel(m.s, car.s) > -60) { col = 0xffc400; it = 2.2; }
       }
@@ -671,7 +678,15 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   };
   // incluye el decorado estático que otros módulos añaden antes de world.bake() (respeta userData.dynamic)
-  world.bake = () => { setFloods(world.floods); return bakeStatic(scene, scene.children.slice(first)); };
+  world.bake = () => {
+    setFloods(world.floods); if (quality !== 'low') bakeMist(world, bb);
+    if (night) {   // noche: mapa de la luz que dan esos focos; gradas y boxes tienen la suya
+      const on = [], glows = [...(world.glows || [])]; for (let s = 0; s < T.L; s += 12) { const p = pos(s, 0); on.push([p[0], p[2]]); }
+      for (const st of stands) for (let s = st.s0; s < st.s0 + st.len; s += 12) { const p = pos(T.wrap(s), st.side * (world.barrier(T.wrap(s), st.side) + 5 + st.depth * 0.5)); glows.push({ x: p[0], z: p[2], r: st.depth * 0.75 + 6, e: 0.8, y: p[1] + st.h + 4 }); }
+      for (const b of T.pit.boxes) { const p = pos(b.s, -52); glows.push({ x: p[0], z: p[2], r: 30, e: 0.75, y: p[1] + 24 }); }
+      bakeNight(world.floods || [], glows, bb, on, quality === 'low' ? 512 : 1024);
+    }
+    return bakeStatic(scene, scene.children.slice(first)); };
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }

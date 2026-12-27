@@ -13,15 +13,15 @@ try {
   browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1120, height: 630 } });
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', e => { errors.push(e.message); console.error(e); });
   page.on('console', m => {
-    if (m.type() === 'error' && !m.location().url.includes('favicon')) errors.push(m.text());
+    if (m.type() === 'error' && !m.location().url.includes('favicon')) { errors.push(m.text()); console.error(m.text()); }
   });
   await page.goto(server.url);
   await page.waitForTimeout(3600);
   await page.screenshot({ path: out + '/inicio.png' });
   await page.goto(server.url + '?track=gp&autostart=RACE&laps=10&q=high');
-  await page.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#hud,.modal,#mgr{display:none!important}' });
   const report = await page.evaluate(() => {
     __app.setSpeed(0);

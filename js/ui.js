@@ -66,7 +66,7 @@ export class UI {
       <div id="camMenu" class="hidden">
         <button id="bAuto" class="wide on" title="(A)">Realización automática</button><button id="bAutoD" class="wide" title="(P)">Automática en el piloto elegido</button>${camBtns}
         <div class="nav"><button id="bPrev" title="Piloto anterior ([)">‹</button><span id="focusLbl">—</span><button id="bNext" title="Piloto siguiente (])">›</button></div>
-        <button id="bSound" class="wide" title="(M)">Sonido</button><button id="bReplay" class="wide" title="(R)">Repetir los últimos 12 s</button></div>`;
+        <button id="bSound" class="wide" title="(M)">Sonido</button><button id="bReplay" class="wide" title="(R)">Repetir los últimos 12 s</button><button id="bPhoto" class="wide" title="(F)">Modo foto</button></div>`;
     c.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.dir.setType(b.dataset.cam)));
     c.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => { this.setTV(false); this.app.reqSpeed(+b.dataset.speed); }));
     const menu = $('camMenu');
@@ -81,7 +81,8 @@ export class UI {
     $('bSkip').onclick = () => this.app.skip();
     $('bSound').onclick = () => { this.app.audio.toggle(); this.syncButtons(); };
     $('bLearn').onclick = () => this.showLearning();
-    $('bReplay').onclick = () => { if (this.app.mp) return; const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); };
+    $('bPhoto').onclick = () => this.app.photo?.open();
+    $('bReplay').onclick = () => { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); };
     // ritmo de tele: encendido de serie salvo que se haya apagado (no hay en multijugador: el ritmo se vota)
     let tv = '1'; try { tv = localStorage.getItem('ngp-tv') ?? '1'; } catch { /* sin almacenamiento */ }
     this.tv = tv === '1' && this.app.choice?.mode !== 'mp'; this.tvT = 0;
@@ -107,7 +108,8 @@ export class UI {
       else if (k === '+' || k === '=') { this.setTV(false); this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2))); }
       else if (k === '-') { this.setTV(false); this.app.reqSpeed(Math.max(1, this.app.speed / 2)); }
       else if (k === 'l') this.showLearning();
-      else if (k === 'r' && !this.app.mp) { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
+      else if (k === 'f') this.app.photo?.open();
+      else if (k === 'r') { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
       else if (k === 'm') { this.app.audio.toggle(); this.syncButtons(); }
       else if (k === 'h') $('hud').classList.toggle('hidden');
       else if (k === 'escape') { if (document.querySelector('.modal')) this.closeModal(); else this.pauseMenu(); }
@@ -201,9 +203,9 @@ export class UI {
     $('sbK').textContent = k; $('sbV').textContent = v;
     const flag = $('flag');
     const chq = ss.phase === 'flag' || ss.phase === 'done';
-    flag.className = chq ? 'CHQ' : sim.flag;
+    flag.className = chq ? 'CHQ' : sim.flag === 'SC' ? 'VSC' : sim.flag;
     const pre = race && (ss.phase === 'grid' || ss.phase === 'lights');
-    flag.textContent = chq ? '' : pre ? 'Parrilla' : sim.flag === 'VSC' ? 'VSC' : 'Verde';
+    flag.textContent = chq ? '' : pre ? 'Parrilla' : sim.flag === 'VSC' ? 'VSC' : sim.flag === 'SC' ? 'Coche de seguridad' : 'Verde';
     if (pre) flag.className = 'PRE';
     // tiempo: lluvia y agua en pista
     const wx = sim.wx, wxEl = $('wx');
@@ -289,7 +291,7 @@ export class UI {
     const sim = this.sim, el = $('battle');
     const car = this.dir.focus;
     const ph = sim.session?.phase;
-    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
+    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.flag !== 'GREEN' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
     const order = this.order(); const p = order.indexOf(car);
     let a = null, b = null;
     const ah = order[p - 1], bh = order[p + 1];
@@ -351,7 +353,8 @@ export class UI {
       case 'contact': if (e.wall) { if (e.sev > 7) this.note('yellow', 'Contra la barrera', `<b>${c.code}</b> golpea la barrera`); } else if (e.sev > 7) this.note('yellow', 'Toque', `<b>${c.code}</b> y <b>${e.other.code}</b>`); break;
       case 'limits': if (!race) this.note('yellow', 'Tiempo borrado', `<b>${c.code}</b> · límites de pista${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'knockout': this.note('red', 'Eliminado', `<b>${c.code}</b> fuera en ${sim.session.id}`, 7000); break;
-      case 'flag': this.note(e.flag === 'VSC' ? 'yellow' : 'green', e.flag === 'VSC' ? 'VSC' : 'Pista libre', e.flag === 'VSC' ? 'Coche de seguridad virtual' : 'Bandera verde'); break;
+      case 'flag': this.note(e.flag === 'GREEN' ? 'green' : 'yellow', e.flag === 'GREEN' ? 'Pista libre' : e.flag === 'SC' ? 'Coche de seguridad' : 'VSC', e.flag === 'GREEN' ? 'Bandera verde' : e.flag === 'SC' ? 'Prohibido adelantar' : 'Coche de seguridad virtual'); break;
+      case 'scEnding': this.note('yellow', 'Relanzamiento', `El coche de seguridad entra en esta vuelta. Manda <b>${c.code}</b>`); break;
       case 'vscEnding': this.note('yellow', 'VSC terminando', 'Bandera verde en unos segundos'); break;
       case 'chequered': this.note('green', 'Bandera', race && c ? `<b>${c.code}</b> gana el Gran Premio` : 'Fin de la sesión', 8000); break;
       case 'start': this.go('¡Semáforo apagado!'); break;
@@ -458,10 +461,15 @@ export class UI {
       const o = sim.raceOrder || [], i = o.indexOf(c), ah = o[i - 1], bh = o[i + 1];
       if ((ah && !ah.retired && sim.gapTo(c, ah) < 0.7) || (bh && !bh.retired && sim.gapTo(bh, c) < 0.7)) speed = 2;
     }
+    // lo que está contando la realización manda: una pelea, un incidente o la meta no se ven a cámara rápida
+    // (con muro, lo de los demás se queda en 2×: la carrera del jugador es la de sus coches)
+    const S = this.dir.race?.story, tempo = this.dir.race?.tempo?.();
+    if (tempo) speed = Math.min(speed, M && !M.cars.includes(S.a) && !M.cars.includes(S.b) ? Math.max(2, tempo) : tempo);
+    if (sim.flag === 'SC') return this.dir.race?.tempo?.() ?? 4;      // agrupados no hay pelea: rápido hasta el relanzamiento
     return sim.flag === 'VSC' ? 2 : speed;
   }
   tvTick(dt) {
-    if (!this.tv || this.app.speed === 0 || this.app.skipping || this.app.replay?.active || document.querySelector('.modal')) return;
+    if (!this.tv || this.app.speed === 0 || this.app.skipping || this.app.replay?.active || this.app.photo?.on || document.querySelector('.modal')) return;
     const want = this.tvSpeed();
     // frenar es inmediato; acelerar, solo tras unos segundos tranquilos
     if (want < this.app.speed) { this.app.setSpeed(want); this.tvT = 0; return; }
@@ -504,17 +512,18 @@ export class UI {
     const m = this.modal(`<div class="pause">
         <div class="ph"><span class="kicker">Pausa</span><b>${esc(this.T.meta.name)}</b><span>${what}</span></div>
         <button class="btn big" id="pGo">Seguir</button>
-        <div class="prow"><button id="pReplay">Repetición</button><button id="pLearn">IA · Aprendizaje</button><button id="pSound">${this.app.audio?.on ? 'Silenciar' : 'Activar sonido'}</button></div>
+        <div class="prow"><button id="pReplay">Repetición</button><button id="pPhoto">Foto</button><button id="pLearn">IA · Aprendizaje</button><button id="pSound">${this.app.audio?.on ? 'Silenciar' : 'Activar sonido'}</button></div>
         <div class="prow"><button id="pSkip">Saltar la sesión</button><button id="pHud">Ocultar la interfaz</button></div>
         ${this.app.manager ? `<button class="ptog" id="pAl">Parar la sesión con cada aviso <b>${this.app.manager.pauseOnAlert ? 'Sí' : 'No'}</b></button>` : ''}
-        <p class="keys"><b>A</b> auto · <b>1–8</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
+        <p class="keys"><b>A</b> auto · <b>1–9</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>F</b> foto · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
         <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : this.app.choice?.season ? 'Volver al paddock' : 'Reiniciar fin de semana'}</button>
         <p class="warn">${this.app.choice?.season ? 'Este gran premio no cuenta: se corre de nuevo desde el paddock.' : 'Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.'}</p>
       </div>`);
     m.querySelector('.sheet').classList.add('pauseSheet');
     // (multijugador: el menú no para la sesión de los demás; la pausa es el botón II)
-    if (!this.app.mp) { this.pausedSpeed = was; this.app.setSpeed(0); } else m.querySelector('#pReplay').style.display = 'none';
+    if (!this.app.mp) { this.pausedSpeed = was; this.app.setSpeed(0); }
     m.querySelector('#pGo').onclick = () => this.closeModal();
+    m.querySelector('#pPhoto').onclick = () => { this.closeModal(); this.app.photo?.open(); };
     m.querySelector('#pReplay').onclick = () => { this.closeModal(); this.app.replay?.replayLast(); };
     m.querySelector('#pLearn').onclick = () => this.showLearning();
     m.querySelector('#pSound').onclick = (e) => { this.app.audio.toggle(); this.syncButtons(); e.target.textContent = this.app.audio.on ? 'Silenciar' : 'Activar sonido'; };

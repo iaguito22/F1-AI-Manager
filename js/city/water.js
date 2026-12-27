@@ -27,7 +27,12 @@ export class Water {
     const g = new THREE.BufferGeometry(), NA = 128, NR = 90, p = new Float32Array((NA + 1) * (NR + 1) * 3), ix = [];
     for (let j = 0; j <= NR; j++) { const r = j ? 0.8 * Math.pow(1.107, j) : 0; for (let i = 0; i <= NA; i++) { const a = (i / NA) * 6.283185, o = (j * (NA + 1) + i) * 3; p[o] = Math.cos(a) * r; p[o + 2] = Math.sin(a) * r; if (i && j) { const k = j * (NA + 1) + i; ix.push(k - 1, k - NA - 2, k, k, k - NA - 2, k - NA - 1); } } }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(ix);
-    const D = new Float32Array(res * res); if (ground) for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) D[j * res + i] = y - ground(box[0] + (box[2] - box[0]) * (i + 0.5) / res, box[1] + (box[3] - box[1]) * (j + 0.5) / res);
+    // profundidad: primero una rejilla cuatro veces más gruesa y solo se afina cerca de la orilla
+    const D = new Float32Array(res * res), q = 4, nq = res / q + 1, at = (i, j) => y - ground(box[0] + (box[2] - box[0]) * (i + 0.5) / res, box[1] + (box[3] - box[1]) * (j + 0.5) / res);
+    if (ground) {
+      const Q = new Float32Array(nq * nq); for (let j = 0; j < nq; j++) for (let i = 0; i < nq; i++) Q[j * nq + i] = at(i * q, j * q);
+      for (let J = 0; J < nq - 1; J++) for (let I = 0; I < nq - 1; I++) { const a = Q[J * nq + I], b = Q[J * nq + I + 1], c = Q[(J + 1) * nq + I], d = Q[(J + 1) * nq + I + 1], fino = Math.max(a, b, c, d) > -4 && Math.min(a, b, c, d) < 6; for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const u = i / q, v = j / q; D[(J * q + j) * res + I * q + i] = fino ? at(I * q + i, J * q + j) : (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v; } }
+    }
     const half = new Uint16Array(res * res); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(Math.max(-20, Math.min(60, D[k])));
     const dt = new THREE.DataTexture(half, res, res, THREE.RedFormat, THREE.HalfFloatType); dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.needsUpdate = true;
     const C = (c) => ({ value: new THREE.Color(c) }), u = this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]);
@@ -78,12 +83,24 @@ export class Water {
         }`,
     });
     const m = this.mesh = new THREE.Mesh(g, mat); m.position.y = y; m.frustumCulled = false; m.raycast = () => {}; m.userData.noOcclude = true; m.renderOrder = 1; scene.add(m);
-    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
+    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this._rf = 0; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
     if (reflect) { const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); this.rt = new THREE.WebGLRenderTarget(Math.max(64, sz.x * reflect | 0), Math.max(64, sz.y * reflect | 0), { type: THREE.HalfFloatType, samples: 0 }); u.tR.value = this.rt.texture; }
-    m.onBeforeRender = (rn, sc, cam) => { if (reflect && !this.busy && cam.isPerspectiveCamera) this.mirror(rn, sc, cam); };
+    // el reflejo solo se pinta si el agua se vio en los últimos fotogramas (consulta de oclusión) o acaba de cambiar el plano
+    const gl = renderer.getContext(), Q = this.qs = []; let open = null; this.seen = 0; this.lp = new THREE.Vector3(1e9, 0, 0);
+    m.onBeforeRender = (rn, sc, cam) => {
+      if (!reflect || this.busy || !cam.isPerspectiveCamera) return;
+      while (Q.length && gl.getQueryParameter(Q[0], gl.QUERY_RESULT_AVAILABLE)) { const q = Q.shift(); if (gl.getQueryParameter(q, gl.QUERY_RESULT)) this.seen = 12; else this.seen--; gl.deleteQuery(q); }
+      if (this.lp.distanceTo(cam.position) > 20) this.seen = 12; this.lp.copy(cam.position);
+      if (this.seen > 0) this.mirror(rn, sc, cam); else this.u.uRef.value = 0;
+      if (Q.length < 6) { open = gl.createQuery(); gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, open); }
+    };
+    m.onAfterRender = () => { if (open && !this.busy) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); Q.push(open); open = null; } };
   }
   mirror(rn, sc, cam) {
     const on = cam.position.y > this.y + 0.1 && (!this.active || this.active(cam)); this.u.uRef.value = on ? 1 : 0; if (!on) return;
+    // el espejo se pinta un fotograma sí y otro no (uRM lo reproyecta sobre el plano), salvo si la cámara cambia de plano o gira deprisa
+    const cm = cam.matrixWorld.elements, L = this._cm, giro = L ? 1 - (cm[8] * L[8] + cm[9] * L[9] + cm[10] * L[10]) : 1, salto = L ? Math.hypot(cm[12] - L[12], cm[13] - L[13], cm[14] - L[14]) : 1e9;
+    if (++this._rf % 2 && giro < 4e-4 && salto < 6) return; this._cm = cm.slice();
     const c = this.cam, sz = rn.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, sz.x * this.k | 0), h = Math.max(64, sz.y * this.k | 0); if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     // cámara al otro lado del espejo y plano cercano inclinado para recortar lo que hay bajo el agua
     const e = cam.matrixWorld.elements, pos = new THREE.Vector3(e[12], 2 * this.y - e[13], e[14]), fw = new THREE.Vector3(-e[8], e[9], -e[10]), up = new THREE.Vector3(e[4], -e[5], e[6]);

@@ -33,12 +33,12 @@ export class Calls {
     const M = this.M, sim = this.sim, race = M.race(), c = e.car, mine = c && M.cars.includes(c);
     if (e.type === 'session') { this.reset(); return; }
     if (e.type === 'start') { M.alerts = M.alerts.filter((a) => !a.key.endsWith('salida')); return; }
-    if (e.type === 'flag' && race && e.flag === 'VSC') {
+    if (e.type === 'flag' && race && e.flag !== 'GREEN') {
       for (const m of M.cars) {
         if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap <= 1) continue;
         const R = rejoin(sim, m);
-        this.card(m, 'vsc' + m.lap, 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
-          [this.stop(m, null, 'Box ahora', R ? `sale P${R.pos}` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag === 'VSC' && !m.inPit });
+        this.card(m, 'vsc' + m.lap, e.flag === 'SC' ? 'Coche de seguridad' : 'Coche virtual', `Parar ahora cuesta ~${Math.round(pitLoss(sim))} s en vez de 22${R ? `. Saldrías P${R.pos}` : ''}. Goma al ${pct(m.tyre.wear)} %.`,
+          [this.stop(m, null, 'Box ahora', R ? `sale P${R.pos}` : ''), { l: 'Seguir fuera', s: 'sin parar', reply: 'Nos quedamos fuera. Respeta el delta.' }], { urgent: true, ttl: 18, tone: 'vsc', valid: () => sim.flag !== 'GREEN' && !m.inPit });
       }
       return;
     }

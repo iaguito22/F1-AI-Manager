@@ -14,6 +14,20 @@ Circuito nuevo entero, trazado incluido (decisión del usuario). El id sigue sie
 - `meta.stands` en `track.js`: gradas propias de un circuito `[s, largo, lado, filas, techo]`; las lee `world.js`.
 - Trazada ideal regenerada solo para `urban`; los otros cinco circuitos dan geometría, muros e ideal idénticos.
 
+## Cómo está hecha la ciudad (`js/city/`)
+
+- `alba.js` costa, muelles, playa, isla y alturas · `plan.js` ocupación y calles · `buildAlba.js` barrios, aceras, muelles y playa ·
+  `dressAlba.js` monumentos y vida · `aereo.js` tren elevado · `landmarks.js` monumentos · `props.js` catálogo de piezas ·
+  `modules.js` módulos de fachada · `blocks.js` edificios e instancias · `surf.js` materiales · `water.js` agua.
+- **Fachadas**: cada edificio es un plano por fachada con los módulos horneados (color, normal, oclusión) y, a menos de ~95 m,
+  los módulos de verdad instanciados. Los interiores son falsos, con paralaje en el shader.
+- **Agua**: capa **5 (`REFL`)** para lo que se refleja. Una consulta de oclusión evita pintar el reflejo si el agua no se ve.
+- **Sombras**: capas **6, 7 y 8** de las cámaras de sombra, una por cascada. Las piezas tienen gemelas en esas capas y solo se
+  dibujan en la cascada donde cae alguna. Lo que se mueve o se rellena en marcha lleva `userData.dynamic`.
+- **Lugares**: Torre del Alba (horquilla de la plaza), castillo, basílica, concha del auditorio, noria del morro, puente
+  colgante, terminal de contenedores, crucero, paseo y playa de la bahía, isla del faro, tren elevado.
+- **Medir**: `node tools/ciudad/perfil.mjs track=urban views="chase;1500,26,6,1560"` da el tiempo con y sin cada parte.
+
 ## Peticiones
 
 - Director: las capturas del README de Porto Cidade son del circuito viejo; mejor rehacerlas al final con el nuevo.
@@ -23,3 +37,6 @@ Circuito nuevo entero, trazado incluido (decisión del usuario). El id sigue sie
 - `world.js` (Luz): `world.renderer`, `world.terrain`, altura del suelo de `urban` desde `js/city/alba.js`, gradas de `meta.stands`.
 - `scenery.js` (naturaleza): `buildUrban`/`buildNight` salen de `decor.js` a `js/city/`; llama a `out.city.update`.
 - `main.js`: `world.camera` y espera a las texturas de la ciudad antes de seguir cargando.
+- `render/profiles.js` (Luz): cielo de `urban` a cúmulos con sol al sureste (az 128, el 36), que ilumina las fachadas de la bahía.
+- `world/barriers.js` (Luz): bloques de protección en grupos de 240 m y postes de 400 m (eran 650): en `urban` son 7.000 bloques
+  de 108 triángulos y se dibujaban casi todos siempre.
