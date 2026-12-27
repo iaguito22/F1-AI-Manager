@@ -378,7 +378,7 @@ export function shutter() {
 }
 
 export function screenTex(text, bg = '#0b0b0f', fg = '#ffffff') {
-  const c = canvas(1024, 512), g = c.getContext('2d');
+  const c = canvas(1024, 512), g = c.getContext('2d', { willReadFrequently: true });   // (se sube cada 1,5 s: desde un lienzo acelerado hay que esperar a la tarjeta, picos de 20-50 ms)
   g.fillStyle = bg; g.fillRect(0, 0, 1024, 512);
   g.fillStyle = fg; g.font = '900 120px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText(text, 512, 290);
   const t = tex(c, false); return { tex: t, canvas: c, ctx: g };

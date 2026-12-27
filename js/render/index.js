@@ -12,6 +12,7 @@ import { Storm } from './storm.js';
 import { NightCars } from './nightcars.js';
 import { tunnelInfo } from './tunnel.js';
 import { setAnisotropy, surfacesReady } from './materials.js';
+import { Planos } from './planos.js';
 import { PRECARGA } from './precarga.js';
 import { CarShadows, PROXY_LAYER } from './static.js';
 export { bakeStatic } from './static.js';
@@ -35,9 +36,9 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
   const sun = new Sun(scene, Q, sky.sunDir, P.soft), E = sky.sunE, I = Math.max(E.x, E.y, E.z), col = new THREE.Color(E.x / I, E.y / I, E.z / I), grey = new THREE.Color(1, 1, 1);
   const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(), prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color(), pv = new THREE.Matrix4(), pp = new THREE.Matrix4();
   camera.layers.enable(CAR_LAYER); const storm = new Storm(scene); const blobs = new CarShadows(scene);
-  const air = [ATM[3], ATM[7], 0, 0];
+  const planos = new Planos(scene); const air = [ATM[3], ATM[7], 0, 0];
   const R = {
-    renderer, Q, scene, sky, sun, post, storm, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1, onBefore: [],   // onBefore: f(cámara, foco, corte) justo antes de dibujar
+    planos, renderer, Q, scene, sky, sun, post, storm, profile: P, sunDir: sky.sunDir, cars: [], tunnel: 1, onBefore: [],   // onBefore: f(cámara, foco, corte) justo antes de dibujar
     // tiempo: nublado, lluvia ahora, agua en el suelo y en la trazada (0..1). weather.js lo llama en cada fotograma
     setWeather(dt, { cloud = 0, rain = 0, wet = 0, line = 0 }) {
       sky.update(dt, cloud, rain, wet);
@@ -53,8 +54,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       if (blobs.add(root, lo)) { const L = sun.lights[1].shadow.camera.layers; L.disable(CAR_LAYER); L.enable(PROXY_LAYER); }
       root.traverse((o) => { if (!o.isMesh) return; o.layers.set(CAR_LAYER); const m = o.material; if (Q.ssr && m.userData?.carPaint?.close) m.defines = { ...m.defines, CAR_BEADS: '' }; });   // (gotas en la pintura: chunks.js)
       R.cars.push(root);
-      // las matrices del coche ya las pone al día carPool.update() antes de dibujar: con matricesOk no se repite el recorrido (100 nodos por coche)
-      const up = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { if (!R.matricesOk) up.call(this, force); };
+      planos.add(root);
     },
     resize() { renderer.getDrawingBufferSize(sz); post.setSize(sz.x, sz.y); },
     render(dt, focus) {
@@ -69,9 +69,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
       SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && (ATM[16] > 0 || ATM[20] < -0.01) ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
       SHOT.uShot.value = post.hasPrev ? 1 : 0; SHOT.tShot.value = post.hasPrev ? post.col.texture : null;
-      // matrices: una vez por fotograma (three las rehace en cada pintada, también en la del espejo del agua)
-      if (!R._skip) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; }
-      if (!R._skip) try { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } finally { scene.matrixWorldAutoUpdate = true; } R.matricesOk = false; pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
+      if (!R._skip) { planos.matrices(); planos.draw(() => { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); }); } pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
       post.run(camera, dt, R.cars, cut);
     },
     // los pasos del posprocesado que no salen en el primer fotograma (desenfoque, bruma, haces, partículas, calima, enfoque): sin dibujar la escena

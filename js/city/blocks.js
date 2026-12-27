@@ -89,17 +89,17 @@ export class DynSet {
     } for (const m of out) { m.setMatrixAt(0, new THREE.Matrix4()); m.frustumCulled = false; } return out;
   }
   // items: Map tipo -> Float32Array de 20 números por pieza (matriz + aInst), o función que lo devuelve (perezosa)
-  add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0 }; this.chunks.push(c); return c; }
+  add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0, dentro: false }; this.chunks.push(c); return c; }
   // centros de las cascadas de sombra fina y media (js/render/light.js)
   focus(sun) { if (!this.sun) { this.sun = sun; sun.lights.forEach((l, i) => l.shadow.camera.layers.enable(CASC + i)); } const a = sun.lights[0].target.position, b = sun.lights[1].target.position; this.hx = a.x; this.hz = a.z; this.nx = b.x; this.nz = b.z; }
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
     const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 22;
     for (const c of this.chunks) {
-      const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = this.on.has(c);
+      const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = c.dentro;
       let want = false;
       if (d < c.near * (was ? 1.12 : 1)) { this.sp.center.set(c.x, c.y, c.z); this.sp.radius = c.r + (was ? 14 : 6); want = d0 < 14 || this.fr.intersectsSphere(this.sp); }
-      if (want !== was) { if (want) this.on.add(c); else this.on.delete(c); ch = true; }
+      if (want !== was) { c.dentro = want; if (want) this.on.add(c); else this.on.delete(c); ch = true; }
     }
     if (ch) this.fill(); return ch;
   }
@@ -116,11 +116,11 @@ export class DynSet {
         const cap = Math.max(96, Math.ceil(n[t] * 1.6) + 32); if (m) { this.scene.remove(m, ...m.userData.tw); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
-        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true, tw: [] }; m.frustumCulled = false; m.raycast = () => {};
+        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true, tw: [] }; m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => {};
         m.receiveShadow = true; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
         // la sombra la dan gemelas con los mismos datos, una por cascada: si en ella no cae ninguna pieza, no cuesta nada
         if (ty.shadow !== false) for (let i = 0; i < (this.far ? 3 : 2); i++) {
-          const w = new THREE.InstancedMesh(g, ty.mat, cap); w.instanceMatrix = m.instanceMatrix; w.castShadow = true; w.frustumCulled = false; w.raycast = () => {}; w.layers.set(CASC + i); w.userData = { noOcclude: true, dynamic: true, city: true };
+          const w = new THREE.InstancedMesh(g, ty.mat, cap); w.instanceMatrix = m.instanceMatrix; w.castShadow = true; w.frustumCulled = false; w.matrixAutoUpdate = false; w.raycast = () => {}; w.layers.set(CASC + i); w.userData = { noOcclude: true, dynamic: true, city: true };
           if (ty.depth) w.customDepthMaterial = ty.depth; m.userData.tw.push(w); this.scene.add(w);
         }
       }

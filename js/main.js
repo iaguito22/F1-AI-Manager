@@ -281,7 +281,7 @@ async function main(choice) {
     photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
     // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
     if (camera.userData.cut !== lastCut) { lastCut = camera.userData.cut; for (const car of sim.cars) dress(car, visuals[car.i], 0, car.state === 'garage' || car.out ? 0 : visuals[car.i].visSteer || 0); }
-    R3.matricesOk = false; carPool.update(); R3.matricesOk = true;   // (hasta que se dibuje: ver addCar en render/index.js)
+    R3.planos.begin(); carPool.update(); R3.planos.end();   // (matrices de los coches: ver render/planos.js)
     weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
     fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
