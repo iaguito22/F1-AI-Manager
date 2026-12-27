@@ -2,6 +2,7 @@
 // equipo en el mánager). Se ven en un panel del HUD y, con el sonido puesto y a velocidad normal, se oyen: pitido de radio y
 // voz sintetizada del navegador (speechSynthesis), más grave el ingeniero que el piloto.
 import { COMPOUNDS } from './teams.js';
+import { prefs } from './settings.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Radio {
@@ -220,7 +221,7 @@ export class Radio {
   }
 
   speak(m) {
-    const ss = window.speechSynthesis; if (!ss) return;
+    const ss = window.speechSynthesis; if (!ss || !prefs().voice) return;
     this.beep();
     ss.cancel();
     const v = this.voices;

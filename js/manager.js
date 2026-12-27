@@ -12,6 +12,7 @@ import { Outcomes } from './wall/outcomes.js';
 import { Dock } from './hud/dock.js';
 import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
 import { forecast, rainWord } from './wall/intel.js';
+import { prefs } from './settings.js';
 
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
 const LEVERS = [
@@ -69,7 +70,7 @@ export class Manager {
     }
     sim.managed = teamId; this.ord = { hold: false, yield: null };
     this.alerts = []; this.log = []; this.sel = 0; this.gOpen = false; this.gTab = 'setup'; this.stSel = null; this.pf = 'all'; this.pv = 'chart'; this.ps = 'all'; this.pg = 'setup'; this.po = 'order'; this.pt = 'all'; this.pw = 'dry';
-    this.pauseOnAlert = false; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
+    this.undo = null; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
     if (this.headless) { sim.on((e) => this.onEvent(e)); return; }
     this.calls = new Calls(this); this.outcomes = new Outcomes(this);
     // las repeticiones solas no interrumpen una decisión y, con muro, solo saltan por tus coches o algo gordo
@@ -117,12 +118,13 @@ export class Manager {
     const car = b.dataset.i != null ? sim.cars[+b.dataset.i] : this.car;
     switch (a) {
       case 'sel': this.sel = +v; this.stSel = null; this.dir.setFocus(this.car); break;
-      case 'focus': this.dir.setFocus(car); break;
+      case 'focus': if (this.cars.includes(car)) this.sel = this.cars.indexOf(car); this.dir.setFocus(car); break;
       case 'garage': this.toggleGarage(); break;
       case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
       case 'gtab': this.gTab = v; break;
-      case 'pauseAl': this.pauseOnAlert = !this.pauseOnAlert; this.renderAlerts(); break;
+      case 'undo': this.undoLast(); return;
+      case 'stuse': { const p = this.plans(car)[+v]; if (p) this.cmd({ a: 'stset', i: car.i, v: p.st.map(({ c, from, to }) => ({ c, from, to })) }); break; }
       case 'pt': this.pt = v; break;
       case 'pw': this.pw = v; break;
       case 'stsel': this.stSel = +v; break;
@@ -136,6 +138,7 @@ export class Manager {
         const al = this.alerts.find((x) => x.id === +v); if (!al) break;
         const act = al.acts[+b.dataset.k]; if (!act) break;
         this.alerts = this.alerts.filter((x) => x !== al);
+        if (act.op) this.remember(al.car, `${al.car.code}: ${act.l}`, al);
         if (act.op && act.op[0] !== 'stopNow' && act.op[0] !== 'trust') this.outcomes?.call(al.car, act.l, { rival: al.rival });
         this.cmd({ a: 'op', op: act.op || null, i: al.car.i, txt: `${al.title}: ${act.l}` });
         if (act.reply) this.say(al.car, [['e', act.reply]], 3);
@@ -148,7 +151,66 @@ export class Manager {
     }
     this.gHTML = null; this.render(); if (this.gOpen) this.renderGarage();
   }
-  cmd(c) { if (this.app.mp) this.app.mp.cmd({ ...c, k: 'mgr', team: this.teamId }); else this.exec(c); }
+  // ------------------------------------------------------------------ deshacer
+  // antes de cada orden se guarda cómo estaba el piloto; deshacer es otra orden más (así vale igual en red)
+  wallState(car) {
+    const M = car.mgr, O = this.ord;
+    return { pace: M.pace, ers: M.ers, fight: M.fight, stopNow: !!M.stopNow, boxReq: !!M.boxReq, nextLap: M.nextLap || null, focus: M.focus || null, start: M.startMode || null, restart: M.restart ?? null,
+      stint: car.stint, st: (this.race() ? car.strategy?.stints : M.draft)?.map(({ c, from, to }) => ({ c, from, to })) || null, trim: car.trim || 0, susp: car.susp || 0, next: { ...M.next }, ord: O?.yield ? 'swap' : O?.hold ? 'hold' : 'free' };
+  }
+  remember(car, txt, al = null) { this.undo = { car, txt, al, s: this.wallState(car), t: performance.now(), id: this.sim.session?.id }; }
+  // qué se está pidiendo, dicho corto (null: no se deshace)
+  undoText(c, car) {
+    const v = c.v;
+    switch (c.a) {
+      case 'lev': return `${car.code}: ${LEV_N[c.x]} ${VAL_N[v]}`;
+      case 'stop': return `${car.code}: ${car.mgr.stopNow ? 'parada cancelada' : 'box esta vuelta'}`;
+      case 'box': return `${car.code}: ${car.mgr.boxReq ? 'sigue en pista' : 'box esta vuelta'}`;
+      case 'order': return { free: 'Equipo: pilotos libres', hold: 'Equipo: mantener posiciones', swap: 'Equipo: cambio de posiciones' }[v];
+      case 'stmove': case 'stadd': case 'stdel': case 'stsug': case 'stset': case 'stc': return `${car.code}: plan de paradas`;
+      case 'trim': return `${car.code}: alerón`; case 'susp': return `${car.code}: suspensión`;
+      case 'nextlap': return `${car.code}: siguiente vuelta ${v === 'cool' ? 'para enfriar' : 'lanzada'}`;
+      case 'lfocus': return `${car.code}: qué practica`;
+    }
+    return null;
+  }
+  get canUndo() { const U = this.undo; return !!U && performance.now() - U.t < 15000 && U.id === this.sim.session?.id && !U.car.inPit && !U.car.retired && !U.car.finished && U.s.stint === U.car.stint; }
+  undoLast() {
+    const U = this.undo; if (!U) return;
+    if (!this.canUndo) { this.undo = null; this.app.ui?.note('plain', 'Deshacer', 'Ya no se puede deshacer'); return this.render(); }
+    this.undo = null;
+    this.cmd({ a: 'undo', i: U.car.i, v: U.s });
+    // la decisión vuelve a la mesa con el tiempo que le quedaba (al menos unos segundos)
+    if (U.al && !this.alerts.includes(U.al)) { U.al.born = Math.max(U.al.born, performance.now() - U.al.ttl + 8000); this.alerts.unshift(U.al); }
+    this.render(); if (this.gOpen) { this.gHTML = null; this.renderGarage(); }
+  }
+  putBack(car, s) {
+    const M = car.mgr, sim = this.sim; if (!s || typeof s !== 'object') return;
+    M.pend = null;
+    for (const [k, , opts] of LEVERS) if (opts.some(([o]) => o === s[k])) this.setLever(car, k, s[k]);
+    M.startMode = s.start ?? null; M.restart = s.restart ?? null; M.nextLap = s.nextLap ?? null; M.focus = s.focus ?? null;
+    const st = Array.isArray(s.st) ? s.st.filter((x) => TYRES.includes(x?.c)).map((x) => ({ c: x.c, from: +x.from | 0, to: +x.to | 0 })) : null;
+    if (this.race()) {
+      if (st?.length && car.strategy && s.stint === car.stint && !car.inPit) {
+        car.strategy.stints.splice(0, Infinity, ...st);
+        M.stopNow = !!s.stopNow; car.pitReq = M.stopNow;
+        this.afterEdit(car, 'Deshace la orden');
+      }
+      if (['free', 'hold'].includes(s.ord) && (this.ord?.yield || this.ord?.hold || s.ord === 'hold')) this.ord = { hold: s.ord === 'hold', yield: null, trail: null };
+    } else {
+      if (st?.length) M.draft = st;
+      if (M.boxReq !== !!s.boxReq && car.state !== 'garage') { M.boxReq = !!s.boxReq; car.pitReq = M.boxReq; }
+      if (s.next) Object.assign(M.next, { c: TYRES.includes(s.next.c) ? s.next.c : M.next.c });
+    }
+    if (this.canSetup(car) && (car.trim !== +s.trim || car.susp !== +s.susp)) { car.trim = +s.trim || 0; car.susp = +s.susp || 0; sim.rebuildProfile(car); }
+    this.note(car, 'Deshace la última orden');
+  }
+
+  cmd(c) {
+    if (c.i != null || c.a === 'order') { const car = c.i != null ? this.sim.cars[c.i] : this.car, txt = c.a !== 'undo' && car ? this.undoText(c, car) : null; if (txt) this.remember(car, txt); }
+    this.send(c);
+  }
+  send(c) { if (this.app.mp) this.app.mp.cmd({ ...c, k: 'mgr', team: this.teamId }); else this.exec(c); }
 
   // aplica un comando del muro (en todas las máquinas a la vez en multijugador)
   exec(c) {
@@ -198,6 +260,12 @@ export class Manager {
       case 'ntest': M.next.test = v === '1'; break;
       case 'lfocus': M.focus = ['frenada', 'paso', 'gas', 'trazada'].includes(v) ? v : null; this.note(car, M.focus ? `Que trabaje ${FOCUS_N[M.focus]}` : 'Que aprenda de todo'); break;
       case 'stc': if (TYRES.includes(v)) this.setCompound(car, +c.x, v); break;
+      case 'stset': {
+        const P = this.plan(car), st = Array.isArray(v) ? v.filter((x) => TYRES.includes(x?.c)).map((x) => ({ c: x.c, from: +x.from | 0, to: +x.to | 0 })) : [];
+        if (st.length && !car.inPit) { P.st.splice(P.k0, P.st.length - P.k0, ...st); this.stSel = null; this.afterEdit(car, 'Cambia de plan'); }
+        break;
+      }
+      case 'undo': this.putBack(car, v); break;
       case 'stadd': this.addStop(car); break;
       case 'stdel': this.delStop(car, +v); break;
       case 'stsug': { const P = this.plan(car), s = this.suggest(car); if (s) { P.st.splice(P.k0, P.st.length - P.k0, ...s.st); this.afterEdit(car, 'Plan sugerido'); } break; }
@@ -449,8 +517,12 @@ export class Manager {
     const from = live ? car.lap : 0, w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
     const cands = wl > 0.2 ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
     const legal = (cs) => wl > 0.2 || cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
-    let best = null;
-    const tryP = (st) => { if (!legal(st.map((x) => x.c))) return; const t = this.cost(car, st, w0, from, wl, R); if (!best || t < best.t) best = { t, st }; };
+    let best = null; const seqs = new Map();
+    const tryP = (st) => {
+      const cs = st.map((x) => x.c); if (!legal(cs)) return;
+      const t = this.cost(car, st, w0, from, wl, R), k = cs.join(''); if (!best || t < best.t) best = { t, st };
+      const o = seqs.get(k); if (!o || t < o.t) seqs.set(k, { t, st });
+    };
     for (const a of firsts) {
       tryP([{ c: a, from: 0, to: N }]);
       for (const b of cands) for (let p = from + 2; p <= N - 2; p++) {
@@ -459,8 +531,18 @@ export class Manager {
       }
     }
     if (best && live) { best.st[0].from = car.strategy.stints[car.stint].from; }
-    this.sugMemo = { key, v: best };
+    this.sugMemo = { key, v: best, all: [...seqs.values()].sort((a, b) => a.t - b.t) };
+    if (live) for (const p of this.sugMemo.all) p.st[0].from = car.strategy.stints[car.stint].from;
     return best && { t: best.t, st: best.st.map((x) => ({ ...x })) };
+  }
+
+  // los planes que merece la pena mirar: el mejor, el mejor con otro número de paradas y los siguientes, hasta cuatro
+  plans(car) {
+    if (!this.suggest(car)) return [];
+    const all = this.sugMemo.all, out = [all[0]];
+    const other = all.find((p) => p.st.length !== all[0].st.length); if (other) out.push(other);
+    for (const p of all) { if (out.length >= 4) break; if (!out.includes(p)) out.push(p); }
+    return out.sort((a, b) => a.t - b.t).map((p) => ({ t: p.t, st: p.st.map((x) => ({ ...x })) }));
   }
 
   // ------------------------------------------------------------------ avisos (decisiones que esperan respuesta)
@@ -472,7 +554,8 @@ export class Manager {
     const al = { id: ++this.seq, car, key: car.code + key, title, text, acts, born: performance.now(), ttl: (opts.ttl || 16) * 1000, valid: opts.valid, urgent: !!opts.urgent, tone: opts.tone, rival: opts.rival };
     this.alerts.unshift(al); if (this.alerts.length > 4) this.alerts.length = 4;
     if (opts.voice) this.say(car, opts.voice, 3);
-    if (this.pauseOnAlert && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
+    const po = prefs().pauseOn;
+    if ((po === 'all' || (po === 'urgent' && al.urgent)) && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
     this.render();
   }
   stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
@@ -559,7 +642,7 @@ export class Manager {
       }
     }
     // consecuencias: a la cinta de avisos
-    for (const r of this.outcomes.take()) this.app.ui?.note(r.delta > 0 ? 'green' : r.delta < 0 ? 'red' : 'blue', `Balance ${r.car.code}`, r.text, 9000);
+    for (const r of this.outcomes.take()) this.app.ui?.note(r.delta > 0 ? 'green' : r.delta < 0 ? 'red' : 'blue', r.car.code, r.text, 9000);
     this.t -= dt; this.gt -= dt;
     if (this.t <= 0 || this.alerts.length !== n0) { this.t = 0.25; this.render(); }
     if (this.gOpen && this.gt <= 0 && !this.dragging) { this.gt = 0.5; this.renderGarage(); }
@@ -586,14 +669,13 @@ export class Manager {
   }
 
   // ------------------------------------------------------------------ garaje
-  // ------------------------------------------------------------------ garaje
   renderGarage(force) {
     if (!this.gOpen) return;
     const c = this.car, T = [['strat', 'Estrategia'], ['setup', 'Reglaje'], ['perf', 'Rendimiento'], ['radar', 'Radar']];
     const body = this.gTab === 'strat' ? this.stratHTML(c) : this.gTab === 'setup' ? this.setupHTML(c) : this.gTab === 'perf' ? this.perfHTML() : this.radar(true);
     const html = `<div class="gh"><b>Garaje</b><div class="gt">${T.map(([v, l]) => `<button data-a="gtab" data-v="${v}" class="${this.gTab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="gd">${this.gTab === 'perf' ? '' : this.cars.map((x, k) => `<button data-a="sel" data-v="${k}" class="${k === this.sel ? 'on' : ''}"><span class="bar" style="background:${x.team.c1}"></span>${x.code}</button>`).join('')}</div>
-      <button data-a="gclose" class="x" title="Cerrar (Esc)">✕</button></div><div class="gb">${body}</div>`;
+      <button data-a="gclose" class="x" title="Cerrar (Esc)">Cerrar</button></div><div class="gb">${body}</div>`;
     if (force || html !== this.gHTML) { this.gHTML = html; this.gel.innerHTML = html; }
   }
 
@@ -644,7 +726,7 @@ export class Manager {
     const ctl = `<div class="sctl">
       <div class="sg"><span class="k">${k == null ? 'Toca una tanda para cambiar su goma' : `Tanda ${k + 1}${canC ? '' : ' · ya montada'}`}</span>
         <div class="row tyres">${TYRES.map((t) => `<button data-a="stc" data-k="${k}" data-v="${t}" style="--tc:${COMPOUNDS[t].color}" class="${k != null && st[k].c === t ? 'on' : ''}" ${canC ? '' : 'disabled'}>${t}</button>`).join('')}</div></div>
-      <div class="sg"><span class="k">Paradas</span><div class="row"><button data-a="stadd">+ Parada</button><button data-a="stdel" data-v="${k != null && k > 0 ? k - 1 : st.length - 2}" ${st.length > 1 && st.length - 1 > P.k0 ? '' : 'disabled'}>− Parada</button><button data-a="stsug" title="El mejor plan según el desgaste medido">Sugerido</button></div></div>
+      <div class="sg"><span class="k">Paradas</span><div class="row"><button data-a="stadd">Añadir</button><button data-a="stdel" data-v="${k != null && k > 0 ? k - 1 : st.length - 2}" ${st.length > 1 && st.length - 1 > P.k0 ? '' : 'disabled'}>Quitar</button><button data-a="stsug" title="El mejor plan según el desgaste medido">Sugerido</button></div></div>
       ${P.live && !this.onGrid() && !c.inPit && !c.retired && !c.finished ? `<div class="sg"><span class="k">Ahora</span>${this.stopBtn(c)}</div>` : ''}
     </div>`;
     const info = `<div class="sinfo">
@@ -654,9 +736,28 @@ export class Manager {
       ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
     const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last} · antes de la salida` : `Plan de carrera de ${c.drv.last} · vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last} · ${N} vueltas`;
-    const note = P.live ? (this.onGrid() ? 'Arrastra las paradas (V…) para moverlas. La goma de la primera tanda es con la que sale.' : 'Arrastra las paradas para moverlas: el plan te avisa de cada parada, pero el coche solo entra cuando lo pides. Línea continua: desgaste real; discontinua: previsto.')
-      : 'Se usará en la carrera. El desgaste previsto sale de las vueltas que haga tu equipo (pestaña Rendimiento).';
-    return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.onGrid() ? this.startBtn() : ''}`;
+    const note = P.live ? (this.onGrid() ? 'Arrastra una parada para moverla. Sale con la goma de la primera tanda.' : 'Arrastra una parada para moverla. El coche solo entra cuando se lo pides. Línea continua, desgaste real; discontinua, previsto.')
+      : 'Se usará en la carrera. El desgaste sale de las vueltas que haga tu equipo.';
+    return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.plansHTML(c, P, N, cur)}${this.aroundHTML(c, N)}${this.onGrid() ? this.startBtn() : ''}`;
+  }
+  // planes posibles uno debajo de otro, en la misma escala de vueltas y con la diferencia de tiempo
+  plansHTML(c, P, N, cur) {
+    if (c.retired || c.finished) return '';
+    const list = this.plans(c); if (!list.length) return '';
+    const rest = P.live && !this.onGrid() ? P.st.slice(c.stint) : P.st, best = Math.min(cur, list[0].t), same = (st) => st.length === rest.length && st.every((x, k) => x.c === rest[k].c && x.to === rest[k].to);
+    const row = (st, t, k) => `<div class="pl ${k < 0 ? 'cur' : ''}"><span class="n">${k < 0 ? 'Tu plan' : `${st.length - 1} ${st.length === 2 ? 'parada' : 'paradas'}`}</span><span class="b">${st.map((x) => `<i style="left:${(x.from / N) * 100}%;width:${((x.to - x.from) / N) * 100}%;background:${COMPOUNDS[x.c].color}">${x.c}${x.to < N ? `<em>V${x.to}</em>` : ''}</i>`).join('')}</span>
+      <span class="d">${t - best < 0.05 ? 'El más rápido' : `+${nf(t - best)} s`}</span>${k < 0 ? '<span class="u"></span>' : same(st) ? '<span class="u">Es el tuyo</span>' : `<button data-a="stuse" data-v="${k}" data-i="${c.i}" ${c.inPit ? 'disabled' : ''}>Usar</button>`}</div>`;
+    return `<div class="gtitle sub"><b>Comparar planes</b><span>Tiempo total previsto con la goma y las paradas, sin tráfico.</span></div><div class="plans">${row(rest, cur, -1)}${list.map((p, k) => row(p.st, p.t, k)).join('')}</div>`;
+  }
+  // lo que llevan los rivales más cercanos: goma, vueltas que tiene y paradas hechas
+  aroundHTML(c, N) {
+    if (!this.race() || this.onGrid() || c.retired) return '';
+    const o = this.sim.raceOrder || [], k = o.indexOf(c), near = o.slice(Math.max(0, k - 3), k + 4).filter((x) => !x.retired); if (near.length < 2) return '';
+    const rows = near.map((x) => {
+      const st = x.strategy?.stints.slice(0, x.stint + 1) || [], g = x === c ? 0 : o.indexOf(x) < k ? this.sim.gapTo(c, x) : this.sim.gapTo(x, c);
+      return `<div class="pl ${x === c ? 'cur' : ''}"><span class="n">${o.indexOf(x) + 1}. ${x.code}</span><span class="b">${st.map((s, j) => { const to = j === x.stint ? Math.max(s.from + 0.6, x.lap) : s.to; return `<i style="left:${(s.from / N) * 100}%;width:${(Math.max(0, to - s.from) / N) * 100}%;background:${COMPOUNDS[s.c].color}">${s.c}</i>`; }).join('')}</span><span class="d">${x === c ? '' : `${o.indexOf(x) < k ? '+' : '−'}${nf(g)} s`}</span><span class="u">goma de ${x.tyre.age} v</span></div>`;
+    }).join('');
+    return `<div class="gtitle sub"><b>Los de alrededor</b><span>Lo que han hecho hasta ahora. No se sabe cuándo pararán.</span></div><div class="plans">${rows}</div>`;
   }
 
   setupHTML(c) {
@@ -851,10 +952,10 @@ export class Manager {
         <div class="srow"><span class="k">Plan inicial</span>${bar(M.plan0 || [])}</div><div class="srow"><span class="k">Lo que hizo</span>${bar(real)}</div>
         <div class="sst"><span>Paradas <b>${M.stopsLog.length}</b>${M.stopsLog.length ? ` (${M.stopsLog.map((s) => `V${s.lap} ${s.from}→${s.c} ${nf(s.time)} s`).join(', ')})` : ''}</span><span>En boxes <b>${nf(pitT)} s</b></span>
           <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando · <b>${pc('normal')} %</b> normal · <b>${pc('save')} %</b> cuidando</span></div>
-        <ul class="dec">${dec || '<li class="none">Sin decisiones que pesaran: todo según el plan.</li>'}</ul></div>`;
+        <ul class="dec">${dec || '<li class="none">Ninguna decisión cambió su carrera.</li>'}</ul></div>`;
     }).join('');
-    return `<div class="mgrSum"><div class="sumh"><b>Tu muro · ${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos · ${myRank}.º de ${ranking.length} equipos en este GP</span></div>
-      <p class="leg">Qué pasó después de cada parada y de cada decisión.</p><div class="scards">${cards}</div></div>`;
+    return `<div class="mgrSum"><div class="sumh"><b>${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos · ${myRank}.º de ${ranking.length} equipos en este GP</span></div>
+      <div class="scards">${cards}</div></div>`;
   }
 }
 

@@ -9,6 +9,7 @@
 import { TEAMS } from './teams.js';
 import { CIRCUITS } from './track.js';
 import { snapshot, restore } from './snapshot.js';
+import { copyText } from './settings.js';
 
 const HASH_EVERY = 300;          // cada 5 s de simulación se comprueba que todos llevan lo mismo
 const VOTE_MS = 30000;
@@ -196,7 +197,7 @@ export function lobby(ui, { role, name, addr, retry }) {
         bindSeg('mpWx', (v) => ui.setSettings({ weather: v }));
         bindSeg('mpLaps', (v) => ui.setSettings({ raceLaps: +v }));
         const tb = root.querySelector('.mpTun'); if (tb) tb.onclick = () => { tun.state = 'starting'; tun.err = null; render(); pollTunnel(true); };
-        const cb = root.querySelector('.mpCopy'); if (cb) cb.onclick = () => { navigator.clipboard?.writeText(tun.url).then(() => { cb.textContent = 'Copiado'; }, () => { /* */ }); };
+        const cb = root.querySelector('.mpCopy'); if (cb) cb.onclick = async () => { cb.textContent = (await copyText(tun.url)) ? 'Copiado' : 'Selecciónalo y cópialo'; };
         root.querySelector('.mpGo').onclick = () => {
           if (!state.players.every((p) => p.ready || p.id === 0)) return;
           const seed = (Math.random() * 0xffffff) | 0;

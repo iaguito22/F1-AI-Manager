@@ -69,6 +69,9 @@ export class Outcomes {
   }
 
   add(r) { this.done.push(r); this.fresh.push(r); }
+  // partida guardada
+  save() { return this.done.map(({ car, lap, delta, text }) => ({ i: car.i, lap, delta, text })); }
+  load(L) { this.done = (L || []).map((d) => ({ car: this.sim.cars[d.i], lap: d.lap, delta: d.delta, text: d.text })); }
   // lo nuevo, para contarlo en pantalla
   take() { const f = this.fresh; this.fresh = []; return f; }
 }
