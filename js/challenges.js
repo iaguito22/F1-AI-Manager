@@ -14,8 +14,8 @@ export const CHALLENGES = [
   },
   {
     id: 'remontada', title: 'Desde el fondo', team: 'ros', track: 'coast', laps: 12, seed: 917,
-    text: 'Los dos Rosso cambian motor y salen al final. Con coche de podio, ¿hasta dónde remontas?',
-    grid: { LEC: 19, HAM: 21 }, tyres: { LEC: ['S', 0], HAM: ['H', 0] },
+    text: 'Sanción por cambiar el motor: LEC sale 12.º y HAM 14.º. Con coche de podio, ¿hasta dónde remontas?',
+    grid: { LEC: 12, HAM: 14 }, tyres: { LEC: ['S', 0], HAM: ['H', 0] },
     metric: 'points', stars: [4, 14, 24], goal: ['Sumar 4 puntos entre los dos', 'Sumar 14 puntos', 'Sumar 24 puntos'],
   },
   {
@@ -27,7 +27,7 @@ export const CHALLENGES = [
   {
     id: 'gomas', title: 'Con las gomas en las últimas', team: 'aur', track: 'night', laps: 8, seed: 88,
     text: 'VER ya ha parado y lidera con blandos muy gastados y el pelotón detrás. Otra parada cuesta casi treinta segundos. ¿Aguantas, cuidas o entras?',
-    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.52], HAD: ['M', 0.1] }, usado: { VER: 'M' },
+    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.66], HAD: ['M', 0.1] }, usado: { VER: 'M' },
     metric: 'driver', driver: 'VER', stars: [6, 3, 1], goal: ['VER entre los 6 primeros', 'VER en el podio', 'VER gana'],
   },
   {
@@ -38,8 +38,8 @@ export const CHALLENGES = [
   },
   {
     id: 'montana', title: 'Duelo en Monte Alto', team: 'eme', track: 'mount', laps: 10, seed: 1303,
-    text: 'ALO contra los mejores, en el circuito que menos perdona. Sale cuarto con duros: paciencia al principio y golpe al final.',
-    grid: { ALO: 4, STR: 15 }, tyres: { ALO: ['H', 0.05], STR: ['S', 0.05] },
+    text: 'ALO contra los mejores, en el circuito que menos perdona. Sale octavo con duros: paciencia al principio y golpe al final.',
+    grid: { ALO: 8, STR: 15 }, tyres: { ALO: ['H', 0.05], STR: ['S', 0.05] },
     metric: 'driver', driver: 'ALO', stars: [8, 4, 2], goal: ['ALO puntúa (entre los 8 primeros)', 'ALO entre los 4 primeros', 'ALO entre los 2 primeros'],
   },
 ];
