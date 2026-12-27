@@ -95,6 +95,43 @@ function revs(c, lights, t) {
   return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
 }
 
+// El primer gesto en el paddock desbloquea el contexto que luego usa la carrera.
+// No se carga Web Audio al importar el módulo ni cuando se arranca sin portada.
+let menu, current;
+function button(ctx, bus) {
+  const t = ctx.currentTime, g = gain(ctx, bus), osc = ctx.createOscillator();
+  osc.frequency.setValueAtTime(1160, t);
+  osc.frequency.exponentialRampToValueAtTime(480, t + .045);
+  g.gain.linearRampToValueAtTime(.055, t + .002);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .055);
+  osc.connect(g);
+  osc.start(t);
+  osc.stop(t + .06);
+}
+
+if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  if (!e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
+  if (current) {
+    if (current.on) {
+      if (current.ctx.state === 'suspended') current.ctx.resume();
+      button(current.ctx, current.master);
+    }
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !e.target.closest('#paddock')) return;
+  if (!menu) {
+    const ctx = new AC(), bus = gain(ctx, ctx.destination, 1);
+    menu = { ctx, bus };
+    sample(ctx, 'portada').then(buffer => {
+      if (menu?.ctx !== ctx) return;
+      menu.music = loop(ctx, bus, buffer);
+      set(menu.music.level, .51, ctx.currentTime, .35);
+    }).catch(() => { /* el menú sigue disponible sin Opus */ });
+  }
+  button(menu.ctx, menu.bus);
+}, true);
+
 export class EngineAudio {
   constructor() {
     this.on = false;
@@ -108,7 +145,14 @@ export class EngineAudio {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      this.init(new AC());
+      if (menu) {
+        const { ctx, bus, music } = menu;
+        menu = null;
+        set(bus.gain, 0, ctx.currentTime, .085);
+        music?.src.stop(ctx.currentTime + .55);
+        this.init(ctx);
+      } else this.init(new AC());
+      current = this;
     }
     this.on = true;
     if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
@@ -118,6 +162,11 @@ export class EngineAudio {
   stop() {
     this.on = false;
     this.prevCar = null;
+    if (this.radioOpen) {
+      globalThis.speechSynthesis?.cancel();
+      this.radioOpen = false;
+      set(this.static.level, 0, this.ctx.currentTime);
+    }
     if (this.ctx) set(this.master.gain, 0, this.ctx.currentTime, .015);
   }
 
@@ -213,6 +262,8 @@ export class EngineAudio {
     this.road = this.band(this.car, 280, .8, this.low);
     this.rain = this.band(this.scene, 3200, .55);
     this.spray = this.band(this.car, 4600, .8);
+    this.radio = filter(ctx, filter(ctx, this.master, 'lowpass', 3100), 'highpass', 390);
+    this.static = this.band(this.radio, 1670, 1.4);
     this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.scene, hz, 2.4, this.low), hz, next: 0 }));
     this.tyres = [-1, 1].map(side => {
       const p = stereo(ctx, this.car);
@@ -249,6 +300,19 @@ export class EngineAudio {
       const lp = filter(ctx, g, 'lowpass', 3600);
       return { p, level: g.gain, freq: lp.frequency, bank: this.tone(lp, 'sawtooth'), body: this.tone(lp, 'triangle') };
     });
+  }
+
+  // El navegador reproduce speechSynthesis fuera del grafo Web Audio. El canal
+  // de radio filtra la portadora y los avisos, y deja sitio a la voz en la mezcla.
+  radioCue(g = 1) {
+    if (!this.on) return;
+    const t = this.ctx.currentTime;
+    this.radioOpen = g === 1;
+    this.radioDeadline = t + 18;
+    this.hit(this.radio, t, .45 * g, .18, 2450, 640, true);
+    this.hit(this.radio, t + .012, .15 * g, .105, 1210, 1210);
+    this.hit(this.radio, t + .077, .13 * g, .091, 930, 930);
+    set(this.static.level, this.radioOpen ? .045 : 0, t);
   }
 
   // Los transitorios se apagan solos. Toda la señal, incluida la cola, pasa por el mute.
@@ -364,7 +428,7 @@ export class EngineAudio {
       this.stopCar = null;
       this.podium = false;
     }
-    const grid = ss?.phase === 'grid' || ss?.phase === 'lights';
+    const grid = !paused && (ss?.phase === 'grid' || ss?.phase === 'lights');
     if (this.layers.parrilla) set(this.layers.parrilla.level, grid ? .64 - .095 * (sim.lights || 0) : 0, t, grid ? .24 : .038);
     // Fuera del bus de carrera para oír el podio con el reloj parado en resultados.
     if (!this.podium && ss?.id === 'RACE' && ss.done && this.buffers.podio) {
@@ -395,7 +459,7 @@ export class EngineAudio {
     // La lista de eventos de Sim es circular. Guardar la identidad del último
     // evita reproducir impactos por duplicado y no obliga a modificar la simulación.
     let first = end;
-    while (first && events[first - 1] !== last && sim.t - events[first - 1].t < .45) first--;
+    while (first && events[first - 1] !== last && sim.t >= events[first - 1].t && sim.t - events[first - 1].t < .45) first--;
     for (let i = first; i < end; i++) {
       const e = events[i];
       if (e.type === 'light') this.hit(this.scene, t, .12, .17, 840, 820);
@@ -408,7 +472,7 @@ export class EngineAudio {
       const a = space(e.car, root, camera);
       if (!mine && a.dist > 85) continue;
       const level = mine ? 1 : .6 / (1 + a.dist / 18);
-      if (e.type === 'overtake' && (mine || !onboard)) this.reaction(t, 'pass', onboard);
+      if (e.type === 'overtake' && (!e.how || e.how === 'pista') && (mine || !onboard)) this.reaction(t, 'pass', onboard);
       if (e.type === 'contact' && t >= this.nextCrash) {
         this.nextCrash = t + .12;
         const k = level * clamp(e.sev / 14, .21, 1);
@@ -515,7 +579,11 @@ export class EngineAudio {
     const fixed = ['track', 'wide', 'free'].includes(cam);
     const active = live(c);
     this.race(sim, c, t, paused, onboard, camera, visuals);
-    set(this.scene.gain, paused || this.podium ? 0 : 1, t, .036);
+    if (this.radioOpen && (paused || t > this.radioDeadline)) {
+      this.radioOpen = false;
+      set(this.static.level, 0, t);
+    }
+    set(this.scene.gain, paused || this.podium ? 0 : this.radioOpen ? .43 : 1, t, this.radioOpen ? .035 : .09);
     if (paused) { this.prevCar = null; return; }
     this.ambience(sim, t, onboard, fixed, active ? c.v || 0 : 0);
     this.traffic(sim, c, t, visuals, camera, fixed, onboard);
