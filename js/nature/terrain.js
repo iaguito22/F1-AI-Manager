@@ -70,7 +70,7 @@ export function fitTrack(T, relief, plan) {
         info.e = 60; info.d = Math.abs(lat); info.s = p.s; info.side = lat < 0 ? -1 : 1; info.v = 0; const gal = p.s > gA && p.s < gB;
         if (gal && lat > 9) { info.z = 2; return Math.min(MAR - 3, MR.fondo(x, z, Math.min(s, -1))); }
         if (s <= 0 && lat > 0) return Math.max(MR.fondo(x, z, s), MR.farallon(x, z));
-        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); if (a2 < 25) info.z = 1; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = orilla(x, z, s, Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)), h); return h;
+        const h0 = H(x, z), a2 = Math.abs(lat), dp = Math.min(T.ahead(TU[0], p.s), T.ahead(p.s, TU[1])) + (T.ahead(TU[0], p.s) < 60 ? al : -al), techo = y + 9.4; let h = Math.min(Math.max(h0, techo - 0.7 * Math.max(0, a2 - 16)), techo + 1.25 * Math.max(0, dp - 8) + 2.2 * Math.max(0, a2 - 22)); if (a2 < 25) info.z = 1; if (gal && lat > -3) h = lerp(h, techo, sstep(-3, 4, lat)); if (s < 13 && !gal) h = lerp(h, orilla(x, z, s, Math.max(MAR + 0.4, MAR + 0.4 + (h - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7)), h), sstep(10.5, 14.5, a2)); return h;
       }
     }
     if (s <= 0) { info.e = 60; info.d = 1e3; info.s = 0; info.v = 0; return Math.max(MR.fondo(x, z, s), MR.farallon(x, z)); }
