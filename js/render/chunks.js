@@ -210,16 +210,16 @@ vec4 ssr( vec3 P, vec3 R, float rough ) {
   float T = 40.0 + D * 1.5; if ( o.z + r.z * T > -0.3 ) T = ( -0.3 - o.z ) / r.z; if ( T <= 0.0 ) return vec4( 0.0 );
   vec3 e = o + r * T; vec2 a = o.xy * uSsrP.xy / - o.z * 0.5 + 0.5, d = e.xy * uSsrP.xy / - e.z * 0.5 + 0.5 - a; float ia = 1.0 / - o.z, ib = 1.0 / - e.z;
   vec2 dd = vec2( abs( d.x ) < 1e-5 ? 1e-5 : d.x, abs( d.y ) < 1e-5 ? 1e-5 : d.y ), q = ( step( vec2( 0.0 ), dd ) - a ) / dd; float S = min( min( 1.0, 0.7 / length( d ) ), min( q.x, q.y ) );
-  float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), pf = 0.0, pz = - o.z;
+  float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * mod( floor( uAtm[4].w * 60.0 ), 64.0 ), vec2( 0.06711056, 0.00583715 ) ) ) ), pf = 0.0, pz = - o.z;
   for ( int i = 0; i < SSR_N; i ++ ) {
-    float f = ( float( i ) + 0.4 + 0.6 * j ) / float( SSR_N ); f = S * f * ( 0.35 + 0.65 * f ); float z = 1.0 / mix( ia, ib, f ), h = textureLod( tSsrZ, a + d * f, 0.0 ).r, dz = z - h;
+    float f = ( float( i ) + 0.5 + 0.5 * j ) / float( SSR_N ); f = S * f * ( 0.35 + 0.65 * f ); float z = 1.0 / mix( ia, ib, f ), h = textureLod( tSsrZ, a + d * f, 0.0 ).r, dz = z - h;
     if ( dz > 0.0 && dz < 0.5 + 0.02 * z + abs( z - pz ) * 1.2 ) {
       float lo = pf, hi = f; for ( int k = 0; k < 5; k ++ ) { float m = 0.5 * ( lo + hi ); if ( 1.0 / mix( ia, ib, m ) > textureLod( tSsrZ, a + d * m, 0.0 ).r ) hi = m; else lo = m; }
-      vec2 u = a + d * hi; float hz = textureLod( tSsrZ, u, 0.0 ).r; vec3 H = vec3( ( u * 2.0 - 1.0 ) / uSsrP.xy * hz, - hz ) - uSsrV[ 3 ].xyz; float hy = dot( uSsrV[ 1 ].xyz, H );
-      if ( hy > P.y + 0.06 + 0.0025 * D ) {   // (si no, es el propio suelo)
+      vec2 u = a + d * hi; float hz = textureLod( tSsrZ, u, 0.0 ).r; vec3 H = vec3( ( u * 2.0 - 1.0 ) / uSsrP.xy * hz, - hz ) - uSsrV[ 3 ].xyz; float hy = dot( uSsrV[ 1 ].xyz, H ), rs = abs( 1.0 / mix( ia, ib, hi ) - hz ) / ( 0.5 + 0.06 * hz );   // rs: lo lejos que se quedó del objeto (si pasa por detrás, no es un choque)
+      if ( rs < 1.0 && hy > P.y + 0.06 + 0.0025 * D ) {   // (si no, es el propio suelo)
         vec2 ed = smoothstep( vec2( 0.0 ), vec2( 0.07 ), u ) * smoothstep( vec2( 0.0 ), vec2( 0.07 ), 1.0 - u ); float Lh = length( H - P ), bl = clamp( rough * 2.6 * ( 0.35 + 0.13 * Lh ), 0.0, 1.0 ), sy = 0.006 + 0.034 * bl;
         vec3 sharp = textureLod( tSsrC, u, 0.0 ).rgb, soft = ( textureLod( tSsrB, u, 0.0 ).rgb * 2.0 + textureLod( tSsrB, u + vec2( 0.0, sy ), 0.0 ).rgb * 1.4 + textureLod( tSsrB, u - vec2( 0.0, sy ), 0.0 ).rgb * 1.4 + textureLod( tSsrB, u + vec2( 0.0, sy * 2.0 ), 0.0 ).rgb * 0.6 + textureLod( tSsrB, u - vec2( 0.0, sy * 2.0 ), 0.0 ).rgb * 0.6 ) / 6.0;
-        return vec4( mix( sharp, soft, smoothstep( 0.0, 0.35, bl ) ), ed.x * ed.y * ( 1.0 - smoothstep( 0.38, 0.55, rough ) ) );
+        return vec4( mix( sharp, soft, smoothstep( 0.0, 0.35, bl ) ), ed.x * ed.y * ( 1.0 - smoothstep( 0.5, 1.0, rs ) ) * ( 1.0 - smoothstep( 0.38, 0.55, rough ) ) * smoothstep( 0.06, 0.2 + 0.004 * D, hy - P.y ) );
       }
     }
     pf = f; pz = z;
