@@ -12,6 +12,7 @@ import * as TX from './textures.js';
 import { EngineAudio } from './audio.js';
 import { Radio } from './radio.js';
 import { Manager } from './manager.js';
+import { SafetyCar } from './safetycar.js';
 import { Replay } from './replay.js';
 import { Photo } from './show/photo.js';
 import { SHOW } from './show/signals.js';
@@ -150,6 +151,7 @@ async function main(choice) {
   }
 
   sim.on((e) => {
+    scenery.city?.event?.(e, sim);   // (fuegos de Al Noor al ganar)
     if (e.type === 'sessionEnd') {
       app.skipping = false; document.getElementById('skipBar')?.remove();
       // tras la carrera, resumen con los mejores momentos (se puede saltar) y luego la clasificación
@@ -159,14 +161,14 @@ async function main(choice) {
   });
 
   // --- colocación de los coches cada frame
-  const P = [0, 0, 0], P2 = [0, 0, 0];
+  const P = [0, 0, 0], P2 = [0, 0, 0], safety = new SafetyCar(scene, T);
   let simLead = 0;
   const camWorld = new THREE.Vector3();
   function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
     V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
-      camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag === 'VSC' });
+      camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
   }
   function place(car, V, dt, realDt) {
     const root = V.root, updateCar = (steer) => dress(car, V, dt, steer);
@@ -258,6 +260,7 @@ async function main(choice) {
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
+    safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
     photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
     // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano

@@ -65,7 +65,7 @@ export class CameraRig {
       else if (car.inPit && car.pitPhase === 'stop' && !isBoard(kind)) kind = 'pit';
       else if (kind === 'heli' && race && (car.state === 'grid' || launch < (d.auto ? 0 : 3.1))) kind = 'grid';
       else if (kind === 'track' && race && !d.holdCam && (car.state === 'grid' || launch >= 0 && launch < 1.75)) kind = 'front';
-      else if (kind === 'heli' && race && launch < 10 && !d.lockFocus && (d.clockT == null || d.pack)) kind = 'pack';
+      else if (kind === 'heli' && race && !d.lockFocus && (d.pack || launch < 10 && d.clockT == null)) kind = 'pack';
       else if ((kind === 'heli' || kind === 'aerial' || kind === 'wide') && T.inTunnel(car.s) && !car.inPit) kind = 'track';
     }
     const change = d.first || this.index !== car.i || this.request !== d.type || kind !== this.kind || delta < -.005 || delta > 3;

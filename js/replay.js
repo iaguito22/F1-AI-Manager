@@ -19,7 +19,7 @@ const surname = (c) => c?.drv?.last || c?.code || '';
 export class Replay {
   constructor(app, sim, dir) {
     this.app = app; this.sim = sim; this.dir = dir; this.n = sim.cars.length; this.cap = HZ * KEEP;
-    this.buf = new Float32Array(this.cap * this.n * F); this.ts = new Float64Array(this.cap);
+    this.buf = new Float32Array(this.cap * this.n * F); this.ts = new Float64Array(this.cap); this.sc = new Float32Array(this.cap * 5);      // sc: coche de seguridad (0 no está, 1 apagado, 2 con luces; s, d, v, giro)
     this.head = 0; this.count = 0; this.sess = null; this.evs = [];
     this.active = false; this.auto = true; this.pending = null; this.lastAuto = -1e9; this.rate = 1; this.userRate = 0;
     this.moments = []; this.clips = []; this.saved = null;
@@ -55,16 +55,17 @@ export class Replay {
       B[o++] = c.mistake?.type === 'spin' ? 1 : 0; B[o++] = c.out || c.retired ? 1 : 0; B[o++] = Math.max(0, TYRES.indexOf(c.tyre.c)); B[o++] = P?.fw || 0; B[o++] = P?.rw || 0; B[o++] = P?.susp || 0;
       for (let w = 0; w < 4; w++) for (const f of WNUM) B[o++] = c.w?.[w]?.[f] ?? (f === 'load' ? 2500 : f === 'surf' ? -1 : 0);
     }
+    const S = sim.sc; this.sc.set(S && !S.off ? [S.lights ? 2 : 1, S.s, S.d, S.v, S.yaw] : [0, 0, 0, 0, 0], k * 5);
     this.ts[k] = t; this.head = (k + 1) % this.cap; this.count = Math.min(this.cap, this.count + 1);
     for (const m of this.moments) if (!m.clip && t >= m.t1) this.keep(m);
   }
   // copia independiente de un tramo
   copy(R, t0, t1) {
-    const j0 = this.find(t0, R), n = this.find(t1, R) - j0 + 1, Z = this.n * F, buf = new Float32Array(n * Z), ts = new Float64Array(n);
-    for (let j = 0; j < n; j++) { const k = (R.head - R.count + j0 + j + R.cap) % R.cap; buf.set(R.buf.subarray(k * Z, (k + 1) * Z), j * Z); ts[j] = R.ts[k]; }
-    return { buf, ts, cap: n, head: 0, count: n, evs: R.evs.filter((e) => e.t >= t0 && e.t <= t1) };
+    const j0 = this.find(t0, R), n = this.find(t1, R) - j0 + 1, Z = this.n * F, buf = new Float32Array(n * Z), ts = new Float64Array(n), sc = new Float32Array(n * 5);
+    for (let j = 0; j < n; j++) { const k = (R.head - R.count + j0 + j + R.cap) % R.cap; buf.set(R.buf.subarray(k * Z, (k + 1) * Z), j * Z); sc.set(R.sc.subarray(k * 5, k * 5 + 5), j * 5); ts[j] = R.ts[k]; }
+    return { buf, ts, sc, cap: n, head: 0, count: n, evs: R.evs.filter((e) => e.t >= t0 && e.t <= t1) };
   }
-  get ring() { return { ts: this.ts, buf: this.buf, cap: this.cap, head: this.head, count: this.count, evs: this.evs }; }
+  get ring() { return { ts: this.ts, buf: this.buf, sc: this.sc, cap: this.cap, head: this.head, count: this.count, evs: this.evs }; }
   oldest(R = this.ring) { return R.count ? R.ts[(R.head - R.count + R.cap) % R.cap] : 0; }
   newest(R = this.ring) { return R.count ? R.ts[(R.head - 1 + R.cap) % R.cap] : 0; }
   // índice del último fotograma con tiempo <= t
@@ -116,9 +117,7 @@ export class Replay {
     m.clip = true;
     const j0 = this.find(m.t0), j1 = this.find(m.t1), n = j1 - j0 + 1; if (n < HZ * 2) return;
     if (this.clips.length >= MAXCLIPS) { let w = 0; for (let i = 1; i < this.clips.length; i++) if (this.clips[i].v < this.clips[w].v) w = i; if (this.clips[w].v >= m.v) return; this.clips.splice(w, 1); }
-    const Z = this.n * F, buf = new Float32Array(n * Z), ts = new Float64Array(n);
-    for (let j = 0; j < n; j++) { const k = (this.head - this.count + j0 + j + this.cap) % this.cap; buf.set(this.buf.subarray(k * Z, (k + 1) * Z), j * Z); ts[j] = this.ts[k]; }
-    this.clips.push({ ...m, src: { buf, ts, cap: n, head: 0, count: n, evs: this.evs.filter((e) => e.t >= m.t0 && e.t <= m.t1) } });
+    this.clips.push({ ...m, src: this.copy(this.ring, m.t0, m.t1) });
   }
 
   // ---------------------------------------------------------------- montaje: de un momento, varios planos
@@ -203,6 +202,8 @@ export class Replay {
     const sim = this.sim, T = sim.T; if (this.saved || !R.count) return;
     this.saved = sim.cars.map((c) => { const o = { w: c.w?.map((w) => WNUM.map((f) => w[f])) }; for (const f of NUM) o[f] = c[f]; return Object.assign(o, { drs: c.drs, state: c.state, inPit: c.inPit, pitPhase: c.pitPhase, mistake: c.mistake, out: c.out, tc: c.tyre.c, parts: c.parts, retired: c.retired, finished: c.finished, parked: c.parked }); });
     const j = this.find(t, R), i0 = (R.head - R.count + j + R.cap) % R.cap, last = j + 1 >= R.count, i1 = last ? i0 : (i0 + 1) % R.cap, ta = R.ts[i0], tb = R.ts[i1], u = tb > ta ? clamp((t - ta) / (tb - ta)) : 0, B = R.buf;
+    const p = i0 * 5, q = i1 * 5, C = R.sc; this.savedSC = sim.sc;
+    sim.sc = C[p] ? { s: C[q] ? T.wrap(C[p + 1] + T.rel(C[p + 1], C[q + 1]) * u) : C[p + 1], d: C[q] ? C[p + 2] + (C[q + 2] - C[p + 2]) * u : C[p + 2], v: C[p + 3], yaw: C[p + 4], lights: C[p] > 1.5 } : null;
     for (let i = 0; i < this.n; i++) {
       const c = sim.cars[i]; let a = i0 * this.n * F + i * F, b = i1 * this.n * F + i * F;
       for (const f of NUM) { const A = B[a++], Z = B[b++]; c[f] = STEP.has(f) || Math.abs(Z - A) > 3 && f !== 's' && f !== 'v' && f !== 'vs' && f !== 'rpm' ? A : f === 's' ? T.wrap(A + T.rel(A, Z) * u) : A + (Z - A) * u; }
@@ -211,7 +212,7 @@ export class Replay {
     }
   }
   restore() {
-    const S = this.saved; if (!S) return; this.saved = null;
+    const S = this.saved; if (!S) return; this.saved = null; this.sim.sc = this.savedSC; this.savedSC = null;
     this.sim.cars.forEach((c, i) => {
       const o = S[i]; for (const f of NUM) c[f] = o[f]; o.w?.forEach((w, k) => WNUM.forEach((f, q) => (c.w[k][f] = w[q])));
       c.drs = o.drs; c.state = o.state; c.inPit = o.inPit; c.pitPhase = o.pitPhase; c.mistake = o.mistake; c.out = o.out; c.tyre.c = o.tc; c.parts = o.parts; c.retired = o.retired; c.finished = o.finished; c.parked = o.parked;

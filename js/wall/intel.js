@@ -2,7 +2,7 @@
 // dice el radar. Solo lee la simulación; no toca nada ni consume su azar.
 
 export const PIT_LOSS = 22;                                  // segundos que cuesta pasar por boxes, a ojo
-export const pitLoss = (sim) => (sim.flag === 'VSC' ? PIT_LOSS * 0.5 : PIT_LOSS);
+export const pitLoss = (sim) => (sim.flag !== 'GREEN' ? PIT_LOSS * 0.5 : PIT_LOSS);
 
 // si parase ahora: posición prevista y con quién saldría
 export function rejoin(sim, car) {

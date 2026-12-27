@@ -203,9 +203,9 @@ export class UI {
     $('sbK').textContent = k; $('sbV').textContent = v;
     const flag = $('flag');
     const chq = ss.phase === 'flag' || ss.phase === 'done';
-    flag.className = chq ? 'CHQ' : sim.flag;
+    flag.className = chq ? 'CHQ' : sim.flag === 'SC' ? 'VSC' : sim.flag;
     const pre = race && (ss.phase === 'grid' || ss.phase === 'lights');
-    flag.textContent = chq ? '' : pre ? 'Parrilla' : sim.flag === 'VSC' ? 'VSC' : 'Verde';
+    flag.textContent = chq ? '' : pre ? 'Parrilla' : sim.flag === 'VSC' ? 'VSC' : sim.flag === 'SC' ? 'Coche de seguridad' : 'Verde';
     if (pre) flag.className = 'PRE';
     // tiempo: lluvia y agua en pista
     const wx = sim.wx, wxEl = $('wx');
@@ -291,7 +291,7 @@ export class UI {
     const sim = this.sim, el = $('battle');
     const car = this.dir.focus;
     const ph = sim.session?.phase;
-    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
+    if (!car || sim.session?.id !== 'RACE' || car.inPit || car.retired || ph === 'grid' || ph === 'lights' || sim.flag !== 'GREEN' || sim.t - (sim.raceStart ?? 1e9) < 8) { el.classList.add('hidden'); return; }
     const order = this.order(); const p = order.indexOf(car);
     let a = null, b = null;
     const ah = order[p - 1], bh = order[p + 1];
@@ -353,7 +353,8 @@ export class UI {
       case 'contact': if (e.wall) { if (e.sev > 7) this.note('yellow', 'Contra la barrera', `<b>${c.code}</b> golpea la barrera`); } else if (e.sev > 7) this.note('yellow', 'Toque', `<b>${c.code}</b> y <b>${e.other.code}</b>`); break;
       case 'limits': if (!race) this.note('yellow', 'Tiempo borrado', `<b>${c.code}</b> · límites de pista${e.corner ? ' en ' + e.corner : ''}`); break;
       case 'knockout': this.note('red', 'Eliminado', `<b>${c.code}</b> fuera en ${sim.session.id}`, 7000); break;
-      case 'flag': this.note(e.flag === 'VSC' ? 'yellow' : 'green', e.flag === 'VSC' ? 'VSC' : 'Pista libre', e.flag === 'VSC' ? 'Coche de seguridad virtual' : 'Bandera verde'); break;
+      case 'flag': this.note(e.flag === 'GREEN' ? 'green' : 'yellow', e.flag === 'GREEN' ? 'Pista libre' : e.flag === 'SC' ? 'Coche de seguridad' : 'VSC', e.flag === 'GREEN' ? 'Bandera verde' : e.flag === 'SC' ? 'Prohibido adelantar' : 'Coche de seguridad virtual'); break;
+      case 'scEnding': this.note('yellow', 'Relanzamiento', `El coche de seguridad entra en esta vuelta. Manda <b>${c.code}</b>`); break;
       case 'vscEnding': this.note('yellow', 'VSC terminando', 'Bandera verde en unos segundos'); break;
       case 'chequered': this.note('green', 'Bandera', race && c ? `<b>${c.code}</b> gana el Gran Premio` : 'Fin de la sesión', 8000); break;
       case 'start': this.go('¡Semáforo apagado!'); break;
@@ -464,6 +465,7 @@ export class UI {
     // (con muro, lo de los demás se queda en 2×: la carrera del jugador es la de sus coches)
     const S = this.dir.race?.story, tempo = this.dir.race?.tempo?.();
     if (tempo) speed = Math.min(speed, M && !M.cars.includes(S.a) && !M.cars.includes(S.b) ? Math.max(2, tempo) : tempo);
+    if (sim.flag === 'SC') return this.dir.race?.tempo?.() ?? 4;      // agrupados no hay pelea: rápido hasta el relanzamiento
     return sim.flag === 'VSC' ? 2 : speed;
   }
   tvTick(dt) {

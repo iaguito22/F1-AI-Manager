@@ -9,6 +9,7 @@ import { Occ, occupyTrack, rng, sstep, fbm, noise2 } from './plan.js';
 import { groundMaterial, farLand } from './ground.js';
 import { QUAY, SEA, PROM, CASTILLO } from './alba.js';
 import { surface } from '../render/materials.js';
+import { murals } from './murals.js';
 import { trazaAereo, pasilloAereo } from './aereo.js';
 
 // monumentos: castillo, basílica, jardines, plaza de la fuente, auditorio, Torre del Alba (horquilla 3) y fuente de la 10
@@ -35,7 +36,7 @@ export function buildAlba(ctx) {
   for (const [x, z, rr] of LUGARES) occ.disc(x, z, rr, 4);                 // sitio para los monumentos (landmarks.js)
   for (let j = 0; j < occ.nz; j++) for (let i = 0; i < occ.nx; i++) if (L.sd(X0 + (i + 0.5) * 3, Z0 + (j + 0.5) * 3) < 24) occ.g[j * occ.nx + i] = 1;
   const via = trazaAereo(T, world, L); pasilloAereo(occ, via);
-  const city = new City(scene, world.renderer, { near: low ? 45 : 65 }), nearT = (x, z) => world.trackDist(x, z);
+  const city = new City(scene, world.renderer, { near: low ? 45 : 90 }), nearT = (x, z) => world.trackDist(x, z);
   const S = new Geo(); S.pal(0, 1);                    // aceras, bordillos y pintura (fijo)
   const slabs = new Map(), slab = (x, z) => { const k = Math.floor(x / 620) * 1009 + Math.floor(z / 620); let g = slabs.get(k); if (!g) slabs.set(k, g = new Geo().pal(0, 1)); return g; };
   const gmin = (poly) => Math.min(...poly.map(([x, z]) => L.top(x, z))), gtop = L.top;
@@ -141,7 +142,8 @@ export function buildAlba(ctx) {
     }
     for (const [p, o] of todo) put(p, o);
   }
-  city.finish();
+  if (!low) murals(scene, lots);
+  city.finish((x, z) => L.sd(x, z) < 330);
   const slabMat = cityMaterial('static', { std: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } });
   const addStatic = (g, cast = false, mat = slabMat) => { if (!g.v) return null; const m = new THREE.Mesh(g.build(), mat); m.castShadow = cast; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.matrixAutoUpdate = false; m.raycast = () => {}; scene.add(m); return m; };
   // acera junto a los muros de la pista

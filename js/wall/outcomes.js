@@ -28,7 +28,7 @@ export class Outcomes {
     }
     if (e.type === 'pitdone' && mine) {
       const s = this.snap.get(c);
-      if (s) this.stops.push({ car: c, lap: c.mgr?.stopsLog?.at(-1)?.lap ?? c.lap + 1, vsc: sim.flag === 'VSC', ...s, comp: e.c });
+      if (s) this.stops.push({ car: c, lap: c.mgr?.stopsLog?.at(-1)?.lap ?? c.lap + 1, vsc: sim.flag !== 'GREEN', ...s, comp: e.c });
       return;
     }
     if (e.type === 'lap' && mine) this.check(c, false);

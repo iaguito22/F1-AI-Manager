@@ -113,7 +113,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     return false;
   };
   const cn = (i) => T.corners[i % T.corners.length];
-  if (!urban && !nature) {
+  if (!urban && !night && !nature) {
     tryLot(T.wrap(-120), 1, 70, 180, 90);
     tryLot(T.wrap(cn(0).apex), -Math.sign(cn(0).dir) || 1, 60, 120, 80);
     tryLot(T.wrap(cn(7).sIn), -Math.sign(cn(7).dir) || 1, 60, 140, 70);
@@ -126,7 +126,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   parkedCars(scene, parked.map(([x, z, yaw]) => [x, G(x, z) + 0.18, z, yaw]));
 
   // -------------------------------------------------------------- torres de TV
-  out.addCameraTowers = (cams) => { nature?.clearViews(T, cams); buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') }); };   // (js/world/furniture.js)
+  out.addCameraTowers = (cams) => { nature?.clearViews(T, cams); out.city?.cams?.(cams); buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') }); };   // (js/world/furniture.js)
 
   // -------------------------------------------------------------- helicóptero de la tele
   {

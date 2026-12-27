@@ -40,7 +40,7 @@ export class Director {
     const night = T.id === 'night', hK = night ? 5 : 0, oK = night ? 3 : 0;
     const add = (s, side, h, off, tag) => {
       const B = this.world.barrier(s, side);
-      h += hK; off += oK;
+      h += hK; off = this.world.camOff ?? off + oK;
       T.pos(s, side * (B + off), P);
       const gy = Math.max(P[1], this.world.groundY(P[0], P[2]));
       cams.push({ s: T.wrap(s), pos: new THREE.Vector3(P[0], gy + h, P[2]), side, tag });
@@ -311,7 +311,7 @@ export class Director {
   }
 
   cutTo(type, len, line = false) {
-    this.type = type; this.first = true; this.trackCam = null; this.shotT = 0; this.wantLine = line;
+    this.type = type; this.first = true; this.trackCam = null; this.shotT = 0; this.wantLine = line; this.pack = false;
     this.shotLen = len || 5 + Math.random() * 4; this.lastCut = this.clock; this.shotN = (this.shotN || 0) + 1;
     this.changed();
   }

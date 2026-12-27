@@ -1,6 +1,6 @@
 // El realizador de la carrera. No elige coches: elige historias, y luego planifica los planos que la cuentan.
 //   duelo (se cuece, ataca, en paralelo, resuelto) · remontada · problemas · parada y salida de boxes · apuesta con otra goma ·
-//   incidente · salida · últimas vueltas y meta · respiro (el líder, quien no ha salido, el circuito)
+//   incidente · coche de seguridad y relanzamiento · salida · últimas vueltas y meta · respiro (el líder, quien no ha salido, el circuito)
 // Reglas: el plano de una frenada se corta ANTES de que lleguen; en paralelo nunca se corta a bordo ni se abandona; a un plano se le
 // da un mínimo de tiempo y no se repite; entre dos cortes nunca pasan menos de 2,2 s, salvo por un accidente.
 import { SHOW } from './signals.js';
@@ -43,9 +43,9 @@ export class RaceStories {
           if (gap < 1.7) {
             const pa = this.pace(c), pb = this.pace(ah), dp = pa && pb ? clamp(pb - pa, -1.5, 1.5) : 0, w = posW(ah.pos);
             let v = (3 + 9 * (1 - gap / 1.7)) * (0.3 + w) + 3 * dp * (0.4 + w) + 1.6 * ((RANK[c.tyre.c] ?? 1) - (RANK[ah.tyre.c] ?? 1)) + clamp((ah.tyre.age - c.tyre.age) / 10, -1, 1.5) + clamp(g.r * 60, -2, 3) + (c.drs ? 1.5 : 0) + (rel < 9 ? 5 * (0.4 + w) : 0) + (c.mode === 'attack' ? 1.2 : 0);
-            if (left <= 3) v *= 1.25; if (dp < -0.7) v *= 0.6; if (sim.flag === 'VSC') v *= 0.3; if (now - g.born < 2) v *= 0.5;
+            if (left <= 3) v *= 1.25; if (dp < -0.7) v *= 0.6; if (sim.flag !== 'GREEN') v *= 0.25; if (now - g.born < 2) v *= 0.5;
             out.push({ kind: 'duel', id: 'd' + Math.min(c.i, ah.i) + '-' + Math.max(c.i, ah.i), a: c, b: ah, v: v + this.mine(c) + this.mine(ah), gap, rel, dp });
-          } else if (g.r > 0.012 && ah.pos <= 8) out.push({ kind: 'hunt', id: 'h' + c.i, a: c, b: ah, v: 4 + 4 * posW(ah.pos) + Math.min(3, g.r * 60) + this.mine(c), gap, rel });
+          } else if (g.r > 0.012 && ah.pos <= 8 && sim.flag === 'GREEN') out.push({ kind: 'hunt', id: 'h' + c.i, a: c, b: ah, v: 4 + 4 * posW(ah.pos) + Math.min(3, g.r * 60) + this.mine(c), gap, rel });
         }
       }
       const gain = (c.gridPos || c.pos) - c.pos;
@@ -61,6 +61,11 @@ export class RaceStories {
       if (c.pos === 1) { const toLine = (sim.raceLaps - 1 - c.lap) * T.L + T.ahead(c.s, 0); out.push({ kind: 'leader', id: 'lead', a: c, v: 3 + (left <= 1 ? 6 : 0) + (toLine < 900 ? 40 : 0), finish: toLine < 900 }); }
       out.push({ kind: 'calm', id: 'r' + c.i, a: c, v: 1.6 - Math.min(1.6, this.air[c.i] * 0.03) + 0.7 * posW(c.pos) + this.mine(c) * 0.5 });
     }
+    // coche de seguridad: sale, recoge al líder, agrupa a todos; y el relanzamiento, que se ve entero
+    const sc = sim.sc, L0 = sc || now - sim.restartT < 9 ? sim.scLeader?.() : null;
+    if (L0 && (sc ? sc.off || sc.phase === 'entra' && T.ahead(L0.s, 0) < 900 : true)) out.push({ kind: 'restart', id: 'sc' + Math.round((sc?.t0 ?? this.scT) || 0), a: L0, b: sim.raceOrder[1], v: 30 });
+    else if (L0 && sc.phase !== 'espera') { const gap = T.ahead(L0.s, sc.s); out.push({ kind: 'safety', id: 'sf' + Math.round(sc.t0), a: L0, v: gap < 160 ? (now - (this.scMet ??= now) < 16 ? 15 : 5.5) : 3 }); }
+    if (sc) this.scT = sc.t0; else this.scMet = undefined;
     for (const k of this.gaps.keys()) if (!fresh.has(k)) this.gaps.delete(k);
     for (const e of d.events) if (now < e.until && e.w >= 6 && !e.pit) out.push({ kind: 'incident', id: 'i' + e.car.i + '-' + Math.round(e.until), a: e.car, v: e.w + (e.big ? 6 : 0) + 3 * posW(e.car.pos) + this.mine(e.car), big: e.big });
     // llegadas: los tres primeros y, si nada mejor, los que van entrando
@@ -78,7 +83,7 @@ export class RaceStories {
     const r = Math.abs(this.T.rel(S.a.s, S.b.s)); if (r < 7.5) return 'side';
     const br = this.nextBrake(S.a); if (S.gap < 0.9 && br.t < 3.4) return 'attack'; return S.gap < 0.9 ? 'close' : 'brew';
   }
-  critical() { const S = this.story; if (!S) return false; if (S.kind === 'flag' || S.kind === 'line' || S.finish) return true; const p = this.phase(S); return p === 'side' || p === 'attack'; }
+  critical() { const S = this.story; if (!S) return false; if (S.kind === 'flag' || S.kind === 'line' || S.finish || S.kind === 'restart') return true; const p = this.phase(S); return p === 'side' || p === 'attack'; }
   // ¿es mal momento para meter la repetición de m?
   busy(m) { const S = this.story; if (!S || S.a === m?.car || S.b === m?.car) return this.critical() && S?.kind !== 'duel'; return this.critical() || S.v > 13; }
 
@@ -102,7 +107,7 @@ export class RaceStories {
     let go = !S;
     if (go && this.story && d.rig.age < 2.4 && !d.focus.out && top.v < 26) return;      // la historia se ha acabado de golpe: no por eso se corta a los medio segundo
     if (S && top.id !== S.id) {
-      const crit = this.criticalOf(S), inc = top.kind === 'incident' && top.big && S.kind !== 'incident', end = top.kind === 'flag' || top.finish || (top.kind === 'line' && top.v > 18);
+      const crit = this.criticalOf(S), inc = top.kind === 'incident' && top.big && S.kind !== 'incident', end = top.kind === 'flag' || top.finish || (top.kind === 'line' && top.v > 18) || top.kind === 'restart';
       const tired = Math.max(0, held - (S.kind === 'duel' ? 55 : S.kind === 'calm' ? 14 : S.kind === 'pit' ? 12 : 26)) / 8;
       if (inc || end) go = !(S.kind === 'flag' && S.v > top.v); else if (!crit) go = top.v > S.v - tired + (held < 8 ? 6 : held < 20 ? 3 : 1.2);
       if (go && !inc && !(end && top.v >= 26) && d.rig.age < 2.4) go = false;
@@ -118,7 +123,8 @@ export class RaceStories {
   // ritmo de tele (ui.js): a qué velocidad merece verse lo que se está contando; null = sin opinión
   tempo() {
     const S = this.story; if (!S || !this.d.auto) return null;
-    if (['incident', 'flag', 'line', 'rejoin'].includes(S.kind) || S.finish || this.critical()) return 1;
+    if (['incident', 'flag', 'line', 'rejoin', 'restart'].includes(S.kind) || S.finish || this.critical()) return 1;
+    if (this.sim.flag === 'SC') return this.sim.t - (this.sim.sc?.t0 ?? 0) < 25 || S.kind === 'safety' && S.v > 10 ? 1 : 4;
     if (S.kind === 'pit') return S.phase === 'stop' ? 1 : 2;
     if (S.kind === 'duel') return S.gap < 0.6 || S.v > 11 ? 1 : 2;
     return S.kind === 'hunt' || S.kind === 'trouble' ? 2 : null;
@@ -166,6 +172,8 @@ export class RaceStories {
     }
     if ((S.kind === 'leader' && S.finish || S.kind === 'line') && !d.wantLine) return this.next(S, ph);
     if (S.kind === 'flag') return;
+    // relanzamiento: el grupo entero de frente; al tirar el líder, a bordo de quien le persigue; y la primera frenada desde fuera
+    if (S.kind === 'restart') { const br = this.nextBrake(S.a), go = !this.sim.sc || this.sim.sc.launched; if (this.stage < 2 ? go && age > 2.4 : this.stage === 2 ? br.t < 2.8 && age > 2.4 : age > 6) this.next(S, ph); return; }
     if (S.kind === 'pit' && S.phase !== this.pitPhase) { this.pitPhase = S.phase; if (age > 2.4 && (S.phase === 'stop' || S.phase === 'out')) return this.next(S, ph); }
     if (S.kind === 'pit' && S.phase === 'stop' && now - (this.boxT[S.a.i] ?? now) < 7) return;
     if (d.focus.mistake?.type === 'spin' && onb && age > 1.6) return this.next(S, ph);
@@ -196,6 +204,8 @@ export class RaceStories {
       case 'trouble': return this.shoot(this.pick({ track: 3, heli: 3, chase: 2.4, tcam: 1 }), a, 'mistake');
       case 'incident': return this.shoot(this.pick({ track: 4, heli: 3 }), a, 'crash');
       case 'pit': this.pitPhase = S.phase; return this.shoot(S.phase === 'stop' ? 'track' : S.phase === 'out' ? this.pick({ tcam: 3, track: 2, heli: 1.5 }) : this.pick({ track: 2, tcam: 2, heli: 1 }), a, 'pit');
+      case 'safety': return this.shoot(this.pick({ tcam: 3, heli: 2.4, aerial: 2.6, track: 2 }), a, 'sc');
+      case 'restart': { const k = this.stage; if (k === 0) { this.shoot('heli', a, 'restart'); d.pack = true; return; } if (k === 1) return this.shoot('tcam', b || a, 'restart'); return this.shoot(k === 2 ? 'track' : 'aerial', a, 'restart', { s: br.s }); }
       case 'rejoin': return this.shoot(this.pick({ aerial: 3, tcam: 3, track: 1.5 }), a, 'pit');
       case 'gamble': return this.shoot(this.pick({ tcam: 3, track: 3, heli: 2, kerb: 1.5 }), a, 'lap', aim);
       case 'leader': if (S.finish) { d.wantLine = true; return this.shoot('track', a, 'meta', null, true); } return this.shoot(this.pick({ track: 3, tcam: 2, aerial: 2.4, heli: 1.8, kerb: 1.4, nose: 0.7, wide: 0.6, rear: behind ? 1 : 0 }), a, '', aim);
