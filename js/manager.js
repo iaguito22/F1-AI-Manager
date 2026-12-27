@@ -648,7 +648,7 @@ export class Manager {
       <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'} · ${st.map((x) => x.c).join(' → ')}</span>
       <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > 0.72 ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
       <span>${sug ? (Math.abs(diff) < 0.3 ? '<b>Igual que el sugerido</b>' : `<b class="${diff > 3 ? 'warn' : ''}">≈ ${diff > 0 ? '+' : '−'}${nf(Math.abs(diff))} s</b> frente al sugerido (${sug.st.map((x) => x.c).join('-')})`) : ''}</span>
-      ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Regla: en seco hay que usar dos compuestos distintos</span>' : ''}
+      ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
     const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last} · antes de la salida` : `Plan de carrera de ${c.drv.last} · vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last} · ${N} vueltas`;
     const note = P.live ? (this.onGrid() ? 'Arrastra las paradas (V…) para moverlas. La goma de la primera tanda es con la que sale.' : 'Arrastra las paradas para moverlas: el plan te avisa de cada parada, pero el coche solo entra cuando lo pides. Línea continua: desgaste real; discontinua: previsto.')
