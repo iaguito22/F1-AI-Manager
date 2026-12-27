@@ -218,7 +218,8 @@ async function run() {
     if (mode === 'mgr' && want === 'RACE') {
       await p.waitForTimeout(2000);
       check('mánager: parrilla retenida', await ev(() => window.__sim.session.phase === 'grid' && window.__sim.gridHold));
-      await click('#dock [data-a="start"]');
+      // (tras la clasificación la parrilla abre el garaje con el plan: la salida se da desde ahí)
+      await click(await ev(() => window.__app.manager.gOpen) ? '#garage [data-a="start"]' : '#dock [data-a="start"]');
       check('mánager: dar la salida', await ev(() => !window.__sim.gridHold));
       await p.waitForTimeout(8000);
       const i = await ev(() => window.__app.manager.cars[0].i);
