@@ -42,6 +42,20 @@ Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nac
 
 `urban` no tiene ninguna cámara puesta a mano: todas salen del trazado.
 
+## Preferencias de cámara
+
+`js/show/prefs.js` lee `window.f1CameraPrefs` en cada fotograma; la interfaz solo tiene que escribirlo. Si falta el objeto o un valor no es un número, vale el de por defecto.
+
+| Campo | Rango (defecto) | Efecto |
+|---|---|---|
+| `shake` | 0 a 2 (1) | Vibración en T-cam, cockpit, morro y trasera. 1 es la ya reducida; 0 quita las ondas y casi todo lo que transmite la carrocería. La inclinación lenta en curva y frenada se queda |
+| `wide` | 0 a 20 (0) | Grados de más en los planos exteriores. El campo de visión se limita a 100°. No toca a bordo, cámara libre ni modo foto |
+| `hold` | 0,75 a 2 (1) | Multiplica el mínimo (2,6 s) y el ritmo de los planos, también a mitad de plano. Por encima de 1 las cámaras fijas siguen más tiempo al coche tras pasar |
+
+Una cámara fija no puede durar más de lo que ve el coche: con `hold` alto salen más planos de seguimiento. Accidentes, salida, boxes y meta mandan sobre el mínimo.
+
+A bordo, la posición va fija a la carrocería y la dirección pasa por dos filtros en serie, con el rumbo medido respecto a la pista para no llegar tarde a las curvas. `node tools/cams.mjs` mide todo esto sin dibujar.
+
 ## Cambios en archivos de otros
 
 - `js/render/post.js` (Luz): dos llamadas tras la oclusión (`soft.draw`, `dof.draw`), la profundidad a media resolución se calcula también si hay partículas, y la caja de coche del desenfoque llega a 3,9 m (el alerón delantero salía barrido).
@@ -88,6 +102,9 @@ Sin comprobar: repeticiones en multijugador.
 ## Comprobar
 
 ```powershell
+node --test tools/cam-prefs.test.mjs
+node tools/cams.mjs track=gp mode=board
+node tools/cams.mjs track=gp,urban prefs=hold:1.5,wide:10
 node tools/show.mjs track=gp t=24 cam=track,heli,tcam,auto out=shots/show/prueba
 node tools/show.mjs track=gp t=30 cam=chase,track,heli,tcam perf=1 out=shots/show/prueba
 node tools/show.mjs track=gp laps=10 race=1 every=4 out=shots/show/carrera
