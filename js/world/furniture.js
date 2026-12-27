@@ -82,7 +82,7 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
 
   // ---------- pórtico de salida
   {
-    const s = 6, dL = Math.min(B(s, 1) + 1.5, HW + 16), dR = -Math.min(B(s, -1), HW + 16), W = dL - dR, y0 = 6.75, y1 = 8.55;
+    const s = 6, dL = Math.min(B(s, 1) + 1.5, HW + 16), dR = B(s, -1) > 30 ? T.pit.wallD : -Math.min(B(s, -1), HW + 16), W = dL - dR, y0 = 6.75, y1 = 8.55;
     for (const d of [dL, dR]) { const p = pos(s, d, 0), h = d === dR ? 1.2 : -0.3; truss(K, [s, d, h], [s, d, y1 + 0.35], 1.1, 0.8, 'd', 0x9aa0a6, 0.07); if (d === dL) K.box('conc', s, d, 0.05, 2.4, 0.9, 2.2); K.box('matte', s, d, h + 0.05, 1.5, 0.1, 0.95, 0x2a2d31); block(p, 0.6, 9); }
     truss(K, [s, dR, (y0 + y1) / 2], [s, dL, (y0 + y1) / 2], 1.1, y1 - y0, 'y', 0x9aa0a6, 0.07, 1.8);
     for (const f of [-1, 1]) { const q = s + f * 0.66; across('gantry', q, dR + 0.6, dL - 0.6, y0 + 0.1, y1 + 0.2, f, [0, 0.5, 1, 1]); across('gantry', q, dR + 0.6, dL - 0.6, y0 - 0.12, y0 + 0.1, f, [0, 0.03, 1, 0.22]); across('glow', q + f * 0.01, dR + 0.6, dL - 0.6, y1 + 0.2, y1 + 0.25, f, undefined, 0xffffff); }

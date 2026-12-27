@@ -99,6 +99,28 @@ function splashes(U, n) {
   return { mesh: M, spawn(x, y, z, vx, vy, vz, t) { a.set([x, y, z, t], k * 4); b.set([vx, vy, vz, Math.random()], k * 4); k = (k + 1) % n; }, flush() { A.needsUpdate = B.needsUpdate = true; } };
 }
 
+// ---------------------------------------------------------------- goteras: el agua que chorrea del borde de los tejados (gradas y boxes)
+// Cada hilo suelta gotas a su ritmo; a la altura q pasa la que salió hace raíz(2q/g), así que se estiran solas al caer.
+function eaves(U, list) {
+  const P = [], V = [], I = []; let n = 0;
+  for (const E of list) { let u = 0; E.forEach((p, i) => { if (i) { const a = E[i - 1]; u += Math.hypot(p[0] - a[0], p[2] - a[2]); I.push(n - 2, n - 1, n, n, n - 1, n + 1); } const h = p[1] - p[3]; P.push(p[0], p[1], p[2], p[0], p[3], p[2]); V.push(u, 0, u, h); n += 2; }); u += 50; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(V, 2)); g.setIndex(I);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { ...U, ...FLOODS }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `${HEAD}
+      uniform vec3 uCam, uAmb; varying vec2 vU; varying float vD; varying vec3 vC;
+      void main() { vec4 mv = viewMatrix * vec4( position, 1.0 ); vU = uv; vD = - mv.z; vC = uAmb * 1.3; if ( uAtm[5].x > 0.5 ) vC += floodRain( position, normalize( position - uCam ) ) * 0.5; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT, uPx, uAmt; varying vec2 vU; varying float vD; varying vec3 vC;
+      float hs( float x ) { return fract( sin( x * 91.345 ) * 47453.5453 ); }
+      void main() { float px = max( 0.0, vD ) * uPx * 2.0, far = 1.0 - smoothstep( 0.05, 0.16, px ); if ( far <= 0.0 ) discard; float a = 0.0, q = max( 0.0, vU.y ), tq = sqrt( q / 4.905 );
+        for ( int k = 0; k < 2; k ++ ) { float w = k == 0 ? 0.13 : 0.37, c = floor( vU.x / w ), h = hs( c + float( k ) * 57.0 ); if ( h > ( k == 0 ? 0.62 : 0.5 ) * uAmt ) continue;
+          float x = ( fract( vU.x / w ) - 0.3 - 0.4 * hs( c + 9.0 ) ) * w + 0.012 * sin( q * 1.7 + h * 40.0 ) * min( 1.0, q ), P = 0.07 + 0.3 * hs( c + 3.0 ), ph = fract( ( uT - tq ) / P + h * 7.0 ) * P, r = k == 0 ? 0.005 : 0.009, s = max( r, px * 0.75 );
+          float d = ( 1.0 - smoothstep( 0.006, 0.017, ph ) ), hilo = k == 1 ? exp( - q * 0.55 ) * 0.7 : exp( - q * 2.5 ) * 0.5; a += max( d, hilo ) * ( 1.0 - smoothstep( s * 0.5, s * 1.3, abs( x ) ) ) * min( 1.0, r / s * 1.6 ); }
+        a = min( 1.0, a ) * far * 0.62; if ( a < 0.01 ) discard; gl_FragColor = vec4( vC * a, a * 0.7 ); }`,
+  });
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 26; M.name = 'goteras'; M.userData.noOcclude = true; return M;
+}
+
 // puntos altos de un coche, donde rebota el agua (x lado, y alto, z hacia el morro)
 const CAR = [[0, 0.4, 2.3], [0.3, 0.42, 1.9], [-0.3, 0.42, 1.9], [0, 0.9, -0.4], [0, 0.8, -1.2], [0.6, 0.55, -0.2], [-0.6, 0.55, -0.2], [0.35, 0.88, -2.3], [-0.35, 0.88, -2.3], [0.8, 0.72, 1.7], [-0.8, 0.72, 1.7], [0.78, 0.72, -1.7], [-0.78, 0.72, -1.7], [0, 0.95, 0.5]];
 
@@ -107,6 +129,7 @@ export function buildRain(scene, world, quality) {
   const U = { uAtm: { value: ATM }, uT: { value: 0 }, uAmt: { value: 0 }, uPx: { value: 0.001 }, uExpo: { value: 0.02 }, uCam: { value: new THREE.Vector3() }, uCamV: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3(2.4, 0, 1.3) }, uAmb: { value: new THREE.Color() } };
   const T = world.T, grp = new THREE.Group(); grp.name = 'agua del cielo'; grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
   LAYERS.forEach((L) => grp.add(drops(L, U, hi && !mid))); grp.add(curtains(U, hi ? 54 : 22)); const S = splashes(U, hi ? 1600 : 400); grp.add(S.mesh);
+  { const E = [...(world.stands || []).map((s) => s.eave).filter(Boolean), ...(world.eaves || [])]; if (E.length && hi) grp.add(eaves(U, E)); }
   const P = [0, 0, 0], v = new THREE.Vector3(); let acc = 0, accC = 0;
   return {
     U, group: grp,

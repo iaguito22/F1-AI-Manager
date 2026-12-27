@@ -68,6 +68,7 @@ export function buildPit({ T, scene, world, pos, quality, night, sunset }) {
   W.strip('accent', bA - 1.5, bLen + 3, top[0], top[1]); W.strip('roof', bA - 1.5, bLen + 3, top[1], top[2]); W.strip('roof', bA - 1.5, bLen + 3, top[2], top[3]); W.strip('accent', bA - 1.5, bLen + 3, top[3], top[4]); W.strip('soffit', bA - 1.5, bLen + 3, top[4], top[5]); W.strip('soffit', bA - 1.5, bLen + 3, top[5], top[0]);
   for (const s of [bA - 1.5, bB + 1.5]) { W.face('accent', pos(s, ...top[0]), pos(s, ...top[5]), pos(s, ...top[2]), pos(s, ...top[1])); W.face('accent', pos(s, ...top[5]), pos(s, ...top[4]), pos(s, ...top[3]), pos(s, ...top[2])); }
   for (let s = bA + 4.25; s < bB; s += 8.5) K.box('glow', s, -30, 15.62, 4.2, 0.05, 0.1, 0xfff0da, { rx: -0.178 });
+  { const e = []; for (let s = bA - 1.5; s <= bB + 1.6; s += 3) { const p = pos(s, -26.36, 16.35); e.push([p[0], p[1], p[2], pos(s, -26.36, 0)[1]]); } (world.eaves ||= []).push(e); }   // agua que chorrea del alero (rain.js)
   // puntales en V de la terraza a la cubierta, montantes finos y barandillas
   for (let s = bA + 8.5; s < bB - 4; s += 17) { if (Math.abs(s - sP) < 9) continue; for (const o of [-2.1, 2.1]) K.bar('metal', pos(s, -30.9, 10.8), pos(s + o, -28.4, 16.05), 0.1, 0xc9cdd0, 8); K.box('panel', s, -31, 8.4, 0.4, 3.9, 0.4); }
   for (let s = bA + 1.6; s < bB; s += 3.2) K.box('paint', s, -33.95, 12.85, 0.07, 4.3, 0.75, 0xd6d8d9, { rx: 0.3 });

@@ -96,6 +96,11 @@ Las gotas en la pintura de los coches salen solas si el material tiene `userData
 (1/4 de resolución, solo en calidad alta). Cuando el sol vuelve con la pista aún mojada sale un arcoíris enfrente del sol (`uBow` en `sky.js`;
 solo donde el sol está a menos de 40°: Monte Alto y Puerto Alba).
 
+## Goteras
+
+`(world.eaves ||= []).push([[x, y, z, ySuelo], …])` (un punto cada pocos metros por el borde del tejado, antes de `world.bake()`) y con lluvia
+chorrea agua por ahí. Ya lo hacen los boxes y las gradas con cubierta (`buildStand` devuelve `eave`). Solo en calidad alta (`js/world/rain.js`).
+
 ## Túneles
 
 `bakeTunnel(T, { t0, t1, RH, row, step, lamp: [largo, ancho], phase, half, color, power })` (`js/render/tunnel.js`), antes de `world.bake()`.
