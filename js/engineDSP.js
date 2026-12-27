@@ -14,6 +14,15 @@ export function makeV6(sr, seed = 1, opt = {}) {
   const res = (f, q) => ({ f, q, y1: 0, y2: 0 });
   const fs = 1 - 0.15 * low;
   const R = [res(360 * fs, 1.9), res(860 * fs, 1.8), res(1900 * fs, 1.4), res(150 * fs, 1.4), res(80, 1.6)];
+  const RG = new Float32Array(R.length);
+  // Los formantes fijos se calculan una sola vez, fuera del hilo de renderizado por bloques.
+  function tune(r) {
+    const w = 2 * Math.PI * r.f / sr, pole = Math.exp(-w / (2 * r.q));
+    r.a1 = -2 * pole * Math.cos(w);
+    r.a2 = pole * pole;
+    r.b = (1 - pole) * (48000 / sr);
+  }
+  R.forEach(tune);
   // medio orden (media frecuencia de encendido): el «bramido» grave del escape de un V6, que sigue a las vueltas
   const half = res(200, 2.2);
   const comb = new Float32Array(Math.round(sr * 0.01)); let cw = 0;
@@ -26,20 +35,15 @@ export function makeV6(sr, seed = 1, opt = {}) {
     const dEnv = Math.exp(-1 / (sr * tau)), dNoise = Math.exp(-1 / (sr * 0.0013));
     const bright = 0.18 + 0.15 * load;                  // brillo controlado con gas para evitar silbido de sintetizador
     // Ganancias de formantes: con gas dominan los subgraves y cuerpo (80 y 150 Hz)
-    const RG = [
-      0.80 - 0.10 * load,                               // 360 Hz: garganta de escape / rugido medio
-      0.45 - 0.25 * load,                               // 860 Hz: mordida mecánica
-      (0.22 - 0.12 * load) * (1 - 0.4 * low),           // 1900 Hz: timbre metálico suave
-      0.60 + 0.45 * load,                               // 150 Hz: pegada de cigüeñal y escape
-      0.90 + 0.55 * load                                // 80 Hz: subgrave y masa del bloque
-    ];
-    half.f = Math.min(900, fire * 0.5); half.q = 2.2;
-    for (const r of [...R, half]) {
-      const w = 2 * Math.PI * r.f / sr;
-      r.a1 = -2 * Math.exp(-w / (2 * r.q)) * Math.cos(w);
-      r.a2 = Math.exp(-w / r.q);
-      r.b = 1 - Math.exp(-w / (2 * r.q));
-    }
+    RG[0] = 0.80 - 0.10 * load;
+    RG[1] = 0.45 - 0.25 * load;
+    RG[2] = (0.22 - 0.12 * load) * (1 - 0.4 * low);
+    RG[3] = 0.60 + 0.45 * load;
+    RG[4] = 0.90 + 0.55 * load;
+    half.f = Math.min(900, fire * 0.5);
+    tune(half);
+    // Al acercarse en TV el Doppler puede llevar el tono por encima de 20.000 rpm.
+    const dly = sr * Math.max(0.0007, 0.0016 + 0.0022 * (1 - (rpm - 4000) / 9000));
     for (let i = 0; i < n; i++) {
       // Micro-irregularidad torsional / combustión estocástica bajo carga
       const jitter = (rnd() * 2 - 1) * 0.008 * load;   // (con 0,024 las explosiones salían a destiempo: petardeaba con gas)
@@ -74,7 +78,6 @@ export function makeV6(sr, seed = 1, opt = {}) {
       // (org) soplido de admisión y turbo: ruido en banda media-alta que sube con el gas y las vueltas
       if (org) { const nz = rnd() * 2 - 1; wl += 0.18 * (nz - wl); wb += 0.02 * (wl - wb); whoosh += 0.0005 * ((0.15 + 0.85 * load) * Math.min(1, rpm / 12000) - whoosh); y += (wl - wb) * whoosh * 0.9 * org; }   // (sin gas, nada: la retención gustaba como estaba)
       // Tubo de escape con amortiguación de agudos en la realimentación
-      const dly = Math.min(comb.length - 2, sr * (0.0016 + 0.0022 * (1 - (rpm - 4000) / 9000)));
       const rp = cw - dly, i0 = Math.floor(rp), fr = rp - i0, L = comb.length;
       const del = comb[(i0 + L) % L] * (1 - fr) + comb[(i0 + 1 + L) % L] * fr;
       const combDamp = 0.22 + 0.48 * (1 - load);
@@ -85,7 +88,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       // Quitar continua y saturación analógica suave
       dc += 0.0015 * (yc - dc);
       const dry = yc - dc;
-      const drive = 0.25 + 0.06 * load;
+      const drive = 0.20 - 0.10 * load;
       const s = Math.tanh(dry * drive);
       last = s; out[i] = s * 0.80;
     }
