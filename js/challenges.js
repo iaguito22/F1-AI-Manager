@@ -21,13 +21,13 @@ export const CHALLENGES = [
   {
     id: 'ordenes', title: 'Cuestión de equipo', team: 'ste', track: 'forest', laps: 10, seed: 355,
     text: 'RUS sale segundo y ANT tercero, con goma mucho más fresca. Si se pelean entre ellos, gana otro. Decide quién va delante.',
-    grid: { RUS: 2, ANT: 3 }, tyres: { RUS: ['M', 0.3], ANT: ['S', 0] },
+    grid: { RUS: 2, ANT: 3 }, tyres: { RUS: ['M', 0.15], ANT: ['S', 0] },
     metric: 'points', stars: [30, 37, 43], goal: ['Sumar 30 puntos', 'Sumar 37 puntos', 'Primero y segundo'],
   },
   {
     id: 'gomas', title: 'Con las gomas en las últimas', team: 'aur', track: 'night', laps: 8, seed: 90,
-    text: 'VER ya ha parado y lidera con blandos muy gastados y el pelotón detrás. Otra parada cuesta casi treinta segundos. ¿Aguantas, cuidas o entras?',
-    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['S', 0.66], HAD: ['M', 0.1] }, usado: { VER: 'M' },
+    text: 'VER ya ha parado y lidera con duros al 55 % de desgaste y el pelotón detrás. Los demás aún tienen que parar. A él otra parada le cuesta casi cuarenta segundos. ¿Aguantas, cuidas o entras?',
+    grid: { VER: 1, HAD: 9 }, tyres: { VER: ['H', 0.55], HAD: ['M', 0.1] }, usado: { VER: 'M' },
     metric: 'driver', driver: 'VER', stars: [6, 3, 1], goal: ['VER entre los 6 primeros', 'VER en el podio', 'VER gana'],
   },
   {

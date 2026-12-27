@@ -3,6 +3,7 @@
 // voz sintetizada del navegador (speechSynthesis), más grave el ingeniero que el piloto.
 import { COMPOUNDS } from './teams.js';
 import { presence } from './focus.js';
+import { prefs } from './settings.js';
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Radio {
@@ -208,7 +209,7 @@ export class Radio {
       if (this.app.audio?.on && speed > 0 && speed <= 2) this.speak(m);
       return;
     }
-    el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio · ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
+    el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio, ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
       m.lines.map(([w, t]) => `<p class="${w}"><span>${w === 'd' ? c.drv.last : 'Ingeniero'}</span>${t}</p>`).join('');
     // a la derecha de la torre y debajo de la barra de vuelta: nunca encima de la clasificación (la torre crece al
     // llenarse, así que no vale colocarla debajo)
@@ -221,7 +222,7 @@ export class Radio {
   }
 
   speak(m) {
-    const ss = window.speechSynthesis; if (!ss || presence.away) return;
+    const ss = window.speechSynthesis; if (!ss || presence.away || !prefs().voice) return;
     const audio = this.app.audio;
     const token = audio.radioToken = {};
     ss.cancel();
@@ -230,7 +231,7 @@ export class Radio {
     m.lines.forEach(([w, t], k) => {
       const u = new SpeechSynthesisUtterance(t);
       u.lang = 'es-ES'; if (v.length) u.voice = v[(w === 'd' ? 1 : 0) % v.length];
-      u.rate = w === 'd' ? 1.15 : 1.05; u.pitch = w === 'd' ? 1.1 : 0.8; u.volume = 0.9;
+      u.rate = w === 'd' ? 1.15 : 1.05; u.pitch = w === 'd' ? 1.1 : 0.8; u.volume = Math.min(1, 0.9 * prefs().vol * prefs().volRadio); u.rate *= prefs().voiceRate;
       if (k === m.lines.length - 1) u.onend = () => { if (audio.radioToken === token) audio.radioCue(.7); };
       ss.speak(u);
     });

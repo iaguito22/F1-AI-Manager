@@ -46,10 +46,9 @@ El público (`assets/crowd`) es propio: figuras hechas y fotografiadas con Blend
 
 ## Interfaz
 
-- [Figtree](https://github.com/erikdkennedy/figtree), de The Figtree Project Authors. [SIL Open Font License 1.1](../vendor/fonts/Figtree-OFL.txt). Versión latina variable normal de [Fontsource](https://www.npmjs.com/package/@fontsource-variable/figtree/v/6.0.0).
-- [Barlow Condensed](https://github.com/jpt/barlow), de The Barlow Project Authors. [SIL Open Font License 1.1](../vendor/fonts/BarlowCondensed-OFL.txt). Versiones latinas 700 normal y 800 cursiva de [Fontsource](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/6.0.0).
+- [Archivo](https://github.com/Omnibus-Type/Archivo), de The Archivo Project Authors. [SIL Open Font License 1.1](../vendor/fonts/Archivo-OFL.txt). Versión latina variable (peso y anchura) de [Fontsource](https://www.npmjs.com/package/@fontsource-variable/archivo/v/6.0.1).
 
-Ambas se distribuyen sin modificar en WOFF2 y se cargan localmente.
+Se distribuye sin modificar en WOFF2 y se carga localmente.
 
 ## Mapas naturales (`assets/nature`)
 

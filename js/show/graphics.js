@@ -16,11 +16,11 @@ export class StoryTitle {
     const goma = !b ? '' : wet(a) !== wet(b) ? `${wet(a) ? 'Gomas de agua' : 'Lisos'} contra ${wet(b) ? 'gomas de agua' : 'lisos'}` : RANK[a.tyre.c] > RANK[b.tyre.c] ? `Gomas ${NAME[a.tyre.c]} contra ${NAME[b.tyre.c]}` : age >= 4 ? `Gomas ${plural(age, 'vuelta', 'vueltas')} más nuevas` : '';
     const ritmo = S.dp > 0.25 ? `${n1(S.dp)} s por vuelta más rápido` : '';
     switch (S.kind) {
-      case 'duel': return S.gap > 1.6 ? null : [`${A} busca la P${b.pos} de ${B}`, [ritmo, goma].filter(Boolean).join(' · ') || (a.drs ? 'Tiene DRS' : a.team === b.team ? 'Son compañeros de equipo' : `A ${n1(S.gap)} s`)];
-      case 'hunt': return [`${A} recorta a ${B}`, [`A ${n1(S.gap)} s por la P${b.pos}`, ritmo || goma].filter(Boolean).join(' · ')];
-      case 'climb': return [`Remontada de ${A}`, `Salió P${a.gridPos} y ya es P${a.pos}`];
+      case 'duel': return S.gap > 1.6 ? null : [`${A} busca el ${b.pos}.º puesto de ${B}`, [ritmo, goma].filter(Boolean).join(', ') || (a.drs ? 'Tiene DRS' : a.team === b.team ? 'Son compañeros de equipo' : `A ${n1(S.gap)} s`)];
+      case 'hunt': return [`${A} recorta a ${B}`, [`A ${n1(S.gap)} s, por el ${b.pos}.º puesto`, ritmo || goma].filter(Boolean).join(', ')];
+      case 'climb': return [`Remontada de ${A}`, `Salió ${a.gridPos}.º y ya es ${a.pos}.º`];
       case 'trouble': return [`${A}, con problemas`, a.w?.some((w) => w.puncture) ? 'Pinchazo' : P.susp >= 0.5 ? 'Suspensión tocada' : P.fw >= 0.5 ? 'Alerón delantero dañado' : 'Alerón trasero dañado'];
-      case 'pit': return S.phase === 'out' ? null : [`Parada de ${A}`, `${plural((a.stops || 0) + (S.phase === 'in' ? 1 : 0), 'parada', 'paradas')} · iba P${a.pos}`];
+      case 'pit': return S.phase === 'out' ? null : [`Parada de ${A}`, `${plural((a.stops || 0) + (S.phase === 'in' ? 1 : 0), 'parada', 'paradas')}, iba ${a.pos}.º`];
       case 'safety': return ['Coche de seguridad', S.out ? 'Sale a pista' : `${A} manda en la fila`];
       case 'restart': return ['Relanzamiento', `${A} decide cuándo acelerar`];
       case 'gamble': return [`La apuesta de ${A}`, `Con gomas ${NAME[a.tyre.c]} mientras casi todos llevan otra cosa`];
