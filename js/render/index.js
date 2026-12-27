@@ -39,7 +39,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       sun.set(tmp.copy(col).lerp(grey, cloud * (P.night ? 0 : 0.8)), I * k);
       const pen = P.night ? 1 : 1 + 2.2 * cloud; sun.lights[0].shadow.radius = P.soft * 1.6 * pen; sun.lights[1].shadow.radius = P.soft * pen;
       ATM[13] = P.clouds * (1 - cloud); ATM[14] += dt * 7; ATM[15] += dt * 4;
-      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : 0; ATM[22] = k; post.mood = cloud; post.rain = rain;
+      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : 0; ATM[22] = k; post.mood = cloud; post.rain = rain; post.sun = sun; post.shaft = P.night ? 0 : (P.shaft || 0) * (1 + 5 * (1 - R.tunnel)) * (1 - 0.6 * cloud);
     },
     // lo: el modelo lejano del coche; con él, la cascada media dibuja los 22 en una llamada
     addCar(root, lo) {

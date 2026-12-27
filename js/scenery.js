@@ -1,5 +1,6 @@
 // Alrededores: cielo con nubes, paddock (motorhomes, camiones, carpas), aparcamientos, camping,
 // lago, noria, bosques, aerogeneradores, ciudad, torres de cámaras de TV y helicóptero de la tele.
+import { buildCameraTowers } from './world/furniture.js';
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { TEAMS } from './teams.js';
@@ -233,28 +234,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   }
 
   // -------------------------------------------------------------- torres de TV
-  out.addCameraTowers = (cams) => {
-    const leg = new THREE.CylinderGeometry(0.06, 0.06, 1, 4); leg.translate(0, 0.5, 0);
-    const legM = new THREE.MeshStandardMaterial({ color: 0xb0b6bc, metalness: 0.7, roughness: 0.4 });
-    const plat = new THREE.BoxGeometry(2.2, 0.15, 2.2);
-    const camG = new THREE.BoxGeometry(0.5, 0.45, 0.9);
-    const person = new THREE.CapsuleGeometry(0.25, 0.8, 4, 8); person.translate(0, 0.65, 0);
-    const list = cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel');
-    const iL = new THREE.InstancedMesh(leg, legM, list.length * 4), iP = new THREE.InstancedMesh(plat, legM, list.length);
-    const iC = new THREE.InstancedMesh(camG, new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.4 }), list.length);
-    const iM = new THREE.InstancedMesh(person, new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.7 }), list.length);
-    list.forEach((c, k) => {
-      const gy = G(c.pos.x, c.pos.z); const h = c.pos.y - gy - 1.7;
-      let n = 0; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { m4.compose(v.set(c.pos.x + a, gy, c.pos.z + b), q.identity(), sc.set(1, h, 1)); iL.setMatrixAt(k * 4 + n++, m4); }
-      m4.compose(v.set(c.pos.x, gy + h, c.pos.z), q.identity(), sc.set(1, 1, 1)); iP.setMatrixAt(k, m4);
-      // la cámara física y el operario, detrás del punto de vista (lado contrario a la pista): nunca tapan el plano
-      const i = T.idx(c.s), bx = c.side * T.lx[i], bz = c.side * T.lz[i];
-      m4.compose(v.set(c.pos.x + bx * 0.9, c.pos.y - 0.35, c.pos.z + bz * 0.9), q.identity(), sc.set(1, 1, 1)); iC.setMatrixAt(k, m4);
-      m4.compose(v.set(c.pos.x + bx * 1.0 - bz * 0.7, gy + h + 0.1, c.pos.z + bz * 1.0 + bx * 0.7), q.identity(), sc.set(1, 1, 1)); iM.setMatrixAt(k, m4);
-    });
-    iL.castShadow = iP.castShadow = true;
-    scene.add(iL, iP, iC, iM);
-  };
+  out.addCameraTowers = (cams) => buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') });   // (js/world/furniture.js)
 
   // -------------------------------------------------------------- aerogeneradores en las colinas
   const turbines = [];

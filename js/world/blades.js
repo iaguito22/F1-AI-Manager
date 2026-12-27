@@ -18,7 +18,7 @@ function tuft(n) {
 
 export function buildBlades({ T, scene, world, quality, night, urban, nearest }) {
   const D = DENS[quality] ?? 13; if (!D || night || urban || !T.runoff) return { update() {} };
-  const { BL, BR, typeL, typeR } = T.runoff, M = BL.length, STEP = T.L / M, R = ROAD[T.id] || ROAD.gp, CH = Math.floor(T.L / LEN), SL = 34, MAX = Math.round(LEN * 11 * D), N = SL * MAX;
+  const { BL, BR, typeL, typeR } = T.runoff, M = BL.length, STEP = T.L / M, R = ROAD[T.id] || ROAD.gp, CH = Math.floor(T.L / LEN), SL = 28, MAX = Math.round(LEN * 11 * D), N = SL * MAX;
   const g = tuft(7), aP = new Float32Array(N * 4), aS = new Float32Array(N * 4), bP = new THREE.InstancedBufferAttribute(aP, 4), bS = new THREE.InstancedBufferAttribute(aS, 4); bP.setUsage(THREE.DynamicDrawUsage); bS.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', bP); g.setAttribute('aS', bS); g.instanceCount = N;
   const U = { uC0: { value: new THREE.Vector4(0, 0, 0, 1) }, uC1: { value: new THREE.Vector4(0, 0, 0, 1) }, uTone: { value: new THREE.Vector3(...R.grass) }, uDust: { value: new THREE.Vector3(...R.dust) }, uH: { value: T.id === 'coast' ? 0.13 : 0.085 } };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }); m.defines = { ...m.defines, NO_WET: '', SSS: '0.7' };

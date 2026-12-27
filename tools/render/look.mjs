@@ -28,6 +28,7 @@ for (const track of (a.track || 'gp').split(',')) {
         const f = /focus=(\d+)/.exec(opt || ''); __dir.focus = f ? __sim.raceOrder?.[+f[1]] || __sim.cars[+f[1]] : __sim.raceOrder?.[0] || __sim.cars[0];
         if (!fixed) { __dir.update = __dir._upd; __dir.type = v; __dir.first = true; return; }
         const T = __app.T, P = [0, 0, 0], [s, d, h, ls = s + 60, ld = 0, lh = 0.5, fov = 50] = num; T.pos(s, d, P); const c = [P[0], P[1] + h, P[2]]; T.pos(ls, ld, P); const l = [P[0], P[1] + lh, P[2]];
+        if (/sol/.test(opt || '')) { const D = __world.sunDir, k = +(/sol(-?[\d.]+)/.exec(opt)?.[1] || 0) * Math.PI / 180, x = D.x * Math.cos(k) - D.z * Math.sin(k), z = D.x * Math.sin(k) + D.z * Math.cos(k), q = Math.hypot(x, z); l[0] = c[0] + x / q * 50; l[2] = c[2] + z / q * 50; l[1] = c[1] + 50 * lh; }   // «@sol20»: de cara al sol, girada 20°; h de la mira = pendiente
         __dir.type = 'track'; __dir.update = function () { const m = this.cam; m.position.set(...c); m.fov = fov; m.updateProjectionMatrix(); m.lookAt(...l); };
       }, { v, num, fixed, opt });
       await p.waitForTimeout(perf ? 1500 : 900);

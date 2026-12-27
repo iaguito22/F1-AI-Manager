@@ -62,7 +62,7 @@ export function drawScreen(scr, sim) {
 }
 
 export function buildFurniture({ T, scene, world, pos, quality, night, HW, stands, groundY }) {
-  const id = T.id, K = new Kit(T, pos), ppl = [], occ = [], spots = { tv: [], tele: [], screen: [], bridge: [] }, DS = THREE.DoubleSide, L = T.L, cT = (i) => T.corners[i % T.corners.length], yaw = (s) => K.yaw(s), B = (s, d) => world.barrier(T.wrap(s), d), vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+  const id = T.id, K = new Kit(T, pos), ppl = [], occ = [], spots = { tele: [], screen: [], bridge: [] }, DS = THREE.DoubleSide, L = T.L, cT = (i) => T.corners[i % T.corners.length], yaw = (s) => K.yaw(s), B = (s, d) => world.barrier(T.wrap(s), d), vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const atlas = signAtlas(), gt = gantryTex(id), ads = TX.sponsorBoard(21, 96), sign = (map, e) => new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: DS, ...(night ? { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: e } : {}) });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: DS }); glow.color.setScalar(night ? 7 : 4);
   const mats = { alu: vc({ roughness: 0.34, metalness: 0.9 }), paint: vc({ roughness: 0.42 }), matte: vc({ roughness: 0.85 }), tarp: vc({ roughness: 0.75, side: DS }), glass: new THREE.MeshStandardMaterial({ color: 0x1b2226, roughness: 0.06, metalness: 0.7 }), conc: surface('hormigon', { color: 0xb5b2aa, size: 2.4 }), sign: sign(atlas, 0.5), gantry: sign(gt, 0.75), ads: sign(ads, 0.7), glow };
@@ -163,18 +163,11 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
     mats.drs = new THREE.MeshBasicMaterial({ map: atlas }); mats.drs.color.setScalar(night ? 2.2 : 3);
   }
 
-  // ---------- torres de cámara y máquinas de rescate por fuera de las curvas
+  // ---------- máquinas de rescate por fuera de las curvas
   {
-    let tv = 0, tele = 0, last = -1e9;
+    let tele = 0, last = -1e9;
     for (const c of T.corners) {
-      const side = -(Math.sign(c.dir) || 1), s = T.wrap(c.apex ?? c.sIn), off = B(s, side) + 3.6; if (c.sIn - last < 160) continue; last = c.sIn;
-      if (tv < 8 && clear(s + 14, side, 99, 10)) {
-        const q = T.wrap(s + 14), p = G(q, side * off), k = frame(K, p, yaw(q)), o = side, y = 3.6 + Math.max(0, pos(q, 0, 0)[1] - p[1]); claim(p, 4); block(p, 1.3, y + 3); tv++; spots.tv.push([q, side * off]);
-        for (const a of [-1.1, 1.1]) for (const b of [-1.1, 1.1]) k.bar('alu', k.pos(a, b, -0.4), k.pos(a, b, y + 1.1), 0.035, 0xaab0b5, 6); const n = Math.ceil(y / 1.8); for (let i = 0; i < n; i++) { const a = (y * i) / n, b = (y * (i + 1)) / n; for (const e of [-1.1, 1.1]) { k.bar('alu', k.pos(-1.1, e, a), k.pos(1.1, e, b), 0.025, 0xaab0b5, 5); k.bar('alu', k.pos(e, 1.1, a), k.pos(e, -1.1, b), 0.025, 0xaab0b5, 5); k.bar('alu', k.pos(-1.1, e, b), k.pos(1.1, e, b), 0.025, 0xaab0b5, 5); k.bar('alu', k.pos(e, -1.1, b), k.pos(e, 1.1, b), 0.025, 0xaab0b5, 5); } }
-        k.box('matte', 0, 0, y, 2.4, 0.09, 2.4, 0x8b7a5e); for (const e of [-1.1, 1.1]) { k.bar('alu', k.pos(-1.1, e, y + 1.05), k.pos(1.1, e, y + 1.05), 0.03, 0xaab0b5, 6); k.bar('alu', k.pos(e, -1.1, y + 1.05), k.pos(e, 1.1, y + 1.05), 0.03, 0xaab0b5, 6); } k.box('matte', 0, -o * 1.13, y + 0.52, 2.2, 0.85, 0.03, 0x1b1f24);
-        for (let i = 0; i < 3; i++) { const a = i * 2.09; k.bar('matte', k.pos(Math.cos(a) * 0.45, -o * 0.35 + Math.sin(a) * 0.45, y), k.pos(0, -o * 0.35, y + 1.15), 0.025, 0x16181a, 5); } k.box('matte', 0, -o * 0.4, y + 1.36, 0.3, 0.34, 0.85, 0x1a1c1f, { r: 0.05 }); k.cyl('matte', 0, -o * 0.98, y + 1.38, 0.14, 0.42, 0x0c0d0f, { rx: Math.PI / 2, n: 14 }); k.box('matte', 0.0, -o * 0.05, y + 1.62, 0.2, 0.16, 0.24, 0x0c0d0f);
-        ppl.push({ p: k.pos(0.05, o * 0.42, y + 0.05), yaw: yaw(q) - o * Math.PI / 2, sit: false, cell: 11, color: 0x20262e }); k.cyl('tarp', 0.5, o * 0.6, y + 2.75, 1.3, 0.32, 0x2a4a6b, { n: 9 }); k.bar('alu', k.pos(0.5, o * 0.6, y), k.pos(0.5, o * 0.6, y + 2.8), 0.025, 0xaab0b5, 5);
-      }
+      const side = -(Math.sign(c.dir) || 1), s = T.wrap(c.apex ?? c.sIn); if (c.sIn - last < 160) continue; last = c.sIn;
       // manipulador telescópico: chasis, cabina, brazo con pluma y cuatro ruedas grandes
       const s2 = T.wrap(s - 26), d2 = side * (B(s2, side) + 6.5); if (tele < 5 && id !== 'urban' && clear(s2, side, 99, 12)) {
         const p = G(s2, d2), h2 = G(s2, d2 + side * 3)[1] - p[1], h3 = G(T.wrap(s2 + 4), d2)[1] - p[1]; if (Math.abs(h2) > 0.9 || Math.abs(h3) > 0.9) continue; tele++; spots.tele.push([s2, d2]); claim(p, 6); block(p, 2, 2.6); const k = frame(K, p, yaw(s2)), c1 = [0xe0a800, 0x2c7a3f, 0xd8571b][tele % 3];
@@ -188,4 +181,24 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
   addCrowd(scene, ppl, { seed: 21 });
   K.build(scene, mats, { noCast: ['glow', 'sign', 'ads', 'gantry', 'led', 'drs'], name: 'mobiliario' });
   world.spots = spots; return occ;
+}
+
+/** Torres de las cámaras de televisión: cams = [{ pos, s, side }], el punto de vista de cada una. El andamio queda justo debajo;
+ *  la cámara, su trípode y el operador, detrás del punto de vista, para no taparlo nunca. */
+export function buildCameraTowers({ T, scene, world, cams, G }) {
+  const K = new Kit(T, (s, d, y) => T.pos(s, d, [0, 0, 0]).map((v, i) => v + (i === 1 ? y : 0))), ppl = [], vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), S = 0xaab0b5;
+  for (const [n, c] of cams.entries()) {
+    const gy = G(c.pos.x, c.pos.z), y = c.pos.y - gy - 1.62, o = c.side, yw = Math.atan2(T.tx[T.idx(c.s)], T.tz[T.idx(c.s)]), i = T.idx(c.s), p = [c.pos.x + T.lx[i] * o * 1.25, gy, c.pos.z + T.lz[i] * o * 1.25], k = frame(K, p, yw), H = Math.max(0.3, y);   // k: d positivo hacia la izquierda; la pista queda en -o
+    for (const a of [-1.2, 1.2]) for (const b of [-1.2, 1.2]) { k.bar('alu', k.pos(a, b, -0.4), k.pos(a, b, H + (b * o > 0 ? 1.1 : 0.55)), 0.035, S, 6); k.box('matte', a, b, 0.03, 0.3, 0.08, 0.3, 0x55504a); }
+    const m = Math.ceil(H / 1.9); for (let q = 0; q < m; q++) { const h0 = (H * q) / m, h1 = (H * (q + 1)) / m, z = q % 2 ? -1 : 1; for (const e of [-1.2, 1.2]) { k.bar('alu', k.pos(-1.2 * z, e, h0), k.pos(1.2 * z, e, h1), 0.024, S, 5); k.bar('alu', k.pos(e, 1.2 * z, h0), k.pos(e, -1.2 * z, h1), 0.024, S, 5); k.bar('alu', k.pos(-1.2, e, h1), k.pos(1.2, e, h1), 0.026, S, 5); k.bar('alu', k.pos(e, -1.2, h1), k.pos(e, 1.2, h1), 0.026, S, 5); } }
+    k.box('wood', 0, 0, H, 2.6, 0.07, 2.6, 0x8b7a5e); for (const e of [-1.2, 1.2]) k.bar('alu', k.pos(e, -1.2, H + 0.55), k.pos(e, 1.2, H + 1.08), 0.028, S, 6); k.bar('alu', k.pos(-1.2, o * 1.2, H + 1.08), k.pos(1.2, o * 1.2, H + 1.08), 0.028, S, 6); k.box('tarp', 0, -o * 1.24, H + 0.27, 2.5, 0.52, 0.03, [0x1b1f24, 0x7a1f22, 0x1f3f66][n % 3]);
+    for (let q = 0; q < Math.floor(H / 0.32); q++) k.bar('alu', k.pos(1.24, o * 0.75, 0.3 + q * 0.32), k.pos(1.24, o * 1.15, 0.3 + q * 0.32), 0.016, S, 4);
+    // cámara de estudio: cuerpo, óptica larga, visor y trípode
+    for (let q = 0; q < 3; q++) { const a = q * 2.094 + 0.5; k.bar('matte', k.pos(Math.cos(a) * 0.5, o * 0.35 + Math.sin(a) * 0.5, H), k.pos(0, o * 0.35, H + 1.1), 0.026, 0x16181a, 6); }
+    k.cyl('matte', 0, o * 0.35, H + 1.18, 0.12, 0.16, 0x222528); k.box('matte', 0, o * 0.42, H + 1.42, 0.3, 0.32, 0.62, 0x1a1c1f, { r: 0.05 }); k.box('matte', 0, -o * 0.12, H + 1.42, 0.27, 0.27, 0.5, 0x0d0e10, { r: 0.04 }); k.cyl('matte', 0, -o * 0.4, H + 1.42, 0.13, 0.1, 0x070809, { rx: Math.PI / 2, n: 16 }); k.box('matte', 0.02, o * 0.62, H + 1.66, 0.24, 0.17, 0.12, 0x0d0e10, { r: 0.02 }); k.box('led', 0.17, o * 0.5, H + 1.56, 0.02, 0.04, 0.07, 0xff2015);
+    for (const e of [-0.2, 0.2]) k.bar('matte', k.pos(e * 0.4, o * 0.6, H + 1.25), k.pos(e, o * 0.95, H + 1.08), 0.016, 0x16181a, 5);
+    ppl.push({ p: k.pos(0.12, o * 1.02, H + 0.04), yaw: yw - o * Math.PI / 2, sit: false, cell: [11, 7, 13][n % 3], color: [0x20262e, 0x5b2024, 0x24405e][n % 3] });
+    if (n % 2) { k.bar('alu', k.pos(-0.9, o * 1.0, H), k.pos(-0.9, o * 1.0, H + 2.6), 0.022, S, 5); for (let q = 0; q < 8; q++) { const a = (q / 8) * 6.2832, b = ((q + 1) / 8) * 6.2832, P = (t, r, h) => k.pos(-0.5 + Math.cos(t) * r, o * 0.9 + Math.sin(t) * r, H + h); K.quad('tarp', P(a, 1.3, 2.4), P(b, 1.3, 2.4), P(b, 0.02, 2.85), P(a, 0.02, 2.85), undefined, q % 2 ? 0xe9e6dd : 0x2a4a6b); } }
+  }
+  K.build(scene, { alu: vc({ roughness: 0.34, metalness: 0.9 }), matte: vc({ roughness: 0.6 }), wood: vc({ roughness: 0.9 }), tarp: vc({ roughness: 0.75, side: THREE.DoubleSide }), led: new THREE.MeshBasicMaterial({ vertexColors: true }) }, { noCast: ['led'], name: 'torres de cámara' }); addCrowd(scene, ppl, { seed: 31 });
 }
