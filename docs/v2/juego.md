@@ -11,6 +11,19 @@
 
 En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huellas son `9f00ebdb / 2240fec1 / 2b9dc978 / 2b9670d / a42bdb3e`. `tools/mpsnap.mjs` reconstruye dos sesiones y acaba con `b29a460a` en ambas máquinas. Sirven de referencia antes de mover el muro. Si cambia Física se comparan dos ejecuciones de la misma versión.
 
+## El muro como juego (etapa 2)
+
+- El HUD de carrera deja la pista en el centro: torre a la izquierda, una tarjeta por piloto abajo (con ritmo, motor, pelea y «Box, box» con la predicción de a qué puesto saldría), órdenes de equipo en medio y tarjetas de decisión a la derecha (`js/hud/`).
+- Las decisiones (`js/wall/calls.js`) aparecen solo cuando la carrera las pide: salida, ventana de parada y undercut, parada del plan, VSC, radar y lluvia, gomas, batería, atacar o defender, órdenes de equipo, recta final y daños. No responder deja las cosas como están.
+- Cada piloto tiene un carácter y una confianza (`js/wall/pilots.js`): con poca confianza o en plena pelea puede no hacer caso hasta la vuelta siguiente; si insistes obedece y confía un poco menos. Ese azar sale de `sim.rng` dentro de `Manager.exec`, así que es igual en todas las máquinas (`tools/mpsync.mjs`, línea `MURO`).
+- Consecuencias (`js/wall/outcomes.js`): «Parada en la vuelta 14: has pasado a X en boxes» y el balance de cada decisión, en avisos y en el resumen final.
+- El velocímetro «TV» baja a 1× en la salida, con tarjetas recientes y en boxes, y acelera cuando no pasa nada.
+
+## Cambios en archivos de otros hilos
+
+- `js/replay.js` (Espectáculo): la repetición automática pregunta `app.replayOk?.(P)` para no tapar una decisión abierta.
+- `server.js`: la lista blanca admite subcarpetas de `js/`.
+
 ## Peticiones
 
-Ninguna de momento.
+- **Sonido** (`audio.js`): la consola avisa de que el `rpm` del nodo `v6` recibe valores fuera de `[1000, 16000]` y los recorta.

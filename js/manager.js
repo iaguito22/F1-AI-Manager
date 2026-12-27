@@ -1,12 +1,17 @@
 // Modo mánager: eliges un equipo y llevas a sus dos pilotos desde el muro de boxes.
-// Muro (siempre a la vista): ritmo, modo motor y pelea de cada piloto, con lo que cuesta cada opción; parar en esta vuelta
-// (carrera) o salir a pista / volver a boxes (libres y clasificación); órdenes de equipo y avisos que esperan respuesta.
+// Aquí están el estado, las órdenes (comandos) y el garaje. La pantalla del muro está en hud/dock.js, las tarjetas de
+// decisión en wall/calls.js, el carácter de los pilotos en wall/pilots.js y las consecuencias en wall/outcomes.js.
 // Garaje (botón o G): plan de paradas con el desgaste previsto (se cambia en directo), reglaje (solo con el coche en el
 // garaje en libres y clasificación, o en la parrilla), rendimiento real por compuesto y desgaste, y radar de lluvia.
 // La estrategia es siempre manual: el equipo no para por su cuenta (ni por lluvia ni por daños): te avisa y decides tú.
 import { COMPOUNDS } from './teams.js';
 import { MGR, wetGrip, isFP } from './sim.js';
 import { TeamSim } from './teamsim.js';
+import { Calls } from './wall/calls.js';
+import { Outcomes } from './wall/outcomes.js';
+import { Dock } from './hud/dock.js';
+import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
+import { forecast, rainWord } from './wall/intel.js';
 
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
 const LEVERS = [
@@ -34,6 +39,9 @@ const SUSPS = [[-1, 'Blanda'], [0, 'Media'], [1, 'Dura']];
 const TRIM_N = { '-1': 'Poca', '-0.5': 'Media−', 0: 'Media', 0.5: 'Media+', 1: 'Mucha' };
 const SUSP_N = { '-1': 'Blanda', 0: 'Media', 1: 'Dura' };
 const PACE_N = { save: 'Cuidar', normal: 'Normal', push: 'Atacar' }, ERS_N = { charge: 'Recargar', normal: 'Normal', boost: 'Ataque' };
+const LEV_N = { pace: 'ritmo', ers: 'motor', fight: 'pelea' };
+const VAL_N = { push: 'atacar', normal: 'normal', save: 'cuidar', boost: 'ataque', charge: 'recargar', calm: 'prudente', hard: 'agresiva' };
+const WHY = { pelea: 'está en plena pelea', goma: 'no le quedan gomas', orden: 'no quiere ceder' };
 // agua en la trazada en esa vuelta y condición: seco (< 20 %) o mojado; la vuelta vale si la goma era la de esa agua
 // (lisos en seco, intermedios con pista húmeda, lluvia extrema empapada): las de mojado con la goma buena cuentan, aparte
 const waterOf = (l) => l.water ?? (l.wet ? 0.3 : 0);
@@ -55,24 +63,22 @@ export class Manager {
     this.sim = sim; this.dir = dir; this.app = app; this.teamId = teamId; this.headless = !!opts.headless;
     this.cars = sim.cars.filter((c) => c.team.id === teamId);
     for (const c of this.cars) {
-      c.mgr = { pace: 'normal', ers: 'normal', fight: 'normal', laps: [], stopsLog: [], stopNow: false, boxReq: false, go: null, next: { c: 'M', fresh: true, kind: 'free', laps: 8, test: false, cool: true, repeat: true }, draft: null, owed: 0, simLaps: 0 };
+      c.mgr = { pace: 'normal', ers: 'normal', fight: 'normal', laps: [], stopsLog: [], stopNow: false, boxReq: false, go: null, next: { c: 'M', fresh: true, kind: 'free', laps: 8, test: false, cool: true, repeat: true }, draft: null, owed: 0, simLaps: 0, trust: opts.trust?.[c.drv.code] ?? TRUST0, pend: null, startMode: null, lapSeen: -9 };
       c.trim = 0; c.susp = 0;
     }
     sim.managed = teamId; this.ord = { hold: false, yield: null };
     this.alerts = []; this.log = []; this.sel = 0; this.gOpen = false; this.gTab = 'setup'; this.stSel = null; this.pf = 'all'; this.pv = 'chart'; this.ps = 'all'; this.pg = 'setup'; this.po = 'order'; this.pt = 'all'; this.pw = 'dry';
     this.pauseOnAlert = false; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
     if (this.headless) { sim.on((e) => this.onEvent(e)); return; }
+    this.calls = new Calls(this); this.outcomes = new Outcomes(this);
+    // las repeticiones solas no interrumpen una decisión y, con muro, solo saltan por tus coches o algo gordo
+    if (app) app.replayOk = (P) => !this.alerts.some((a) => a.tone !== 'start') && (this.cars.includes(P.car) || P.why === 'retire' || (P.why === 'overtake' && P.car.pos === 1));
     document.body.classList.add('mgr');
     const hud = document.getElementById('hud');
-    this.el = document.createElement('div'); this.el.id = 'mgr'; hud.appendChild(this.el);
+    this.dock = new Dock(this);
     this.gel = document.createElement('div'); this.gel.id = 'garage'; this.gel.className = 'hidden'; hud.appendChild(this.gel);
     // pointerdown (no click): el panel se redibuja 4 veces por segundo y un clic a medias se perdía
-    const down = (e) => { if (e.button === 0) this.onAct(e); };
-    this.el.addEventListener('pointerdown', down);
-    this.gel.addEventListener('pointerdown', down);
-    // avisos: columna propia a la izquierda del muro (dentro se comían el sitio de las palancas y se cortaban)
-    this.alEl = document.createElement('div'); this.alEl.id = 'mgrAl'; this.alEl.className = 'als hidden'; hud.appendChild(this.alEl);
-    this.alEl.addEventListener('pointerdown', down);
+    this.gel.addEventListener('pointerdown', (e) => { if (e.button === 0) this.onAct(e); });
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
@@ -112,7 +118,7 @@ export class Manager {
       case 'sel': this.sel = +v; this.stSel = null; this.dir.setFocus(this.car); break;
       case 'focus': this.dir.setFocus(car); break;
       case 'garage': this.toggleGarage(); break;
-      case 'mtoggle': this.el.classList.toggle('open'); break;   // (en el móvil el muro se pliega en su barra)
+      case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
       case 'gtab': this.gTab = v; break;
       case 'pauseAl': this.pauseOnAlert = !this.pauseOnAlert; this.renderAlerts(); break;
@@ -127,7 +133,9 @@ export class Manager {
       case 'stdrag': this.startDrag(e, car, +v); return;
       case 'al': {
         const al = this.alerts.find((x) => x.id === +v); if (!al) break;
-        const act = al.acts[+b.dataset.k]; this.alerts = this.alerts.filter((x) => x !== al);
+        const act = al.acts[+b.dataset.k]; if (!act) break;
+        this.alerts = this.alerts.filter((x) => x !== al);
+        if (act.op && act.op[0] !== 'stopNow' && act.op[0] !== 'trust') this.outcomes?.call(al.car, act.l, { rival: al.rival });
         this.cmd({ a: 'op', op: act.op || null, i: al.car.i, txt: `${al.title}: ${act.l}` });
         if (act.reply) this.say(al.car, [['e', act.reply]], 3);
         if (this.pausedBy === al.id && this.app.speed === 0) this.app.reqSpeed(this.app.lastSpeed || 1);
@@ -146,18 +154,11 @@ export class Manager {
     const sim = this.sim, a = c.a, v = c.v;
     const car = c.i != null ? sim.cars[c.i] : this.car, M = car?.mgr;
     if (car && car.team.id !== this.teamId) return;
-    const N = { push: 'Atacar', normal: 'Normal', save: 'Cuidar', boost: 'Ataque', charge: 'Recargar', calm: 'Prudente', hard: 'Agresivo' };
     this.execing = true;
     try {
     switch (a) {
-      case 'lev': {
-        const k = c.x; if (!LEVERS.some(([x]) => x === k) || M[k] === v) break;
-        M[k] = v; if (k === 'pace') sim.rebuildProfile(car);
-        this.note(car, `${{ pace: 'Ritmo', ers: 'Motor', fight: 'Pelea' }[k]}: ${N[v] || 'Normal'}`);
-        if (this.race() && k === 'pace') this.say(car, [['e', v === 'push' ? 'Modo ataque: todo lo que tengas.' : v === 'save' ? 'Gestiona las gomas, levanta en las rápidas.' : 'Vuelve al ritmo normal.'], ['d', 'Copiado.']], 1);
-        break;
-      }
-      case 'stop': this.stopToggle(car); break;
+      case 'lev': this.lever(car, c.x, v); break;
+      case 'stop': this.stopToggle(car, v); break;
       case 'go': this.goOut(car); break;
       case 'box': {
         if (car.lapKind === 'in' && !M.boxReq) break;
@@ -207,7 +208,7 @@ export class Manager {
   release() {
     this.toggleGarage(false);
     for (const c of this.cars) c.mgr.plan0 = c.strategy.stints.map((x) => ({ ...x }));
-    for (const c of this.cars) this.note(c, `Sale con ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
+    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
   }
 
   // respuestas de los avisos: operaciones con nombre (no funciones) para poder mandarlas por la red
@@ -219,7 +220,13 @@ export class Manager {
     switch (name) {
       case 'order': if (this.race() && ['free', 'hold', 'swap'].includes(x)) this.setOrder(x); break;
       case 'stopNow': this.sim.mgrStopNow(car, x || undefined); car.pitReq = true; break;
-      case 'set': if (['pace', 'ers', 'fight', 'nextLap'].includes(x)) M[x] = y; break;
+      case 'set': if (x === 'nextLap') M[x] = y; else this.lever(car, x, y, true); break;
+      case 'multi': for (const o of x || []) this.runOp(o); break;
+      case 'trust': M.trust = Math.max(0.1, Math.min(1, M.trust + (+x || 0))); break;
+      case 'stint': if (this.race()) this.stretch(car, +x || 0); break;
+      case 'start': if (this.race()) { M.startMode = x; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); } else if (x === 'clean') this.setLever(car, 'fight', 'calm'); } break;
+      case 'all': this.lever(car, 'pace', 'push', true); this.lever(car, 'ers', 'boost', true); this.lever(car, 'fight', 'hard', true); break;
+      case 'bring': this.lever(car, 'pace', 'save', true); this.lever(car, 'ers', 'charge', true); this.lever(car, 'fight', 'calm', true); break;
       case 'next': Object.assign(M.next, x); break;
       case 'boxNow': M.boxReq = true; car.pitReq = true; break;
       case 'okLap': { const run = car.run || {}; car.pushN = (car.pushN || 0) + 1; if (run.laps && car.pushN >= run.laps && car.lapKind !== 'in') { car.lapKind = 'in'; car.pitReq = true; } break; }
@@ -227,8 +234,62 @@ export class Manager {
     }
   }
 
+  // palanca pedida por el muro: el piloto puede no hacer caso según su carácter y la situación (ver wall/pilots.js).
+  // Si no hace caso, obedece al acabar la vuelta; si insistes, obedece ya y confía un poco menos
+  lever(car, k, v, quiet = false) {
+    const M = car.mgr, sim = this.sim;
+    if (!LEVERS.some(([x, , opts]) => x === k && opts.some(([o]) => o === v))) return;
+    if (M.pend?.k === k) {
+      const same = M.pend.v === v; M.pend = null;
+      if (same) {
+        M.trust = Math.max(0.1, M.trust - 0.05); this.setLever(car, k, v);
+        this.say(car, [['d', pick(['…Vale, tú mandas.', 'Como quieras. Pero no me gusta.'])]], 3);
+        return;
+      }
+    }
+    if (M[k] === v) return;
+    if (this.race() && !this.onGrid() && !sim.autoMgr && sim.flag === 'GREEN' && !car.inPit && !car.finished && !car.retired) {
+      const r = refusal(car, k, v, this.situation(car));
+      if (r.p > 0 && sim.rng() < r.p) {
+        M.pend = { k, v, lap: car.lap + 1, why: r.why };
+        this.note(car, `${car.code} no hace caso (${WHY[r.why]}): pedías ${LEV_N[k]} ${VAL_N[v]}`);
+        this.say(car, [['d', refuseLine(car, r.why)]], 3);
+        return;
+      }
+    }
+    this.setLever(car, k, v);
+    if (this.race() && !quiet && k !== 'ers') this.say(car, [['d', acceptLine(car, v)]], 1);
+  }
+  setLever(car, k, v) {
+    if (car.mgr[k] === v) return;
+    car.mgr[k] = v; if (k === 'pace') this.sim.rebuildProfile(car);
+    this.note(car, `${LEV_N[k][0].toUpperCase() + LEV_N[k].slice(1)}: ${VAL_N[v]}`);
+  }
+  situation(car) {
+    const sim = this.sim, { ah, bh } = this.around(car);
+    const gA = ah && !ah.inPit ? sim.gapTo(car, ah) : 99, gB = bh && !bh.inPit && !bh.retired ? sim.gapTo(bh, car) : 99;
+    return { fighting: gA < 1.0 || gB < 0.8, wear: car.tyre.wear, gapAhead: gA < 99 ? gA : null };
+  }
+  // alarga (o acorta) la tanda actual
+  stretch(car, d) {
+    const sts = car.strategy?.stints, k = car.stint; if (!sts?.[k + 1]) return;
+    sts[k].to = Math.max(car.lap + 2, Math.min(sts[k + 1].to - 1, sts[k].to + d));
+    this.fixPlan(car, { st: sts });
+    this.note(car, `Parada a la vuelta ${sts[k].to}`);
+  }
+  // de vez en cuando, con poca confianza en el muro, deciden por su cuenta (y lo dicen)
+  ownWill(car) {
+    const sim = this.sim, M = car.mgr;
+    if (sim.autoMgr || sim.flag !== 'GREEN' || car.lap < 1 || car.inPit || car.retired || car.finished || M.pend || M.trust >= 0.62) return;
+    const r = initiative(car, this.situation(car), sim.rng());
+    if (!r) return;
+    this.setLever(car, r.key, r.value);
+    this.say(car, [['d', r.line]], 2);
+    this.note(car, `${car.code} decide por su cuenta: ${LEV_N[r.key]} ${VAL_N[r.value]}`);
+  }
+
   // carrera: «para en esta vuelta» (o cancelar la parada, sea la pedida o la del plan)
-  stopToggle(car) {
+  stopToggle(car, comp) {
     const M = car.mgr, sts = car.strategy?.stints; if (!sts || car.inPit) return;
     const st = sts[car.stint], due = car.stint < sts.length - 1 && car.lap + 1 >= st.to;
     // (la parada del plan ya no es automática: el botón la pide o la cancela, como cualquier otra)
@@ -237,10 +298,10 @@ export class Manager {
       car.pitReq = false; this.note(car, 'Cancela la parada');
       this.say(car, [['e', 'Cancela, cancela. Quédate fuera.'], ['d', 'Entendido.']], 3);
     } else {
-      this.sim.mgrStopNow(car); car.pitReq = true;
+      this.sim.mgrStopNow(car, TYRES.includes(comp) ? comp : undefined); car.pitReq = true;
       const nx = sts[car.stint + 1]?.c || car.tyre.c;
       this.note(car, `Para en esta vuelta (${COMPOUNDS[nx].name.toLowerCase()})`);
-      this.say(car, [['e', `Box, box. Ponemos ${COMPOUNDS[nx].name.toLowerCase()}.`], ['d', 'Copiado.']], 3);
+      this.say(car, [['e', `Box, box. Ponemos el ${COMPOUNDS[nx].name.toLowerCase()}.`], ['d', 'Copiado.']], 3);
     }
   }
   // libres / clasificación: salir a pista con la goma, el juego y el programa elegidos en el garaje
@@ -403,17 +464,19 @@ export class Manager {
   alert(car, key, title, text, acts, opts = {}) {
     // (simulando el resto de la sesión no hay nadie en el muro: decide la IA)
     if (this.headless || this.sim.autoMgr || this.alerts.some((a) => a.key === car.code + key)) return;
-    const al = { id: ++this.seq, car, key: car.code + key, title, text, acts, born: performance.now(), ttl: (opts.ttl || 16) * 1000, valid: opts.valid };
+    // una sola tarjeta de boxes por coche: la última manda
+    if (opts.tone === 'pit') this.alerts = this.alerts.filter((a) => !(a.car === car && a.tone === 'pit'));
+    const al = { id: ++this.seq, car, key: car.code + key, title, text, acts, born: performance.now(), ttl: (opts.ttl || 16) * 1000, valid: opts.valid, urgent: !!opts.urgent, tone: opts.tone, rival: opts.rival };
     this.alerts.unshift(al); if (this.alerts.length > 4) this.alerts.length = 4;
     if (opts.voice) this.say(car, opts.voice, 3);
-    if (this.pauseOnAlert && this.app.speed > 0) { this.pausedBy = al.id; this.app.reqSpeed(0); }
+    if (this.pauseOnAlert && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
     this.render();
   }
-  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
+  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
   around(c) { const o = this.sim.raceOrder || [], k = o.indexOf(c); return { ah: k > 0 ? o[k - 1] : null, bh: k >= 0 && k < o.length - 1 ? o[k + 1] : null }; }
 
   onEvent(e) {
-    const sim = this.sim, race = this.race(), c = e.car, mine = c && this.cars.includes(c);
+    const sim = this.sim, c = e.car, mine = c && this.cars.includes(c);
     // modo consistente: cada vuelta lanzada en seco es una vuelta de aprendizaje que queda pendiente para el simulador
     if (e.type === 'lap' && mine && c.testRun && sim.wx.line < 0.15) c.mgr.owed++;
     // (lo pendiente no se aplica al volver al garaje: así todas las tandas consistentes seguidas se comparan con el mismo piloto;
@@ -422,82 +485,15 @@ export class Manager {
     if (e.type === 'session' && !isFP(e.id)) for (const m of this.cars) this.applySim(m);
     if (e.type === 'session') {
       this.alerts = []; this.ord = { hold: false, yield: null }; sim.gridReady = new Set();
-      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; }
+      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, lapSeen: -9 }); }
       if (e.id === 'RACE') {
         sim.gridHold = true;
         for (const m of this.cars) m.mgr.plan0Wear = m.tyre.wear;
         this.toggleGarage(!this.app.choice?.direct, 'strat');
       } else this.toggleGarage(true, 'setup');
-      return;
     }
-    if (e.type === 'flag' && race && e.flag === 'VSC') {
-      for (const m of this.cars) if (!m.inPit && !m.retired && !m.finished && sim.raceLaps - m.lap > 1)
-        this.alert(m, 'vsc', 'VSC', `Coche virtual de seguridad: parar ahora cuesta ~${nf(PIT_LOSS * 0.45, 0)} s menos.`, [this.stopAct(m, null, 'Box ahora'), { l: 'Seguimos fuera', reply: 'Nos quedamos fuera. Respeta el delta.' }], { valid: () => sim.flag === 'VSC' && !m.inPit });
-      return;
-    }
-    if (e.type === 'weather' && (e.what === 'rainStart' || e.what === 'rainMore')) {
-      const W = sim.wx, nx = W.ev.find((x) => x.t > sim.t), mins = nx ? Math.max(1, Math.round((nx.t - sim.t) / 60)) : null;
-      for (const m of this.cars) {
-        if (m.retired || m.finished || COMPOUNDS[m.tyre.c].wet) continue;
-        const txt = `${e.what === 'rainStart' ? 'Empieza a llover' : 'Llueve más'} (${W.target > 0.6 ? 'fuerte' : W.target > 0.3 ? 'moderada' : 'débil'}).${mins ? ` Cambia en ~${mins} min.` : ''}`;
-        if (m.state === 'garage') this.alert(m, 'rainG', 'LLUVIA', txt, [{ l: 'Intermedios para salir', op: ['next', m.i, { c: 'I', fresh: true }] }, { l: 'Lluvia extrema', op: ['next', m.i, { c: 'W', fresh: true }] }, { l: 'Ignorar' }]);
-        else if (race) this.alert(m, 'rain', 'LLUVIA', txt, [this.stopAct(m, 'I', 'Box: intermedios'), this.stopAct(m, 'W', 'Box: lluvia'), { l: 'Seguimos con lisos', reply: 'Seguimos con lisos. Dinos cómo está.' }], { ttl: 20, voice: [['d', 'Está empezando a llover.']] });
-        else this.alert(m, 'rain', 'LLUVIA', txt, [{ l: 'Box ya', op: ['boxNow', m.i], reply: 'Box, box.' }, { l: 'Sigue' }]);
-      }
-      return;
-    }
-    if (e.type === 'badlap' && mine) {
-      const run = c.run || {};
-      this.alert(c, 'bad' + c.lap, e.why === 'tráfico' ? 'Tráfico' : 'Vuelta mala', `${c.code}: lanzada ${e.why === 'tráfico' ? 'con tráfico' : 'con un error'}. No cuenta: la repite (${c.pushN || 0}/${run.laps} hechas).`,
-        [{ l: 'Repetir', reply: 'No vale, otra vuelta.' }, { l: 'Vale así', op: ['okLap', c.i], reply: 'Nos vale. Seguimos con el programa.' },
-         { l: 'Enfriar antes', op: ['set', c.i, 'nextLap', 'cool'], reply: 'Vuelta tranquila y lo intentamos otra vez.' }], { ttl: 20, valid: () => c.state !== 'garage' });
-      return;
-    }
-    if (!race) {
-      if (e.type === 'debris' && mine && e.broken && c.state !== 'garage') this.alert(c, 'dmg' + e.part, 'Daños', `${c.code}: ${{ fw: 'alerón delantero', rw: 'alerón trasero', susp: 'suspensión' }[e.part]} roto.`, [{ l: 'Box ya', op: ['boxNow', c.i], reply: 'Vuelve a boxes con cuidado.' }, { l: 'Sigue' }]);
-      return;
-    }
-    // carrera
-    if (e.type === 'pitin' && c && !mine) {
-      for (const m of this.cars) {
-        if (m.inPit || m.retired || m.finished || sim.raceLaps - m.lap < 3) continue;
-        const { ah, bh } = this.around(m);
-        if (!((c === ah && sim.gapTo(m, c) < 3) || (c === bh && sim.gapTo(c, m) < 3))) continue;
-        this.alert(m, 'rival' + c.code, c === bh ? 'Undercut' : 'Rival en boxes', c === bh ? `${c.code} para detrás de ${m.code}. Puede salir delante con goma nueva.` : `${c.code} para delante de ${m.code}. Si paramos ya, intentamos el undercut.`,
-          [this.stopAct(m, null, c === bh ? 'Cubrir: box ya' : 'Undercut: box ya'), { l: 'Overcut: atacar', op: ['set', m.i, 'pace', 'push'], reply: 'Nos quedamos fuera. Vueltas de clasificación: empuja.' }, { l: 'Ignorar' }], { valid: () => !m.inPit });
-      }
-      return;
-    }
-    if (!mine) return;
-    if (e.type === 'debris' && e.broken && !c.inPit) {
-      this.alert(c, 'dmg' + e.part, 'Daños', `${c.code}: ${{ fw: 'alerón delantero', rw: 'alerón trasero', susp: 'suspensión' }[e.part]} roto. En boxes se arregla (+${e.part === 'susp' ? 7 : 7} s).`,
-        [this.stopAct(c, null, 'Box: reparar'), { l: 'Seguir así', reply: 'Seguimos. Cuidado en las rápidas.' }], { ttl: 20, valid: () => !c.inPit });
-      return;
-    }
-    if (e.type === 'lap' && !c.finished && !c.inPit) this.raceLap(c);
-  }
-
-  // cada vuelta de carrera: lo que puede pedir una decisión
-  raceLap(c) {
-    const sim = this.sim, M = c.mgr, left = sim.raceLaps - c.lap, { ah, bh } = this.around(c), W = sim.wx;
-    const gA = ah ? sim.gapTo(c, ah) : null, gB = bh && !bh.retired ? sim.gapTo(bh, c) : null, pA = c.mgA, pB = c.mgB; c.mgA = gA; c.mgB = gB;
-    const sts = c.strategy.stints, st = sts[c.stint], stopSoon = c.stint < sts.length - 1 && st.to - c.lap <= 2;
-    const slick = !COMPOUNDS[c.tyre.c].wet;
-    // parada del plan: aviso (una vez por tanda); no entra si no se pide
-    if (c.stint < sts.length - 1 && c.lap + 1 >= st.to && !M.stopNow && left > 0) {
-      const nx = sts[c.stint + 1].c;
-      this.alert(c, 'plan' + c.stint, 'Plan', `${c.code}: el plan dice parar en esta vuelta (${COMPOUNDS[nx].name.toLowerCase()}). Goma al ${Math.round((1 - c.tyre.wear) * 100)} %.`, [this.stopAct(c, null, 'Box ya'), { l: 'Seguir fuera', reply: 'Nos quedamos fuera. Te avisamos.' }], { ttl: 20, valid: () => !c.inPit && !M.stopNow });
-    }
-    if (M.ers === 'boost' && c.ers <= 0.02) this.alert(c, 'bat', 'Batería', `${c.code} sin batería: el modo ataque ya no da nada.`, [{ l: 'Recargar', op: ['set', c.i, 'ers', 'charge'] }, { l: 'Normal', op: ['set', c.i, 'ers', 'normal'] }]);
-    if (slick && W.line > 0.3 && left > 1) this.alert(c, 'wetslick', 'Sin agarre', 'No hay agarre con lisos.', [this.stopAct(c, W.line > 0.75 ? 'W' : 'I', `Box: ${W.line > 0.75 ? 'lluvia' : 'intermedios'}`), { l: 'Aguanta', reply: 'Aguanta una vuelta más.' }], { voice: [['d', pick(['No hay agarre, esto es una pista de hielo.', '¡No puedo con los lisos!'])]], valid: () => !c.inPit });
-    else if (!slick && W.line < 0.14 && W.target < 0.1 && left > 2) this.alert(c, 'dry', 'Se seca', 'La trazada se seca: las gomas de agua se deshacen.', [this.stopAct(c, left < sim.raceLaps * 0.42 ? 'S' : 'M', `Box: ${left < sim.raceLaps * 0.42 ? 'blandos' : 'medios'}`), this.stopAct(c, 'H', 'Box: duros'), { l: 'Aguanta' }], { voice: [['d', 'La trazada está seca.']], valid: () => !c.inPit });
-    else if (c.tyre.wear > 0.62 && left > 2 && !stopSoon && !M.stopNow) this.alert(c, 'deg' + c.stint, 'Gomas', `${c.code}: goma al ${Math.round((1 - c.tyre.wear) * 100)} %. Por encima del 72 % de desgaste se cae.`, [this.stopAct(c, null, 'Box ya'), { l: 'Cuidar gomas', op: ['set', c.i, 'pace', 'save'], reply: 'Gestiona: levanta y deja correr.' }, { l: 'Aguanta', reply: 'Aguanta, lo necesitamos.' }], { voice: [['d', pick(['Las gomas se acaban.', 'Pierdo mucho detrás.'])]], valid: () => !c.inPit });
-    else if (gB != null && pB != null && gB < 2 && pB - gB > 0.25 && left > 1 && bh.team !== c.team) this.alert(c, 'def', 'Defensa', `${bh.code} a ${nf(gB)} s de ${c.code}: le recupera ${nf(pB - gB)} por vuelta.`, [{ l: 'Atacar', op: ['set', c.i, 'pace', 'push'], reply: 'Todo lo que tengas, defiende la posición.' }, { l: 'Ataque ERS', op: ['set', c.i, 'ers', 'boost'], reply: 'Modo ataque en el motor.' }, { l: 'Pelea agresiva', op: ['set', c.i, 'fight', 'hard'], reply: 'Cierra la puerta, no le dejes nada.' }]);
-    else if (gA != null && pA != null && gA < 2.5 && gA > 0.6 && pA - gA > 0.2 && left > 1 && ah.team !== c.team) this.alert(c, 'att', 'Ataque', `${c.code} a ${nf(gA)} s de ${ah.code} y recuperando ${nf(pA - gA)} por vuelta.`, [{ l: 'Ataque ERS', op: ['set', c.i, 'ers', 'boost'], reply: 'Modo ataque: a por él.' }, { l: 'Pelea agresiva', op: ['set', c.i, 'fight', 'hard'], reply: 'Ve a por él en la frenada.' }, { l: 'Ignorar' }]);
-    // compañero más rápido detrás
-    const mate = this.cars.find((x) => x !== c);
-    if (mate && bh === mate && gB != null && gB < 1.1 && !this.ord?.hold && mate.lastLap && c.lastLap && c.lastLap - mate.lastLap > 0.3 && left > 2)
-      this.alert(c, 'mate', 'Equipo', `${mate.code} va ${nf(c.lastLap - mate.lastLap)} s más rápido que ${c.code} y está a ${nf(gB)} s.`, [{ l: `Deja pasar a ${mate.code}`, op: ['order', c.i, 'swap'] }, { l: 'Mantener posiciones', op: ['order', c.i, 'hold'] }, { l: 'Que peleen' }]);
+    this.outcomes?.onEvent(e);
+    this.calls?.onEvent(e);
   }
 
   // simulador del equipo: lo aprendido ya está en su cerebro; aquí se carga en el coche y se descuenta de lo pendiente
@@ -521,6 +517,15 @@ export class Manager {
     // orden «deja pasar» cumplida: mantener posiciones
     const O = this.ord, sim = this.sim;
     if (O?.yield && sim.raceOrder) { const o = sim.raceOrder; if (o.indexOf(O.trail) < o.indexOf(O.yield)) { this.ord = { hold: true, yield: null }; this.say(O.yield, [['e', 'Gracias. Ahora mantened posiciones.']], 2); } }
+    if (!this.race() || sim.session.done) return;
+    for (const car of this.cars) {
+      const M = car.mgr;
+      // lo que no quiso hacer: al acabar la vuelta (o en boxes) obedece
+      if (M.pend && (car.lap >= M.pend.lap || car.inPit || car.retired)) { const p = M.pend; M.pend = null; if (!car.retired && !car.finished) { this.setLever(car, p.k, p.v); this.say(car, [['d', 'Vale. Ahora sí.']], 1); } }
+      // la salida ordenada dura una vuelta
+      if (M.startMode && car.lap >= 1) { M.startMode = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); }
+      if (car.lap !== M.lapSeen) { M.lapSeen = car.lap; this.ownWill(car); }
+    }
   }
 
   update(dt) {
@@ -530,17 +535,26 @@ export class Manager {
     for (const [car, j] of this.jobs) { if (car.state !== 'garage') this.endJob(car); else if (j.run(3)) this.endJob(car); }
     // avisos caducados o que ya no tienen sentido
     const n0 = this.alerts.length;
+    // (en una repetición las tarjetas no se ven: tampoco envejecen)
+    if (this.app.replay?.active) for (const a of this.alerts) a.born += dt * 1000;
     this.alerts = this.alerts.filter((a) => (this.app.speed === 0 && this.pausedBy === a.id) || (now - a.born < a.ttl && (!a.valid || a.valid())));
+    // parrilla: cómo sale cada uno
+    if (this.onGrid() && !sim.gridReady?.has(this.teamId)) this.calls.gridCards();
     // clasificación: en el garaje y fuera del corte
     const ss = sim.session;
     if (ss && !ss.done && ss.id[0] === 'Q' && ss.phase === 'run' && sim.t > 60) {
       const cut = ss.cut, left = ss.dur - sim.t, cls = sim.classification();
       if (cut && left > 110 && left < 330) for (const m of this.cars) {
         const p = cls.indexOf(m) + 1;
-        if (!m.out && m.state === 'garage' && (p > cut - 2 || !isFinite(m.best))) this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} P${p}${p > cut ? ', fuera del corte' : ', al límite del corte'} (P${cut}). Quedan ${Math.ceil(left / 60)} min.`,
-          [{ l: 'Salir: blandos nuevos', op: ['qout', m.i] }, { l: 'Quedarse' }], { ttl: 25, valid: () => m.state === 'garage' });
+        if (!m.out && m.state === 'garage' && (p > cut - 2 || !isFinite(m.best)) && !this.calls.seen.has('qcut' + m.code + ss.id)) {
+          this.calls.seen.set('qcut' + m.code + ss.id, true);
+          this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} P${p}${p > cut ? ', fuera del corte' : ', al límite del corte'} (P${cut}). Quedan ${Math.ceil(left / 60)} min.`,
+            [{ l: 'Salir ya', s: 'blandos nuevos', op: ['qout', m.i], kind: 'go' }, { l: 'Quedarse', s: 'en el garaje' }], { ttl: 25, urgent: true, valid: () => m.state === 'garage' });
+        }
       }
     }
+    // consecuencias: a la cinta de avisos
+    for (const r of this.outcomes.take()) this.app.ui?.note(r.delta > 0 ? 'green' : r.delta < 0 ? 'red' : 'blue', `Balance ${r.car.code}`, r.text, 9000);
     this.t -= dt; this.gt -= dt;
     if (this.t <= 0 || this.alerts.length !== n0) { this.t = 0.25; this.render(); }
     if (this.gOpen && this.gt <= 0 && !this.dragging) { this.gt = 0.5; this.renderGarage(); }
@@ -550,24 +564,10 @@ export class Manager {
   // posición: en carrera la de la carrera; en libres y clasificación, la de la tabla de tiempos
   posOf(c) { if (this.race()) return c.pos; const k = this.cls.indexOf(c); return k >= 0 && isFinite(c.best) ? k + 1 : 0; }
   render() {
-    const sim = this.sim; if (!sim.session || this.headless) return;
-    this.cls = this.race() ? null : sim.classification();
-    const race = this.race(), tabs = this.cars.map((c, k) => {
-      const w = Math.max(0, Math.round((1 - c.tyre.wear) * 100)), st = c.retired ? 'OUT' : c.state === 'garage' ? 'GAR' : c.inPit ? 'BOX' : c.pitReq ? '→BOX' : '';
-      return `<button data-a="sel" data-v="${k}" class="tab ${k === this.sel ? 'on' : ''}"><span class="p">${this.posOf(c) ? 'P' + this.posOf(c) : '—'}</span><span class="bar" style="background:${c.team.c1}"></span><b>${c.code}</b>${tyre(c.tyre.c)}<span class="k">${w}%</span>${st ? `<em>${st}</em>` : ''}</button>`;
-    }).join('');
-    // (sin textos de ayuda: robaban sitio y los avisos se cortaban; la explicación de cada opción sale al pasar el ratón)
-    // (la barra «Muro» solo se ve en el móvil, donde pliega el panel; en escritorio robaba alto y no decía nada. La pausa con
-    // avisos está en la cabecera de los avisos y en el menú de Esc)
-    const html = `<div class="mt" data-a="mtoggle"><span>Muro</span><b>${esc(this.cars[0].team.name)}</b></div>
-      <button data-a="garage" class="gbig ${this.gOpen ? 'on' : ''}" title="Estrategia · Reglaje · Rendimiento · Radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 4l9 6.5V20H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 20v-6h10v6M7 17h10" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        <span><b>${this.gOpen ? 'Cerrar garaje' : 'Garaje'}</b></span><kbd>G</kbd></button>
-      ${this.onGrid() ? this.startBtn() : ''}
-      <div class="tabs">${tabs}</div>${this.cardHTML(this.car)}${race ? this.ordersHTML() : ''}`;
-    if (!this.mainEl) { this.mainEl = document.createElement('div'); this.mainEl.className = 'mgrMain'; this.el.append(this.mainEl); }
-    if (html !== this.html) { this.html = html; this.mainEl.innerHTML = html; }
-    this.renderAlerts();
+    if (!this.sim.session || this.headless) return;
+    this.dock.render(); this.dock.renderCalls();
   }
+  renderAlerts() { if (!this.headless) this.dock.renderCalls(); }
 
   // en multijugador la salida espera a que todos los muros estén listos
   startBtn() {
@@ -575,85 +575,12 @@ export class Manager {
     if (this.sim.gridReady?.has(this.teamId)) return `<button class="startBtn" disabled>Listo · esperando a los demás (${ready}/${n})</button>`;
     return `<button data-a="start" class="startBtn">${n > 1 ? `Listo para la salida (${ready}/${n})` : 'Dar la salida'}</button>`;
   }
-  cardHTML(c) {
-    const sim = this.sim, race = this.race(), M = c.mgr, wear = Math.round(c.tyre.wear * 100);
-    const { ah, bh } = race ? this.around(c) : {};
-    const ga = ah ? sim.gapTo(c, ah) : NaN, gb = bh && !bh.retired ? sim.gapTo(bh, c) : NaN;
-    const last = c.laps?.length ? c.laps[c.laps.length - 1] : NaN;
-    const job = this.jobs.get(c);
-    const state = c.retired ? 'Abandono' : c.out ? 'Eliminado' : c.state === 'garage' ? ( job ? `En el garaje · simulador ${job.done}/${job.target} vueltas` : 'En el garaje') : c.inPit ? (c.pitPhase === 'stop' ? 'Parada' : c.pitPhase === 'in' ? 'Entrando a boxes' : 'Saliendo de boxes')
-      : c.finished ? 'Bandera a cuadros' : race ? '' : { push: 'Vuelta rápida', out: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[c.lapKind] || '';
-    const levers = LEVERS.map(([k, label, opts]) => `<div class="lv"><div class="lt"><span>${label}</span>${k === 'ers' ? `<span class="bat" title="Batería"><i style="width:${Math.round(c.ers * 100)}%"></i></span>` : ''}</div>
-      <div class="row seg">${opts.map(([v, l]) => `<button data-a="lev" data-k="${k}" data-v="${v}" data-i="${c.i}" class="${M[k] === v ? 'on' : ''} ${v}" title="${COST[k][v][1]}"><b>${l}</b><small>${COST[k][v][0]}</small></button>`).join('')}</div></div>`).join('');
-    return `<div class="mc">
-      <div class="mh" data-a="focus" data-i="${c.i}"><span class="p">${this.posOf(c) ? 'P' + this.posOf(c) : '—'}</span><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b>
-        ${tyre(c.tyre.c)}<span class="wr" title="Goma que queda"><i style="width:${Math.max(0, 100 - wear)}%;background:${wear > 72 ? 'var(--red)' : wear > 55 ? 'var(--yellow)' : '#fff'}"></i></span><span class="k">${Math.max(0, 100 - wear)}%</span></div>
-      <div class="mi"><span>${race ? `Delante <b>${isFinite(ga) ? '+' + nf(ga) : '—'}</b> · Detrás <b>${isFinite(gb) ? '−' + nf(gb) : '—'}</b>` : `Mejor <b>${fmt(c.best)}</b>`}</span><span>Últ. <b>${fmt(last)}</b></span></div>
-      ${state ? `<div class="st">${state}</div>` : ''}
-      ${levers}
-      ${this.actionHTML(c)}
-    </div>`;
+  stopBtn(c) {
+    const sts = c.strategy.stints, nx = sts[c.stint + 1]?.c || c.tyre.c;
+    return `<div class="row"><button data-a="stop" data-i="${c.i}" class="${c.mgr.stopNow ? 'on' : ''}">${c.mgr.stopNow ? 'Cancelar la parada' : 'Parar en esta vuelta'} ${tyre(nx)}</button></div>`;
   }
 
-  actionHTML(c) {
-    const sim = this.sim, M = c.mgr, ss = sim.session;
-    if (c.retired || c.out || c.finished || ss.done) return '';
-    if (this.race()) {
-      if (this.onGrid()) return '';
-      if (c.inPit) return '<div class="act"><button class="big" disabled>En boxes</button></div>';
-      const sts = c.strategy.stints, st = sts[c.stint], due = c.stint < sts.length - 1 && c.lap + 1 >= st.to, nx = sts[c.stint + 1]?.c || c.tyre.c;
-      const nextStop = c.stint < sts.length - 1 ? `Plan: parada en la V${st.to} → ${nx}` : 'Plan: sin más paradas';
-      if (M.stopNow) return `<div class="act"><button data-a="stop" data-i="${c.i}" class="big on">Box esta vuelta ${tyre(nx)}<small>pedida por ti · pulsa para cancelar</small></button></div>`;
-      if (due) return `<div class="act"><button data-a="stop" data-i="${c.i}" class="big due">Parar en esta vuelta ${tyre(nx)}<small>${c.lap + 1 > st.to ? `el plan decía V${st.to}` : 'toca según el plan'} · solo para si lo pides</small></button></div>`;
-      return `<div class="act"><button data-a="stop" data-i="${c.i}" class="big">Parar en esta vuelta ${tyre(nx)}<small>${nextStop}</small></button></div>`;
-    }
-    if (ss.phase !== 'run' && c.state === 'garage') return '';
-    if (c.state === 'garage') {
-      const p = prog(M.next);
-      return `<div class="act"><button data-a="go" data-i="${c.i}" class="big go">Salir a pista ${tyre(M.next.c)}<small>${M.next.fresh ? 'juego nuevo' : 'juego usado'} · ${p.l.toLowerCase()}${M.next.test && isFP(ss.id) ? ' · modo consistente' : ''} · cámbialo en el garaje</small></button></div>`;
-    }
-    if (c.inPit) return '';
-    const back = M.boxReq || c.lapKind === 'in';
-    const nextK = M.nextLap || (c.lapKind === 'push' && c.run?.kind === 'quali' && c.run?.cool !== false ? 'cool' : 'push');
-    const nextRow = back || c.lapKind === 'in' ? '' : `<div class="lv"><div class="lt"><span>Siguiente vuelta</span></div><div class="row seg">${[['push', 'Lanzada'], ['cool', 'Enfriar']].map(([v, l]) => `<button data-a="nextlap" data-v="${v}" data-i="${c.i}" class="${nextK === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>`;
-    const progTxt = (c.run?.laps ? `lanzadas ${c.pushN || 0}/${c.run.laps}` : `${c.pushN || 0} vueltas`) + (c.testRun ? ' · modo consistente' : '');
-    return nextRow + `<div class="act"><button data-a="box" data-i="${c.i}" class="big ${back ? 'on' : ''}">${back ? 'Vuelve a boxes' : 'Box esta vuelta'}<small>${back ? (M.boxReq ? 'pulsa para cancelar' : 'fin del programa') : progTxt}</small></button></div>`;
-  }
-
-  ordersHTML() {
-    const [a, b] = this.cars; if (!b || a.retired || b.retired || a.finished || b.finished) return '';
-    const o = this.sim.raceOrder || [], lead = o.indexOf(a) < o.indexOf(b) ? a : b, trail = lead === a ? b : a, O = this.ord || {};
-    const cur = O.yield ? 'swap' : O.hold ? 'hold' : 'free';
-    return `<div class="ord"><span>Órdenes</span><div class="row seg">${[['free', 'Libres'], ['hold', 'Mantener'], ['swap', `${lead.code} deja pasar`]].map(([v, l]) => `<button data-a="order" data-v="${v}" class="${cur === v ? 'on' : ''}" ${v === 'swap' && cur === 'swap' ? 'disabled' : ''}><b>${l}</b></button>`).join('')}</div>
-      ${cur === 'swap' ? `<div class="lc">${lead.code} se aparta en recta cuando ${trail.code} llegue.</div>` : ''}</div>`;
-  }
-
-  // avisos: cada uno se crea una vez y se queda (la barra de tiempo baja con una animación CSS); antes se redibujaba todo el
-  // panel 4 veces por segundo y la animación de entrada se repetía: el aviso parpadeaba
-  renderAlerts() {
-    // arriba del muro y solo cuando hay alguno (así caben enteros, aunque sean varios)
-    const box = this.alEl, now = performance.now();
-    if (!box.querySelector('.alh')) box.insertAdjacentHTML('afterbegin', '<div class="alh"><span>Avisos</span><button data-a="pauseAl" title="Pausa la sesión cuando llega un aviso"></button></div>');
-    const pb = box.querySelector('.alh button'); pb.classList.toggle('on', this.pauseOnAlert); pb.textContent = this.pauseOnAlert ? 'Pausa en avisos' : 'Sin pausa';
-    const ids = new Set(this.alerts.map((a) => String(a.id)));
-    for (const n of box.querySelectorAll('.al')) if (!ids.has(n.dataset.id)) n.remove();
-    box.classList.toggle('hidden', !this.alerts.length);
-    if (!this.alerts.length) return;
-    let prev = box.querySelector('.alh');
-    for (const a of this.alerts) {
-      let n = box.querySelector(`.al[data-id="${a.id}"]`);
-      if (!n) {
-        n = document.createElement('div'); n.className = 'al'; n.dataset.id = a.id;
-        n.innerHTML = `<div class="ah"><span class="bar" style="background:${a.car.team.c1}"></span><b>${a.car.code}</b><span class="t">${a.title}</span><i class="tm"><i style="animation-duration:${a.ttl}ms;animation-delay:-${Math.round(now - a.born)}ms"></i></i></div>
-          <p>${a.text}</p><div class="row">${a.acts.map((x, k) => `<button data-a="al" data-v="${a.id}" data-k="${k}">${x.l}</button>`).join('')}</div>`;
-      }
-      if (prev.nextSibling !== n) prev.after(n);
-      // pausado por este aviso: la barra se para
-      n.querySelector('.tm i').style.animationPlayState = this.app.speed === 0 && this.pausedBy === a.id ? 'paused' : 'running';
-      prev = n;
-    }
-  }
-
+  // ------------------------------------------------------------------ garaje
   // ------------------------------------------------------------------ garaje
   renderGarage(force) {
     if (!this.gOpen) return;
@@ -713,7 +640,7 @@ export class Manager {
       <div class="sg"><span class="k">${k == null ? 'Toca una tanda para cambiar su goma' : `Tanda ${k + 1}${canC ? '' : ' · ya montada'}`}</span>
         <div class="row tyres">${TYRES.map((t) => `<button data-a="stc" data-k="${k}" data-v="${t}" style="--tc:${COMPOUNDS[t].color}" class="${k != null && st[k].c === t ? 'on' : ''}" ${canC ? '' : 'disabled'}>${t}</button>`).join('')}</div></div>
       <div class="sg"><span class="k">Paradas</span><div class="row"><button data-a="stadd">+ Parada</button><button data-a="stdel" data-v="${k != null && k > 0 ? k - 1 : st.length - 2}" ${st.length > 1 && st.length - 1 > P.k0 ? '' : 'disabled'}>− Parada</button><button data-a="stsug" title="El mejor plan según el desgaste medido">Sugerido</button></div></div>
-      ${P.live && !this.onGrid() ? `<div class="sg"><span class="k">Ahora</span><div class="row">${this.actionHTML(c).replace(/class="act"/, 'class="act in"')}</div></div>` : ''}
+      ${P.live && !this.onGrid() && !c.inPit && !c.retired && !c.finished ? `<div class="sg"><span class="k">Ahora</span>${this.stopBtn(c)}</div>` : ''}
     </div>`;
     const info = `<div class="sinfo">
       <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'} · ${st.map((x) => x.c).join(' → ')}</span>
@@ -888,15 +815,15 @@ export class Manager {
   // radar: agua ahora (en la trazada y fuera) y la lluvia que viene en los próximos minutos (del guion del tiempo)
   radar(big) {
     const W = this.sim.wx; if (!W) return '';
-    const t = this.sim.t, H = 15 * 60, cells = big ? 45 : 30;
-    const at = (tt) => { let r = W.ev[0]?.rain ?? 0; for (const e of W.ev) if (e.t <= tt) r = e.rain; return r; };
+    const H = 15 * 60, cells = big ? 45 : 30, F = forecast(this.sim);
+    // el radar no ve el futuro con exactitud: la barra de un cambio lejano es más tenue y puede fallar
     const bars = Array.from({ length: cells }, (_, k) => {
-      const tt = t + (k / cells) * H, r = k === 0 ? W.rain : at(tt);
+      const m = (k / cells) * (H / 60);
+      const coming = F && m >= F.mins, r = k === 0 ? W.rain : coming ? (F.kind === 'stop' ? 0 : F.rain) : W.rain;
       const h = Math.round(Math.min(1, r) * 100), col = r < 0.05 ? 'rgba(255,255,255,0.08)' : r < 0.3 ? '#4FC3F7' : r < 0.6 ? '#2F7BFF' : '#7C4DFF';
-      return `<i style="height:${Math.max(6, h)}%;background:${col}"></i>`;
+      return `<i style="height:${Math.max(6, h)}%;background:${col};opacity:${coming ? 0.35 + F.prob / 160 : 1}"></i>`;
     }).join('');
-    const next = W.ev.find((e) => e.t > t);
-    const txt = next ? (next.rain > W.target + 0.05 ? `Lluvia ${next.rain > 0.6 ? 'fuerte' : next.rain > 0.3 ? 'moderada' : 'débil'} en ~${Math.max(1, Math.round((next.t - t) / 60))} min` : `Para en ~${Math.max(1, Math.round((next.t - t) / 60))} min`) : W.rain > 0.05 ? 'Sigue lloviendo' : 'Sin lluvia a la vista';
+    const txt = F ? (F.kind === 'stop' ? `Puede escampar en ~${F.mins} min (${F.prob} %)` : F.kind === 'less' ? `Aflojará en ~${F.mins} min (${F.prob} %)` : `Lluvia ${rainWord(F.rain)} en ~${F.mins} min (${F.prob} %)`) : W.rain > 0.05 ? 'Sigue lloviendo' : 'Sin lluvia a la vista';
     const rec = W.line < 0.2 ? 'lisos' : W.line < 0.78 ? 'intermedios' : 'lluvia extrema';
     return `<div class="gtitle"><b>Radar · próximos 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
       <div class="rw"><span>Agua en la trazada <b>${Math.round(W.line * 100)} %</b></span><span>Fuera <b>${Math.round(W.wet * 100)} %</b></span><span>Goma ideal ahora <b>${rec}</b></span></div></div>`;
@@ -912,19 +839,17 @@ export class Manager {
     const cards = this.cars.map((c) => {
       const p = cls.indexOf(c) + 1, M = c.mgr, real = c.strategy.stints.slice(0, c.stint + 1).map((s, k) => ({ ...s, to: k === c.stint ? Math.min(N, Math.max(s.from + 1, c.lap)) : s.to }));
       const L = M.laps.filter((l) => l.s === 'RACE'), pc = (v) => (L.length ? Math.round((L.filter((l) => l.pace === v).length / L.length) * 100) : 0);
-      const dec = this.log.filter((d) => d.car === c && d.s === 'RACE').map((d) => {
-        const after = c.hist[Math.min(c.hist.length - 1, d.lap + 3)], dp = after != null && d.pos ? d.pos - after : null;
-        return `<li><span class="lp">V${d.lap}</span>${esc(d.txt)}${dp != null ? ` <em class="${dp > 0 ? 'up' : dp < 0 ? 'down' : ''}">P${d.pos} → P${after}${dp ? ` (${dp > 0 ? '+' : ''}${dp})` : ''}</em>` : ''}</li>`;
-      }).join('');
+      const dec = (this.outcomes?.done || []).filter((d) => d.car === c).sort((a, b) => a.lap - b.lap).map((d) =>
+        `<li class="${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : ''}"><i>${d.delta > 0 ? '▲' : d.delta < 0 ? '▼' : '•'}</i>${esc(d.text)}</li>`).join('');
       const pitT = M.stopsLog.reduce((a, s) => a + s.time, 0);
       return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.retired ? 'Abandono' : `P${p}`}</span><span class="k">sale P${c.gridPos} · ${pts(c)} pts</span></div>
         <div class="srow"><span class="k">Plan inicial</span>${bar(M.plan0 || [])}</div><div class="srow"><span class="k">Lo que hizo</span>${bar(real)}</div>
         <div class="sst"><span>Paradas <b>${M.stopsLog.length}</b>${M.stopsLog.length ? ` (${M.stopsLog.map((s) => `V${s.lap} ${s.from}→${s.c} ${nf(s.time)} s`).join(', ')})` : ''}</span><span>En boxes <b>${nf(pitT)} s</b></span>
           <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando · <b>${pc('normal')} %</b> normal · <b>${pc('save')} %</b> cuidando</span></div>
-        <ul class="dec">${dec || '<li class="none">Sin decisiones en carrera: todo según el plan.</li>'}</ul></div>`;
+        <ul class="dec">${dec || '<li class="none">Sin decisiones que pesaran: todo según el plan.</li>'}</ul></div>`;
     }).join('');
     return `<div class="mgrSum"><div class="sumh"><b>Tu muro · ${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos · ${myRank}.º de ${ranking.length} equipos en este GP</span></div>
-      <p class="leg">Cada decisión con la posición de entonces y la de 3 vueltas después.</p><div class="scards">${cards}</div></div>`;
+      <p class="leg">Qué pasó después de cada parada y de cada decisión.</p><div class="scards">${cards}</div></div>`;
   }
 }
 

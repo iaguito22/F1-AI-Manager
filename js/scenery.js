@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { TEAMS } from './teams.js';
 import { HALF_W, between } from './track.js';
-import { buildUrban, buildNight, buildMountain } from './decor.js';
+import { buildMountain } from './decor.js';
+import { buildUrban } from './city/urban.js';
+import { buildNight } from './city/night.js';
 import { buildForest } from './forest.js';
 import { buildCoast } from './coast.js';
 
@@ -36,7 +38,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       lst.push(o);
     }
   };
-  const G = (x, z) => (world.coast ? world.meshY(x, z) : world.groundY(x, z));
+  const G = (x, z) => (world.coast || world.alba ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
     const n = world.nearest(x, z, 6);
@@ -159,9 +161,9 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack };
-  if (urban) buildUrban(ctx);
-  if (night) buildNight(ctx);
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack, out };
+  if (urban) out.city = buildUrban(ctx);
+  if (night) out.city = buildNight(ctx);
   if (sunset) buildMountain(ctx);
   if (autumn) buildForest(ctx);
   if (coast) out.coast = buildCoast(ctx);
@@ -333,6 +335,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     let a = 0;
     out.update = (dt, focus, camPos) => {
       if (out.coast) out.coast.update(dt, camPos);
+      if (out.city) out.city.update(dt, world.camera, focus);
       for (const t of turbines) t.rot.rotation.z += dt * t.sp;
       if (out.ferris) out.ferris.rotation.z += dt * 0.03;
       a += dt * 0.12;

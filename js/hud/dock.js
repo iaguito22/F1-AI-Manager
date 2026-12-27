@@ -1,0 +1,185 @@
+// El muro en pantalla: una tarjeta por piloto abajo (con todo lo que se le puede pedir a un clic), las órdenes de equipo
+// en medio y las tarjetas de decisión a la derecha. Lee el estado del Manager y le manda los clics (data-a).
+import { COMPOUNDS } from '../teams.js';
+import { isFP } from '../sim.js';
+import { trait, trustWord } from '../wall/pilots.js';
+import { rejoin, tyreLaps } from '../wall/intel.js';
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
+const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
+export const tyre = (c) => `<span class="ty" style="--tc:${COMPOUNDS[c].color}" title="${COMPOUNDS[c].name}">${c}</span>`;
+const LEVERS = [
+  ['pace', 'Ritmo', [['save', 'Cuidar', '+1,3 s/v · media goma'], ['normal', 'Normal', ''], ['push', 'Atacar', '−0,9 s/v · goma ×1,8']]],
+  ['ers', 'Motor', [['charge', 'Recargar', '+0,6 s/v · llena batería'], ['normal', 'Normal', ''], ['boost', 'Ataque', '−0,6 s/v · gasta batería']]],
+  ['fight', 'Pelea', [['calm', 'Prudente', 'no arriesga'], ['normal', 'Normal', ''], ['hard', 'Agresivo', 'más riesgo de toque']]],
+];
+const NEEDS_BOX = { inter: ['I', 'W'] };
+
+export class Dock {
+  constructor(M) {
+    this.M = M; this.comp = {}; this.said = {}; this.trend = {}; this.cache = ['', '', ''];
+    const hud = document.getElementById('hud');
+    this.el = document.createElement('div'); this.el.id = 'dock';
+    this.el.innerHTML = '<section class="dc" data-k="0"></section><nav class="dm"></nav><section class="dc" data-k="1"></section>';
+    this.cols = [...this.el.children];
+    this.calls = document.createElement('div'); this.calls.id = 'calls';
+    hud.append(this.el, this.calls);
+    const down = (e) => { if (e.button === 0) this.down(e); };
+    this.el.addEventListener('pointerdown', down); this.calls.addEventListener('pointerdown', down);
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.repeat || document.querySelector('.modal') || M.gOpen) return;
+      const k = ['z', 'x', 'c'].indexOf(e.key.toLowerCase());
+      if (k < 0) return;
+      this.calls.querySelector(`.call button[data-k="${k}"]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+  }
+
+  down(e) {
+    const chip = e.target.closest('[data-comp]');
+    if (chip) {
+      e.preventDefault();
+      const car = this.M.sim.cars[+chip.dataset.i];
+      this.comp[car.i] = chip.dataset.comp;
+      if (car.mgr.stopNow) this.M.cmd({ a: 'stc', i: car.i, x: car.stint + 1, v: chip.dataset.comp });
+      this.render(true);
+      return;
+    }
+    const b = e.target.closest('[data-a="stopc"]');
+    if (b) {
+      e.preventDefault();
+      const car = this.M.sim.cars[+b.dataset.i];
+      this.M.cmd({ a: 'stop', i: car.i, v: this.nextComp(car) });
+      this.render(true);
+      return;
+    }
+    this.M.onAct(e);
+  }
+
+  radio(car, lines) {
+    this.said[car.i] = { lines, t: performance.now() };
+    this.render(true);
+  }
+
+  // goma que se pondrá si se pulsa box: la elegida en la tarjeta o la del plan
+  nextComp(c) { return this.comp[c.i] || c.strategy?.stints[c.stint + 1]?.c || c.tyre.c; }
+
+  render(force) {
+    const M = this.M, sim = M.sim; if (!sim.session) return;
+    M.cls = M.race() ? null : sim.classification();
+    const html = [this.card(M.cars[0], 0), this.middle(), this.card(M.cars[1], 1)];
+    for (let k = 0; k < 3; k++) if (force || html[k] !== this.cache[k]) { this.cache[k] = html[k]; this.cols[k].innerHTML = html[k]; }
+    this.cols[0].style.setProperty('--team', M.cars[0].team.c1); this.cols[2].style.setProperty('--team', M.cars[1].team.c1);
+    for (let k = 0; k < 2; k++) this.cols[k * 2].classList.toggle('on', M.dir.focus === M.cars[k]);
+  }
+
+  card(c, k) {
+    const M = this.M, sim = M.sim, m = c.mgr, race = M.race(), ss = sim.session;
+    const wear = c.tyre.wear, left = Math.max(0, Math.round((1 - wear) * 100)), col = wear > 0.72 ? 'bad' : wear > 0.55 ? 'warn' : '';
+    const pos = M.posOf(c), tr = trait(c.drv), trust = m.trust ?? 0.7;
+    const laps = race && !c.retired && !c.finished ? Math.round(tyreLaps(c, M.wpl(c, c.tyre.c))) : null;
+    const job = M.jobs.get(c);
+    const state = c.retired ? 'Abandono' : c.out ? 'Eliminado' : c.finished ? 'Bandera a cuadros'
+      : c.state === 'garage' ? (job ? `Simulador ${job.done}/${job.target}` : 'En el garaje') : c.inPit ? (c.pitPhase === 'stop' ? 'Parada' : c.pitPhase === 'in' ? 'Entrando' : 'Saliendo')
+      : race ? '' : { push: 'Vuelta lanzada', out: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[c.lapKind] || '';
+    const off = c.retired || c.out || c.finished || ss.done;
+    const head = `<header data-a="focus" data-i="${c.i}" title="Ver su coche">
+        <span class="pos">${pos ? 'P' + pos : '—'}</span>
+        <span class="nm"><b>${esc(c.drv.last)}</b><small title="${tr.hint}">${tr.name} · <em class="${trust < 0.48 ? 'bad' : trust >= 0.82 ? 'good' : ''}">${trustWord(trust)}</em></small></span>
+        ${state ? `<span class="st">${state}</span>` : ''}
+        <span class="tw">${tyre(c.tyre.c)}<b class="${col}">${left}%</b>${laps != null ? `<small title="Vueltas antes de que caiga el agarre">~${laps} v</small>` : ''}</span>
+        <span class="bt" title="Batería ${Math.round(c.ers * 100)} %"><i style="height:${Math.round(c.ers * 100)}%" class="${c.ers < 0.2 ? 'low' : ''}"></i></span>
+      </header>`;
+    return head + this.gaps(c) + `<div class="body">
+        <div class="levers">${LEVERS.map(([key, label, opts]) => `<div class="lv"><span>${label}</span><div class="seg">${opts.map(([v, l, cost]) => {
+    const pend = m.pend?.k === key && m.pend.v === v;
+    return `<button data-a="lev" data-k="${key}" data-v="${v}" data-i="${c.i}" class="${v} ${m[key] === v ? 'on' : ''} ${pend ? 'pend' : ''}" ${off ? 'disabled' : ''} title="${pend ? 'Aún no hace caso: pulsa otra vez para insistir' : cost || l}">${l}</button>`;
+  }).join('')}</div></div>`).join('')}</div>
+        ${this.action(c)}
+      </div>` + this.sayLine(c);
+  }
+
+  gaps(c) {
+    const M = this.M, sim = M.sim;
+    if (!M.race()) {
+      const last = c.laps?.length ? c.laps[c.laps.length - 1] : NaN;
+      return `<div class="gaps"><span>Mejor <b>${fmt(c.best)}</b></span><span>Última <b>${fmt(last)}</b></span><span>${c.laps.length} vueltas</span></div>`;
+    }
+    if (M.onGrid()) return `<div class="gaps"><span>Sale <b>P${c.gridPos}</b></span><span>${c.strategy.stints.map((s) => s.c).join(' → ')}</span><span>Plan a ${c.strategy.stints.length - 1} ${c.strategy.stints.length === 2 ? 'parada' : 'paradas'}</span></div>`;
+    const { ah, bh } = M.around(c);
+    const gA = ah && !c.retired ? sim.gapTo(c, ah) : null, gB = bh && !bh.retired && !c.retired ? sim.gapTo(bh, c) : null;
+    const t = this.trend[c.i] || (this.trend[c.i] = { lap: c.lap, a: gA, b: gB, ha: null, hb: null });
+    if (c.lap !== t.lap) { t.ha = gA != null && t.a != null && t.ah === ah ? gA - t.a : null; t.hb = gB != null && t.b != null && t.bh === bh ? gB - t.b : null; t.lap = c.lap; t.a = gA; t.b = gB; t.ah = ah; t.bh = bh; }
+    // «se acerca» en verde si eres tú quien recorta; en rojo si te recortan
+    const arrow = (d, good) => (d == null || Math.abs(d) < 0.1 ? '' : `<i class="${d < 0 === good ? 'good' : 'bad'}">${d < 0 ? '↓' : '↑'}${nf(Math.abs(d))}</i>`);
+    const sts = c.strategy.stints, st = sts[c.stint], next = c.stint < sts.length - 1 ? (c.lap + 1 > st.to ? `Toca parar (V${st.to}) → ${sts[c.stint + 1].c}` : `Parada V${st.to} → ${sts[c.stint + 1].c}`) : 'Sin más paradas';
+    return `<div class="gaps"><span>${ah ? `${ah.code} <b>+${nf(gA ?? 0)}</b>${arrow(t.ha, true)}` : '<b>Líder</b>'}</span><span>${bh && !bh.retired ? `${bh.code} <b>−${nf(gB ?? 0)}</b>${arrow(t.hb, false)}` : 'sin nadie detrás'}</span><span class="pl">${c.retired ? '' : next}</span></div>`;
+  }
+
+  action(c) {
+    const M = this.M, sim = M.sim, m = c.mgr, ss = sim.session;
+    if (c.retired || c.out || c.finished || ss.done) return '<div class="action"></div>';
+    if (M.race()) {
+      if (M.onGrid()) return `<div class="action"><button class="box plan" data-a="garagec" data-i="${c.i}"><b>Plan de carrera</b><small>${c.strategy.stints.map((s) => COMPOUNDS[s.c].name.toLowerCase()).join(' → ')}</small></button></div>`;
+      if (c.inPit) return `<div class="action"><button class="box on" disabled><b>En boxes</b></button></div>`;
+      const sts = c.strategy.stints, st = sts[c.stint], due = c.stint < sts.length - 1 && c.lap + 1 >= st.to, comp = this.nextComp(c);
+      const R = rejoin(sim, c), wet = (sim.wx?.line ?? 0) > 0.08 || (sim.wx?.target ?? 0) > 0.1;
+      const chips = ['S', 'M', 'H', ...(wet || COMPOUNDS[c.tyre.c].wet ? ['I', 'W'] : [])].map((x) => `<button class="ch ${x === comp ? 'on' : ''}" style="--tc:${COMPOUNDS[x].color}" data-comp="${x}" data-i="${c.i}" title="Poner el ${COMPOUNDS[x].name.toLowerCase()} en la próxima parada">${x}</button>`).join('');
+      const sub = m.stopNow ? 'pulsa para cancelar' : R ? `saldría P${R.pos}${R.traffic ? ' · tráfico' : R.ahead ? ` · ${R.ahead.car.code} a ${nf(R.ahead.gap)}` : ''}` : '';
+      return `<div class="action"><button data-a="stopc" data-i="${c.i}" class="box ${m.stopNow ? 'on' : due ? 'due' : ''}"><b>${m.stopNow ? 'Entra esta vuelta' : 'Box, box'} ${tyre(comp)}</b><small>${sub}</small></button><div class="chips">${chips}</div></div>`;
+    }
+    if (ss.phase !== 'run' && c.state === 'garage') return '<div class="action"></div>';
+    if (c.state === 'garage') {
+      const n = m.next, prog = n.kind === 'free' ? 'hasta que le llames' : n.kind === 'quali' ? `${Math.max(1, n.laps || 1)} ${(n.laps || 1) === 1 ? 'lanzada' : 'lanzadas'}` : `tanda de ${n.laps} v`;
+      return `<div class="action"><button data-a="go" data-i="${c.i}" class="box go"><b>Salir a pista ${tyre(n.c)}</b><small>${prog}${n.test && isFP(ss.id) ? ' · consistente' : ''}</small></button><button data-a="garagec" data-i="${c.i}" class="mini">Cambiar programa y reglaje</button></div>`;
+    }
+    if (c.inPit) return '<div class="action"></div>';
+    const back = m.boxReq || c.lapKind === 'in';
+    const nextK = m.nextLap || (c.lapKind === 'push' && c.run?.kind === 'quali' && c.run?.cool !== false ? 'cool' : 'push');
+    const prog = c.run?.laps ? `lanzadas ${c.pushN || 0}/${c.run.laps}` : `${c.pushN || 0} vueltas`;
+    return `<div class="action"><button data-a="box" data-i="${c.i}" class="box ${back ? 'on' : ''}"><b>${back ? 'Vuelve a boxes' : 'Box esta vuelta'}</b><small>${back ? (m.boxReq ? 'pulsa para cancelar' : 'fin del programa') : prog}</small></button>
+      ${back ? '' : `<div class="seg nl">${[['push', 'Lanzada'], ['cool', 'Enfriar']].map(([v, l]) => `<button data-a="nextlap" data-v="${v}" data-i="${c.i}" class="${nextK === v ? 'on' : ''}">${l}</button>`).join('')}</div>`}</div>`;
+  }
+
+  sayLine(c) {
+    const s = this.said[c.i];
+    if (!s || performance.now() - s.t > 11000) return '<p class="say empty"></p>';
+    const d = s.lines.find(([w]) => w === 'd'), e = s.lines.find(([w]) => w === 'e');
+    return `<p class="say"><i class="wave"><em></em><em></em><em></em></i>${e && !d ? `<span class="e">«${esc(e[1])}»</span>` : `${e ? `<span class="e">${esc(e[1])}</span> ` : ''}<span class="d">«${esc(d[1])}»</span>`}</p>`;
+  }
+
+  middle() {
+    const M = this.M, sim = M.sim, race = M.race(), [a, b] = M.cars;
+    const n = M.app.managers?.length || 1, ready = sim.gridReady?.size || 0, mine = sim.gridReady?.has(M.teamId);
+    let orders = '';
+    if (race && !M.onGrid() && !a.retired && !b.retired && !a.finished && !b.finished) {
+      const o = sim.raceOrder || [], lead = o.indexOf(a) < o.indexOf(b) ? a : b, trail = lead === a ? b : a, O = M.ord || {};
+      const cur = O.yield ? 'swap' : O.hold ? 'hold' : 'free';
+      orders = `<div class="ord"><span>Equipo</span>${[['free', 'Libres', 'Pueden pelear entre ellos'], ['hold', 'Mantener', 'No se atacan entre ellos'], ['swap', `Pasa ${trail.code}`, `${lead.code} deja pasar a ${trail.code}`]].map(([v, l, t]) => `<button data-a="order" data-v="${v}" class="${cur === v ? 'on' : ''}" title="${t}" ${v === 'swap' && cur === 'swap' ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
+    }
+    const start = M.onGrid() ? (mine ? `<button class="start" disabled>Listo ${ready}/${n}</button>` : `<button data-a="start" class="start">${n > 1 ? `Listo ${ready}/${n}` : 'Dar la salida'}</button>`) : '';
+    return `<button data-a="garage" class="garage ${M.gOpen ? 'on' : ''}" title="Estrategia · Reglaje · Rendimiento · Radar (G)">Garaje <kbd>G</kbd></button>${orders}${start}`;
+  }
+
+  // tarjetas de decisión: cada una se crea una vez (la barra de tiempo es una animación CSS)
+  renderCalls() {
+    const M = this.M, now = performance.now(), box = this.calls;
+    const list = M.alerts.slice(0, 3);
+    const ids = new Set(list.map((a) => String(a.id)));
+    for (const n of [...box.children]) if (!ids.has(n.dataset.id) && !n.classList.contains('out')) { n.classList.add('out'); setTimeout(() => n.remove(), 220); }
+    let prev = null;
+    list.forEach((a, i) => {
+      let n = box.querySelector(`.call[data-id="${a.id}"]:not(.out)`);
+      if (!n) {
+        n = document.createElement('article'); n.className = `call tone-${a.tone || 'info'} ${a.urgent ? 'urgent' : ''}`; n.dataset.id = a.id;
+        n.style.setProperty('--team', a.car.team.c1);
+        n.innerHTML = `<header data-a="focus" data-i="${a.car.i}"><i></i><b>${a.car.code}</b><span>${a.title}</span>${a.ttl < 1e7 ? `<u class="tm"><u style="animation-duration:${a.ttl}ms;animation-delay:-${Math.round(now - a.born)}ms"></u></u>` : ''}</header>
+          <p>${a.text}</p><div class="acts">${a.acts.map((x, k) => `<button data-a="al" data-v="${a.id}" data-k="${k}" class="${x.kind || ''}"><b>${x.l}</b>${x.s ? `<small>${x.s}</small>` : ''}<kbd>${'ZXC'[k] || ''}</kbd></button>`).join('')}</div>`;
+        if (prev) prev.after(n); else box.prepend(n);
+      }
+      prev = n;
+      n.classList.toggle('first', i === 0);
+      const bar = n.querySelector('.tm u'); if (bar) bar.style.animationPlayState = M.app.speed === 0 && M.pausedBy === a.id ? 'paused' : 'running';
+    });
+  }
+}

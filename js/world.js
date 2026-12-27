@@ -5,6 +5,7 @@ import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
+import { albaTerrain } from './city/alba.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
 import { setFloods } from './render/floods.js';
@@ -12,6 +13,7 @@ import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
 import { buildPit } from './world/pit.js';
+import { pitLane } from './car/crew.js';
 import { buildBlades } from './world/blades.js';
 import { buildFurniture, drawScreen } from './world/furniture.js';
 
@@ -63,7 +65,7 @@ function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.f
 
 export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.T = T; world.scene = scene; world.render = render; world.sunDir = render.sunDir;
+  world.T = T; world.scene = scene; world.renderer = renderer; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const first = scene.children.length;
@@ -256,8 +258,10 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
   const CT = coast ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
+  const PT = world.alba = urban ? albaTerrain(T) : null;   // Puerto Alba: muelles, playa, laderas e isla (city/alba.js)
   const groundY = (x, z) => {
     if (CT) return CT.G(x, z);
+    if (PT) return PT.G(x, z);
     const n = nearest(x, z, 6);
     const ty = n.i >= 0 ? T.y[n.i] : 6;
     const t = Math.min(1, Math.max(0, (n.d - 60) / 360));
@@ -319,7 +323,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
       let y, dT;
-      if (CT) { y = CT.G(x, z); dT = nearest(x, z, 5).d; }
+      if (CT || PT) { y = (CT || PT).G(x, z); dT = nearest(x, z, 5).d; }
       else {
         const nr = nearest(x, z, 6);
         const ty = nr.i >= 0 ? T.y[nr.i] : 6;
@@ -376,7 +380,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         : Yv(ix + 1, iy + 1) + (Yv(ix, iy + 1) - Yv(ix + 1, iy + 1)) * (1 - fu) + (Yv(ix + 1, iy) - Yv(ix + 1, iy + 1)) * (1 - fv);
     };
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat.terrain); m.receiveShadow = true; scene.add(m);
+    const m = world.terrain = new THREE.Mesh(geo, mat.terrain); m.receiveShadow = true; scene.add(m);
   }
 
   // ---------- pit lane, muro, garajes
@@ -438,17 +442,20 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     along(wA, wLen, pit.wallD - 0.4, pit.wallD + 0.4, 1.2, mat.concrete, 1, 8);
     BAR.pitFence(wA, wLen, pit.wallD, -1);
     for (let q = 0; q < wLen; q += 2) { const a = pos(wA + q, pit.wallD, -0.2), b = pos(wA + q + 2, pit.wallD, -0.2); addWall(a[0], a[2], a[1], b[0], b[2], b[1], 4.8); }
-    // edificio, garajes, muros de equipo, podio y torre
-    world.crews = buildPit({ T, scene, world, pos, quality, night, sunset }).crews;
+    // edificio, garajes, muros de equipo, podio y torre (Luz) + mecánicos sincronizados (Coches)
+    for (const c of buildPit({ T, scene, world, pos, quality, night, sunset }).crews) c.grp.visible = false;
   }
+  const updateCrew = pitLane(scene, T);
 
   // ---------- gradas
   const stands = [];
   const standM = standMaterials(T.id, night);
   const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => stands.push(buildStand({ T, scene, pos, barrier: (s) => world.barrier(s, side), mats: standM, quality }, { s0, len, side, rows, roof, seed }));
-  grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
+  const own = T.meta.stands;                               // gradas propias del circuito [s, largo, lado, filas, techo]
+  if (own) own.forEach(([s, len, side, rows, roof], k) => grandstand(T.wrap(s), len, side, rows, roof, k + 1));
+  else grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
   const cT = (i) => T.corners[i % T.corners.length];
-  grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
+  if (!own) grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
   // (en el bosque, el público de las curvas está en los taludes, estilo rally: ver buildForest en decor.js)
   if (coast) {
     // costa: en la horquilla sobre el mar, en la chicane del túnel, en la horquilla del faro, en la 15 y en la última
@@ -457,7 +464,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     grandstand(T.wrap(cT(10).sIn - 90), 170, -Math.sign(cT(10).dir) || 1, 14, false, 5);
     grandstand(T.wrap(cT(14).sIn - 70), 140, -Math.sign(cT(14).dir) || 1, 12, true, 6);
     grandstand(T.wrap(cT(17).sIn - 20), 200, -Math.sign(cT(17).dir) || 1, 16, true, 2);
-  } else if (!autumn) {
+  } else if (!autumn && !own) {
     grandstand(T.wrap(cT(4).sIn - 80), 200, -Math.sign(cT(4).dir) || 1, 14, true, 3);
     grandstand(T.wrap(cT(7).sIn - 150), 240, -Math.sign(cT(7).dir) || 1, 16, false, 4);
     grandstand(T.wrap(cT(11).sIn - 60), 260, -Math.sign(cT(11).dir) || 1, 16, true, 5);
@@ -654,20 +661,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
       m.mat.emissive.setHex(col); m.mat.emissiveIntensity = it;
     }
-    // mecánicos
-    for (const crew of world.crews) {
-      const car = sim.cars.find((cc) => cc.inPit && (cc.pitPhase === 'stop' || (cc.pitPhase === 'in' && T.ahead(cc.s, crew.s) < 120)) && T.pit.boxes[TEAMS.indexOf(cc.team)].s === crew.s);
-      crew.grp.visible = !!car && sim.session?.id === 'RACE';
-      if (crew.grp.visible) {
-        const tt = performance.now() / 1000;
-        crew.men.forEach((m, k) => {
-          const [x, z] = m.userData.base; const busy = car.pitPhase === 'stop';
-          const p = pos(crew.s + z, T.pit.d - 3.5 + x * (busy ? 0.85 : 1.6), 0);
-          m.position.set(p[0], p[1] + (busy ? -0.35 + Math.abs(Math.sin(tt * 6 + k)) * 0.05 : 0), p[2]);
-          m.rotation.y = Math.atan2(T.tx[T.idx(crew.s)], T.tz[T.idx(crew.s)]) + (x > 0 ? -Math.PI / 2 : Math.PI / 2);
-        }); crew.flush();
-      }
-    }
+    // mecánicos sincronizados (Coches)
+    updateCrew(sim);
     // pantallas: clasificación en directo
     scrT -= dt;
     if (scrT <= 0) {

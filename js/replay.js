@@ -135,7 +135,7 @@ export class Replay {
       const P = this.pending;
       if (P && sim.t >= P.at) {
         this.pending = null;
-        const ok = this.app.speed > 0 && this.app.speed <= 2 && !this.app.skipping && !sim.session?.done;
+        const ok = this.app.speed > 0 && this.app.speed <= 2 && !this.app.skipping && !sim.session?.done && (this.app.replayOk?.(P) ?? true);
         if (ok) { this.lastAuto = sim.t; this.start(P.car, P.t - 7, P.t + 3, P.why); }
       }
       if (!this.active) return false;
