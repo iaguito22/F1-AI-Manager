@@ -45,7 +45,6 @@ export class Driving {
   dragK(car) { return car.team.drag * (1 + 0.14 * (car.trim || 0)); }
   gripK(car) { return car.team.grip * (1 - 0.01 * (car.susp || 0)); }
   paceG(car) { return car.mgr ? MGR.pace[car.mgr.pace].g : 1; }
-  ersK(car) { const M = car.mgr; if (!M || car.inPit) return 1; const e = MGR.ers[M.ers]; return e.pw > 1 && car.ers <= 0 ? 1 : e.pw; }
   rebuildLine(car) {
     car.work = Float64Array.from(car.kb.nodes); car.cand = null; car.candNext = null; car.alt = null;
     buildLine(this.T, { nodes: car.work }, car.line);
@@ -196,7 +195,7 @@ export class Driving {
     car.dPrev = prevD;
 
     // --- gasolina y batería
-    if (car.mgr) car.ers = Math.max(0, Math.min(1, car.ers + MGR.ers[car.mgr.ers].ers * ds / T.L));
+    this.ersStep(car, ds);
     if (race) car.fuel = Math.max(0, car.fuel - ds * 100 / (this.raceLaps * T.L) * 1.01);
     else car.fuel = Math.max(1, car.fuel - ds * 1.7 / T.L);
 
@@ -565,5 +564,5 @@ export class Driving {
   }
 }
 
-const WEAR = 1;
+const WEAR = 1.45;   // desgaste medio por vuelta = MGR.WEAR_K (tools/wearlap.mjs)
 const GEARS = [0, 95, 130, 165, 200, 240, 275, 310, 358];

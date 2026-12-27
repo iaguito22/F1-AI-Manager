@@ -73,7 +73,7 @@ export class Tactics {
       // ventaja clara de agarre (sobre todo en mojado: intermedios contra lisos): en curva va mucho más rápido y lo sabe
       const adv = race ? this.tyreGrip(car, true) / Math.max(0.3, this.tyreGrip(o, true)) : 1;
       car.gripAdv = adv;
-      const willing = car.drv.agg * 0.55 + belief * 0.6 + (o.dmg > 0 ? 0.3 : 0) + (race && o.tyre.wear - car.tyre.wear) * 0.8 + Math.max(0, adv - 1) * 4 + fight.will;
+      const willing = car.drv.agg * 0.55 + belief * 0.6 + (o.dmg > 0 ? 0.3 : 0) + (race && o.tyre.wear - car.tyre.wear) * 0.8 + Math.max(0, adv - 1) * 4 + fight.will + (car.ersPlan === 'asalto' ? 0.25 : 0);
       // en plena recta, con margen hasta la frenada y más velocidad que él: lo intenta ahí mismo aunque no se fíe de la curva
       // (las ganas dependían solo de cómo le había ido adelantando en la curva siguiente: se quedaba detrás toda la recta)
       const straightPass = race && !lap1 && !just && !queue && onStraight && toCorner > brakeDist + 180 && faster > 0.3 && gapT < 0.8;
@@ -206,6 +206,7 @@ export class Tactics {
     car.devTarget = Math.max(-2 * HALF_W, Math.min(2 * HALF_W, best - lineP));
 
     this.rightOfWay(car, near, i, nc, toCorner, brakeDist, fight, race && !vsc);
+    this.energy(car, near, onStraight, toCorner);
     if (car.mode === 'attack' && car.target && !car.otTry) {
       car.otTry = { o: car.target, zone: car.atk?.z ?? nc.id, plan: car.atk?.type || 'inside', t: this.t, gap: T.rel(car.s, car.target.s) };
     }
