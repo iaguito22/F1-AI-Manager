@@ -20,7 +20,7 @@ function play(ch, seed, pick) {
   const sim = new Sim(buildTrack(ch.track), { raceLaps: ch.laps, seed, noShuffle: true });
   sim.weatherMode = weatherModeFor(ch);
   gridFor(sim, ch);
-  const app = { mp: {}, speed: 1, managers: [] };
+  const app = { mp: null, speed: 1, managers: [] };
   const M = new Manager(sim, null, ch.team, app, { headless: true });
   app.managers.push(M); app.manager = M;
   // las mismas tarjetas que vería el jugador, sin pantalla

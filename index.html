@@ -247,6 +247,12 @@ table.cls .bar { display: inline-block; width: 4px; height: 14px; border-radius:
 .corners .cz small { font: italic 800 13px/1 var(--title); color: var(--muted); }
 .corners .cz b.good { color: var(--green); } .corners .cz b.bad { color: var(--red); } .corners .cz .muted { color: var(--muted); }
 .corners .cz.worst { box-shadow: inset 0 0 0 1px var(--red); }
+.learned { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; }
+.learned section { border-left: 4px solid var(--team, #888); background: rgba(255,255,255,.05); border-radius: 10px; padding: 10px 14px; }
+.learned h4 { margin: 0; font: italic 800 22px/1 var(--title); } .learned h4 small { font: 600 12px var(--font); color: var(--muted); margin-left: 6px; }
+.learned ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--soft-ink); } .learned li b { color: var(--ink); } .learned li em { font-style: normal; color: var(--green); font-weight: 800; }
+.learned p { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); } .learned p b { color: var(--ink); }
+body.portrait .learned { grid-template-columns: 1fr; }
 .learn-feed { list-style: none; margin: 0; padding: 0; height: 210px; overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 .learn-feed::-webkit-scrollbar { width: 4px; }
 .learn-feed::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }

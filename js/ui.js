@@ -530,6 +530,21 @@ export class UI {
     document.body.appendChild(m); return m;
   }
 
+  // lo que han aprendido tus dos pilotos en esta sesión, contado: cuántas cosas, de qué tipo y dónde más
+  learnedHTML(id, M) {
+    const NAMES = { frenada: 'en la frenada', limite: 'en el paso por curva', gas: 'con el gas', trazada: 'en la trazada', copia: 'copiando a otros' };
+    const rows = M.cars.map((c) => {
+      const mine = (this.sim.learnLog || []).filter((e) => e.car === c && e.sess === id && NAMES[e.kind]);
+      const by = {}; for (const e of mine) { const b = (by[e.kind] ||= { n: 0, s: 0 }); b.n++; b.s += e.gain || 0; }
+      const list = Object.entries(by).sort((a, b) => b[1].s - a[1].s).map(([k, v]) => `<li><b>${v.n}</b> ${NAMES[k]}${v.s > 0.005 ? ` <em>−${v.s.toFixed(2).replace('.', ',')} s</em>` : ''}</li>`).join('');
+      const corners = {}; for (const e of mine) if (e.corner) corners[e.corner] = (corners[e.corner] || 0) + (e.gain || 0);
+      const top = Object.entries(corners).sort((a, b) => b[1] - a[1])[0];
+      return `<section style="--team:${c.team.c1}"><h4>${c.code} <small>${mine.length ? `${mine.length} ${mine.length === 1 ? 'cosa aprendida' : 'cosas aprendidas'}` : 'sin avances esta vez'}</small></h4>
+        ${list ? `<ul>${list}</ul>` : ''}${top && top[1] > 0.01 ? `<p>Donde más ha mejorado: <b>${esc(top[0])}</b></p>` : ''}</section>`;
+    }).join('');
+    return `<div class="learned">${rows}</div>`;
+  }
+
   results(id, cls) {
     this.lastResults = [id, cls];
     const sim = this.sim, race = id === 'RACE';
@@ -554,9 +569,10 @@ export class UI {
     const verdict = V ? `<div class="chVerdict ${V.stars ? 'ok' : 'no'}"><div class="st">${[0, 1, 2].map((i) => `<i class="${i < V.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</i>`).join('')}</div>
       <div><b>${esc(V.challenge.title)}</b><span>${V.stars === 3 ? 'Perfecto: ' : V.stars ? 'Conseguido: ' : 'Esta vez no: '}${esc(V.what)}. ${V.stars < 3 ? `Siguiente estrella: ${esc(V.challenge.goal[V.stars].toLowerCase())}.` : ''}</span></div>
       <button class="btn ghost" id="mRetry">Reintentar</button></div>` : '';
+    const learned = !race && this.app.manager ? this.learnedHTML(id, this.app.manager) : '';
     const tabs = race ? `<div class="rtabs"><button data-t="cls" class="on">Clasificación</button><button data-t="stats">Estadísticas</button></div>` : '';
     const m = this.modal(`<header><span class="kicker">${race ? 'Carrera' : SESSIONS[id].short}</span><h2>${title}</h2><button class="btn ghost" id="mLearn">Ver aprendizaje</button><button class="btn" id="mNext">${this.nextLabel(id)}</button></header>
-      <div class="body">${verdict}<p class="lead">${lead}</p>${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
+      <div class="body">${verdict}<p class="lead">${lead}</p>${learned}${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
     m.querySelector('#mNext').onclick = () => { this.closeModal(); if (this.app.choice?.challenge) return this.app.leaveTo('challenges'); this.app.nextSession(); };
     const retry = m.querySelector('#mRetry'); if (retry) retry.onclick = () => this.app.leaveTo('retry:' + this.app.choice.challenge);
     m.querySelector('#mLearn').onclick = () => this.showLearning(true);

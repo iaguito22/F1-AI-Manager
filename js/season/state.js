@@ -222,7 +222,7 @@ export function processRace(S, R) {
     const d = S.drivers[x.code]; d.pts += pts; if (x.pos === 1 && !x.retired) d.wins++; if (x.pos <= 3 && !x.retired) d.podiums++;
     S.teams[d.team].pts += pts; if (x.pos === 1 && !x.retired) S.teams[d.team].wins++;
   }
-  D.results = results.map((x) => ({ code: x.code, pos: x.pos, grid: x.grid, retired: !!x.retired, pts: x.pts, team: S.drivers[x.code].team }));
+  D.results = results.map((x) => ({ code: x.code, pos: x.pos, grid: x.grid, retired: !!x.retired, dsq: !!x.dsq, pts: x.pts, team: S.drivers[x.code].team }));
   const my = results.filter((x) => S.drivers[x.code].team === S.team);
   const T = tier(S), pts = my.reduce((a, x) => a + x.pts, 0);
   const money = (label, v) => { if (!v) return; D.money.push({ label, v: r2(v) }); S.money = r2(S.money + v); };

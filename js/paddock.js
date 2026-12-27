@@ -8,6 +8,7 @@ import { seasonHub, seasonSummary } from './season/hub.js';
 import { loadSeason, wantsOpen, openOnReload } from './season/store.js';
 import { applyToGame } from './season/state.js';
 import { CHALLENGES, challengeById, gridFor, weatherModeFor } from './challenges.js';
+import { coached } from './hud/coach.js';
 
 const SETTINGS = 'ngp-settings-v1';
 const WX = [['random', 'Sorpresa'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['wet', 'Lluvia']];
@@ -157,10 +158,12 @@ export async function startScreen(params) {
     return `<span class="raceNum" style="--one:${t.c1};--two:${t.c2}">${d.num}</span><div><b>${t.name}</b><small>${d.first} ${d.last}</small></div>`;
   }
   function home() {
+    // quien no ha jugado nunca: por dónde empezar (la primera carrera enseña jugando)
+    const newbie = !coached() && !seasonSummary() && !Object.keys(starsOf()).length;
     paint('home', `<div class="homeWrap">
       <div class="hqTitle">${emblem}<p>22 pilotos que aprenden en pista.<br>Tú decides desde el muro.</p></div>
       <nav class="modes" aria-label="Modos de juego">${Object.entries(MODES).map(([id, [name, desc, glyph]]) =>
-        `<button data-mode="${id}">${icon(glyph)}<span><b>${name}</b><small>${id === 'season' ? seasonSummary() || desc : desc}</small></span>${arrow}</button>`).join('')}</nav>
+        `<button data-mode="${id}" class="${newbie && id === 'quick' ? 'first' : ''}">${icon(glyph)}<span><b>${name}${newbie && id === 'quick' ? '<em>Empieza aquí</em>' : ''}</b><small>${id === 'season' ? seasonSummary() || desc : newbie && id === 'quick' ? 'Tu primera carrera, con el muro explicado sobre la marcha.' : desc}</small></span>${arrow}</button>`).join('')}</nav>
       <div class="homeQuality"><span>Gráficos</span>${segment('quality', [['high', 'Alta'], ['low', 'Baja']], opt.quality)}</div>
       <div class="carSelector"><button data-spin="-1" aria-label="Equipo anterior">${arrow}</button><div class="carLabel" aria-live="polite">${carLabel()}</div>
         <button data-spin="1" aria-label="Equipo siguiente">${arrow}</button></div>

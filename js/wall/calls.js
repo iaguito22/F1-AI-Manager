@@ -111,7 +111,9 @@ export class Calls {
     // reglamento: en seco, dos compuestos o descalificado. Se avisa con margen y, en la última oportunidad, el ingeniero
     // lo mete en boxes por su cuenta (nadie pierde una carrera por despiste; cancelarlo es cosa suya)
     if (owesCompound(c) && !m.stopNow && !sim.autoMgr && (left === 3 || left === 2) && this.once(c, 'regla' + left)) {
-      const u = c.tyre.used, pref = left < sim.raceLaps * 0.42 ? ['S', 'M', 'H'] : ['H', 'M', 'S'], others = pref.filter((x) => !u.has(x));
+      // (con la pista mojada, goma de agua: es lo que toca y además libra de la regla)
+      const u = c.tyre.used, pref = left < sim.raceLaps * 0.42 ? ['S', 'M', 'H'] : ['H', 'M', 'S'];
+      const others = W.line > 0.75 ? ['W', 'I'] : W.line > 0.25 ? ['I', 'W'] : pref.filter((x) => !u.has(x));
       if (left === 2) {
         M.cmd({ a: 'op', op: ['stopNow', c.i, others[0]], i: c.i, txt: 'Parada obligatoria' });
         M.say(c, [['e', `Box, box. Hay que usar dos compuestos: entras ahora al ${nm(others[0])}.`], ['d', 'Copiado.']], 4);

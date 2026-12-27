@@ -119,10 +119,29 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
     showCar?.(S.team);
   }
 
+  // el titular de la carrera: lo más gordo que ha pasado (con tu equipo), y cómo queda el mundial
+  function headline(D, my) {
+    const where = CIRCUITS[D.track].name, name = (c) => drv(c).last, t = team(S.team).name, pts = my.reduce((a, x) => a + x.pts, 0);
+    const best = [...my].filter((x) => !x.retired).sort((a, b) => a.pos - b.pos)[0], dsq = my.find((x) => x.dsq), won = D.results[0];
+    let h;
+    if (best?.pos === 1) h = `¡${name(best.code)} gana en ${where}!`;
+    else if (best && best.pos <= 3) h = `${name(best.code)} sube al podio en ${where}`;
+    else if (dsq) h = `${name(dsq.code)}, descalificado en ${where}`;
+    else if (my.every((x) => x.retired)) h = `Domingo negro para ${t}`;
+    else if (pts && TEAM_TIER[S.team] === 'small') h = `${t} puntúa y da la campanada`;
+    else if (pts) h = `${t} suma ${pts} ${pts === 1 ? 'punto' : 'puntos'} en ${where}`;
+    else h = `${t} se va de vacío de ${where}`;
+    const sub = [won.team === S.team ? '' : `Gana ${name(won.code)} con ${team(won.team).name}.`];
+    const table = G.standings(S), lead = table.drivers[0];
+    if (lead?.pts) sub.push(`${name(lead.code)} manda en el mundial con ${lead.pts} puntos.`);
+    if (S.round < S.races) sub.push(`Vas ${ordinal(G.teamPos(S))} en constructores; quedan ${S.races - S.round}.`);
+    return `<div class="headline"><h2>${esc(h)}</h2><p>${sub.filter(Boolean).map(esc).join(' ')}</p></div>`;
+  }
+
   // ------------------------------------------------------------ el parte después de cada carrera
   function debrief() {
     const D = S.debrief, my = D.results.filter((x) => x.team === S.team);
-    const big = my.map((x) => `<div class="res ${x.retired ? 'dnf' : x.pos <= 3 ? 'pod' : ''}"><b>${x.retired ? 'DNF' : 'P' + x.pos}</b><span>${x.code}</span><small>${x.retired ? 'abandono' : `salía P${x.grid} · ${x.pts} pts`}</small></div>`).join('');
+    const big = my.map((x) => `<div class="res ${x.retired ? 'dnf' : x.pos <= 3 ? 'pod' : ''}"><b>${x.retired ? 'DNF' : 'P' + x.pos}</b><span>${x.code}</span><small>${x.dsq ? 'descalificado' : x.retired ? 'abandono' : `salía P${x.grid} · ${x.pts} pts`}</small></div>`).join('');
     const total = D.money.reduce((a, m) => a + m.v, 0);
     const mon = D.money.map((m) => `<li><span>${m.label}</span><b class="${m.v < 0 ? 'neg' : ''}">${m.v > 0 ? '+' : ''}${money(m.v)}</b></li>`).join('');
     const goals = D.goals.map((g) => `<li class="${g.ok ? 'ok' : 'no'}"><i>${g.ok ? '✓' : '✗'}</i><span><b>${g.text}</b><small>${g.kind === 'board' ? 'La directiva' : 'El patrocinador'}</small></span></li>`).join('');
@@ -131,6 +150,7 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
     const ups = D.upgrades.map((u) => `<li class="${u.ok ? 'ok' : 'no'}">${esc(u.text)}</li>`).join('');
     const winner = D.results[0];
     paint(`<div class="sPage">${head(`Resultado · ${gp(D.track)}`, `Gana ${winner.code} (${team(winner.team).name}).`)}
+      ${headline(D, my)}
       <div class="dbGrid"><section class="sCard"><div class="bigRes">${big}</div>
           <h3>Objetivos</h3><ul class="chk">${goals}</ul>
           ${rivals ? `<h3>Rivalidades</h3><ul class="plain">${rivals}</ul>` : ''}</section>

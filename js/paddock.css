@@ -44,6 +44,9 @@ button:disabled { cursor: default; }
 .modes button:nth-child(3) { animation-delay: .08s; }
 .modes button:nth-child(4) { animation-delay: .12s; }
 .modes button:nth-child(5) { animation-delay: .16s; }
+.modes button.first { border-color: var(--acc); background: #c6fa3912; border-radius: 10px; }
+.modes button.first svg { color: var(--acc); }
+.modes button b em { display: inline-block; margin-left: 10px; padding: 3px 8px 2px; border-radius: 5px; background: var(--acc); color: var(--on-acc); font: 800 13px/1 var(--font); font-style: normal; vertical-align: 4px; letter-spacing: 0; }
 .modes button svg { width: 100%; color: var(--muted); }
 .modes button svg:last-child { opacity: 0; transform: translateX(-8px); transition: opacity .2s,transform .2s; }
 .modes button b { display: block; font: 700 clamp(23px,1.72vw,32px)/1 var(--title); text-transform: uppercase; }

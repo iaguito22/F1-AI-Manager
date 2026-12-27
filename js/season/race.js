@@ -40,7 +40,7 @@ export function watchRace(S, sim) {
       const trust = {};
       for (const c of manager?.cars || []) trust[c.code] = c.mgr.trust;
       return {
-        results: cls.map((c, i) => ({ code: c.code, pos: i + 1, grid: c.gridPos, retired: !!c.retired, dmg: dmg[c.code] || 0 })),
+        results: cls.map((c, i) => ({ code: c.code, pos: i + 1, grid: c.gridPos, retired: !!c.retired || !!c.dsq, dsq: !!c.dsq, dmg: dmg[c.code] || 0 })),
         fastest: sim.fastest?.car?.code || null, contacts, overtakes, yields: [...yields], practice, trust,
       };
     },
