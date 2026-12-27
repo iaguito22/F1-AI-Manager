@@ -6,6 +6,7 @@ import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
 import { albaTerrain } from './city/alba.js';
+import { noorTerrain } from './city/noor.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
 import { setFloods } from './render/floods.js';
@@ -258,7 +259,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
   const CT = coast ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
-  const PT = world.alba = urban ? albaTerrain(T) : null;   // Puerto Alba: muelles, playa, laderas e isla (city/alba.js)
+  const PT = world.alba = urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
   const groundY = (x, z) => {
     if (CT) return CT.G(x, z);
     if (PT) return PT.G(x, z);
