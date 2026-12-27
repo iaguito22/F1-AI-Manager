@@ -127,6 +127,6 @@ export function dressNoor(ctx, C) {
   const haces = new Haces(scene, H), drones = new Drones(scene, [120, 235, -430], { n: low ? 450 : 950, ancho: 330 }), fuentes = new Fuentes(scene, CH, { gotas: low ? 20 : 48 }), fuegos = new Fuegos(scene, [[-420, AGUA, -330], [-160, AGUA, -400], [120, AGUA, -340], [420, AGUA, -400], [660, AGUA, -330]]), lejos = puntos(scene, chispas);
   resplandor(scene, [200, -20, -1900], 6400, 1500, '#ff9a55', 0.055); resplandor(scene, [500, -20, -2100], 5200, 900, '#4aa8ff', 0.04);
   gen.finish(); for (const s of [S, TH, PE, V, CARS, LU, FO]) s.finish(); TL.finish(10); movers.finish(); C.fin();
-  const cams = (list) => { despeja([near, far], Object.fromEntries(Object.entries(id).filter(([n]) => n !== 'focos' && n !== 'pilon')), list); despeja([far], { focos: id.focos, pilon: id.pilon }, list, 16); };
+  const cams = (list) => { despeja([near, far], Object.fromEntries(Object.entries(id).filter(([n]) => n !== 'focos' && n !== 'pilon')), list); despeja([far], { focos: id.focos, pilon: id.pilon }, list, 26); };
   return { cams, near, far, movers, fuegos, drones, update(dt, cam) { const sun = world.render.sun, h = world.renderer.domElement.height; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); giro.rotation.z += dt * 0.05; gen.ver(cam); haces.update(dt); drones.update(dt, h); fuentes.update(dt, h); fuegos.update(dt, h); lejos.update(dt, h); } };
 }
