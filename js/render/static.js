@@ -15,7 +15,7 @@ function material(m) {
   return [shared.get(k), m.color];
 }
 
-export function bakeStatic(scene, roots, { cell = 320 } = {}) {
+export function bakeStatic(scene, roots, { cell = 640 } = {}) {
   roots = roots.filter((r) => r.parent);
   const groups = new Map(), drop = [], c = new THREE.Vector3(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   const walk = (o) => {

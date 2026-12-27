@@ -14,7 +14,28 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vecto
 
 export function buildScenery(T, scene, world, quality, sunDir) {
   const r = rng(4242);
-  const occ = [];
+  const occ = [], occGrid = new Map(), OCC_C = 64;
+  const occFree = (x, z, rad) => {
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const lst = occGrid.get(cx * 100003 + cz); if (!lst) continue;
+      for (let i = 0; i < lst.length; i++) {
+        const o = lst[i], dx = o.x - x, dz = o.z - z, rr = o.r + rad;
+        if (dx * dx + dz * dz <= rr * rr) return false;
+      }
+    }
+    return true;
+  };
+  const claim = (x, z, rad) => {
+    const o = { x, z, r: rad }; occ.push(o);
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const k = cx * 100003 + cz; let lst = occGrid.get(k); if (!lst) occGrid.set(k, (lst = []));
+      lst.push(o);
+    }
+  };
   const G = (x, z) => (world.coast ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
@@ -32,13 +53,12 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     }
     return true;
   };
-  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad) && !(world.isSea && world.isSea(x, z, rad));
-  const claim = (x, z, rad) => occ.push({ x, z, r: rad });
+  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
   const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
   const nature = world.nature, rural = !night && !urban && !sunset && !autumn && !coast && !nature;
-  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack };
   if (nature) nature.build(ctx);   // (primero el terreno: el paddock se apoya en él)
 
   // (el cielo, el sol y la bruma: js/render/sky.js)
@@ -150,7 +170,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
       if (!free(x, z, 40)) continue;
       claim(x, z, 40);
-      const fw = new THREE.Group(); const gy = G(x, z);
+      const fw = new THREE.Group(); fw.userData.dynamic = true; const gy = G(x, z);
       const wm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.3 });
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(26, 0.6, 6, 48), wm));
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(22, 0.3, 6, 48), wm));
@@ -202,7 +222,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 62, 10), tm); tower.position.set(x, gy + 31, z); scene.add(tower);
       const hub = new THREE.Group(); hub.position.set(x, gy + 62, z); hub.rotation.y = -0.6;
       const nac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6), tm); nac.position.z = -2; hub.add(nac);
-      const rot = new THREE.Group(); rot.position.z = 1.2; hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; rot.position.z = 1.2; hub.add(rot);
       for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(blade, tm); bl.rotation.z = (b * Math.PI * 2) / 3; rot.add(bl); }
       scene.add(hub); turbines.push({ rot, sp: 0.6 + r() * 0.3 });
     }
