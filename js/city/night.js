@@ -13,7 +13,7 @@ export function buildNight(ctx) {
   return {
     ready: su.ready, cams: D.cams, C, W, D,
     // fuegos artificiales cuando gana alguien
-    event(e, sim) { if (sim.ss?.id && sim.ss.id !== 'RACE') return; if (e.type === 'finish' && e.pos === 1) D.fuegos.lanza(45); },
+    event(e, sim) { if (sim.session && sim.session.id !== 'RACE') return; if (e.type === 'finish' && e.pos === 1) D.fuegos.lanza(45); },
     update(dt, camera) { su.u.uTime.value += dt; if (!camera) return; C.city.dyn.focus(world.render.sun); C.city.update(camera, low ? 0.5 : 1); D.update(dt, camera); W.update(dt, camera); },
   };
 }
