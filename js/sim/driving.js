@@ -15,18 +15,23 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ENV = { air: 24, road: 34, water: [0, 0], lane: [1, 1], dirt: [0, 0] };
 
 export class Driving {
-  commitAt(car, z) {
+  commitAt(car, z) { return z < 0 ? 1 : this.commit0(car, z) * (1 - 0.35 * car.wary[z]); }
+  commit0(car, z) {
     if (car.cand && car.cand.z === z) return car.cand.commit;
     if (car.candNext && car.candNext.z === z) return car.candNext.commit;
     return car.kb.commit[z];
   }
   // fracción del agarre que se atreve a usar frenando / abriendo gas en la zona z (aprendidas, como el compromiso)
-  brkAt(car, z) { return z < 0 ? 0.68 : car.cand && car.cand.z === z ? car.cand.brk : car.candNext && car.candNext.z === z ? car.candNext.brk : car.kb.brk[z]; }
-  gasAt(car, z) { return z < 0 ? 0.52 : car.cand && car.cand.z === z ? car.cand.gas : car.candNext && car.candNext.z === z ? car.candNext.gas : car.kb.gas[z]; }
+  // (en carrera guarda margen: es largo, va cargado y un bloqueo cuesta goma; peleando apura más)
+  brkAt(car, z) { return this.margin(car, 0.055) * (z < 0 ? 1 : 1 - car.wary[z]) * this.brk0(car, z); }
+  gasAt(car, z) { return this.margin(car, 0.03) * this.gas0(car, z); }
+  margin(car, k) { return this.session?.id === 'RACE' ? 1 - k * (1.5 - 0.7 * car.drv.agg) : 1; }
+  brk0(car, z) { return z < 0 ? 0.68 : car.cand && car.cand.z === z ? car.cand.brk : car.candNext && car.candNext.z === z ? car.candNext.brk : car.kb.brk[z]; }
+  gas0(car, z) { return z < 0 ? 0.52 : car.cand && car.cand.z === z ? car.cand.gas : car.candNext && car.candNext.z === z ? car.candNext.gas : car.kb.gas[z]; }
 
   // Lo que el piloto cree que agarra el coche ahora: lo que ha notado en su goma, no la medida exacta
   plannedMu(car) {
-    return MU * this.gripK(car) * this.paceG(car) * (1 + 0.018 * (car.drv.pace - 0.88)) * this.tyreGrip(car, true) * this.evoFactor() * (1 - 0.00035 * car.fuel) * this.wxCare(car);
+    return MU * (this.session?.id === 'RACE' ? 0.988 : 1) * this.gripK(car) * this.paceG(car) * (1 + 0.018 * (car.drv.pace - 0.88)) * this.tyreGrip(car, true) * this.evoFactor() * (1 - 0.00035 * car.fuel) * this.wxCare(car);
   }
   wxCare(car) {
     const W = this.wx; if (!W || (W.rain < 0.02 && W.wet < 0.02)) return 1;
@@ -68,7 +73,7 @@ export class Driving {
     let lz = -2, com = 1, br = 0.68;
     for (let q = 0; q < cnt; q++) {
       const i = i0 + q < N ? i0 + q : i0 + q - N, z = zoneOf[i];
-      if (z !== lz) { lz = z; com = z < 0 ? 1 : z === cz || z === nz ? this.commitAt(car, z) : kb.commit[z]; br = this.brkAt(car, z); }
+      if (z !== lz) { lz = z; com = z < 0 ? 1 : this.commitAt(car, z); br = this.brkAt(car, z); }
       let mu = mu0 * com; if (wat) mu *= wat[Math.min(g.n - 1, (i * T.ds / g.step) | 0)];
       MUA[i] = mu; BR[i] = br;
       const k = kl[i], kk = k < 0 ? -k : k, den = kk - mu * (aero + crest[i]);
@@ -253,7 +258,7 @@ export class Driving {
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
         const j = T.idx(car.s + q), kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq), zj = T.zoneOf[j];
-        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] : 1), aero);
+        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] * (1 - 0.35 * car.wary[zj]) : 1), aero);
         const va = Math.sqrt(vl * vl + 2 * dec * q);
         if (va < car.olCap) car.olCap = va;
       }
@@ -569,6 +574,8 @@ export class Driving {
 
   // un error enseña: aprieta algo menos en esa curva (y un poco en la otra condición)
   humble(car, z, k) {
+    // y a corto plazo le coge respeto a esa curva: frena antes unas vueltas y se le va pasando (zoneExit)
+    car.wary[z] = Math.min(0.14, car.wary[z] + (k >= 1 ? 0.06 : 0.012));
     const d = k * (0.003 + 0.004 * car.drv.learn), o = this.otherKB(car);
     // según cómo se le fue: por frenar tarde, por abrir gas antes de tiempo o por pasar demasiado deprisa
     const what = car.lock > 0.2 || car.brake > 0.5 ? 'brk' : car.wheelspin > 0.2 && car.throttle > 0.3 ? 'gas' : 'commit', m = what === 'commit' ? 1 : 1.6;

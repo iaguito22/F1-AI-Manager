@@ -262,6 +262,7 @@ export class Learning {
   }
 
   zoneExit(car, z) {
+    if (!car.zoneMist && !car.zoneWide && !car.zoneLock) car.wary[z] *= 0.8; else if (car.zoneLock) car.wary[z] = Math.min(0.14, car.wary[z] + 0.015);
     const b = car.kb, B = car.brain;
     const t = this.t - car.zoneT0;
     // normalizar por agarre y velocidad de entrada

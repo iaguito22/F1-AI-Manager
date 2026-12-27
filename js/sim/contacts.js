@@ -46,7 +46,7 @@ export class Contacts {
     this.emit({ type: 'contact', car: back, other: front, sev: hit, side: true, s: back.s, d: (back.d + front.d) / 2 });
     if (hit < 3.4) return;
     const wheels = Math.abs(rel) > 1.8 && Math.abs(rel) < 5.2;              // ruedas a la altura de las del otro
-    if (Math.abs(rel) > 2.5) this.damage(back, 'fw', (hit - 3) * 0.085);
+    if (Math.abs(rel) > 2.5) this.damage(back, 'fw', (hit - 3) * 0.06);
     if (wheels && hit > 5.5) { this.damage(back, 'susp', (hit - 5) * 0.05); this.damage(front, 'susp', (hit - 5) * 0.04); }
     if (wheels && this.rng() < (hit - 3) * 0.05) { const v = this.rng() < 0.6 ? front : back; this.cutTyre(v, v === front ? (n > 0 ? 3 : 2) : (n > 0 ? 0 : 1)); }
   }
@@ -134,6 +134,6 @@ export class Contacts {
     front.yawRate += (Math.sign(back.d - front.d) || 1) * Math.min(1.6, sev * 0.11 * Math.min(1, 0.25 + Math.abs(back.d - front.d)));
     if (sev > 5 && r < sev * 0.02) this.cutTyre(front, back.d > front.d ? 2 : 3);
     if (sev > 16 && r < 0.25) this.retire(back, 'daños');
-    if (back.dmg > 0.3 && this.session.id === 'RACE') back.pitReq = true;
+    if (back.dmg > 0.42 && this.session.id === 'RACE') back.pitReq = true;
   }
 }

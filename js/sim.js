@@ -84,7 +84,7 @@ export class Sim {
       prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1, ersMode: 'normal', ersWhy: '', ersPlan: null, stuckT: 0.1, stuckO: null, pressT: 0.1, stress: 0.1, nerve: 1.01, lapW0: 0.1, otTry: null, parked: false, parkSide: 0, out: false, lapFlag: false,
       nb: [], run: null, runGood: false, pushN: 0, testRun: false, I: { target: 0.1, mult: 1.1, k: 0.1, kFF: 0.1, kLine: 0.1 }, olT: 0, olCap: 200.5, wake: 0.1, towK: 1, tyT: i * 0.0041,
       vs: null, dPrev: 0.1, idx: 0, lapBad: null, trafT: 0.1, yieldT: 0.1, zoneSlide: 0.1, zoneWide: false, zoneLock: false, brkLate: 0.1, gasExec: 1.01, zoneV0: 0.1, zoneVref: null,
-      offN: 0, offK: 1.01, laneErr: 0.1, cell: -1, planT: 0, gripAdv: 1.01, atk: null, atkPhase: '', exitBoost: 0.1, brakeEarly: 1.01, followGap: 0.1, passOut: null, passOutNext: null, giveWay: null, giveT: -9.5, feint: null, feintT: -99.5, cover: 0, move: null, moveT: 0.1, duelT: 0.1,
+      wary: new Float64Array(T.zones.length), offN: 0, offK: 1.01, laneErr: 0.1, cell: -1, planT: 0, gripAdv: 1.01, atk: null, atkPhase: '', exitBoost: 0.1, brakeEarly: 1.01, followGap: 0.1, passOut: null, passOutNext: null, giveWay: null, giveT: -9.5, feint: null, feintT: -99.5, cover: 0, move: null, moveT: 0.1, duelT: 0.1,
       trial: null, trials: null, alt: null, candNext: null, strategy: null, stint: 0, react: 0.2, launch: 1.01, attacker: null, gridD: null, lastContact: -9.5,
       pitD0: 0.1, pitS0: 0.1, pitTau: 15.5, pitM0: 0.1, ySide: 0, ySideT: -9.5, jumpD: 0.1, gravelT: null, gravelSide: 0, retiredWhy: '', retiredT: 0.1, finishPos: 0, qualiWear: null,
       mgr: null, trim: 0, susp: 0, kb: null, work: null,
