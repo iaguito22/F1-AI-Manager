@@ -2,6 +2,7 @@
 // Lo que manda es la simulación (sim.wx: lluvia, agua en pista); aquí solo se dibuja. La espuma de los coches la hace fx.js.
 import * as THREE from 'three';
 import { buildRain } from './world/rain.js';
+import { updateTrackState } from './world/road.js';
 
 const LENS = { cockpit: 1, tcam: 1, nose: 1, rear: 1, heli: 0.07, track: 0.06 };   // cuánta agua coge la lente en cada plano
 
@@ -17,7 +18,7 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
     const cTarget = Math.max(0, Math.min(1, amt * 1.7 + (wx.target > 0.05 ? 0.35 : 0) + wx.wet * 0.25));
     cloud = first ? cTarget : cloud + (cTarget - cloud) * Math.min(1, dt / 6);
     R.setWeather(dt, { cloud, rain: amt, wet: Math.min(1, wx.wet * 1.4), line: Math.min(1, wx.line * 1.4) });
-    const cam = camera.position; if (first) camPrev.copy(cam);
+    updateTrackState(sim, dt); const cam = camera.position; if (first) camPrev.copy(cam);
     tmp.copy(cam).sub(camPrev).divideScalar(Math.max(1e-3, dt)); if (tmp.length() > 120) tmp.set(0, 0, 0);   // (corte de plano)
     camVel.lerp(tmp, Math.min(1, dt * 8)); camPrev.copy(cam);
     // chubasco que solo cae en una parte del circuito (sim.rainCell): donde está la cámara llueve más o menos; en el túnel, nada

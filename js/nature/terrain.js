@@ -44,7 +44,7 @@ export function fitTrack(T, relief, plan) {
     const B = left ? near.BL : near.BR, flat = left ? near.fl : near.fr, dd = Math.max(al, d - 2), e = dd - B, base = (left ? near.yl : near.yr) - 0.06;
     info.e = e; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
     let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
-    if (near.v > 0) { const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
+    if (near.v > 0) { if (bed) h = Math.min(h, bed(x, z)); const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
     if (bed && e > flat + 1.5) { const b = bed(x, z); if (b < h) h = lerp(h, b, sstep(1.5, 5, e - flat)); }
     if (e < 0) return base - 0.55 * sstep(0, 1.3, -e);
     if (e < flat) return base - 0.28 * sstep(0.5, 3, e);
@@ -83,9 +83,24 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
   const thr = hi ? { 1280: 1000, 640: 420, 320: 95 } : { 1280: 700, 640: 260, 320: -1 };
   const split = (tx, tz, size) => { const d = dTrack(tx + size / 2, tz + size / 2) - size * 0.72; if (size > 160 && d < thr[size]) { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(tx + a * size / 2, tz + b * size / 2, size / 2); } else make(tx, tz, size); };
   for (let a = 0; a < (2 * HALF) / 1280; a++) for (let b = 0; b < (2 * HALF) / 1280; b++) split(x0 + a * 1280, z0 + b * 1280, 1280);
+  // costura con la vecina más gruesa: el borde fino se pega a sus aristas (si no, queda un escalón con el faldón a la vista)
+  const tileAt = (x, z) => look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160));
+  for (const t of tiles) {
+    const W = Q + 1, p = t.m.geometry.attributes.position, d = t.st * 1.6;
+    for (const [ax, sd] of [[0, 0], [0, 1], [1, 0], [1, 1]]) for (let k = 0; k <= Q; k++) {
+      const i = ax ? sd * Q : k, j = ax ? k : sd * Q, x = t.x + i * t.st, z = t.z + j * t.st, e = sd ? 1 : -1, kk = k === Q ? -0.01 : 0.01, o = tileAt(ax ? x + e : x + kk, ax ? z + kk : z + e); if (!o || o.st <= t.st) continue;
+      const u = ax ? (z - o.z) / o.st : (x - o.x) / o.st, i0 = Math.min(Q - 1, Math.floor(u + 1e-6)), f = u - i0, far = sd ? 0 : Q, y = ax ? o.h[i0 * W + far] * (1 - f) + o.h[(i0 + 1) * W + far] * f : o.h[far * W + i0] * (1 - f) + o.h[far * W + i0 + 1] * f;
+      t.h[j * W + i] = y; p.array[(j * W + i) * 3 + 1] = y; const sk = W * W + (ax ? 2 + sd : sd) * W + k; p.array[sk * 3 + 1] = y - d;
+    }
+  }
   // altura de la malla tal como se dibuja (mismos triángulos)
+  const farG = new Map(), farY = (x, z) => {   // lo mismo en los anillos del fondo (los pueblos de fuera se apoyan en estos triángulos)
+    const b = farG.get(Math.floor((x - c[0]) / 1280) * 4096 + Math.floor((z - c[1]) / 1280)); if (!b) return fit.H(x, z);
+    const { q, st, h } = b, u = Math.min(q - 1e-4, Math.max(0, (x - b.x) / st)), w = Math.min(q - 1e-4, Math.max(0, (z - b.z) / st)), i = Math.floor(u), j = Math.floor(w), a = u - i, e = w - j, k = j * (q + 1) + i, p = h[k], r = h[k + 1], s = h[k + q + 1], v = h[k + q + 2];
+    if ((i + j) & 1) return a + e <= 1 ? p + (r - p) * a + (s - p) * e : v + (s - v) * (1 - a) + (r - v) * (1 - e); return e >= a ? p + (s - p) * e + (v - s) * a : p + (r - p) * a + (v - r) * e;
+  };
   const meshY = (x, z) => {
-    const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return fit.H(x, z);
+    const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return farY(x, z);
     const u = Math.min(Q - 1e-4, Math.max(0, (x - t.x) / t.st)), w = Math.min(Q - 1e-4, Math.max(0, (z - t.z) / t.st)), i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, k = j * (Q + 1) + i, h = t.h, p = h[k], r = h[k + 1], s = h[k + Q + 1], v = h[k + Q + 2];
     if ((i + j) & 1) return a + b <= 1 ? p + (r - p) * a + (s - p) * b : v + (s - v) * (1 - a) + (r - v) * (1 - b);
     return b >= a ? p + (s - p) * b + (v - s) * a : p + (r - p) * a + (v - r) * b;
@@ -93,7 +108,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
   // montañas del fondo: anillos concéntricos alrededor del cuadrado de cerca, más finos los primeros
   {
     const F = relief.far, ring = [], pos = [], nor = [], ix = [], put = (x, z, drop) => { const y = fit.H(x, z), e = 60; pos.push(x, y - drop, z); const gx = (fit.H(x + e, z) - fit.H(x - e, z)) / (2 * e), gz = (fit.H(x, z + e) - fit.H(x, z - e)) / (2 * e), l = 1 / Math.hypot(gx, 1, gz); nor.push(-gx * l, l, -gz * l); return pos.length / 3 - 1; };
-    const FH = Math.floor((F.half - 40) / 1280) * 1280, box = (tx, tz, size, q) => { const st = size / q, a = pos.length / 3; for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) put(tx + i * st, tz + j * st, 0); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = a + j * (q + 1) + i; if ((i + j) & 1) ix.push(p, p + q + 1, p + 1, p + 1, p + q + 1, p + q + 2); else ix.push(p, p + q + 1, p + q + 2, p, p + q + 2, p + 1); }
+    const FH = Math.floor((F.half - 40) / 1280) * 1280, box = (tx, tz, size, q) => { const st = size / q, a = pos.length / 3; for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) put(tx + i * st, tz + j * st, 0); { const h = new Float32Array((q + 1) * (q + 1)); for (let k = 0; k < h.length; k++) h[k] = pos[(a + k) * 3 + 1]; farG.set(Math.round((tx - c[0]) / 1280) * 4096 + Math.round((tz - c[1]) / 1280), { x: tx, z: tz, q, st, h }); } for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = a + j * (q + 1) + i; if ((i + j) & 1) ix.push(p, p + q + 1, p + 1, p + 1, p + q + 1, p + q + 2); else ix.push(p, p + q + 1, p + q + 2, p, p + q + 2, p + 1); }
       const sk = (f) => { let prev = null; for (let k = 0; k <= q; k++) { const [i, j] = f(k), t = a + j * (q + 1) + i, b = put(tx + i * st, tz + j * st, st * 0.9); if (prev) ix.push(prev[0], t, prev[1], t, b, prev[1]); prev = [t, b]; } }; sk((k) => [k, 0]); sk((k) => [q - k, q]); sk((k) => [0, q - k]); sk((k) => [q, k]); };
     const flush = () => { if (!ix.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(ix.slice()); const m = new THREE.Mesh(g, matFar); m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m); pos.length = nor.length = ix.length = 0; };
     const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }

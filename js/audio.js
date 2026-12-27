@@ -69,11 +69,12 @@ function noise(ctx, brown) {
     z += .063 * (r - z);
     x[i] = brown ? z * 2.4 : r;
   }
-  for (let i = 0; i < 128; i++) x[i] += (x[x.length - 1] - x[0]) * (1 - i / 128);
+  const end = x[x.length - 1];
+  for (let i = 0; i < 128; i++) x[i] += (end - x[i]) * (1 - i / 128);
   return b;
 }
 
-function space(car, root, camera, pos = root?.position) {
+function space(car, root, camera, pos = root?.position, listener = null) {
   const eye = camera?.position;
   if (!pos || !eye) return { dist: typeof camera === 'number' ? camera : 12, pan: 0, doppler: 1 };
   const x = eye.x - pos.x, y = eye.y - pos.y, z = eye.z - pos.z;
@@ -81,17 +82,22 @@ function space(car, root, camera, pos = root?.position) {
   const yaw = root?.rotation?.y ?? 0;
   const radial = (car.v || 0) * (x * Math.sin(yaw) + z * Math.cos(yaw)) / dist;
   const pan = e ? -(x * e[0] + y * e[1] + z * e[2]) / Math.max(6, dist) : 0;
-  return { dist, pan: clamp(pan, -.96, .96), doppler: 343 / (343 - clamp(radial, -105, 105)) };
+  // En un duelo a la misma velocidad no hay desplazamiento Doppler entre coches.
+  const moving = listener ? (x * listener.x + z * listener.z) / dist : 0;
+  const doppler = (343 - clamp(moving, -105, 105)) / (343 - clamp(radial, -105, 105));
+  return { dist, pan: clamp(pan, -.96, .96), doppler };
 }
 
 // La simulación normaliza cada marcha a 7000–12200. Recuperar la menor caída
 // de vueltas entre marchas largas antes de afinar tanto el V6 como las muestras.
 const gearFloor = [4000, 6200, 8950, 9650, 10050, 10300, 10800, 11050, 10900];
-function revs(c, lights, t) {
+function revs(c, lights, t, launch = 0) {
   if (c.state === 'grid') return 4600 + lights * 950 + (220 + lights * 54) * Math.sin(10 * t + (c.i || 0));
+  // El piloto sostiene el gas con el embrague abierto. Las rpm caen al morder el embrague.
+  if (launch > 0 && c.v < 5) return 9300 - 1650 * ramp(c.v, 0, 5);
   if (c.pitPhase === 'stop' || (c.v < .5 && !c.throttle)) return 4000;
   const rpm = clamp(c.rpm || 4800, 3600, 12800);
-  const floor = gearFloor[c.gear] ?? 7000;
+  const floor = gearFloor[Math.round(c.gear)] ?? 7000;
   return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
 }
 
@@ -138,6 +144,7 @@ export class EngineAudio {
     this.ctx = null;
     this.layers = {};
     this.buffers = {};
+    this.transients = new Set();
     this.cut = this.blip = 0;
   }
 
@@ -156,7 +163,7 @@ export class EngineAudio {
     }
     this.on = true;
     if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
-    set(this.master.gain, .68, this.ctx.currentTime);
+    set(this.master.gain, .64, this.ctx.currentTime);
   }
 
   stop() {
@@ -167,7 +174,10 @@ export class EngineAudio {
       this.radioOpen = false;
       set(this.static.level, 0, this.ctx.currentTime);
     }
-    if (this.ctx) set(this.master.gain, 0, this.ctx.currentTime, .015);
+    if (this.ctx) {
+      this.fadeEvents(this.ctx.currentTime);
+      set(this.master.gain, 0, this.ctx.currentTime, .015);
+    }
   }
 
   toggle() {
@@ -191,7 +201,8 @@ export class EngineAudio {
     this.pan = stereo(ctx, this.track);
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
-    this.motor = gain(ctx, this.air, 1);
+    this.ignition = gain(ctx, this.air, 1);
+    this.motor = gain(ctx, this.ignition, 1);
     this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), .55);
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
@@ -236,6 +247,11 @@ export class EngineAudio {
       } catch (e) { console.warn('Audio sin ' + name, e); }
     };
     await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
+    if (this.buffers.escape) {
+      this.rivals.forEach((v, i) => {
+        v.exhaust = loop(ctx, v.lp, this.buffers.escape, this.buffers.escape.duration * (.15 + .21 * i));
+      });
+    }
     await Promise.all([add('grada', this.scene), add('ovacion'), add('gato'), add('pistola'),
       add('parrilla', this.master), add('podio'), add('lluvia', this.scene),
       add('grava', this.gravelPan), add('piedras')]);
@@ -317,7 +333,7 @@ export class EngineAudio {
     this.rivals = Array.from({ length: 4 }, () => {
       const p = stereo(ctx, this.track), g = gain(ctx, p);
       const lp = filter(ctx, g, 'lowpass', 3600);
-      return { p, level: g.gain, freq: lp.frequency, bank: this.tone(lp, 'sawtooth'), body: this.tone(lp, 'triangle') };
+      return { p, lp, level: g.gain, freq: lp.frequency, bank: this.tone(lp, 'sawtooth'), body: this.tone(lp, 'triangle') };
     });
   }
 
@@ -352,8 +368,10 @@ export class EngineAudio {
   }
 
   engine(c, t, doppler, onboard, lights) {
-    const speed = c.v || 0, gear = c.gear || 1, brake = c.brake || 0;
-    const throttle = c.state === 'grid' ? .14 + lights * .095 : c.throttle || 0;
+    // En repetición la marcha llega interpolada. Solo cambia una vez al cruzar el punto medio.
+    const speed = c.v || 0, gear = Math.round(c.gear || 1), brake = c.brake || 0;
+    const launch = this.launch || 0;
+    const throttle = c.state === 'grid' ? .14 + lights * .095 : Math.max(c.throttle || 0, .6 * launch);
     if (this.prevCar !== c) {
       this.prevCar = c;
       this.prevGear = gear;
@@ -362,26 +380,38 @@ export class EngineAudio {
     }
     if (gear !== this.prevGear && speed > 6) {
       const up = gear > this.prevGear;
-      if (up) this.cut = t + .048;
-      else this.blip = t + .148;
+      if (up) {
+        // El reloj de audio devuelve el par aunque el siguiente fotograma tarde en llegar.
+        this.cut = t + .039;
+        const ignition = this.ignition.gain;
+        ignition.cancelScheduledValues(t);
+        set(ignition, .25, t, .003);
+        set(ignition, 1, this.cut, .016);
+      } else this.blip = t + .148;
       this.hit(this.car, t, up ? .35 : .23, .12, 144, 48);
-      this.hit(this.car, t, .36, .088, 1650, 370, true);
+      this.hit(this.car, t, .24, .12, 1250, 370, true);
     }
     if (this.prevGas - throttle > .38 && speed > 15) this.hit(this.car, t, .22, .42, 4600, 1100, true);
     this.prevGas = throttle;
     this.prevGear = gear;
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
-    const gas = cut ? 0 : Math.max(throttle, .49 * blip);
-    const rpm = Math.min(15000, revs(c, lights, t) + 780 * blip);
+    const gas = Math.max(throttle, .49 * blip);
+    const rpm = Math.min(15000, revs(c, lights, t, launch) + 780 * blip);
     // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
     const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
       const p = this.v6.parameters;
       set(p.get('rpm'), pitch, t, .013);
       set(p.get('load'), gas, t, .016);
-      set(p.get('cut'), +cut, t, .002);
+      const gate = p.get('cut');
+      if (this.gated !== cut) {
+        this.gated = cut;
+        gate.cancelScheduledValues(t);
+        set(gate, +cut, t, .002);
+        if (cut) set(gate, 0, this.cut, .004);
+      }
     } else if (this.v6) Object.assign(this.v6, { rpm: pitch, load: gas, cut: +cut });
-    set(this.motor.gain, cut ? .09 : .85 + .15 * gas, t, cut ? .003 : .012);
+    set(this.motor.gain, .85 + .15 * gas, t, .015);
     const mid = ramp(rpm, 5100, 8600), high = ramp(rpm, 8200, 12400);
     const layer = (name, base, level) => {
       const l = this.layers[name];
@@ -415,8 +445,21 @@ export class EngineAudio {
     g.gain.setValueAtTime(level, t + len * .67);
     g.gain.linearRampToValueAtTime(0, t + len);
     src.connect(g);
+    const sound = { src, level: g.gain };
+    this.transients.add(sound);
+    src.onended = () => this.transients.delete(sound);
     src.start(t, offset);
     src.stop(t + len);
+  }
+
+  fadeEvents(t) {
+    // Evitar que una ovación o un gato de boxes reaparezcan al abrir otra sesión.
+    for (const { src, level } of this.transients) {
+      level.cancelScheduledValues(t);
+      set(level, 0, t, .045);
+      src.stop(t + .3);
+    }
+    this.transients.clear();
   }
 
   reaction(t, kind, onboard) {
@@ -442,10 +485,12 @@ export class EngineAudio {
     this.lastEvent = events[end - 1];
     const ss = sim.session;
     if (ss !== this.session) {
+      this.fadeEvents(t);
       this.session = ss;
       this.nextCheer = this.nextCrash = this.nextDebris = 0;
       this.stopCar = null;
       this.podium = false;
+      this.startTime = null;
     }
     const grid = !paused && (ss?.phase === 'grid' || ss?.phase === 'lights');
     if (this.layers.parrilla) set(this.layers.parrilla.level, grid ? .64 - .095 * (sim.lights || 0) : 0, t, grid ? .24 : .038);
@@ -482,7 +527,10 @@ export class EngineAudio {
     for (let i = first; i < end; i++) {
       const e = events[i];
       if (e.type === 'light') this.hit(this.scene, t, .12, .17, 840, 820);
-      if (e.type === 'start') this.reaction(t, 'pass', onboard);
+      if (e.type === 'start') {
+        this.startTime = sim.t;
+        this.reaction(t, 'pass', onboard);
+      }
       if (e.type === 'finish' && e.pos === 1) this.reaction(t, 'victory', false);
       if (!e.car) continue;
       const mine = e.car === c || e.other === c;
@@ -565,11 +613,13 @@ export class EngineAudio {
 
   traffic(sim, c, t, visuals, camera, fixed, onboard) {
     const near = [];
+    const yaw = visuals?.[c?.i]?.root?.rotation?.y ?? 0;
+    const listener = !fixed && live(c) ? { x: c.v * Math.sin(yaw), z: c.v * Math.cos(yaw) } : null;
     if (camera?.position && visuals) for (const other of sim.cars || []) {
       if (other === c || !live(other)) continue;
       const root = visuals[other.i]?.root;
       if (!root?.position) continue;
-      const a = space(other, root, camera);
+      const a = space(other, root, camera, root.position, listener);
       if (a.dist < (onboard ? 46 : 190)) near.push({ ...a, other });
     }
     near.sort((a, b) => a.dist - b.dist);
@@ -579,7 +629,7 @@ export class EngineAudio {
     for (const a of near) {
       const v = this.rivals.find(v => v.c === a.other) || this.rivals.find(v => !v.c);
       const car = v.c = a.other, gas = car.throttle || 0;
-      const hz = revs(car, sim.lights || 0, t) / 40 * (fixed ? a.doppler : 1);
+      const hz = revs(car, sim.lights || 0, t, this.launch) / 40 * a.doppler;
       const range = (onboard ? 46 : 190);
       const level = (1 - a.dist / range) ** 2 / (1 + a.dist / 40);
       set(v.level, level * (onboard ? .102 : .29) * (.55 + .45 * gas), t);
@@ -587,8 +637,12 @@ export class EngineAudio {
       if (v.p.pan) set(v.p.pan, a.pan, t);
       set(v.bank.freq, hz, t, .018);
       set(v.body.freq, hz * .668, t, .018);
-      set(v.bank.level, .53 + gas * .25, t);
-      set(v.body.level, .53, t);
+      if (v.exhaust) {
+        set(v.exhaust.rate, hz / 250, t, .018);
+        set(v.exhaust.level, .94 + .87 * gas, t);
+      }
+      set(v.bank.level, (v.exhaust ? .21 : .53) + gas * .22, t);
+      set(v.body.level, .42, t);
     }
     for (const v of this.rivals) if (!v.c) set(v.level, 0, t);
   }
@@ -632,6 +686,7 @@ export class EngineAudio {
     const fixed = ['track', 'wide', 'free'].includes(cam);
     const active = live(c);
     this.race(sim, c, t, paused, onboard, camera, visuals);
+    this.launch = this.startTime == null ? 0 : 1 - ramp(sim.t - this.startTime, .35, 2.45);
     if (this.radioOpen && (paused || t > this.radioDeadline)) {
       this.radioOpen = false;
       set(this.static.level, 0, t);

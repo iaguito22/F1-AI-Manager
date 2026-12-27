@@ -33,14 +33,30 @@ Relieve nuevo: tocar `tools/nature/designs.mjs` y `node tools/nature/terrain.mjs
 Repasar: `node tools/nature/tour.mjs track=mount step=400 out=shots/x` (vuelta entera, TV y a bordo) y
 `node tools/nature/perf.mjs track=mount cam=tcam` (qué cuesta cada parte).
 
+Que no haya nada dentro de la pista: `node tools/nature/tour.mjs track=forest "eval=$(cat tools/nature/audit.js)" views="0:0:20>50:0:0"` → `trees: 0, out: {}`. Repetirlo al mover lugares.
+
+Que ningún estribo corte un río: `node tools/nature/river.mjs mount` (y `forest`), sin salida = bien. Los `viaducts` de `plans.js` tienen que cubrir el río con unos 40 m de margen por lado.
+
 ## Cambios en archivos de otros
 
 - `js/main.js`: `loadNature` en paralelo con lo demás, antes de `buildWorld`, y `nature?.update(…)` en cada fotograma.
 - `js/world.js`: recibe `nature`; con ella no dibuja su terreno. `world.renderer`, `world.nature`.
 - `server.js`: sirve subcarpetas de `js/` y `assets/`.
 - `tools/shot.mjs`: `log=1` enseña los `console.info`.
+- `js/world/blades.js`: el color de la brizna se limita a 0..1 (con MSAA se extrapolaba y salían píxeles negros).
+- `js/world/furniture.js`: no pone la grúa de rescate en un viaducto (quedaba flotando).
+
+## FPS
+
+1600×900, calidad alta, carrera con 22 coches, `shot.mjs perf=1`. V1 → V2:
+
+| Circuito | chase | tcam | track | heli |
+|---|---|---|---|---|
+| Monte Alto | 110 → 134 | 194 → 136 | 160 → 110 | 248 → 112 |
+| Val d'Ambre | 164 → 91 | 160 → 84 | 187 → 74 | 103 → 117 |
+| Neural Park | 227 → 132 | 263 → 134 | 208 → 116 | 230 → 118 |
 
 ## Peticiones
 
 - **Director / publicación**: `tools/build-artifact.mjs` junta solo el JS; ahora el juego necesita también `assets/`.
-- **Luz**: las casetas de comisarios de `world.js` son cajas blancas; piden textura y algo de volumen.
+- **Luz**: la grava de las escapatorias empieza y acaba en una línea recta de lado a lado (`byType` en `world.js`); pide un borde mordido como el del arcén. Las ondas se ven muy marcadas con el sol bajo de Monte Alto.

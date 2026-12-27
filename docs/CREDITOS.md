@@ -15,6 +15,31 @@
 
 Los cielos se convierten con `tools/render/bakeSky.py`.
 
+## Superficies (`assets/surf`)
+
+Cada juego son dos imágenes: `<nombre>.webp` (color) y `<nombre>_n.webp` (normal y rugosidad). Se preparan con `tools/render/bakeSurf.py`.
+
+| Qué | Origen | Licencia |
+|---|---|---|
+| `asfalto` | ambientCG, https://ambientcg.com/view?id=Asphalt031 | CC0 |
+| `cesped` | ambientCG, https://ambientcg.com/view?id=Grass005 | CC0 |
+| `hierba` | ambientCG, https://ambientcg.com/view?id=Grass004 | CC0 |
+| `grava` | ambientCG, https://ambientcg.com/view?id=Gravel041 | CC0 |
+| `arena` | ambientCG, https://ambientcg.com/view?id=Ground054 | CC0 |
+| `hormigon` | ambientCG, https://ambientcg.com/view?id=Concrete034 | CC0 |
+| `asfalto_viejo` | Poly Haven, https://polyhaven.com/a/asphalt_pit_lane | CC0 |
+| `tierra` | Poly Haven, https://polyhaven.com/a/sand_01 | CC0 |
+| `hormigon_panel` | Poly Haven, https://polyhaven.com/a/concrete_wall_008 | CC0 |
+| `suelo_hormigon` | Poly Haven, https://polyhaven.com/a/concrete_floor_02 | CC0 |
+| `losa` | Poly Haven, https://polyhaven.com/a/concrete_pavement | CC0 |
+| `yeso` | Poly Haven, https://polyhaven.com/a/white_plaster_02 | CC0 |
+| `chapa` | Poly Haven, https://polyhaven.com/a/corrugated_iron_02 | CC0 |
+| `panel_metal` | Poly Haven, https://polyhaven.com/a/box_profile_metal_sheet | CC0 |
+| `goma` | Poly Haven, https://polyhaven.com/a/rubber_tiles | CC0 |
+| `roca` | Poly Haven, https://polyhaven.com/a/rock_face_03 | CC0 |
+
+El público (`assets/crowd`) es propio: figuras hechas y fotografiadas con Blender por `tools/render/crowdSprites.py`.
+
 ## Ciudad
 
 `assets/city/surf_a.webp` y `surf_b.webp` son una tira con estos materiales de Poly Haven (CC0, `https://polyhaven.com/a/<nombre>`), preparada con `tools/ciudad/texturas.py`: `white_plaster_02`, `painted_plaster_wall`, `stone_tile_wall`, `brick_wall_006`, `concrete_wall_006`, `clay_roof_tiles_02`, `gravel_concrete`, `bitumen`, `concrete_pavers_02`, `square_cobblestone`, `granite_tile_03`, `corrugated_iron`, `marble_cliff_03`, `rock_face_03`, `aerial_beach_01`, `rustic_stone_wall_02`, `weathered_planks`, `rough`. El azulejo y la calçada son propios, dibujados por el mismo script. Los modelos de la ciudad son todos de código propio.

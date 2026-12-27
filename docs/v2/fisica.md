@@ -59,6 +59,10 @@ Cada vez que acaba una prueba se emite `{ type: 'trial', car, trial }`. `car.tri
 `cruce`, `salida`, `rebufo`, `amago`, `cierra`, `defiende`, `aguanta`, `cede` y `guarda`; `car.moveT`, desde cuándo.
 Evento `{ type: 'feint', car, other, corner }`. `car.stress` (0–1) sube con uno pegado detrás y hace fallar más.
 
+Donde se equivoca, el piloto le coge respeto a esa curva (`car.wary[z]`, 0–0,14): frena antes unas vueltas y se le va pasando.
+No cambia de trazada con la frenada empezada. Cuanto más rato lleva detrás, más se atreve; y no repite el plan que le falló.
+En la salida, evento `{ type: 'launch', car, bad }` para quien patina o la clava.
+
 La curva tiene dueño: el de dentro si ha metido medio coche; si no, el que va delante. El otro cede (`car.giveWay`), salvo
 que se la juegue por fuera o aguante un rato en paralelo. En cola no se ataca.
 
@@ -73,6 +77,10 @@ Con el muro en «normal» la batería la lleva el piloto, con un 30 % de reserva
 `{ type: 'contact', car, other, sev, side }`: `sev` es la velocidad del golpe en m/s, `side` si es de lado, `wall` contra
 barrera. Desde 3,4 m/s rompe alerón; con ruedas enganchadas puede haber suspensión o pinchazo (`{ type: 'puncture', car,
 wheel }`, `car.puncture`, `car.w[j].puncture`). Un alerón deshecho cuesta un 5 % de carga; no arruina la carrera.
+
+Un golpe serio puede romper la suspensión. Hay averías raras (`car.retiredWhy === 'avería'`), más probables con el coche tocado.
+El coche que se queda donde estorba está en `sim.obst`: los demás lo rodean, la grúa lo pasa tras la barrera (`car.lift`) y
+la carrera sigue neutralizada hasta entonces.
 
 ### Dirección de carrera
 
@@ -97,6 +105,8 @@ Sale por boxes, o por un acceso de servicio si el líder acaba de pasar por all�
 - `js/teamsim.js`: copia la rejilla de goma en vez de `evo`.
 - `js/main.js`: tres líneas para dibujar el coche de seguridad y la luz trasera con cualquier neutralización.
 - `js/ui.js`, `js/radio.js`, `js/manager.js`, `js/world.js`: textos y paneles del coche de seguridad.
+- `js/wall/{calls,intel,outcomes}.js`: el aviso de parada barata también vale con coche de seguridad.
+- `js/radio.js`: radio de pinchazo. `js/ui.js`: el rótulo de lucha se calla con la carrera neutralizada.
 - `js/brain.js`: `brk` y `gas` por curva; los cerebros viejos se completan al cargarlos.
 
 ## Peticiones
@@ -129,6 +139,27 @@ un piloto sin pasar por meta, una tanda de menos de dos vueltas, goma agotada o 
 a menos de 1,15 s del mismo piloto durante más de 2,5 vueltas de referencia (a 55 m/s).
 Comprobar el último de parrilla, las posiciones recuperadas, el registro de contactos y las
 neutralizaciones. Una excepción explicable por lluvia o avería no equivale a un fallo.
+
+## Medidas: antes y después
+
+Medianas (mínimo–máximo) del banco completo en los cinco circuitos de referencia, semillas 7 y 29, 10 vueltas, revisión `bf8a21c`.
+
+| Por carrera | V1 seco | V2 seco | V1 mojado | V2 mojado |
+|---|---:|---:|---:|---:|
+| Adelantamientos en pista | 105 (62–139) | 51 (25–75) | 153 (78–181) | 47 (22–98) |
+| … de ellos en la vuelta 1 | 74 | 33 | 98 | 26 |
+| Pasadas por error | 44 | 10 | 30 | 1 |
+| Réplicas en menos de 20 s | 14 | 3 | 17 | 1 |
+| Bloqueos | 236 | 19 | 44 | 6 |
+| Trompos | 9 | 0 | 17 | 0 |
+| Salidas de pista | 36 | 9 | 36 | 5 |
+| Contactos | 1 | 16 | 1 | 14 |
+| Seguidor más tiempo tras el mismo coche, s | 86 | 75 | 88 | 77 |
+| Dispersión Q1, s | 1,9 | 3,2 | 4,5 | 5,8 |
+| CPU de la carrera, s | 15,6 | 15,8 | 19,1 | 18,0 |
+
+Fuera de objetivo: en seco los adelantamientos pasan algo de 45, y la mejora de libres a clasificación es de 11 s (se buscaban
+2–9). `gp` sigue siendo el circuito con más errores (33–46 bloqueos y 13–25 salidas en seco).
 
 ## Reproducir
 
