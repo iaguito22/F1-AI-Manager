@@ -13,7 +13,28 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vecto
 
 export function buildScenery(T, scene, world, quality, sunDir) {
   const r = rng(4242);
-  const occ = [];
+  const occ = [], occGrid = new Map(), OCC_C = 64;
+  const occFree = (x, z, rad) => {
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const lst = occGrid.get(cx * 100003 + cz); if (!lst) continue;
+      for (let i = 0; i < lst.length; i++) {
+        const o = lst[i], dx = o.x - x, dz = o.z - z, rr = o.r + rad;
+        if (dx * dx + dz * dz <= rr * rr) return false;
+      }
+    }
+    return true;
+  };
+  const claim = (x, z, rad) => {
+    const o = { x, z, r: rad }; occ.push(o);
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const k = cx * 100003 + cz; let lst = occGrid.get(k); if (!lst) occGrid.set(k, (lst = []));
+      lst.push(o);
+    }
+  };
   const G = (x, z) => (world.coast ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
@@ -31,103 +52,13 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     }
     return true;
   };
-  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad) && !(world.isSea && world.isSea(x, z, rad));
-  const claim = (x, z, rad) => occ.push({ x, z, r: rad });
+  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
   const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
   const rural = !night && !urban && !sunset && !autumn && !coast;
 
-  // -------------------------------------------------------------- cielo
-  {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: sunDir.clone() }, night: { value: night ? 1 : 0 }, sunset: { value: sunset ? 1 : 0 }, cloud: { value: 0 }, deep: { value: coast ? 1 : 0 } },
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vDir; uniform vec3 sun; uniform float night; uniform float sunset; uniform float cloud; uniform float deep;
-        float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-        void main(){
-          if (night > 0.5) {
-            // noche: degradado azul muy oscuro, estrellas, luna y resplandor de la ciudad en el horizonte
-            float hh = max(vDir.y, 0.0);
-            vec3 c = mix(vec3(0.05, 0.06, 0.10), vec3(0.006, 0.008, 0.02), pow(hh, 0.45));
-            c += vec3(0.18, 0.11, 0.05) * pow(1.0 - hh, 10.0) * 0.6;
-            vec3 g = floor(vDir * 420.0); float st = h3(g);
-            if (st > 0.9975 && vDir.y > 0.05) c += vec3(0.9, 0.92, 1.0) * (st - 0.9975) * 360.0 * smoothstep(0.05, 0.3, vDir.y);
-            vec3 moon = normalize(vec3(-0.45, 0.55, -0.7)); float m = dot(vDir, moon);
-            c += vec3(0.95, 0.93, 0.85) * smoothstep(0.99945, 0.9997, m) * 1.6 + vec3(0.25, 0.28, 0.35) * pow(max(m, 0.0), 60.0) * 0.25;
-            if (vDir.y < 0.0) c = vec3(0.02, 0.018, 0.02);
-            // nublado: tapa estrellas y luna; las nubes bajas reflejan algo de la luz de la ciudad
-            c = mix(c, vec3(0.045, 0.043, 0.05) + vec3(0.06, 0.045, 0.03) * pow(1.0 - hh, 3.0), cloud * 0.92);
-            gl_FragColor = vec4(c, 1.0);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-            return;
-          }
-          if (sunset > 0.5) {
-            // atardecer en la montaña: cielo naranja-rosado hacia el sol y azul violáceo al otro lado
-            float h = max(vDir.y, 0.0);
-            vec3 zen = vec3(0.12, 0.15, 0.38);
-            vec3 horSun = vec3(0.96, 0.48, 0.22);
-            vec3 horAnti = vec3(0.55, 0.36, 0.54);
-            vec3 gnd = vec3(0.18, 0.14, 0.16);
-            float s = dot(vDir, normalize(sun));
-            float sWeight = 0.5 + 0.5 * s;
-            vec3 hor = mix(horAnti, horSun, pow(sWeight, 1.3));
-            vec3 c = mix(hor, zen, pow(h, 0.42));
-            if (vDir.y < 0.0) c = mix(hor, gnd, min(1.0, -vDir.y * 5.0));
-            float sPos = max(s, 0.0);
-            vec3 sunDisc = vec3(1.0, 0.88, 0.60) * pow(sPos, 600.0) * 7.0;
-            vec3 sunGlow = vec3(1.0, 0.50, 0.18) * pow(sPos, 14.0) * 1.6 + vec3(0.95, 0.28, 0.20) * pow(sPos, 3.2) * 0.4;
-            c += (sunDisc + sunGlow) * (1.0 - cloud);
-            vec3 ov = mix(vec3(0.44, 0.38, 0.42), vec3(0.24, 0.22, 0.28), pow(h, 0.6));
-            if (vDir.y < 0.0) ov = vec3(0.22, 0.20, 0.22);
-            c = mix(c, ov, cloud);
-            gl_FragColor = vec4(c, 1.0);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-            return;
-          }
-          float h = max(vDir.y, 0.0);
-          vec3 zen = vec3(0.16, 0.36, 0.72), hor = vec3(0.70, 0.80, 0.90), gnd = vec3(0.55, 0.62, 0.66);
-          if (deep > 0.5) { zen = vec3(0.03, 0.17, 0.55); hor = vec3(0.42, 0.62, 0.86); gnd = vec3(0.30, 0.48, 0.66); }   // cielo limpio del Mediterráneo en verano
-          vec3 c = mix(hor, zen, pow(h, deep > 0.5 ? 0.4 : 0.55));
-          if (vDir.y < 0.0) c = mix(hor, gnd, min(1.0, -vDir.y * 4.0));
-          float s = max(dot(vDir, normalize(sun)), 0.0);
-          c += vec3(1.0, 0.85, 0.6) * (pow(s, 600.0) * 6.0 + pow(s, 12.0) * 0.18) * (1.0 - cloud);
-          // cielo de lluvia: capa gris uniforme, algo más clara en el horizonte
-          vec3 ov = mix(vec3(0.50, 0.53, 0.57), vec3(0.33, 0.35, 0.39), pow(h, 0.6));
-          if (vDir.y < 0.0) ov = vec3(0.42, 0.45, 0.48);
-          c = mix(c, ov, cloud);
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }));
-    dome.renderOrder = -10; scene.add(dome); out.dome = dome;
-    // nubes: billboards con textura suave
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d');
-    for (let i = 0; i < 26; i++) {
-      const x = 40 + Math.random() * 176, y = 50 + Math.random() * 40, rr = 18 + Math.random() * 34;
-      const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
-    }
-    const ctex = new THREE.CanvasTexture(cv); ctex.colorSpace = THREE.SRGBColorSpace;
-    const cmat = new THREE.SpriteMaterial({
-      map: ctex, transparent: true, depthWrite: false, fog: false,
-      opacity: sunset ? 0.82 : 0.9,
-      color: sunset ? new THREE.Color(0xffb08a) : new THREE.Color(0xffffff),
-    });
-    out.cloudMat = cmat;
-    const cx = (world.bb.x0 + world.bb.x1) / 2, cz = (world.bb.z0 + world.bb.z1) / 2;
-    for (let i = 0; i < (night ? 0 : coast ? 14 : 46); i++) {
-      const s = new THREE.Sprite(cmat);
-      const a = r() * Math.PI * 2, d = 800 + r() * 5000;
-      s.position.set(cx + Math.cos(a) * d, 700 + r() * 900, cz + Math.sin(a) * d);
-      const w = 700 + r() * 1300; s.scale.set(w, w * 0.45, 1);
-      scene.add(s);
-    }
-  }
+  // (el cielo, el sol y la bruma: js/render/sky.js)
 
   // -------------------------------------------------------------- paddock
   const P = [0, 0, 0];
@@ -227,7 +158,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack };
   if (urban) buildUrban(ctx);
   if (night) buildNight(ctx);
   if (sunset) buildMountain(ctx);
@@ -286,7 +217,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
       if (!free(x, z, 40)) continue;
       claim(x, z, 40);
-      const fw = new THREE.Group(); const gy = G(x, z);
+      const fw = new THREE.Group(); fw.userData.dynamic = true; const gy = G(x, z);
       const wm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.3 });
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(26, 0.6, 6, 48), wm));
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(22, 0.3, 6, 48), wm));
@@ -337,7 +268,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 62, 10), tm); tower.position.set(x, gy + 31, z); scene.add(tower);
       const hub = new THREE.Group(); hub.position.set(x, gy + 62, z); hub.rotation.y = -0.6;
       const nac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6), tm); nac.position.z = -2; hub.add(nac);
-      const rot = new THREE.Group(); rot.position.z = 1.2; hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; rot.position.z = 1.2; hub.add(rot);
       for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(blade, tm); bl.rotation.z = (b * Math.PI * 2) / 3; rot.add(bl); }
       scene.add(hub); turbines.push({ rot, sp: 0.6 + r() * 0.3 });
     }
@@ -411,7 +342,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
 
   // -------------------------------------------------------------- helicóptero de la tele
   {
-    const heli = new THREE.Group();
+    const heli = new THREE.Group(); heli.userData.dynamic = true;
     const hm = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.4, metalness: 0.3 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), hm); body.scale.set(1, 0.9, 1.7); heli.add(body);
     const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 7, 6), hm); tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.3, -5); heli.add(tail);
@@ -421,7 +352,6 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     heli.position.set(0, 160, 0); scene.add(heli);
     let a = 0;
     out.update = (dt, focus, camPos) => {
-      if (camPos) out.dome.position.copy(camPos);
       if (out.coast) out.coast.update(dt, camPos);
       for (const t of turbines) t.rot.rotation.z += dt * t.sp;
       if (out.ferris) out.ferris.rotation.z += dt * 0.03;

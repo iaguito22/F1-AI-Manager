@@ -335,7 +335,7 @@ export function buildNight(ctx) {
   const frame = new THREE.BoxGeometry(6.4, 3.4, 0.5); frame.translate(0, 0, 0);
   const panel = new THREE.PlaneGeometry(5.8, 2.8);
   const pm = new THREE.MeshStandardMaterial({ color: 0x5d636b, metalness: 0.7, roughness: 0.4 });
-  const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 6, toneMapped: false });
+  const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf2f6ff, emissiveIntensity: 45 });
   const ip = new THREE.InstancedMesh(pole, pm, towers.length), iF = new THREE.InstancedMesh(frame, pm, towers.length), iL = new THREE.InstancedMesh(panel, lm, towers.length);
   const glowPts = [];
   const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.55);
@@ -352,11 +352,11 @@ export function buildNight(ctx) {
   ip.castShadow = true; scene.add(ip, iF, iL);
   // halos de los focos (se ven de lejos)
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
-  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: TX.glow(), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff3dc, fog: false })));
+  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: TX.glow(), size: 34, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.22, color: 0xf4f6ff, fog: false })));
   // luces en los tejados de las gradas
   const strips = [];
   for (const st of world.stands) for (let s = st.s0; s < st.s0 + st.len; s += 9) { const B = world.barrier(s, st.side); const p = pos(s, st.side * (B + 6 + st.depth * 0.5)); strips.push(p[0], p[1] + st.h - 0.2, p[2]); }
-  if (strips.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strips, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ map: TX.glow(), size: 7, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xcfe4ff }))); }
+  if (strips.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strips, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ map: TX.glow(), size: 7, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.3, color: 0xcfe4ff }))); }
   // hotel iluminado junto a la curva más lenta, con corona LED que cambia de color
   const slow = T.corners.slice().sort((a, b) => a.radius - b.radius)[0];
   const out = -(Math.sign(slow.dir) || 1);
@@ -421,11 +421,16 @@ export function buildNight(ctx) {
 export function fitTerrain(ctx, extra = null, cone = 0) {
   const { T, world, scene } = ctx;
   const nearest = world.nearest || T.nearest;
-  const tCell = 40, tGrid = new Map();
+  const tCell = 40, tGrid = new Map(), _P = [0, 0, 0];
   for (let i = 0; i < T.N; i += 2) {
+    const s = i * T.ds, hw = T.hw[i];
+    T.pos(s, hw + 1.8, _P); const pLx = _P[0], pLy = _P[1], pLz = _P[2];
+    T.pos(s, -hw - 1.8, _P); const pRx = _P[0], pRy = _P[1], pRz = _P[2];
+    const ey = Math.min(pLy, pRy, T.y[i]);
+    const bMax = Math.max(world.barrier(s, 1), world.barrier(s, -1));
     const k = Math.floor(T.x[i] / tCell) * 100003 + Math.floor(T.z[i] / tCell);
-    if (!tGrid.has(k)) tGrid.set(k, []);
-    tGrid.get(k).push(i);
+    let lst = tGrid.get(k); if (!lst) tGrid.set(k, (lst = []));
+    lst.push({ x: T.x[i], z: T.z[i], y: T.y[i], hw, pLx, pLy, pLz, pRx, pRy, pRz, ey, bMax });
   }
 
   const robustGroundY = (x, z) => {
@@ -440,22 +445,21 @@ export function fitTerrain(ctx, extra = null, cone = 0) {
       for (let b = -3; b <= 3; b++) {
         const lst = tGrid.get((cx + a) * 100003 + cz + b);
         if (!lst) continue;
-        for (const i of lst) {
-          const dx = T.x[i] - x, dz = T.z[i] - z;
-          if (dx * dx + dz * dz < 130 * 130) {
-            const s = i * T.ds;
-            const pL = T.pos(s, T.hw[i] + 1.8);
-            const pR = T.pos(s, -T.hw[i] - 1.8);
-            const ey = Math.min(pL[1], pR[1], T.y[i]);
-            minTy = Math.min(minTy, ey);
+        for (let m = 0; m < lst.length; m++) {
+          const e = lst[m], dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz;
+          if (d2 < 16900) {
+            if (e.ey < minTy) minTy = e.ey;
             if (cone) {   // techo: ningún punto de pista (eje o bordes) puede quedar enterrado; el suelo base es la pista más cercana
-              const dist = Math.sqrt(dx * dx + dz * dz);
-              capY = Math.min(capY, T.y[i] + cone * Math.max(0, dist - T.hw[i]),
-                pL[1] + cone * Math.hypot(pL[0] - x, pL[2] - z), pR[1] + cone * Math.hypot(pR[0] - x, pR[2] - z));
-              if (dist < nearD) { nearD = dist; nearY = ey; }
+              const dist = Math.sqrt(d2);
+              const c0 = e.y + cone * Math.max(0, dist - e.hw);
+              const c1 = e.pLy + cone * Math.hypot(e.pLx - x, e.pLz - z);
+              const c2 = e.pRy + cone * Math.hypot(e.pRx - x, e.pRz - z);
+              if (c0 < capY) capY = c0;
+              if (c1 < capY) capY = c1;
+              if (c2 < capY) capY = c2;
+              if (dist < nearD) { nearD = dist; nearY = e.ey; }
             }
-            const barrierDist = Math.max(world.barrier(s, 1), world.barrier(s, -1));
-            maxB = Math.max(maxB, barrierDist);
+            if (e.bMax > maxB) maxB = e.bMax;
           }
         }
       }
@@ -496,6 +500,7 @@ export function fitTerrain(ctx, extra = null, cone = 0) {
     }
     posAttr.needsUpdate = true;
     terrainMesh.geometry.computeVertexNormals();
+    if (world.meshY) { ctx.G = world.meshY; return world.meshY; }
   }
   return robustGroundY;
 }

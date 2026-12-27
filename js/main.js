@@ -1,10 +1,11 @@
 // Arranque: pista, mundo 3D, coches, simulación, director de cámaras, HUD y flujo del fin de semana.
+import { createRenderer, createRender, sunDirOf } from './render/index.js';   // (el primero: parchea los shaders antes de crear materiales)
 import * as THREE from 'three';
 import { buildTrack, HALF_W, CIRCUITS } from './track.js';
 import { Sim, DT } from './sim.js';
 import { buildWorld } from './world.js';
 import { buildScenery } from './scenery.js';
-import { buildCar } from './carModel.js';
+import { buildCar, createCarPool } from './carModel.js';
 import { Director } from './director.js';
 import { UI, NEXT } from './ui.js';
 import * as TX from './textures.js';
@@ -36,56 +37,58 @@ async function main(choice) {
   const quality = choice.quality, trackId = choice.track;
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('ngp-brains')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
   const canvas = document.getElementById('view');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 0.85 : 1.25));
+  const RR = createRenderer(canvas, quality), renderer = RR.renderer;
   // (el tamaño sale del propio lienzo: en vertical solo ocupa la parte de arriba, ver body.portrait)
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = CIRCUITS[trackId].night ? 1.05 : CIRCUITS[trackId].sunset ? 0.95 : CIRCUITS[trackId].autumn ? 0.9 : CIRCUITS[trackId].coast ? 0.7 : 0.82;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  TX.setAnisotropy(Math.min(RR.Q.aniso, renderer.capabilities.getMaxAnisotropy()));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight), 0.08, 14000);
 
-  msg('Trazando el circuito…'); await frame();
-  const T = buildTrack(trackId);
-  msg('Levantando gradas, boxes y escapatorias…'); await frame();
-  const world = buildWorld(T, scene, renderer, quality);
-  // ajuste de visibilidad (ver LOOK en textures.js): b más luz; c y d algo más de luz y de relleno en las sombras
-  { const L = TX.LOOK; if (L !== 'a') { renderer.toneMappingExposure *= L === 'b' ? 1.28 : 1.1; if (world.hemi) world.hemi.intensity *= L === 'b' ? 1.3 : 1.2; } }
-  const exposure0 = renderer.toneMappingExposure;   // (el túnel la sube y la baja: el ojo se adapta; ver coast.js)
-  msg('Plantando bosques y montando el paddock…'); await frame();
-  const scenery = buildScenery(T, scene, world, quality, world.sunDir);
-  msg('Preparando los 22 monoplazas…'); await frame();
-  const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
-  world.autoOccluders(scene);
+  const lp = {}, _lt0 = performance.now(); let _lt = _lt0;
+  const lmark = (k) => { const n = performance.now(); lp[k] = +(n - _lt).toFixed(0); _lt = n; };
+  // empieza a descargar/decodificar el cielo en paralelo mientras se traza el circuito
+  const R3p = createRender(RR, scene, camera, trackId);
+  msg('Trazando el circuito…'); await frame(); lmark('frame0');
+  const T = buildTrack(trackId); lmark('buildTrack');
+  msg('Levantando gradas, boxes y escapatorias…');
+  const R3 = await R3p; lmark('createRender');
+  const world = buildWorld(T, scene, renderer, quality, R3); lmark('buildWorld');
+  msg('Plantando bosques y montando el paddock…');
+  const scenery = buildScenery(T, scene, world, quality, world.sunDir); lmark('buildScenery');
+  msg('Preparando los 22 monoplazas…');
+  const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality); lmark('buildWeather');
+  world.autoOccluders(scene); lmark('autoOccluders');
+  world.bake(); lmark('worldBake');   // (lo que no se mueve, en pocas mallas)
   // (multijugador: la misma semilla en todas las máquinas -> el mismo fin de semana)
-  const sim = configureGame(Sim, T, choice);
+  const sim = configureGame(Sim, T, choice); lmark('configureGame');
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); return v; });
-  const fx = buildFx(scene, T, sim, visuals, world);
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
+  const carPool = createCarPool(scene, visuals); lmark('carPool');
+  const fx = buildFx(scene, T, sim, visuals, world); lmark('buildFx');
 
-  const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
-  scenery.addCameraTowers(director.trackCams);
+  const director = new Director(camera, renderer.domElement, T, sim, world, visuals); lmark('director');
+  scenery.addCameraTowers(director.trackCams); lmark('camTowers');
 
   // precarga en la GPU: todo (geometrías, texturas, shaders, las dos versiones de cada coche) se sube ahora, en la
   // pantalla de carga; si no, cada plano nuevo que descubría otra zona del circuito daba un tirón de 50-180 ms
-  msg('Cargando en la tarjeta gráfica…'); await frame();
+  msg('Cargando en la tarjeta gráfica…'); await frame(); lmark('frame4');
   {
-    const culled = [], hidden = [];
+    const culled = [], hidden = [], hiddenPool = [], POOL_MASK = (1 << 31) >>> 0;
     scene.traverse((o) => {
+      if (o.layers.mask === POOL_MASK) { if (o.visible) { hiddenPool.push(o); o.visible = false; } return; }
       if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }
       if (!o.visible) { hidden.push(o); o.visible = true; }
     });
-    scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) renderer.initTexture(m[k]); });
     camera.position.set(0, 300, 0); camera.lookAt(0, 0, 0);
-    renderer.compile(scene, camera);
-    renderer.render(scene, camera);
+    await R3.warm(); lmark('warm');
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
+    for (const o of hiddenPool) o.visible = true;
   }
+  lp.totalMs = +(performance.now() - _lt0).toFixed(0);
+  window.__loadProf = lp;
   const app = {
     sim, T, choice, director, speed: 1, lastSpeed: 1, skipping: false, audio: new EngineAudio(),
     setSpeed(s) { if (s > 0) this.lastSpeed = s; this.speed = s; ui.syncButtons(); this.mp?.renderPlayers(); },
@@ -157,6 +160,8 @@ async function main(choice) {
     else if (!V.detailed && eff < 85) { V.detailed = true; V.hi.visible = true; V.lo.visible = false; }
     const mid = V.mid ? eff > 26 : eff > 32;
     if (mid !== V.mid) { V.mid = mid; for (const o of V.midHide) o.visible = !mid; }
+    // el volante dentro del cockpit solo se ve en planos muy cercanos (onboard / chase cercano)
+    if (V.swheel) V.swheel.visible = V.detailed && eff < 14;
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -173,7 +178,8 @@ async function main(choice) {
     const lead = (car.inPit && car.pitPhase === 'stop') || car.state === 'grid' ? 0 : simLead;   // parado en la parrilla: sin extrapolar
     // saltos de lado de la física (al apartarse de otro coche que ya estaba encima: hasta 2 m en un paso): se dibujan como
     // un deslizamiento de ~0,15 s en vez de un teletransporte
-    if (car.jumpD) { V.offD = V.teleport ? 0 : (V.offD || 0) - car.jumpD; car.jumpD = 0; }
+    const jump = car.jumpD || 0;
+    if (V.teleport || jump !== V.lastJump) { V.offD = V.teleport ? 0 : (V.offD || 0) - jump + (V.lastJump || 0); V.lastJump = jump; }
     if (V.offD) { V.offD *= Math.exp(-realDt * 14); if (Math.abs(V.offD) < 0.01) V.offD = 0; }
     const sv = car.s + (car.vs ?? car.v) * lead, dv = car.d + (V.offD || 0) + (car.inPit ? 0 : (car.d - (car.dPrev ?? car.d)) / DT * lead);
     T.pos(sv, dv, P);
@@ -195,8 +201,7 @@ async function main(choice) {
     const spin = Math.min((car.v * dt) / 0.36, 0.9);
     for (const w of V.wheels) { w.spin.rotation.x += spin; if (w.front) w.steer.rotation.y = THREE.MathUtils.clamp(V.visSteer * 0.5, -0.38, 0.38); }
     // volante: unas 6 veces el ángulo de las ruedas (hasta ~130°), con el contravolante de las derrapadas
-    if (V.swheel && V.detailed) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
-    for (const w of V.loWheels) w.rotation.x += spin;
+    if (V.swheel && V.swheel.visible) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
     V.flap.rotation.x += ((car.drs ? -0.55 : 0) - V.flap.rotation.x) * Math.min(1, dt * 12);
     // luz trasera: parpadea en el pit lane, con VSC o despacio; con pista mojada, encendida siempre
     const blink = (car.inPit || sim.flag === 'VSC' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;
@@ -247,19 +252,20 @@ async function main(choice) {
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
+    carPool.update();
     director.update(dt);
     weatherFx.update(dt, sim, director.type, visuals);
     fx.update(dt);
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
-    if (world.exposureK) renderer.toneMappingExposure = exposure0 * world.exposureK;
+    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
     radio.update(dt, app.skipping ? 99 : app.speed);
     app.manager?.update(dt);
     ui.update(dt);
-    renderer.render(scene, camera);
+    R3.render(dt, focusPos);
   }
 
   // --- empieza
@@ -299,7 +305,7 @@ async function main(choice) {
   if (!params.get('autostart')) startSession(choice.start || 'FP');
   if (params.get('autostart')) { ui.closeModal(); startSession(params.get('autostart')); }
   requestAnimationFrame(loop);
-  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__fx = fx;
+  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx;
 }
 
 startScreen(params).then(main).catch((e) => { console.error(e); const el = document.getElementById('loadMsg'); if (el) el.textContent = 'Error: ' + e.message; });

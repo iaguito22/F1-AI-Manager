@@ -26,7 +26,7 @@ run(process.execPath, ['--experimental-sea-config', cfg]);
 const copyGame = (dir) => {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ['index.html', 'server.js', 'LEEME-MULTIJUGADOR.txt']) if (fs.existsSync(path.join(P, f))) fs.copyFileSync(path.join(P, f), path.join(dir, f));
-  for (const d of ['js', 'vendor']) fs.cpSync(path.join(P, d), path.join(dir, d), { recursive: true });
+  for (const d of ['js', 'vendor', 'assets']) fs.cpSync(path.join(P, d), path.join(dir, d), { recursive: true });
 };
 const inject = (bin) => run(process.execPath, [npxCli, '--yes', 'postject@1.0.0-alpha.6', bin, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', FUSE, '--overwrite']);
 
