@@ -7,6 +7,7 @@ import { design } from './car/designs.js';
 import { bodywork } from './car/body.js';
 import { wings } from './car/wings.js';
 import { paint } from './car/materials.js';
+import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
 
@@ -46,8 +47,7 @@ export function buildCar(team,drv,quality='high') {
       hi.visible=n!==2;lo.visible=n===2;
       for(let j=0;j<3;j++)levels[j].parent.visible=j===n;
       const pit=car.inPit&&car.pitPhase==='stop';
-      const progress=pit?clamp(car.pitT/(car.stopTime||2.5)):0;
-      const lift=0.084*clamp(Math.min((progress-0.045)*9,(0.95-progress)*12));
+      const {p:progress,lift}=pit?service(car):{p:0,lift:0};
       const parked=car.state==='garage'||car.out;
       body.position.y=lift+(parked?0:clamp((car.rideHeight??0.065)-0.065,-0.05,0.02));
       body.rotation.set(parked?0:car.pitch??0,0,parked?0:-(car.roll??0));
@@ -68,8 +68,7 @@ export function buildCar(team,drv,quality='high') {
       pilot.head.rotation.set(0.095*(car.brake??0),clamp(steer*1.38,-0.49,0.49),clamp(steer*0.46,-0.13,0.13));
       pilot.column.visible=n===0;
       if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio);
-      updateWheels(this,car,opts,car.tyre?.c||'M',n);
-      for(const wheel of this.wheels)wheel.spin.visible=!(progress>0.26&&progress<0.59);
+      updateWheels(this,car,opts,n,progress,pit?nextCompound(car):null);
     }
   };
   V.update({v:0,tyre:{c:'M'}},{time:0,dt:0,steer:0,lod:0});

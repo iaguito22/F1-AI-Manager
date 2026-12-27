@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
+import { garageUniform, pitLane } from './car/crew.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
 import { surface, surf, SURF } from './render/materials.js';
@@ -58,7 +59,7 @@ const pow22 = (x) => (x <= 0 ? 0 : x >= 2 ? Math.pow(x, 2.2) : POW22[(x * 2048 +
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
 export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
-  const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
+  const world = { update: () => {}, screens: [], lights: [], marshal: [], overheads: [] };
   world.scene = scene; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
@@ -391,10 +392,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const stripe = part(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
     const tyreG = new THREE.CylinderGeometry(0.36, 0.36, 0.34, 18);
     const blanket = part(tyreG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
-    const bodyG = new THREE.CapsuleGeometry(0.27, 0.9, 4, 8); bodyG.translate(0, 0.72, 0);
-    const suit = part(bodyG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }));
-    const headG = new THREE.SphereGeometry(0.15, 10, 8); headG.translate(0, 1.52, 0);
-    const head = part(headG, new THREE.MeshStandardMaterial({ color: 0xc89878, roughness: 0.8 }));
+    const [uniform, equipment] = garageUniform();
+    const suit = part(uniform, new THREE.MeshStandardMaterial({ roughness: 0.79 }));
+    const gear = part(equipment, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }));
     const tint = (hex, k) => col.set(hex).multiplyScalar(k).getHex();
     TEAMS.forEach((team, k) => {
       const bs = pit.boxes[k].s, c1 = team.c1, c2 = team.c2;
@@ -405,7 +405,13 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       for (const u of [-3, 3]) screen.list.push([bs, u, 2.2, 3.45, 1.5, 0.85, 0.08]);
       // bancos de trabajo al fondo (color del equipo) con encimera, y carros de herramientas a los lados
       for (const u of [-5.2, 5.2]) { teamBox.list.push([bs, u, 9.2, 0.5, 4.2, 1.0, 1.1, c1]); top.list.push([bs, u, 9.2, 1.04, 4.3, 0.06, 1.2]); }
-      for (const u of [-7.2, 7.2]) for (const w of [3.5, 6.2]) { teamBox.list.push([bs, u, w, 0.55, 0.8, 1.1, 1.3, c2 === '#FFFFFF' ? tint(c1, 0.8) : c2]); top.list.push([bs, u, w, 1.13, 0.85, 0.05, 1.35]); }
+      for (const u of [-7.2, 7.2]) for (const w of [3.5, 6.2]) {
+        teamBox.list.push([bs, u, w, 0.62, 0.8, 0.96, 1.3, c2 === '#FFFFFF' ? tint(c1, 0.8) : c2]);
+        top.list.push([bs, u, w, 1.13, 0.85, 0.05, 1.35]);
+        for (const x of [-0.31, 0.31]) for (const z of [-0.56, 0.56]) steel.list.push([bs, u + x, w + z, 0.08, 0.12, 0.16, 0.12]);
+        for (let j = 0; j < 5; j++) top.list.push([bs, u, w - 0.667, 0.31 + j * 0.17, 0.69, 0.034, 0.054]);
+        steel.list.push([bs, u, w, 1.19, 0.66, 0.076, 0.89]);
+      }
       // estantería con neumáticos en mantas (color del equipo)
       steel.list.push([bs, 0, 9.6, 1.6, 3.4, 0.06, 0.7]); steel.list.push([bs, 0, 9.6, 0.02, 3.4, 0.06, 0.7]);
       for (let st = 0; st < 4; st++) for (let h = 0; h < 3; h++) blanket.list.push([bs, -1.2 + st * 0.8, 9.6, 0.25 + h * 0.36 + (h > 1 ? 0.25 : 0), 1, 1, 1, h === 2 ? tint(c1, 0.9) : 0x161618]);
@@ -417,7 +423,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       // paredes laterales: zócalo oscuro y franja del equipo
       for (const u of [-7.94, 7.94]) { steel.list.push([bs, u, 5, 0.45, 0.04, 0.9, 10]); stripe.list.push([bs, u, 5, 1.6, 0.05, 0.35, 10, c1]); stripe.list.push([bs, u, 5, 1.85, 0.05, 0.08, 10, c2]); }
       // mecánicos esperando (dos por puesto)
-      for (const [u, w, r] of [[-6.4, 1.8, 0.4], [-2.4, 6.5, -1.2], [2.6, 7.2, 2.2], [6.3, 2.4, -0.6]]) { suit.list.push([bs, u, w, 0, 1, 1, 1, c1, r]); head.list.push([bs, u, w, 0, 1, 1, 1, null, r]); }
+      for (const [u, w, r] of [[-6.4, 1.8, 0.4], [-2.4, 6.5, -1.2], [2.6, 7.2, 2.2], [6.3, 2.4, -0.6]]) { suit.list.push([bs, u, w, 0, 1, 1, 1, c1, r]); gear.list.push([bs, u, w, 0, 1, 1, 1, null, r]); }
       // panel con el nombre del equipo al fondo
       const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
       const grd = g.createLinearGradient(0, 0, 512, 0); grd.addColorStop(0, c1); grd.addColorStop(1, '#101114');
@@ -690,25 +696,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   }
 
-  // ---------- equipos de mecánicos (se muestran en las paradas)
-  {
-    const bodyG = new THREE.CapsuleGeometry(0.28, 0.9, 4, 8); bodyG.translate(0, 0.75, 0);
-    const headG = new THREE.SphereGeometry(0.17, 10, 8); headG.translate(0, 1.55, 0);
-    TEAMS.forEach((team, k) => {
-      const grp = new THREE.Group();
-      const suit = new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.7 });
-      const hel = new THREE.MeshStandardMaterial({ color: team.c2, roughness: 0.4 });
-      const spots = [[1.3, 1.8], [-1.3, 1.8], [1.3, -1.8], [-1.3, -1.8], [1.9, 1.8], [-1.9, 1.8], [1.9, -1.8], [-1.9, -1.8], [0, 3.6], [0, -3.4], [1.2, 0.2], [-1.2, 0.2], [2.4, 0.6], [-2.4, -0.6]];
-      const men = [];
-      for (const [x, z] of spots) {
-        const m = new THREE.Group();
-        const b = new THREE.Mesh(bodyG, suit); b.castShadow = true; m.add(b); m.add(new THREE.Mesh(headG, hel));
-        m.userData.base = [x, z]; grp.add(m); men.push(m);
-      }
-      grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
-      world.crews.push({ grp, men, s: T.pit.boxes[k].s });
-    });
-  }
+  const updateCrew = pitLane(scene, T);
 
   // ---------- pórtico de salida con semáforo
   const gantryPosts = [];
@@ -1036,20 +1024,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
       m.mat.emissive.setHex(col); m.mat.emissiveIntensity = it;
     }
-    // mecánicos
-    for (const crew of world.crews) {
-      const car = sim.cars.find((cc) => cc.inPit && (cc.pitPhase === 'stop' || (cc.pitPhase === 'in' && T.ahead(cc.s, crew.s) < 120)) && T.pit.boxes[TEAMS.indexOf(cc.team)].s === crew.s);
-      crew.grp.visible = !!car && sim.session?.id === 'RACE';
-      if (crew.grp.visible) {
-        const tt = performance.now() / 1000;
-        crew.men.forEach((m, k) => {
-          const [x, z] = m.userData.base; const busy = car.pitPhase === 'stop';
-          const p = pos(crew.s + z, T.pit.d - 3.5 + x * (busy ? 0.85 : 1.6), 0);
-          m.position.set(p[0], p[1] + (busy ? -0.35 + Math.abs(Math.sin(tt * 6 + k)) * 0.05 : 0), p[2]);
-          m.rotation.y = Math.atan2(T.tx[T.idx(crew.s)], T.tz[T.idx(crew.s)]) + (x > 0 ? -Math.PI / 2 : Math.PI / 2);
-        });
-      }
-    }
+    updateCrew(sim);
     // pantallas: clasificación en directo
     scrT -= dt;
     if (scrT <= 0) {

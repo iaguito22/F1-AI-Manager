@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch, arm, rod, box, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
 import { skin, surface, clamp } from './surface.js';
 import { tyreSide, wheelCover, tread } from './rubber.js';
+import { changePhase } from './service.js';
 import { COMPOUNDS } from '../teams.js';
 
 const cache=new Map();
@@ -138,20 +139,24 @@ export function makeWheels(hi,lo,d,paint) {
   return {wheels,loWheels};
 }
 
-export function updateWheels(V,car,opts,compound,level) {
+export function updateWheels(V,car,opts,level,progress,incoming) {
   const {dt,studio,steer}=opts, fast=car.v>22;
   const S=getSharedMats();
-  V.loWheels[0].material=S.lowTyre[compound];
+  const mounted=car.tyre?.c||'M';
+  V.loWheels[0].material=S.lowTyre[progress>=0.59?incoming:mounted];
   if(level===2)return;
   for(let i=0;i<4;i++){
     const w=V.wheels[i], data=car.w?.[i];
+    const phase=progress?changePhase(progress,i):0, fresh=phase>=0.59;
+    const compound=fresh?incoming:mounted;
+    w.spin.visible=phase<=0.26||fresh;
     if(i===1) w.steer.rotation.z=(car.parts?.susp??0)*0.38;
     const omega=car.inPit?car.v/0.36:data?.omega??car.v/0.36;
     const lock=data?.lock??car.lock??0;
     w.spin.rotation.x=(w.spin.rotation.x+clamp(omega*dt,-0.91,0.91))%(Math.PI*2);
     w.tyre.material=w.tyreIn.material=(fast&&lock<0.7?S.tyreFast:S.tyre)[compound];
     const deflection=clamp(0.002+(data?.load??2200)*0.000002,0,0.019)+(data?.puncture?0.062:0);
-    const travel=(data?.susp??0)-deflection;
+    const travel=progress?0:(data?.susp??0)-deflection;
     w.steer.position.y=0.36+travel;
     if(w.front)w.steer.rotation.y=clamp(steer*0.48,-0.395,0.395);
     const gradient=travel/(w.x-w.w-0.13);
@@ -166,8 +171,8 @@ export function updateWheels(V,car,opts,compound,level) {
     w.disc.material.emissiveIntensity=Math.max(0,w.heat-0.16)**2*6;
     const wet=compound==='W'||compound==='I';
     w.band.material.map=tread(wet?compound:'dry',false);
-    const wear=clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
-    w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,clamp(data?.dirt??0));
+    const wear=fresh?0:clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
+    w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,fresh?0:clamp(data?.dirt??0));
     w.band.material.roughness=(wet?0.45:0.73)+0.12*wear-0.09*clamp(((data?.temp??90)-85)/50);
   }
 }
