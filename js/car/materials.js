@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { livery } from './livery.js';
+import { driverUV, livery } from './livery.js';
 
 // Tres escalas en la misma textura lineal. R: sarga 2:2, G: escamas de laca, B: goma proyectada.
 let detail;
@@ -30,18 +30,35 @@ export function microstructure() {
   return detail;
 }
 
-export function paint(d, dirt, close) {
-  const params = { map: livery(d), side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
+// Una sola definición de pintura para el visor, la portada y los lotes de carrera.
+export function paint(d, signals, close, array = null) {
+  const params = { map: array ? null : livery(d), side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
   const m = close ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.84, clearcoatRoughness: 0.16 }) :
     new THREE.MeshStandardMaterial(params);
-  m.userData.carPaint = { close, dirt };
-  m.customProgramCacheKey = () => 'monoplaza-' + close;
+  if (!array) m.userData.carPaint = { close, signals };
+  m.customProgramCacheKey = () => 'monoplaza-' + close + '-' + !!array;
   m.onBeforeCompile = shader => {
-    shader.uniforms.uDirt = dirt;
+    if (array) shader.uniforms.tArr = { value: array };
+    else shader.uniforms.aSignals = { value: signals };
     shader.uniforms.uFibre = { value: microstructure() };
-    shader.vertexShader = 'attribute vec4 finish; varying vec4 vFinish; varying vec3 vPoint;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish = finish; vPoint = position;');
-    shader.fragmentShader = 'uniform sampler2D uFibre; uniform float uDirt; varying vec4 vFinish; varying vec3 vPoint;\n' +
+    const shared = 'varying vec4 vFinish; varying vec3 vPoint; varying float vDirt;\n';
+    shader.vertexShader = shared + 'attribute vec4 finish;\n' +
+      (array ? 'attribute vec3 aSignals; attribute float aLayer; varying vec3 vTex;\n' : 'uniform vec3 aSignals;\n') +
+      shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vFinish = finish; vPoint = position; vDirt = aSignals.x;
+        vec2 uvCar = uv;
+        vec2 atlas = vec2(uv.x,1.0-uv.y) * vec2(2048.0,1024.0);
+        float slot = aSignals.z;
+        ${driverUV}
+        ${array ? 'vTex = vec3(uvCar.x,1.0-uvCar.y,aLayer);' : 'vMapUv = uvCar;'}
+        // El ala delantera cede hacia los extremos. La unión al morro queda fija.
+        float span = max(0.0,abs(position.x)-0.145);
+        transformed.y -= step(2.31,position.z) * aSignals.y * span * span * 0.026;
+      `);
+    if (array) shader.fragmentShader = 'uniform sampler2DArray tArr; varying vec3 vTex;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture(tArr,vTex);');
+    shader.fragmentShader = shared + 'uniform sampler2D uFibre;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec2 coord = vec2(vPoint.x + vPoint.z*0.68, vPoint.y + vPoint.z*0.81 - vPoint.x*0.37);
@@ -49,7 +66,7 @@ export function paint(d, dirt, close) {
       ${close ? `
       vec2 fibre = texture2D(uFibre, coord*4.4).rg - 0.5;
       float dust = texture2D(uFibre,coord*0.91).b;
-      grime = uDirt * (0.29 + 0.71 * (1.0-smoothstep(0.08,0.65,vPoint.y))) * min(1.0, 0.17 + dust*2.7);
+      grime = vDirt * (0.29 + 0.71 * (1.0-smoothstep(0.08,0.65,vPoint.y))) * min(1.0, 0.17 + dust*2.7);
       grain = fibre.g*0.09 + fibre.x*vFinish.a*0.38;
       diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + grain*1.95),vec3(0.038,0.03,0.024),grime);
       ` : ''}`)
