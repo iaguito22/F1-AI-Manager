@@ -21,3 +21,18 @@ Los cielos se convierten con `tools/render/bakeSky.py`.
 - [Barlow Condensed](https://github.com/jpt/barlow), de The Barlow Project Authors. [SIL Open Font License 1.1](../vendor/fonts/BarlowCondensed-OFL.txt). Versiones latinas 700 normal y 800 cursiva de [Fontsource](https://www.npmjs.com/package/@fontsource/barlow-condensed/v/6.0.0).
 
 Ambas se distribuyen sin modificar en WOFF2 y se cargan localmente.
+
+## Sonido
+
+Las tres piezas instrumentales (`portada`, `parrilla`, `podio`) y las herramientas de boxes (`pistola`, `gato`) son composiciones y síntesis originales para el juego. Se generaron por código con Python, NumPy y SciPy y se codificaron con FFmpeg. Los demás efectos procedurales se sintetizan en Web Audio.
+
+Las siguientes grabaciones de Freesound se publicaron bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). En `assets/audio/` se incluyen recortes de las preescuchas de alta calidad, filtrados, afinados y normalizados con SciPy y codificados en Ogg Opus con FFmpeg.
+
+| Archivos | Autor y grabación |
+|---|---|
+| `bloque`, `admision` | GiocoSound, [motor interior](https://freesound.org/people/GiocoSound/sounds/401547/) y [motor exterior](https://freesound.org/people/GiocoSound/sounds/401551/) |
+| `gas` | Beetlemuse, [Car Go Fast!](https://freesound.org/people/Beetlemuse/sounds/678961/) |
+| `escape`, `recta` | Ears68, [F-1raceCar-IdleAndRaceStartDemo](https://freesound.org/people/Ears68/sounds/181187/), dos tramos de aceleración de un V8 adaptados a los órdenes de encendido del V6 |
+| `grada`, `ovacion` | D.jones, [Football Crowd – Reaction To Goal](https://freesound.org/people/D.jones/sounds/528799/), ambiente y reacción sin cánticos |
+
+Se generó una prueba de cuatro segundos de motor con OpenAI Sound (`generate_audio`). No se pudo guardar en esta sesión y no se distribuye con el juego. Según las [condiciones europeas de OpenAI](https://openai.com/policies/eu-terms-of-use/), OpenAI cede al usuario los derechos que pueda tener sobre el resultado en la medida permitida por ley. La publicación en un repositorio público sigue sujeta a los derechos de terceros y a la [política de publicación](https://openai.com/policies/sharing-publication-policy/). La cesión no garantiza exclusividad ni equivale a CC0. Los [términos específicos sobre conversaciones de voz](https://openai.com/policies/service-terms/) excluyen la redistribución de ChatGPT Voice Output como archivo de audio. Aquí no se incluyen grabaciones de esas conversaciones.

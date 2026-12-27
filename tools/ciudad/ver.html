@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Ciudad</title><style>html,body{margin:0;overflow:hidden}</style>
+<script type="importmap">{ "imports": { "three": "../../vendor/three/build/three.module.js", "three/addons/": "../../vendor/three/examples/jsm/" } }</script>
+<script type="module">
+// Visor de piezas de la ciudad (lo maneja ver.mjs): escena suelta con luz parecida a la del juego
+import * as THREE from 'three'; import { Sky } from 'three/addons/objects/Sky.js';
+import { surfaces } from '../../js/city/surf.js';
+const q = new URLSearchParams(location.search), night = q.get('noche') === '1';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = night ? 1 : 0.9; document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 9000), dir = new THREE.Vector3().setFromSphericalCoords(1, 0.75, +(q.get('sol') || 0.7));
+const sky = new Sky(); sky.scale.setScalar(8000); const su = sky.material.uniforms; su.turbidity.value = 2; su.rayleigh.value = 1.6; su.mieCoefficient.value = 0.003; su.sunPosition.value.copy(dir);
+const pm = new THREE.PMREMGenerator(r), es = new THREE.Scene(), s2 = sky.clone(); s2.scale.setScalar(900); es.add(s2); es.add(Object.assign(new THREE.Mesh(new THREE.CircleGeometry(800, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6a655c })), {})); es.children[1].position.y = -8;
+if (night) { sc.background = new THREE.Color(0x05070d); sc.add(new THREE.HemisphereLight(0x8fa4ff, 0x4a3a22, 0.35)); } else { sc.add(sky); sc.environment = pm.fromScene(es, 0.02).texture; sc.environmentIntensity = 0.5; sc.add(new THREE.HemisphereLight(0xcfe3ff, 0x8a7a60, 0.35)); }
+const sun = new THREE.DirectionalLight(night ? 0xbfcfff : 0xfff0da, night ? 0.25 : 2.8); sun.position.copy(dir).multiplyScalar(200); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 500 }); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03; sc.add(sun, sun.target);
+const gr = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: 0x4c4d50, roughness: 0.9 })); gr.rotation.x = -Math.PI / 2; gr.receiveShadow = true; sc.add(gr);
+surfaces().u.uNight.value = night ? 1 : 0; surfaces().u.uIn.value = night ? 0.01 : 0.35;
+const E = await import('./escenas.js'), upd = E[q.get('e') || 'mods']({ THREE, scene: sc, renderer: r, night, sun }); await surfaces().ready;
+window.vista = (p, l, fov = 50) => { cam.position.set(...p); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(...l); cam.updateMatrixWorld(); sun.target.position.set(...l); sun.position.copy(dir).multiplyScalar(200).add(sun.target.position); for (let k = 0; k < 2; k++) { upd?.(cam, 0.5); r.render(sc, cam); } return { tris: r.info.render.triangles, calls: r.info.render.calls }; };
+window.listo = true;
+</script>
