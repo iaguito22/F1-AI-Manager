@@ -16,8 +16,29 @@ function tex(c, repeat = true, srgb = true) {
 function once(key, fn) { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); }
 function rnd(seed) { let a = seed; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 
-function noise(ctx, w, h, n, colFn, r) {
-  for (let i = 0; i < n; i++) { ctx.fillStyle = colFn(r()); ctx.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+// Ruido procedural directo en ImageData: evita 174k-234k fillRect + parseo CSS rgba() en la carga
+function noiseRGBA(ctx, w, h, n, r0, g0, b0, a0, k0, r1, g1, b1, a1, k1, r) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < n; i++) {
+    const v = r();
+    const x0 = (r() * w) | 0, y0 = (r() * h) | 0;
+    const rw = 1 + ((r() * 2) | 0), rh = 1 + ((r() * 2) | 0);
+    let cr, cg, cb, ca;
+    if (v < 0.5) { cr = r0; cg = g0; cb = b0; ca = a0 + v * k0; }
+    else { cr = r1; cg = g1; cb = b1; ca = a1 + v * k1; }
+    const ia = 1 - ca;
+    const x1 = x0 + rw < w ? x0 + rw : w;
+    const y1 = y0 + rh < h ? y0 + rh : h;
+    for (let y = y0; y < y1; y++) {
+      let p = (y * w + x0) * 4;
+      for (let x = x0; x < x1; x++, p += 4) {
+        d[p] = d[p] * ia + cr * ca;
+        d[p + 1] = d[p + 1] * ia + cg * ca;
+        d[p + 2] = d[p + 2] * ia + cb * ca;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 export const SPONSORS = [
@@ -202,7 +223,7 @@ export function grass() {
     g.fillStyle = '#4c7a2f'; g.fillRect(0, 0, 512, 512);
     // franjas de cortacésped
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,220,0.05)' : 'rgba(0,30,0,0.06)'; g.fillRect(0, i * 64, 512, 64); }
-    noise(g, 512, 512, 50000, (v) => (v < 0.5 ? `rgba(40,70,20,${0.3 + v * 0.3})` : `rgba(120,160,70,${v * 0.25})`), r);
+    noiseRGBA(g, 512, 512, 50000, 40, 70, 20, 0.3, 0.3, 120, 160, 70, 0, 0.25, r);
     return tex(c);
   });
 }
@@ -213,7 +234,7 @@ export function terrainGrass() {
     const c = canvas(512, 512), g = c.getContext('2d'), r = rnd(12);
     g.fillStyle = '#d8d8d0'; g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '90,90,80' : '255,255,245'},${0.05 + r() * 0.08})`; g.beginPath(); g.arc(r() * 512, r() * 512, 10 + r() * 50, 0, 7); g.fill(); }
-    noise(g, 512, 512, 70000, (v) => (v < 0.5 ? `rgba(70,75,60,${0.18 + v * 0.3})` : `rgba(255,255,240,${v * 0.2})`), r);
+    noiseRGBA(g, 512, 512, 70000, 70, 75, 60, 0.18, 0.3, 255, 255, 240, 0, 0.2, r);
     return tex(c);
   });
 }
@@ -222,7 +243,7 @@ export function gravel() {
   return once('gravel', () => {
     const c = canvas(256, 256), g = c.getContext('2d'), r = rnd(13);
     g.fillStyle = '#b9a47f'; g.fillRect(0, 0, 256, 256);
-    noise(g, 256, 256, 30000, (v) => (v < 0.5 ? `rgba(120,100,70,${0.4 + v * 0.4})` : `rgba(235,225,200,${v * 0.5})`), r);
+    noiseRGBA(g, 256, 256, 30000, 120, 100, 70, 0.4, 0.4, 235, 225, 200, 0, 0.5, r);
     return tex(c);
   });
 }
@@ -234,7 +255,7 @@ export function runoffPaint() {
     // bandas azul/rojo pintadas a lo largo
     g.fillStyle = '#2f5fa8'; g.fillRect(40, 0, 70, 256);
     g.fillStyle = '#b8323a'; g.fillRect(120, 0, 70, 256);
-    noise(g, 256, 256, 20000, (v) => `rgba(${v < 0.5 ? '0,0,0' : '255,255,255'},${0.05 + v * 0.08})`, r);
+    noiseRGBA(g, 256, 256, 20000, 0, 0, 0, 0.05, 0.08, 255, 255, 255, 0.05, 0.08, r);
     return tex(c);
   });
 }
@@ -259,7 +280,7 @@ export function concreteWall() {
   return once('wall', () => {
     const c = canvas(256, 64), g = c.getContext('2d'), r = rnd(31);
     g.fillStyle = '#c9c9c4'; g.fillRect(0, 0, 256, 64);
-    noise(g, 256, 64, 4000, (v) => `rgba(${v < 0.5 ? '60,60,60' : '255,255,255'},${0.1 + v * 0.1})`, r);
+    noiseRGBA(g, 256, 64, 4000, 60, 60, 60, 0.1, 0.1, 255, 255, 255, 0.1, 0.1, r);
     g.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = 0; x < 256; x += 64) g.fillRect(x, 0, 2, 64);
     return tex(c);
   });
@@ -683,7 +704,7 @@ export function sand() {
     g.fillStyle = '#c9a36b'; g.fillRect(0, 0, 512, 512);
     // ondas de viento
     for (let y = 0; y < 512; y += 9) { g.strokeStyle = `rgba(${r() < 0.5 ? '120,85,45' : '255,235,190'},0.12)`; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 3); g.stroke(); }
-    noise(g, 512, 512, 60000, (v) => (v < 0.5 ? `rgba(110,80,40,${0.15 + v * 0.3})` : `rgba(255,240,200,${v * 0.25})`), r);
+    noiseRGBA(g, 512, 512, 60000, 110, 80, 40, 0.15, 0.3, 255, 240, 200, 0, 0.25, r);
     return tex(c);
   });
 }
@@ -693,7 +714,7 @@ export function facade(seed = 1) {
   return once('fac' + seed, () => {
     const c = canvas(256, 512), g = c.getContext('2d'), r = rnd(seed * 7 + 3);
     g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 256, 512);
-    noise(g, 256, 512, 8000, (v) => `rgba(0,0,0,${v * 0.06})`, r);
+    noiseRGBA(g, 256, 512, 8000, 0, 0, 0, 0, 0.06, 0, 0, 0, 0, 0.06, r);
     const cols = seed % 3 === 0 ? 5 : 4, rows = 16, cw = 256 / cols, rh = 512 / rows;
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 512 - rh * 1.4, 256, rh * 1.4);                 // bajos
     for (let y = 0; y < rows - 1; y++) {

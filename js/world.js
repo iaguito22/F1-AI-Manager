@@ -466,52 +466,57 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = geo.attributes.position, uv = geo.attributes.uv;
     const col = new Float32Array(p.count * 3);
+    const LUSH = [0.34, 0.5, 0.19];
+    const FIELDS = [[0.42, 0.56, 0.22], [0.66, 0.6, 0.3], [0.36, 0.48, 0.18], [0.52, 0.42, 0.28], [0.5, 0.6, 0.26], [0.72, 0.66, 0.36], [0.3, 0.44, 0.17]];
+    const URB_PARK = [0.36, 0.48, 0.24], URB_CONC = [0.55, 0.55, 0.53], SAND_C = [0.78, 0.62, 0.42];
+    const AUT_G = [0.36, 0.42, 0.2], AUT_L1 = [0.5, 0.3, 0.14], AUT_L2 = [0.58, 0.42, 0.18], AUT_M = [0.46, 0.48, 0.24];
+    const ALP = [0.25, 0.36, 0.18], ROCK = [0.46, 0.41, 0.36], HROCK = [0.54, 0.49, 0.44];
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      const y = groundY(x, z);
+      let y, dT;
+      if (CT) { y = CT.G(x, z); dT = nearest(x, z, 5).d; }
+      else {
+        const nr = nearest(x, z, 6);
+        const ty = nr.i >= 0 ? T.y[nr.i] : 6;
+        const t = Math.min(1, Math.max(0, (nr.d - 60) / 360));
+        const e = t * t * (3 - 2 * t);
+        y = (ty - 0.45) * (1 - e) + (hills(x, z) * e + 2 * e);
+        dT = nr.d;
+      }
       p.setY(i, y); uv.setXY(i, x / 40, z / 40);
       // cerca: césped; lejos: mosaico de campos de cultivo
-      const dT = nearest(x, z, 5).d;
-      const lush = [0.34, 0.5, 0.19];
       const fx = Math.floor((x + 40 * Math.sin(z / 230)) / 150), fz = Math.floor((z + 40 * Math.sin(x / 260)) / 110);
-      const h = hash(fx * 17.3 + fz * 31.7);
-      const FIELDS = [[0.42, 0.56, 0.22], [0.66, 0.6, 0.3], [0.36, 0.48, 0.18], [0.52, 0.42, 0.28], [0.5, 0.6, 0.26], [0.72, 0.66, 0.36], [0.3, 0.44, 0.17]];
-      const f = FIELDS[Math.floor(h * FIELDS.length)];
-      const w = Math.min(1, Math.max(0, (dT - 380) / 300));
-      const edge = (Math.abs(((x + 40 * Math.sin(z / 230)) / 150) % 1) < 0.03 || Math.abs(((z + 40 * Math.sin(x / 260)) / 110) % 1) < 0.04) ? 0.82 : 1;
       const jit = 0.92 + 0.12 * hash(Math.floor(x / 23) * 3.1 + Math.floor(z / 23) * 7.7);
       if (urban) {
         // ciudad: aceras y plazas grises con parches; lejos, tejados y parques
         const park = hash(Math.floor(x / 180) * 5.3 + Math.floor(z / 180) * 9.1) < 0.12 && dT > 200;
-        const base = park ? [0.36, 0.48, 0.24] : [0.55, 0.55, 0.53];
+        const base = park ? URB_PARK : URB_CONC;
         for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(base[k] * jit, 2.2) * 1.45;
       } else if (night) {
         // arena; iluminada cerca de la pista, a oscuras lejos (los focos no llegan)
         const lit = 0.18 + 0.82 * Math.exp(-Math.max(0, dT - 30) / 220);
-        const sandC = [0.78, 0.62, 0.42];
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(sandC[k] * jit * (0.9 + 0.1 * Math.sin(x * 0.05)), 2.2) * 1.45 * lit;
+        const sMul = jit * (0.9 + 0.1 * Math.sin(x * 0.05));
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(SAND_C[k] * sMul, 2.2) * 1.45 * lit;
       } else if (autumn) {
         // otoño: hierba apagada junto a la pista; bajo el bosque, hojarasca rojiza y ocre a manchas; algún prado
-        const grassC = [0.36, 0.42, 0.2], litter = [0.5, 0.3, 0.14], litter2 = [0.58, 0.42, 0.18], meadow = [0.46, 0.48, 0.24];
         const n1 = hash(Math.floor(x / 31) * 7.3 + Math.floor(z / 29) * 3.9), n2 = 0.5 + 0.5 * Math.sin(x * 0.021 + z * 0.017) * Math.sin(x * 0.007 - z * 0.012);
         const wf = Math.min(1, Math.max(0, (dT - 45) / 70));
-        const fl = n2 > 0.55 ? litter2 : litter, open = hash(fx * 3.1 + fz * 5.7) < 0.14 ? meadow : fl;
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((grassC[k] * (1 - wf) + open[k] * wf) * jit * (0.9 + 0.2 * n1), 2.2) * 1.4;
+        const fl = n2 > 0.55 ? AUT_L2 : AUT_L1, open = hash(fx * 3.1 + fz * 5.7) < 0.14 ? AUT_M : fl;
+        const m1 = jit * (0.9 + 0.2 * n1);
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((AUT_G[k] * (1 - wf) + open[k] * wf) * m1, 2.2) * 1.4;
       } else if (sunset) {
         // montaña al atardecer: verde alpino en cotas bajas, transición a roca parda y canchales
-        const alpine = [0.25, 0.36, 0.18];
-        const rock = [0.46, 0.41, 0.36];
-        const highRock = [0.54, 0.49, 0.44];
         const alt = Math.min(1, Math.max(0, (y - 18) / 55));
-        const rCol = alt > 0.65 ? highRock : rock;
-        const base = [
-          alpine[0] * (1 - alt) + rCol[0] * alt,
-          alpine[1] * (1 - alt) + rCol[1] * alt,
-          alpine[2] * (1 - alt) + rCol[2] * alt,
-        ];
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(base[k] * jit, 2.2) * 1.35;
-      } else
-      for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((lush[k] * (1 - w) + f[k] * w * (w > 0.5 ? edge : 1)) * jit * (y > 60 ? 0.9 : 1), 2.2) * 1.45;
+        const rCol = alt > 0.65 ? HROCK : ROCK;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((ALP[k] * (1 - alt) + rCol[k] * alt) * jit, 2.2) * 1.35;
+      } else {
+        const h = hash(fx * 17.3 + fz * 31.7);
+        const f = FIELDS[Math.floor(h * FIELDS.length)];
+        const w = Math.min(1, Math.max(0, (dT - 380) / 300));
+        const edge = (Math.abs(((x + 40 * Math.sin(z / 230)) / 150) % 1) < 0.03 || Math.abs(((z + 40 * Math.sin(x / 260)) / 110) % 1) < 0.04) ? 0.82 : 1;
+        const ym = jit * (y > 60 ? 0.9 : 1), wEdge = w * (w > 0.5 ? edge : 1);
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((LUSH[k] * (1 - w) + f[k] * wEdge) * ym, 2.2) * 1.45;
+      }
     }
     if (CT) CT.paint(geo, nx, nz, col);
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
