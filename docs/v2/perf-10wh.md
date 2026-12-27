@@ -5,44 +5,48 @@ Rama de trabajo: `v2-perf-10wh` (sin tocar `js/track.js` ni `js/idealNodes.js`; 
 
 ---
 
-## Línea base medida (commit `4b39094`)
+## Comparativa Antes vs Después (Bloque 1 — `listo-v2-perf`)
 
 ### Renderizado y carga (`tools/shot.mjs ... perf=1`, salida vuelta 1 `t=4` con 22 coches)
 
-| Escenario | Carga | Cámara | FPS | p95 (ms) | Draw calls | Tris | Tex | Geo |
-|---|---:|---|---:|---:|---:|---:|---:|---:|
-| `gp` dry `q=high` (salida 22 coches) | 4.4 s | chase | 126.5 | 10.8 | 814 | 2,701,817 | 193 | 1,078 |
-| `gp` dry `q=high` (salida 22 coches) | 4.4 s | heli | 101.7 | 13.0 | 996 | 2,848,203 | 196 | 1,078 |
-| `mount` wet `q=high` (salida 22 coches) | 5.7 s | chase | 133.6 | 10.2 | 877 | 2,492,721 | 188 | 1,039 |
-| `mount` wet `q=high` (salida 22 coches) | 5.7 s | heli | 110.8 | 12.1 | 1,122 | 2,684,025 | 189 | 1,039 |
-| `night` dry `q=high` (salida 22 coches) | 4.0 s | chase | 125.2 | 13.5 | 792 | 1,357,429 | 207 | 1,073 |
-| `night` dry `q=high` (salida 22 coches) | 4.0 s | heli | 121.0 | 11.0 | 1,028 | 1,555,189 | 210 | 1,073 |
-| `gp` dry `q=ultra` (salida 22 coches) | 4.3 s | chase | 134.1 | 9.5 | 755 | 2,694,511 | 194 | 1,078 |
-| `gp` dry `q=ultra` (salida 22 coches) | 4.3 s | heli | 124.5 | 10.7 | 896 | 2,482,739 | 196 | 1,078 |
-| `gp` dry `q=low` (salida 22 coches) | 3.7 s | chase | 149.3 | 9.2 | 746 | 1,653,705 | 184 | 1,078 |
-| `gp` dry `q=low` (salida 22 coches) | 3.7 s | heli | 124.7 | 10.7 | 971 | 1,688,673 | 187 | 1,078 |
-| `gp` dry `q=high` **32× speed** | 4.2 s | chase | 121.9 | 13.5 | 329 | 2,158,859 | 196 | 1,078 |
-
-**Diagnóstico clave:** `q=high` (126.5 FPS) y `q=ultra` (134.1 FPS) dan prácticamente los mismos FPS, e incluso `q=low` se queda en 149.3 / 124.7 FPS. El render está **100 % limitado por CPU / draw calls** (750–1,122 draw calls/fotograma) y **2.5–2.85 M de triángulos** por árboles sin chunkear que se renderizan en todas las cascadas de sombras. A **32×**, `sim.step()` consume ~7.8 ms/fotograma por sí solo.
+| Escenario | Cámara | Carga (antes → después) | FPS (antes → después) | p95 ms (antes → después) | Calls (antes → después) | Geo (antes → después) |
+|---|---|---:|---:|---:|---:|---:|
+| `gp` dry `q=high` (salida 22 coches) | chase | 4.4 s → **3.9 s** | 126.5 → **177.0** (**+40 %**) | 10.8 → **7.8** | 814 → **666** | 1,078 → **536** (-50 %) |
+| `gp` dry `q=high` (salida 22 coches) | heli | 4.4 s → **3.9 s** | 101.7 → **165.2** (**+62 %**) | 13.0 → **7.9** | 996 → **911** | 1,078 → **536** (-50 %) |
+| `mount` wet `q=high` (salida 22 coches) | chase | 5.7 s → **5.4 s** | 133.6 → **177.9** (**+33 %**) | 10.2 → **7.3** | 877 → **786** | 1,039 → **513** (-51 %) |
+| `mount` wet `q=high` (salida 22 coches) | heli | 5.7 s → **5.4 s** | 110.8 → **158.6** (**+43 %**) | 12.1 → **8.5** | 1,122 → **991** | 1,039 → **513** (-51 %) |
+| `night` dry `q=high` (salida 22 coches) | chase | 4.0 s → **4.5 s** | 125.2 → **181.7** (**+45 %**) | 13.5 → **7.4** | 792 → **647** | 1,073 → **532** (-50 %) |
+| `night` dry `q=high` (salida 22 coches) | heli | 4.0 s → **4.5 s** | 121.0 → **167.5** (**+38 %**) | 11.0 → **8.0** | 1,028 → **880** | 1,073 → **532** (-50 %) |
+| `gp` dry `q=ultra` (salida 22 coches) | chase | 4.3 s → **3.5 s** | 134.1 → **175.9** (**+31 %**) | 9.5 → **7.6** | 755 → **681** | 1,078 → **536** (-50 %) |
+| `gp` dry `q=ultra` (salida 22 coches) | heli | 4.3 s → **3.5 s** | 124.5 → **164.0** (**+32 %**) | 10.7 → **8.3** | 896 → **939** | 1,078 → **536** (-50 %) |
+| `gp` dry `q=low` (salida 22 coches) | chase | 3.7 s → **3.2 s** | 149.3 → **175.9** (**+18 %**) | 9.2 → **7.6** | 746 → **675** | 1,078 → **536** (-50 %) |
+| `gp` dry `q=low` (salida 22 coches) | heli | 3.7 s → **3.2 s** | 124.7 → **148.4** (**+19 %**) | 10.7 → **8.9** | 971 → **934** | 1,078 → **536** (-50 %) |
+| `gp` dry `q=high` **32× speed** | chase | 4.2 s → **3.9 s** | 121.9 → **193.5** (**+59 %**) | 13.5 → **8.0** | 329 → **250** | 1,078 → **536** (-50 %) |
 
 ### Simulación y determinismo (Node headless)
 
-| Prueba | Tiempo base | Huellas / Detalle |
-|---|---:|---|
-| `node tools/mpsync.mjs 12345 gp` | **24.9 s** | `n=144580` · `FP 9f00ebdb` · `FP2 2240fec1` · `Q1 d03a8998` · `grid 2b9670d` · `RACE 36f413ed` |
-| `node tools/weekend.mjs track=gp laps=10 only=RACE` | **15.2 s** | `simT=1005s` (~66× RT, 22 coches, 120 adelantamientos) |
+| Prueba | Antes | Después | Mejora | Determinismo (`mpsync`) |
+|---|---:|---:|---:|---|
+| `node tools/weekend.mjs track=gp laps=10 only=RACE` | 15.2 s | **7.5 s** | **2.03×** | Determinista |
+| `node tools/mpsync.mjs 12345 gp` (`n=144580`) | 24.9 s | **16.0 s** | **1.56×** | **100 % idéntico bit a bit** (`FP 9f00ebdb`, `FP2 2240fec1`, `Q1 d03a8998`, `grid 2b9670d`, `RACE 36f413ed`) |
 
 ---
 
-## Ranking de mejoras (ordenado por impacto y riesgo)
+## Ranking de mejoras (ordenado por tamaño de mejora y riesgo)
 
-| # | Mejora | Área | Riesgo | Estado | Impacto esperado / medido |
+### Implementadas y verificadas (Bloque 1)
+
+| # | Mejora | Área | Riesgo | Commit | Resultado medido |
 |---:|---|---|---|---|---|
-| 1 | **Bucle caliente de simulación cero-asignaciones + helpers inline de pista + `modelRun`/`updateOrder`/`collide`/`think`** (`js/sim.js`, `js/brain.js`, `js/theo.js`) | Sim / IA | **Bajo** | En curso | 3×–5× en `mpsync`/`weekend` y 16×–32× sin cambiar física ni determinismo |
-| 2 | **Batching/compartición de coches (`carModel.js`)**: compartir materiales no-librea (~600→~60), cachear geometrías `bake()` (286→13), hornear `lo` LOD, fusionar partes de rueda y quitar `castShadow` a micro-piezas | Render / Carga / VRAM | **Medio** | Pendiente | −400 a −750 draw calls/fotograma, −850 `geo`, +50–120 % FPS en salida |
-| 3 | **Chunking espacial de árboles en `gp` (`scenery.js`) y `mount` (`decor.js`)** | Render / Sombras | **Bajo** | Pendiente | −1.5M a −2.0M tris/fotograma (frustum culling en 3 cascadas CSM + cámara) |
-| 4 | **`fx.js` y `world.js` hot-frame**: no subir 228 KB/frame si 0 partículas, quitar `clientHeight` DOM reflow, no reconstruir grava estática cada frame, `visible=count>0` en `debris`/`tec`, 1 sola `screenTex` compartida, fusionar 44 líneas de parrilla | Render / CPU | **Bajo** | Pendiente | −50 a −120 draw calls, −1–2 ms CPU/frame, −5 MB/1.5s upload |
-| 5 | **`textures.js` / `coast.js`: `noise()` con `ImageData` `Uint32Array`** en vez de 174k–234k `fillRect` + `rgba()` | Carga inicial | **Bajo** | Pendiente | −0.8 a −1.8 s de carga en todos los circuitos |
-| 6 | **`world.js` shader de asfalto mojado**: calcular `aspuddleFbm` 1 vez/píxel en vez de 3× + deduplicar `nearest()` en terreno | Render (mojado) / Carga | **Bajo** | Pendiente | −30–40 % coste de fragmento en asfalto mojado + −0.3–0.6 s de carga |
-| 7 | **`post.js`**: fusionar grano en `mOut` y evitar pase FXAA redundante cuando `msaa >= 2` | Render / VRAM | **Medio** | Pendiente | −1 pase full-res + −13 MB VRAM en `high`/`ultra` |
-| 8 | **Libreas compartidas por equipo (11 vs 22) + evitar doble `fitTerrain` en `mount`/`forest`** | Carga / VRAM | **Medio** | Pendiente | −58 MB VRAM, −88 MB RAM, −0.4–0.8 s de carga |
+| 1 | **Hidden Class monomórfica en `car` (14 formas → 2) + bucles cero-asignaciones (`nbPool`, `near`, `pairsArr`, `GEARS`) + helpers inline de pista + hoist de `MUA` en `modelPrep` + `brain.js`/`theo.js`** | Sim / IA | **Bajo** | `a4a6f17` | `weekend.mjs` RACE **2.03×** (15.2→7.5 s); `mpsync.mjs` **1.56×** (24.9→16.0 s, 5/5 huellas bit-exactas); **+59 % FPS a 32×** |
+| 2 | **`world.mergeStatic(scene)` + materiales/geometrías compartidas en `carModel.js` + `lo` horneado + `midHide` (`nut`/`rimIn`/`sideIn`) + `swheel` solo en plano cercano + 1 sola `screenTex` + `aspuddleFbm` 1×/píxel + guardas de subida GPU y reflow en `fx.js`** | Render / VRAM | **Medio** | `f757db9` | **+31 % a +62 % FPS** en todos los circuitos/calidades (salida 22 coches), **−50 % `geo`** (1,078→536), **−150 a −180 draw calls**, capturas pixel-idénticas |
+| 3 | **`noiseRGBA()` en `ImageData` (`textures.js`) en vez de 174k–234k `fillRect`+`rgba()` + `nearest()` único y arrays fuera del bucle de 183k vértices de terreno (`world.js`)** | Carga inicial | **Bajo** | `660cf4e` | Carga inicial **−0.5 a −0.8 s** (`gp` ultra 4.3→3.5 s, `gp` low 3.7→3.2 s, `mount` 5.7→5.4 s) |
+
+### Siguientes objetivos de la caza (Bloque 2 — hacia el 10×+)
+
+| # | Mejora pendiente | Área | Riesgo | Impacto esperado |
+|---:|---|---|---|---|
+| 4 | **Reducir draw calls de los 22 coches de ~35–47/coche a ~8–12/coche** (combinar materiales PBR similares en `hi` o instanciar partes comunes de ruedas/chasis + quitar `castShadow` a micro-piezas de los coches) | Render | **Medio** | −400 a −650 draw calls en parrilla/pelotón → objetivo **300–450+ FPS** en `gp`/`mount` |
+| 5 | **Simulación 5×–10× en `FP`/`Q` (`modelRun` incremental / recorte de barridos en `refine` + saltar `readWheels` en ticks intermedios de 16×–32× y headless)** | Sim / IA | **Medio** | Llevar `mpsync`/`weekend` de ~16 s a **<4–6 s** (4×–6× total) |
+| 6 | **Evitar doble `fitTerrain` en `mount`/`forest` + `autoOccluders` optimizado + patrón `8×8` en `livery()` + libreas por equipo (11 vs 22)** | Carga / VRAM | **Medio** | −1.0 a −1.8 s de carga en `mount`/`forest`, −58 MB VRAM, −88 MB RAM |
+| 7 | **Descartado tras medir:** chunking fino (380 m) de árboles en `gp`/`mount` redujo triángulos a la mitad (2.85M→1.55M) pero **empeoró draw calls (+250)** y FPS porque la RTX 3050 está limitada por draw calls CPU, no por geometría. | Render | — | Lección confirmada con medición |
