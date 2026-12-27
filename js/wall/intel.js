@@ -1,6 +1,8 @@
 // Lo que el muro sabe (con margen de error) antes de decidir: dónde saldría tras parar, cuánto aguanta la goma y qué
 // dice el radar. Solo lee la simulación; no toca nada ni consume su azar.
 
+import { CLIFF } from '../physics/tyres.js';
+
 export const PIT_LOSS = 22;                                  // segundos que cuesta pasar por boxes, a ojo
 export const pitLoss = (sim) => (sim.flag !== 'GREEN' ? PIT_LOSS * 0.5 : PIT_LOSS);
 
@@ -19,8 +21,8 @@ export function rejoin(sim, car) {
   return { pos, ahead, behind, loss, traffic: !!ahead && ahead.gap < 1.5 };
 }
 
-// vueltas que le quedan de goma antes del precipicio (72 % de desgaste)
-export const tyreLaps = (car, perLap) => Math.max(0, (0.72 - car.tyre.wear) / Math.max(0.004, perLap));
+// vueltas que le quedan de goma antes del precipicio
+export const tyreLaps = (car, perLap) => Math.max(0, (CLIFF - car.tyre.wear) / Math.max(0.004, perLap));
 
 const hash = (a, b) => {
   let h = (a ^ (b * 2654435761)) >>> 0;
