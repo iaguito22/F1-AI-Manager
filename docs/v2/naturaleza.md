@@ -35,6 +35,8 @@ Repasar: `node tools/nature/tour.mjs track=mount step=400 out=shots/x` (vuelta e
 
 Que no haya nada dentro de la pista: `node tools/nature/tour.mjs track=forest "eval=$(cat tools/nature/audit.js)" views="0:0:20>50:0:0"` → `trees: 0, out: {}`. Repetirlo al mover lugares.
 
+Que ningún estribo corte un río: `node tools/nature/river.mjs mount` (y `forest`), sin salida = bien. Los `viaducts` de `plans.js` tienen que cubrir el río con unos 40 m de margen por lado.
+
 ## Cambios en archivos de otros
 
 - `js/main.js`: `loadNature` en paralelo con lo demás, antes de `buildWorld`, y `nature?.update(…)` en cada fotograma.
@@ -42,6 +44,17 @@ Que no haya nada dentro de la pista: `node tools/nature/tour.mjs track=forest "e
 - `server.js`: sirve subcarpetas de `js/` y `assets/`.
 - `tools/shot.mjs`: `log=1` enseña los `console.info`.
 - `js/world/blades.js`: el color de la brizna se limita a 0..1 (con MSAA se extrapolaba y salían píxeles negros).
+- `js/world/furniture.js`: no pone la grúa de rescate en un viaducto (quedaba flotando).
+
+## FPS
+
+1600×900, calidad alta, carrera con 22 coches, `shot.mjs perf=1`. V1 → V2:
+
+| Circuito | chase | tcam | track | heli |
+|---|---|---|---|---|
+| Monte Alto | 110 → 134 | 194 → 136 | 160 → 110 | 248 → 112 |
+| Val d'Ambre | 164 → 91 | 160 → 84 | 187 → 74 | 103 → 117 |
+| Neural Park | 227 → 132 | 263 → 134 | 208 → 116 | 230 → 118 |
 
 ## Peticiones
 
