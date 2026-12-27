@@ -21,6 +21,16 @@ const CP_STEP = 50;         // checkpoints de cronometraje
 const LEN = 5.6;            // largo del coche
 const SEP = 2.15;           // separación lateral mínima entre ejes de coches
 const EXEC_SD = 0.026;      // variación de una entrada a otra (se multiplica por 1,3 − consistencia)
+const GEARS = [0, 95, 130, 165, 200, 240, 275, 310, 358];
+// Atajos exactos para consultas calientes sobre la pista (sin tocar track.js)
+const fastWrap = (s, L) => (s >= 0 ? (s < L ? s : s < L + L ? s - L : s % L) : (s >= -L ? s + L : ((s % L) + L) % L));
+const fastIdx = (s, L, ds, N) => { const w = fastWrap(s, L); const i = Math.floor(w / ds); return i >= N ? 0 : i; };
+const fastAhead = (a, b, L) => { let d = b - a; if (d < 0) d += L; if (d >= L) d -= L; return d; };
+const fastRel = (a, b, L, halfL) => { let d = b - a; if (d > halfL) d -= L; else if (d < -halfL) d += L; return d; };
+const fastLerp = (arr, s, L, ds, N) => {
+  const u = fastWrap(s, L) / ds; const f0 = Math.floor(u); const i = f0 >= N ? 0 : f0; const f = u - f0;
+  const i2 = i + 1; return arr[i] * (1 - f) + arr[i2 === N ? 0 : i2] * f;
+};
 export let DT = 1 / 60;
 // paso de simulación: 1/60 s viendo la sesión; al saltarla se puede usar uno más largo
 export function setDT(dt) { DT = dt; }
@@ -129,6 +139,21 @@ export class Sim {
       pos: 0, gridPos: 0, lastPos: 0, thinkT: this.rng() * 0.1, wobble: 1, muPlan: MU,
       hist: [], // posiciones en carrera por vuelta
       stats: { ot: 0, lost: 0 },
+      // pre-inicializar todos los campos dinámicos para mantener 1 sola hidden class monomórfica en V8
+      kb: null, work: null, candNext: null, alt: null, nb: null, nbPool: null,
+      _ordKey: 0, atk: null, atkPhase: undefined, attacker: null, bestCP: undefined,
+      brakeEarly: 1, dPrev: undefined, deltaOwn: undefined, ers: 0, excursion: undefined,
+      exitBoost: 0, followGap: 0, gravelSide: 0, gravelT: undefined, gridD: undefined,
+      gripAdv: 1, idx: 0, jumpD: 0, kick: 0, laneErr: 0, lapBad: undefined,
+      lapFlag: false, lapW0: 0, lastContact: undefined, launch: 1, lockOn: false,
+      mgr: undefined, olCap: Infinity, olT: 0, otTry: null, out: false,
+      parkSide: 0, parked: false, passOut: null, passOutNext: null, passedBy: null, passedT: 0,
+      pitD0: 0, pitM0: 0, pitS0: 0, pitTau: 0, planned: -1, prevSecCol: undefined,
+      prevSectors: undefined, pushN: 0, react: 0, run: undefined, runGood: 0,
+      secCol: undefined, slideOn: false, stint: 0, strategy: null, susp: 0,
+      testRun: undefined, towK: undefined, trafT: 0, vs: 0, wetEst: 0,
+      wxBias: undefined, wxC: undefined, wxPit: undefined, wxRead: undefined,
+      ySide: 0, ySideT: 0, yieldT: 0, zoneSlide: 0, zoneV0: 0, zoneVref: 0, zoneWide: false,
     };
     ensureWet(car.brain, drv, this.rng); car.kb = car.brain;
     readWheels(T, car, MASS + car.fuel, 0, 0);
@@ -509,25 +534,36 @@ export class Sim {
 
   // lista de coches cercanos (-80 m .. +210 m) de cada coche, con el orden en pista
   buildNeighbors() {
-    const T = this.T;
+    const L = this.T.L;
     const act = this.sorted || (this.sorted = []);
     act.length = 0;
-    for (const c of this.cars) { if (!c.nb) c.nb = []; c.nb.length = 0; if (live(c)) act.push(c); }
+    const cars = this.cars;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c.nb) { c.nb = []; c.nbPool = Array.from({ length: cars.length }, () => ({ o: null, rel: 0 })); }
+      c.nb.length = 0;
+      if (live(c)) act.push(c);
+    }
     act.sort((a, b) => a.s - b.s);
     const n = act.length;
     for (let k = 0; k < n; k++) {
-      const c = act[k];
+      const c = act[k], nb = c.nb, pool = c.nbPool, cs = c.s;
+      let m = 0;
       for (let j = 1; j < n; j++) {
-        const o = act[(k + j) % n]; const rel = T.ahead(c.s, o.s);
+        const idx = k + j; const o = act[idx >= n ? idx - n : idx];
+        let rel = o.s - cs; if (rel < 0) rel += L;
         if (rel > 210) break;
-        c.nb.push({ o, rel });
+        const e = pool[m]; e.o = o; e.rel = rel; nb[m++] = e;
       }
-      for (let j = 1; j < n; j++) {
-        const o = act[(k - j + n) % n]; const rel = -T.ahead(o.s, c.s);
+      const maxBack = n - m;
+      for (let j = 1; j < maxBack; j++) {
+        const idx = k - j; const o = act[idx < 0 ? idx + n : idx];
+        let d = cs - o.s; if (d < 0) d += L;
+        const rel = -d;
         if (rel < -80) break;
-        if (c.nb.some((e) => e.o === o)) break;
-        c.nb.push({ o, rel });
+        const e = pool[m]; e.o = o; e.rel = rel; nb[m++] = e;
       }
+      nb.length = m;
     }
   }
 
@@ -649,15 +685,20 @@ export class Sim {
     const onStraight = T.zoneOf[i] < 0 || toCorner > brakeDist + 80;
     const vsc = this.flag !== 'GREEN';
 
-    // vecinos
-    const near = [];
-    for (const { o, rel } of car.nb) {
+    // vecinos (sin asignar array ni objetos por llamada)
+    const nearO = this._nearO || (this._nearO = new Array(32));
+    const nearRel = this._nearRel || (this._nearRel = new Float64Array(32));
+    let nNear = 0;
+    const cnb = car.nb;
+    for (let q = 0; q < cnb.length; q++) {
+      const e = cnb[q], o = e.o, rel = e.rel;
       if (o.inPit && Math.abs(o.d) > HALF_W + 1) continue;
-      if (rel > -60 && rel < 160) near.push({ o, rel });
+      if (rel > -60 && rel < 160) { nearO[nNear] = o; nearRel[nNear++] = rel; }
     }
     // ceder: doblados y vueltas lentas frente a vueltas rápidas
     let yieldTo = null;
-    for (const { o, rel } of near) {
+    for (let q = 0; q < nNear; q++) {
+      const o = nearO[q], rel = nearRel[q];
       if (rel > -5 || rel < -140) continue;
       const lapping = race && o.dist - car.dist > T.L * 0.5;
       // libres/clasificación: cede el que no va en vuelta rápida, el que ya la ha estropeado o el que la lleva bastante peor
@@ -674,19 +715,20 @@ export class Sim {
       if ((lapping || slowLap || swap) && o.v > car.v - 4) { yieldTo = o; break; }
     }
     // atacar
-    let tgt = null;
+    let tgtO = null, tgtRel = Infinity;
     // órdenes de equipo «mantener posiciones»: no ataca al compañero
     const hold = race && car.mgr && this.teamOrders?.[car.team.id]?.hold;
-    for (const { o, rel } of near) {
+    for (let q = 0; q < nNear; q++) {
+      const o = nearO[q], rel = nearRel[q];
       if (rel <= 0 || rel > 110) continue;
       if (hold && o.team === car.team) continue;
-      if (!tgt || rel < tgt.rel) tgt = { o, rel };
+      if (rel < tgtRel) { tgtO = o; tgtRel = rel; }
     }
     const fight = car.mgr ? MGR.fight[car.mgr.fight] : MGR.fight.normal;
     car.mode = 'free'; car.target = null; car.dive = 0; car.squeeze = 0; car.gripAdv = 1;
     if (yieldTo && !vsc) car.mode = 'yield';   // con VSC no se adelanta, tampoco para doblar
-    else if (tgt && !vsc && car.mistake == null) {
-      const o = tgt.o; const gapT = tgt.rel / Math.max(20, car.v);
+    else if (tgtO && !vsc && car.mistake == null) {
+      const o = tgtO; const gapT = tgtRel / Math.max(20, car.v);
       const faster = car.v - o.v;
       const lap1 = race && car.lap < 1 && this.t - this.raceStart < 35;
       // al que le acaba de pasar no le ataca enseguida salvo que sea claramente más rápido (nada de devolvérsela en la recta)
@@ -729,7 +771,8 @@ export class Sim {
     if (car.alt && zNow !== car.alt.z && !(car.atk && car.atk.z === car.alt.z)) this.clearAlt(car);
     // defender
     if (race && car.mode !== 'yield' && !vsc && fight.def) {
-      for (const { o, rel } of near) {
+      for (let q = 0; q < nNear; q++) {
+        const o = nearO[q], rel = nearRel[q];
         if (rel < -45 || rel > -4) continue;
         if (o.mode === 'attack' && o.target === car && o.v >= car.v - 2) {
           // con mucha menos goma (lisos contra intermedios en mojado) no hay defensa posible: no cierra la puerta
@@ -742,7 +785,7 @@ export class Sim {
     if (T.zoneOf[i] >= 0 && toCorner > 400) car.defMoved = false;
 
     // --- elección de carril
-    const hwC = Math.min(T.hwAt(car.s), T.hwAt(car.s + 25)), lim = hwC - CAR_HALF - 0.15;
+    const hwC = Math.min(T.hw[i], T.hw[fastIdx(car.s + 25, T.L, T.ds, T.N)]), lim = hwC - CAR_HALF - 0.15;
     const yMove = T.zoneOf[i] < 0 && toCorner > brakeDist + 40;   // ceder apartándose: solo en recta
     const wl = car.alt ? 0.1 : car.mode === 'attack' ? 0.03 : car.mode === 'defend' ? 0.05 : car.mode === 'yield' && yMove ? 0.015 : 0.12;
     // primera vuelta: el pelotón se ordena en fila en vez de ir tres en paralelo por toda la pista
@@ -756,65 +799,87 @@ export class Sim {
     if (car.mode === 'yield') { if (!car.ySide || this.t - car.ySideT > 1) car.ySide = Math.sign(car.d - lineP) || 1; car.ySideT = this.t; }
     const ySide = car.ySide || 1;
     const zc = T.zoneOf[i] >= 0 ? T.corners[T.zoneOf[i]] : null;
-    const fastC = race && !car.alt && zc && car.vprof[T.idx(zc.apex)] > 45;
+    const fastC = race && !car.alt && zc && car.vprof[fastIdx(zc.apex, T.L, T.ds, T.N)] > 45;
     const startK = race && this.raceStart != null && car.gridD != null ? Math.max(0, 1 - (this.t - this.raceStart) / 4.5) : 0;
+    // precalcular propiedades invariantes en dc para cada vecino (evita repetirlo ~32 veces)
+    const nKind = this._nKind || (this._nKind = new Int8Array(32));
+    const nDj = this._nDj || (this._nDj = new Float64Array(32));
+    const nOd = this._nOd || (this._nOd = new Float64Array(32));
+    const nRad = this._nRad || (this._nRad = new Float64Array(32));
+    const nPen = this._nPen || (this._nPen = new Float64Array(32));
+    const nPull = this._nPull || (this._nPull = new Int8Array(32));
+    const atkMode = car.mode === 'attack' && car.target && !car.alt;
+    let atkCoef = 0;
+    if (atkMode) {
+      const k = (1 + car.drv.craft) / hwC;
+      const tgtSide = Math.sign(car.target.d - car.d) || 1;
+      if ((plan === 'inside' || !plan) && toCorner < 320 && toCorner > 0) atkCoef = -0.35 * inside * k;
+      else if (plan === 'outside' && (toCorner < 320 || car.atkPhase !== 'setup')) atkCoef = 0.35 * inside * k;
+      else if (plan === 'cutback') {
+        if (car.atkPhase === 'exit') atkCoef = 0.45 * tgtSide * k;
+        else if (toCorner < 320) atkCoef = 0.2 * inside * k;
+      }
+    }
+    const defOk = car.mode === 'defend' && !car.defMoved && toCorner < 380 && toCorner > brakeDist;
+    const defPen = 1.4 * car.drv.craft, defX = inside * 3.5;
+    const yieldMove = car.mode === 'yield' && yMove;
+    const carD = car.d, edgeLim = hwC - 1.6;
+    for (let q = 0; q < nNear; q++) {
+      const o = nearO[q], rel = nearRel[q];
+      nDj[q] = 0.5 * o.d + 0.5 * o.targetAbs;
+      nOd[q] = o.d;
+      nPull[q] = 0;
+      if (Math.abs(rel) < LEN + 1.2) {
+        nKind[q] = 1;
+      } else if (rel > 0) {
+        nKind[q] = 2;
+        const isTgt = car.mode === 'attack' && car.target === o;
+        const clearAdv = isTgt && car.gripAdv > 1.06;
+        const closing = car.v - o.v;
+        const wide = isTgt && onStraight && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
+        nRad[q] = SEP + (wide ? 1.3 : clearAdv && !onStraight ? 1.4 : 0.4);
+        if (fastC && !clearAdv) nPen[q] = 0.25 * (1 - Math.min(rel, 110) / 130);
+        else if (isTgt) {
+          const pullOut = onStraight && toCorner > brakeDist * 0.6 && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
+          if (pullOut) { nPull[q] = 1; nPen[q] = 9 * (1 - Math.min(rel, 110) / 130); }
+          else if (onStraight && toCorner > brakeDist + (clearAdv ? 260 : 110) && rel < 60) nPen[q] = -(clearAdv ? 0.3 : 1.2);
+          else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) nPen[q] = 0.3;
+          else nPen[q] = 7 * (1 - Math.min(rel, 110) / 130);
+        } else {
+          nPen[q] = (closing > 1.5 ? 4 : 0.4) * (1 - Math.min(rel, 130) / 140);
+        }
+      } else if (rel < 0 && rel > -45) {
+        nKind[q] = (defOk && o === car.attacker ? 4 : 0) | (car.mode === 'yield' && o === yieldTo ? 8 : 0);
+      } else {
+        nKind[q] = 0;
+      }
+    }
     for (let dc = -lim; dc <= lim + 1e-6; dc += 0.5) {
-      let c = wlx * (dc - lineP) * (dc - lineP) + 0.03 * (dc - curAbs) * (dc - curAbs);
-      if (Math.abs(dc) > hwC - 1.6) c += 1.2 * (Math.abs(dc) - (hwC - 1.6));
-      if (car.mode === 'attack' && car.target && !car.alt) {
-        const k = (1 + car.drv.craft) / hwC;
-        const tgtSide = Math.sign(car.target.d - car.d) || 1;
-        if ((plan === 'inside' || !plan) && toCorner < 320 && toCorner > 0) c -= 0.35 * inside * dc * k;
-        else if (plan === 'outside' && (toCorner < 320 || car.atkPhase !== 'setup')) c += 0.35 * inside * dc * k;
-        else if (plan === 'cutback') {
-          if (car.atkPhase === 'exit') c -= 0.45 * -tgtSide * dc * k;            // cruzar por el lado contrario al rival
-          else if (toCorner < 320) c += 0.2 * inside * dc * k;                   // entrar abierto, sin tirarse
+      const dlp = dc - lineP, dca = dc - curAbs;
+      let c = wlx * dlp * dlp + 0.03 * dca * dca;
+      const adc = Math.abs(dc);
+      if (adc > edgeLim) c += 1.2 * (adc - edgeLim);
+      if (atkCoef !== 0) c += atkCoef * dc;
+      if (yieldMove) { const yd = ySide * dlp; if (yd > 0) c -= 0.35 * yd; }
+      if (startK > 0) { const dg = dc - car.gridD; c += 0.6 * startK * dg * dg; }
+      for (let q = 0; q < nNear; q++) {
+        const kd = nKind[q];
+        if (kd === 2) {
+          if (Math.abs(dc - nDj[q]) < nRad[q]) {
+            if (nPull[q]) car.passOutNext = nearO[q];
+            c += nPen[q];
+          }
+        } else if (kd === 1) {
+          const od = nOd[q];
+          if (Math.abs(dc - od) < SEP + 0.25) c += 400;
+          const d0 = od - carD;
+          if (d0 * (od - dc) < 0 && Math.abs(d0) > 0.3) c += 400;
+        } else if (kd > 0) {
+          if ((kd & 4) && Math.abs(dc - defX) < 1.2 && dc * inside > 0) c -= defPen;
+          if ((kd & 8) && Math.abs(dc - nDj[q]) < 3) c += 3;
         }
       }
-      // ceder: apartarse de la trazada por el lado en el que ya va (no cruzar la pista entera delante del que llega)
-      // (en la curva no: ahí sigue su trazada levantando el pie; apartarse al límite en plena curva lo sacaba de la pista)
-      if (car.mode === 'yield' && yMove) c -= 0.35 * Math.max(0, ySide * (dc - lineP));
-      // arrancada: cada uno sigue por su fila los primeros segundos y luego se va juntando
-      if (startK > 0) c += 0.6 * startK * (dc - car.gridD) * (dc - car.gridD);
-      for (const { o, rel } of near) {
-        const dj = 0.5 * o.d + 0.5 * o.targetAbs;
-        const g = Math.abs(dc - dj);
-        if (Math.abs(rel) < LEN + 1.2) {
-          if (Math.abs(dc - o.d) < SEP + 0.25) c += 400;
-          if ((o.d - car.d) * (o.d - dc) < 0 && Math.abs(o.d - car.d) > 0.3) c += 400;
-        } else if (rel > 0) {
-          // con mucha más goma que él (intermedios contra lisos en mojado) no espera detrás: se pone al lado en la curva,
-          // en un carril limpio (con solo SEP + 0,4 se quedaba medio solapado y el tope de seguir le frenaba igual)
-          const clearAdv = car.mode === 'attack' && car.target === o && car.gripAdv > 1.06;
-          // (pasando en recta: con un carril bien separado; medio solapado le seguía frenando el «no comérselo»)
-          const wide = car.mode === 'attack' && car.target === o && onStraight && (car.passOut === o || rel < 12 + Math.max(0, car.v - o.v) * 3);
-          if (g < SEP + (wide ? 1.3 : clearAdv && !onStraight ? 1.4 : 0.4)) {
-            const closing = car.v - o.v;
-            // en curva rápida, detrás y por su trazada (fuera de ella tenía que levantar: frenaba mucho siguiendo a otro)
-            if (fastC && !clearAdv) c += 0.25 * (1 - Math.min(rel, 110) / 130);
-            else if (car.mode === 'attack' && car.target === o) {
-              // (con ventaja clara no se esconde al rebufo: en mojado no hay DRS y en recta los lisos corren igual; se abre antes)
-              // en recta: al rebufo mientras está lejos; cuando ya se le echa encima (tendría que levantar), sale a pasarle en la
-              // misma recta (antes se quedaba detrás hasta la frenada y lo intentaba todo con un «dive bomb» en la curva)
-              // (una vez fuera, sigue fuera hasta la frenada: si no, al perder el rebufo volvía detrás y repetía toda la recta)
-              const pullOut = onStraight && toCorner > brakeDist * 0.6 && (car.passOut === o || rel < 12 + Math.max(0, closing) * 3);
-              if (pullOut) { car.passOutNext = o; c += 9 * (1 - Math.min(rel, 110) / 130); }
-              else if (onStraight && toCorner > brakeDist + (clearAdv ? 260 : 110) && rel < 60) c -= clearAdv ? 0.3 : 1.2;
-              else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) c += 0.3; // paciencia: detrás hasta la salida
-              else c += 7 * (1 - Math.min(rel, 110) / 130);
-            } else {
-              c += (closing > 1.5 ? 4 : 0.4) * (1 - Math.min(rel, 130) / 140);
-            }
-          }
-        } else if (rel < 0 && rel > -45) {
-          if (car.mode === 'defend' && o === car.attacker && !car.defMoved && toCorner < 380 && toCorner > brakeDist) {
-            // un solo movimiento: tapar el interior antes de la frenada
-            if (Math.abs(dc - inside * 3.5) < 1.2 && dc * inside > 0) c -= 1.4 * car.drv.craft;
-          }
-          if (car.mode === 'yield' && o === yieldTo && g < 3) c += 3;
-        }
-      }
-      if (rejoin) c += 0.4 * Math.abs(dc - car.d);
+      if (rejoin) c += 0.4 * Math.abs(dc - carD);
       LC[nK] = c;
       if (c < bestC) { bestC = c; best = dc; bestK = nK; }
       nK++;
@@ -830,7 +895,8 @@ export class Sim {
     car.devTarget = Math.max(-2 * HALF_W, Math.min(2 * HALF_W, best - lineP));
 
     // prioridad en la frenada: quien va por fuera y detrás, cede
-    for (const { o, rel } of near) {
+    for (let q = 0; q < nNear; q++) {
+      const o = nearO[q], rel = nearRel[q];
       if (Math.abs(rel) > LEN + 0.5) continue;
       if (T.zoneOf[i] < 0 && toCorner > brakeDist + 40) continue;
       const outside = Math.sign(car.d - o.d) === -inside;
@@ -858,10 +924,11 @@ export class Sim {
       return;
     }
     if (car.mistake && car.mistake.type === 'spin') return this.spinTiming(car);
-    const i = T.idx(car.s);
+    const L = T.L, dsT = T.ds, N = T.N, hw = T.hw;
+    const i = fastIdx(car.s, L, dsT, N);
     const z = T.zoneOf[i];
     const team = car.team;
-    let target = car.vprof[T.idx(car.s + Math.max(2, car.v * DT * 3))];
+    let target = car.vprof[fastIdx(car.s + Math.max(2, car.v * DT * 3), L, dsT, N)];
 
     // --- modos de conducción
     if (race && ss.phase === 'green' && this.t - this.raceStart < car.react) target = 0;
@@ -898,7 +965,7 @@ export class Sim {
       // desviado toda la curva y, siguiendo a otro en curva rápida, levantaba de más)
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
-        const j = T.idx(car.s + q); const kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq);
+        const j = fastIdx(car.s + q, L, dsT, N); const kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq);
         const kk = kl / Math.max(0.3, 1 - kl * dq);
         const vl = vCorner(kk, mu * (T.zoneOf[j] >= 0 ? car.kb.commit[T.zoneOf[j]] : 1), aero);
         const va = Math.sqrt(vl * vl + 2 * dec * q);
@@ -952,7 +1019,7 @@ export class Sim {
     if (exec !== 1) target *= Math.sqrt(exec);
     const offLine = z >= 0 && Math.abs(dev) > 2.2 && !car.inPit ? 1 - Math.min(0.045, (Math.abs(dev) - 2.2) * 0.012) : 1; // gomas sueltas fuera de la trazada
     // superficie: pista, arcén asfaltado, hierba, grava, asfalto pintado
-    const ad = Math.abs(car.d), hwS = T.hwAt(car.s);
+    const ad = Math.abs(car.d), hwS = hw[i];
     let surfMu = 1, surfDrag = 0;
     if (!car.inPit && ad > hwS + 1.6) {
       const st = ad > hwS + 3 ? T.surface(car.s, car.d >= 0 ? 1 : -1) : 2;
@@ -981,26 +1048,26 @@ export class Sim {
     const capP = offW * (car.inPit ? capT * 0.9 : z >= 0 ? car.muPlan * this.commitAt(car, z) * exec * dk * dk * save * save * surfMu * offLine * down : capT * 0.97);
 
     // --- dirección: persigue un punto de su trazada (más su desvío) a una distancia que crece con la velocidad
-    const Ls = T.lerp(car.line, car.s);
+    const Ls = fastLerp(car.line, car.s, L, dsT, N);
     let kCmd = 0, kFF = 0;
     if (!car.inPit) {
       const Pp = Math.max(10, Math.min(42, 8 + v * 0.42));
-      const dLs = (T.lerp(car.line, car.s + 1.5) - T.lerp(car.line, car.s - 1.5)) / 3;
+      const dLs = (fastLerp(car.line, car.s + 1.5, L, dsT, N) - fastLerp(car.line, car.s - 1.5, L, dsT, N)) / 3;
       const psiL = Math.atan(dLs / Math.max(0.3, 1 - T.k[i] * Ls));
       // (curvatura media de ~15 m para el volante: la Catmull-Rom cambia de curvatura a saltos en cada nodo y el volante bailaba
       // cada 15 m en las curvas rápidas; la velocidad de paso sí usa la curvatura local, que en el vértice es la que manda)
-      const e = car.d - Ls, pe = car.psi - psiL, klI = (car.kl[i] + car.kl[T.idx(car.s - 5)] + car.kl[T.idx(car.s + 5)]) / 3;
+      const e = car.d - Ls, pe = car.psi - psiL, klI = (car.kl[i] + car.kl[fastIdx(car.s - 5, L, dsT, N)] + car.kl[fastIdx(car.s + 5, L, dsT, N)]) / 3;
       kFF = klI / Math.max(0.3, 1 - klI * e);
       // su punto (trazada + desvío), pero nunca fuera de la pista: el desvío se elige respecto a la trazada unos metros
       // por delante y, si la trazada cruza la pista, sumado a la de aquí acababa fuera (salidas sin error de verdad)
-      const lim = Math.min(T.hwAt(car.s), T.hwAt(car.s + 10)) - CAR_HALF - 0.15;
+      const lim = Math.min(hwS, hw[fastIdx(car.s + 10, L, dsT, N)]) - CAR_HALF - 0.15;
       const err = Math.max(-lim, Math.min(lim, Ls + car.devTarget)) - car.d;
       car.laneErr = err;
       // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
       const fbMax = 0.35 * capP / (v * v);
       // a poca velocidad no apunta más de unos grados fuera de su trazada (en la salida, no cruzarse de lado a lado)
       // (fuera de la pista no: un coche lento en la escapatoria tardaría una eternidad en volver)
-      const hMax = Math.abs(car.d) > T.hwAt(car.s) + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
+      const hMax = ad > hwS + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
       const de = Math.max(-hMax, Math.min(hMax, err));
       // velocidad lateral hacia su carril: la de la persecución, pero nunca más de la que puede frenar con esa corrección
       // (antes, al cambiar mucho de carril, se echaba de lado a tope y se pasaba unos metros: salía de la pista sin error)
@@ -1088,7 +1155,7 @@ export class Sim {
     const kc = T.k[i], prevS = car.s, prevDist = car.dist, prevD = car.d;
     const sdot = car.v * Math.cos(car.psi) / Math.max(0.3, 1 - kc * car.d);
     const ds = sdot * DT;
-    car.s = T.wrap(car.s + ds); car.dist += ds; car.vs = sdot;   // avance real por la pista (para interpolar al dibujar)
+    car.s = fastWrap(car.s + ds, L); car.dist += ds; car.vs = sdot;   // avance real por la pista (para interpolar al dibujar)
     if (car.inPit) this.pitLateral(car);
     else {
       car.psi += (car.v * kAct - kc * sdot) * DT;
@@ -1116,29 +1183,38 @@ export class Sim {
 
     // --- DRS
     const kl0 = car.kl[i], kk = kl0 / Math.max(0.3, 1 - kl0 * dev);
-    const dz = T.inDRS[car.idx = T.idx(car.s)];
+    const dz = T.inDRS[car.idx = fastIdx(car.s, L, dsT, N)];
     const drsAllowed = this.flag === 'GREEN' && (!race || car.lap >= 2) && !this.wx.noDRS;
     // el DRS se cierra antes de cualquier curva que sin el alerón no se pueda pasar a esta velocidad (mira ~1,3 s por delante)
-    let drsSafe = !!(dz || car.drs) && vCorner(kk, muTrue, AERO * this.aeroK(car) * 0.8) > car.v * 1.06;
-    for (let q = 15; drsSafe && q < 40 + car.v * 1.3; q += 15) if (vCorner(car.kl[T.idx(car.s + q)], muTrue, AERO * this.aeroK(car) * 0.8) < car.v * 1.06) drsSafe = false;
+    let drsSafe = false;
+    if (dz || car.drs) {
+      const drsAero = AERO * this.aeroK(car) * 0.8, drsV = car.v * 1.06;
+      drsSafe = vCorner(kk, muTrue, drsAero) > drsV;
+      const qMax = 40 + car.v * 1.3;
+      for (let q = 15; drsSafe && q < qMax; q += 15) if (vCorner(car.kl[fastIdx(car.s + q, L, dsT, N)], muTrue, drsAero) < drsV) drsSafe = false;
+    }
     if (car.drs && !drsSafe) car.drs = false;
     else if (dz && car.drsOk && drsAllowed && car.brake === 0 && !car.inPit && drsSafe) car.drs = true;
     else if (car.drs && (car.brake > 0 || !dz)) { car.drs = false; if (!dz) car.drsOk = false; }
-    for (const zn of T.drs) {
-      if (between(T, zn.detect, prevS, car.s) && T.ahead(prevS, car.s) < 50) {
-        if (!race) car.drsOk = true;
-        else {
-          const ah = this.carAheadOnTrack(car);
-          car.drsOk = ah && this.trackGap(car, ah) < 1.0;
+    const drsList = T.drs;
+    const stepAhead = fastAhead(prevS, car.s, L);
+    if (stepAhead < 50) {
+      for (let q = 0; q < drsList.length; q++) {
+        const zn = drsList[q];
+        if (between(T, zn.detect, prevS, car.s)) {
+          if (!race) car.drsOk = true;
+          else {
+            const ah = this.carAheadOnTrack(car);
+            car.drsOk = ah && this.trackGap(car, ah) < 1.0;
+          }
         }
       }
     }
 
     // --- telemetría para la cámara/HUD
     const kmh = car.v * 3.6;
-    const gears = [0, 95, 130, 165, 200, 240, 275, 310, 358];
-    let g = 1; while (g < 8 && kmh > gears[g]) g++; car.gear = car.v < 0.5 ? (car.state === 'grid' ? 1 : 0) : g;
-    const lo = gears[g - 1], hi = gears[g];
+    let g = 1; while (g < 8 && kmh > GEARS[g]) g++; car.gear = car.v < 0.5 ? (car.state === 'grid' ? 1 : 0) : g;
+    const lo = GEARS[g - 1], hi = GEARS[g];
     car.rpm = 7000 + 5200 * Math.min(1, (kmh - lo) / Math.max(1, hi - lo));
     car.steer = car.inPit ? 0 : Math.atan(3.6 * kAct) * 2.2 - car.beta * 1.6;          // con contravolante si desliza
     car.pitch += ((-acc / 60) * 0.02 - car.pitch) * 0.2;
@@ -1529,18 +1605,26 @@ export class Sim {
     // la trazada de la próxima curva se decide antes de llegar (para poder cambiar el punto de entrada)
     const zn = T.zoneNext[car.idx];
     if (zn !== car.planned && T.ahead(car.s, T.zones[zn].a) < 250) { car.planned = zn; this.planZone(car, zn); }
-    if (car.zoneIn >= 0) {
-      for (const { o, rel } of car.nb) {
-        if (o.inPit) continue;
-        if (rel > -8 && rel < 70) { car.zoneClean = false; break; }
-      }
+    if (car.zoneIn >= 0 && car.zoneClean) {
       if (car.mode !== 'free' || car.inPit) car.zoneClean = false;
+      else {
+        const nb = car.nb;
+        for (let q = 0; q < nb.length; q++) {
+          const e = nb[q];
+          if (e.o.inPit) continue;
+          if (e.rel > -8 && e.rel < 70) { car.zoneClean = false; break; }
+        }
+      }
     }
     // sectores
-    for (let k = 1; k < 3; k++) {
-      if (between(T, T.sectors[k], prevS, car.s) && T.ahead(prevS, car.s) < 50 && car.sector === k - 1) {
-        const st = this.t - car.sectorStart; car.curSectors[k - 1] = st; car.sectorStart = this.t; car.sector = k;
-        this.sectorDone(car, k - 1, st);
+    const stepAhead = fastAhead(prevS, car.s, T.L);
+    if (stepAhead < 50) {
+      const k = car.sector + 1;
+      if (k === 1 || k === 2) {
+        if (between(T, T.sectors[k], prevS, car.s)) {
+          const st = this.t - car.sectorStart; car.curSectors[k - 1] = st; car.sectorStart = this.t; car.sector = k;
+          this.sectorDone(car, k - 1, st);
+        }
       }
     }
     // checkpoints (carrera)
@@ -1769,11 +1853,28 @@ export class Sim {
   // con la elipse de agarre). modelPrep calcula la ventana entera; modelNode solo el tramo que mueve un nodo.
   modelPrep(car, nodes, z) {
     const T = this.T, N = T.N, zone = T.zones[z];
-    if (!this.mL) { this.mL = new Float64Array(N); this.mK = new Float64Array(N); this.mLen = new Float64Array(N); this.mV = new Float64Array(N); }
-    const w0 = T.idx(zone.a - 90), wl = Math.round(zone.len + 190), L = this.mL;
-    for (let q = -14; q < wl + 14; q++) { const i = ((w0 + q) % N + N) % N; L[i] = car.line[i]; }
+    if (!this.mL) { this.mL = new Float64Array(N); this.mK = new Float64Array(N); this.mLen = new Float64Array(N); this.mV = new Float64Array(N); this.mMu = new Float64Array(N); }
+    const w0 = fastIdx(zone.a - 90, T.L, T.ds, N), wl = Math.round(zone.len + 190), L = this.mL, cl = car.line;
+    let i = w0 - 14; if (i < 0) i += N;
+    for (let q = -14; q < wl + 14; q++) { L[i] = cl[i]; if (++i === N) i = 0; }
     buildLine(T, { nodes }, L, w0, wl);
     lineGeometry(T, L, this.mK, this.mLen, w0, wl);
+    // precalcular MUA y constantes de coche una sola vez por ventana (invariantes en refine)
+    const MUA = this.mMu, zoneOf = T.zoneOf;
+    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit;
+    i = w0;
+    for (let q = 0; q < wl; q++) {
+      const zz = zoneOf[i];
+      MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
+      if (++i === N) i = 0;
+    }
+    const mass = MASS + car.fuel;
+    this.mAero = AERO * this.aeroK(car);
+    this.mDrag = CD * this.dragK(car) / mass;
+    this.mPw = car.team.power * 1000 * POWER / mass;
+    this.mRoll = ROLL / mass;
+    this.mVEnd = car.vprof[(w0 + wl) % N];
+    this.mVStart = car.vprof[w0];
     this.mw = { w0, wl };
   }
   // recalcula el tramo que mueve el nodo j; con save guarda antes lo que había para poder deshacerlo con modelUndo
@@ -1781,49 +1882,62 @@ export class Sim {
     const T = this.T, N = T.N, [a, cnt] = nodeSpan(T, nodes.length, j, j);
     if (save) {
       const B = this.mBak || (this.mBak = { L: new Float64Array(600), K: new Float64Array(600), E: new Float64Array(600) });
-      for (let q = -10; q < cnt + 10; q++) { const i = ((a + q) % N + N) % N; B.L[q + 10] = this.mL[i]; B.K[q + 10] = this.mK[i]; B.E[q + 10] = this.mLen[i]; }
+      const mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
+      let i = a - 10; if (i < 0) i += N;
+      const tot = cnt + 20;
+      for (let q = 0; q < tot; q++) { BL[q] = mL[i]; BK[q] = mK[i]; BE[q] = mLen[i]; if (++i === N) i = 0; }
       B.a = a; B.cnt = cnt;
     }
     buildLine(T, { nodes }, this.mL, a, cnt); lineGeometry(T, this.mL, this.mK, this.mLen, a, cnt);
   }
   modelUndo() {
-    const N = this.T.N, B = this.mBak, { a, cnt } = B;
-    for (let q = -10; q < cnt + 10; q++) { const i = ((a + q) % N + N) % N; this.mL[i] = B.L[q + 10]; this.mK[i] = B.K[q + 10]; this.mLen[i] = B.E[q + 10]; }
+    const N = this.T.N, B = this.mBak, mL = this.mL, mK = this.mK, mLen = this.mLen, BL = B.L, BK = B.K, BE = B.E;
+    let i = B.a - 10; if (i < 0) i += N;
+    const tot = B.cnt + 20;
+    for (let q = 0; q < tot; q++) { mL[i] = BL[q]; mK[i] = BK[q]; mLen[i] = BE[q]; if (++i === N) i = 0; }
   }
   modelRun(car, nodes, z) {
-    const T = this.T, N = T.N, K = this.mK, LEN = this.mLen, V = this.mV, { w0, wl } = this.mw;
-    const aero = AERO * this.aeroK(car), mass = MASS + car.fuel, drag = CD * this.dragK(car) / mass, inDRS = T.inDRS, zoneOf = T.zoneOf;
-    // agarre que cree tener en cada muestra de la ventana
-    const MUA = this.mMu || (this.mMu = new Float64Array(N));
-    const muZ = car.muPlan * this.commitAt(car, z), mu0 = car.muPlan, commit = car.kb.commit;
-    // (y sabe que en las rectas de DRS irá con el alerón abierto: menos carga)
+    const T = this.T, N = T.N, K = this.mK, LEN = this.mLen, V = this.mV, MUA = this.mMu;
+    const w0 = this.mw.w0, wl = this.mw.wl;
+    const aero = this.mAero, aeroDrs = aero * 0.8, drag = this.mDrag, pw = this.mPw, roll = this.mRoll, inDRS = T.inDRS;
+    // velocidad límite por curva
+    let i = w0;
     for (let q = 0; q < wl; q++) {
-      const i = (w0 + q) % N, zz = zoneOf[i], mu = MUA[i] = zz === z ? muZ : zz < 0 ? mu0 : mu0 * commit[zz];
-      V[i] = vCorner(K[i], mu, inDRS[i] ? aero * 0.8 : aero);
+      V[i] = vCorner(K[i], MUA[i], inDRS[i] ? aeroDrs : aero);
+      if (++i === N) i = 0;
     }
     // frenada hacia atrás desde la salida de la ventana (con la elipse de agarre)
-    let vn = car.vprof[(w0 + wl) % N];
+    let vn = this.mVEnd;
+    i = w0 + wl - 1; if (i >= N) i -= N;
     for (let q = wl - 1; q >= 0; q--) {
-      const i = (w0 + q) % N, v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
+      const v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const lim = Math.sqrt(v2 + 2 * (BRK * cap * el + drag * v2) * LEN[i]);
       if (lim < V[i]) V[i] = lim; vn = V[i];
+      if (--i < 0) i = N - 1;
     }
     // aceleración hacia delante
-    let v = Math.min(V[w0], car.vprof[w0]), t = 0;
-    const pw = car.team.power * 1000 * POWER / mass, roll = ROLL / mass;
+    let v = V[w0] < this.mVStart ? V[w0] : this.mVStart, t = 0;
+    i = w0;
     for (let q = 0; q < wl; q++) {
-      const i = (w0 + q) % N, v2 = v * v, cap = MUA[i] * (G + aero * v2);
+      const v2 = v * v, cap = MUA[i] * (G + aero * v2);
       const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const a = Math.min(TRAC * cap * el, pw * gearPower(v) / (v > 8 ? v : 8)) - drag * v2 - roll;
       const vf = Math.sqrt(Math.max(1, v2 + 2 * (a > 0 ? a : 0) * LEN[i]));
       const vi = V[i] < vf ? V[i] : vf;
-      t += LEN[i] / Math.max(1, (v + vi) / 2); v = vi;
+      const vAvg = (v + vi) * 0.5;
+      t += LEN[i] / (vAvg > 1 ? vAvg : 1); v = vi;
+      if (++i === N) i = 0;
     }
     // trazada suave: los zigzags cuestan goma y estabilidad (penaliza la segunda diferencia de los nodos)
     const [lo, hi] = this.zRange[z], n = nodes.length;
     let pen = 0;
-    for (let j = lo - 2; j <= hi + 2; j++) { const a = nodes[((j - 1) % n + n) % n], b = nodes[((j % n) + n) % n], c = nodes[(j + 1) % n]; const d2 = a - 2 * b + c; pen += d2 * d2; }
+    for (let j = lo - 2; j <= hi + 2; j++) {
+      let jm = j - 1; if (jm < 0) jm += n; else if (jm >= n) jm -= n;
+      let j0 = j; if (j0 < 0) j0 += n; else if (j0 >= n) j0 -= n;
+      let jp = j + 1; if (jp < 0) jp += n; else if (jp >= n) jp -= n;
+      const d2 = nodes[jm] - 2 * nodes[j0] + nodes[jp]; pen += d2 * d2;
+    }
     return t + pen * 0.00095;   // (nodos cada 15 m: la segunda diferencia sale menor que con 20)
   }
   modelTime(car, nodes, z) { this.modelPrep(car, nodes, z); return this.modelRun(car, nodes, z); }
@@ -1887,7 +2001,9 @@ export class Sim {
     for (let j = lo; j <= hi; j++) {
       if (this.rng() > frac) continue;
       const idx = j % n, o = x[idx];
-      for (const sg of this.rng() < 0.5 ? [1, -1] : [-1, 1]) {
+      const sg0 = this.rng() < 0.5 ? 1 : -1;
+      for (let s = 0; s < 2; s++) {
+        const sg = s === 0 ? sg0 : -sg0;
         let v = this.clampN(j, n, o + sg * h);
         if (cons) v = cons(j, v);
         if (Math.abs(v - o) < 1e-3) continue;
@@ -2139,20 +2255,26 @@ export class Sim {
 
   // ---------------------------------------------------------------- contactos
   collide() {
-    const T = this.T, cars = this.cars;
+    const T = this.T, L = T.L, halfL = L * 0.5, cars = this.cars;
     const racing = this.session.id !== 'RACE' || this.session.phase === 'green' || this.session.phase === 'flag';
     if (!racing) return;
+    const act = this._colAct || (this._colAct = []);
+    act.length = 0;
     for (let a = 0; a < cars.length; a++) {
-      const A = cars[a]; if (!live(A) || A.state === 'grid') continue;
-      for (let b = a + 1; b < cars.length; b++) {
-        const B = cars[b]; if (!live(B) || B.state === 'grid') continue;
-        if (A.inPit !== B.inPit) continue;
-        const rel = T.rel(A.s, B.s);
-        if (Math.abs(rel) > LEN) continue;
-        const lat = Math.abs(A.d - B.d);
+      const A = cars[a]; if (live(A) && A.state !== 'grid') act.push(A);
+    }
+    const nAct = act.length;
+    for (let a = 0; a < nAct; a++) {
+      const A = act[a], aPit = A.inPit, aS = A.s, aD = A.d;
+      for (let b = a + 1; b < nAct; b++) {
+        const B = act[b];
+        if (aPit !== B.inPit) continue;
+        const rel = fastRel(aS, B.s, L, halfL);
+        const absRel = rel < 0 ? -rel : rel;
+        if (absRel > LEN) continue;
+        const lat = Math.abs(aD - B.d);
         if (lat >= 2.0) continue;
         const front = rel > 0 ? B : A, back = rel > 0 ? A : B;
-        const absRel = Math.abs(rel);
         if (lat > 1.0 && absRel < LEN * 0.8) {
           // roce lateral: se separan
           const push = (2.0 - lat) / 2 + 0.02; const sgn = Math.sign(A.d - B.d) || 1;
@@ -2170,7 +2292,7 @@ export class Sim {
           // en el pit lane también se hace cola (antes se atravesaban); el que está parado en su box no se mueve
           const still = back.pitPhase === 'stop' || back.pitPhase === 'box';
           // (en el pit lane poco a poco: un salto de s movía de golpe su trazado lateral en la rampa)
-          if (!back.inPit || !still) { const shift = Math.min(back.inPit ? 0.05 : 1e9, LEN + 0.05 - absRel); back.s = T.wrap(back.s - shift); back.dist -= shift; }
+          if (!back.inPit || !still) { const shift = Math.min(back.inPit ? 0.05 : 1e9, LEN + 0.05 - absRel); back.s = fastWrap(back.s - shift, L); back.dist -= shift; }
           if (closing > 3 && !back.inPit) this.contact(back, front, closing);
         }
       }
@@ -2217,27 +2339,48 @@ export class Sim {
 
   // ------------------------------------------------------------ orden y gaps
   updateOrder() {
-    const cars = this.cars.filter((c) => !c.out);
-    const L = this.T.L;
-    const key = (c) => c.retired ? -1e9 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + (T0(c.s, L)) * 1e6;
-    cars.sort((a, b) => key(b) - key(a));
-    cars.forEach((c, p) => { c.pos = p + 1; });
+    const cars = this._order || (this._order = []);
+    cars.length = 0;
+    const all = this.cars, T = this.T, L = T.L, halfL = L * 0.5;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (!c.out) {
+        c._ordKey = c.retired ? -1e9 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
+        cars.push(c);
+      }
+    }
+    cars.sort((a, b) => b._ordKey - a._ordKey);
+    const nC = cars.length;
+    for (let p = 0; p < nC; p++) cars[p].pos = p + 1;
     const ss = this.session;
     if ((ss.phase === 'green' || ss.phase === 'flag') && this.t - this.raceStart > 4) {
       // un adelantamiento cuenta cuando se consolida (2,5 s delante o ya separados): los vaivenes de lado a lado no
-      const pr = this.pairs || (this.pairs = new Map());
+      const pr = this.pairsArr || (this.pairsArr = new Array(1024));
       // (con uno en boxes el orden entre ellos se olvida: al salir por detrás de otro se contaba como adelantamiento en pista)
-      for (const c of cars) if (c.inPit) for (const o of cars) if (o !== c) pr.delete(Math.min(c.i, o.i) * 32 + Math.max(c.i, o.i));
-      for (let a = 0; a < cars.length; a++) {
+      for (let a = 0; a < nC; a++) {
+        const c = cars[a];
+        if (!c.inPit) continue;
+        const ci = c.i;
+        for (let b = 0; b < nC; b++) {
+          const o = cars[b]; if (o === c) continue;
+          const oi = o.i;
+          pr[(ci < oi ? ci * 32 + oi : oi * 32 + ci)] = undefined;
+        }
+      }
+      for (let a = 0; a < nC; a++) {
         const A = cars[a]; if (A.inPit || A.retired || A.finished) continue;
-        for (let b = a + 1; b < cars.length; b++) {
+        const aS = A.s, aI = A.i;
+        for (let b = a + 1; b < nC; b++) {
           const B = cars[b]; if (B.inPit || B.retired || B.finished) continue;
-          const rel = this.T.rel(A.s, B.s);
-          const lo = A.i < B.i ? A : B, hi = lo === A ? B : A;
-          const key = lo.i * 32 + hi.i;
-          const st = pr.get(key);
-          const far = Math.abs(rel) > 60;
+          const rel = fastRel(aS, B.s, L, halfL);
+          const bI = B.i;
+          const loIsA = aI < bI;
+          const key = loIsA ? (aI << 5) + bI : (bI << 5) + aI;
+          const st = pr[key];
+          const absRel = rel < 0 ? -rel : rel;
+          const far = absRel > 60;
           if (st && st.cur !== st.conf && (far || this.t - st.since > 2.5)) {
+            const lo = loIsA ? A : B, hi = loIsA ? B : A;
             const c = st.cur === 1 ? hi : lo, o = st.cur === 1 ? lo : hi;
             st.conf = st.cur;
             if (!st.lapped) {
@@ -2246,23 +2389,24 @@ export class Sim {
               this.emit({ type: 'overtake', car: c, other: o, pos: c.pos, corner: st.corner || this.cornerAt(c.s), how, plan: st.plan, where: st.where });
             }
           }
-          if (far || Math.abs(rel) < LEN + 2) continue;      // lejos, o en paralelo: aún no se ha resuelto
-          const now = (rel > 0) === (lo === A) ? 1 : -1;      // 1 = el de índice alto va delante
-          if (!st) { pr.set(key, { cur: now, conf: now, since: this.t }); continue; }
+          if (far || absRel < LEN + 2) continue;      // lejos, o en paralelo: aún no se ha resuelto
+          const now = (rel > 0) === loIsA ? 1 : -1;   // 1 = el de índice alto va delante
+          if (!st) { pr[key] = { cur: now, conf: now, since: this.t }; continue; }
           if (now !== st.cur) {
+            const lo = loIsA ? A : B, hi = loIsA ? B : A;
             const c = now === 1 ? hi : lo, o = now === 1 ? lo : hi;
             st.cur = now; st.since = this.t; st.how = o.mistake ? 'error' : o.mode === 'yield' ? 'cede' : 'pista'; st.corner = this.cornerAt(c.s);
             // dónde: en plena recta, en la frenada (150 m antes de la curva) o en la curva
-            { const T = this.T, i = T.idx(c.s), toC = T.ahead(c.s, T.corners[T.nextCorner[i]].sIn); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
+            { const i = fastIdx(c.s, L, T.ds, T.N), toC = fastAhead(c.s, T.corners[T.nextCorner[i]].sIn, L); st.where = T.zoneOf[i] >= 0 ? 'curva' : toC < 150 ? 'frenada' : 'recta'; }
             // el plan de ataque se da por bueno en el momento de pasar (la confirmación llega luego, quizá fuera de la curva)
             const ot = c.otTry; st.plan = ot && ot.o === o ? ot.plan : c.atk?.type;
             if (ot && ot.o === o) { this.planResult(c, ot, true); c.otTry = null; }
-            st.lapped = Math.round((B.dist - A.dist - rel) / this.T.L) !== 0;  // doblados: no cuenta
+            st.lapped = Math.round((B.dist - A.dist - rel) / L) !== 0;  // doblados: no cuenta
           }
         }
       }
     }
-    for (const c of cars) c.lastPos = c.pos;
+    for (let p = 0; p < nC; p++) cars[p].lastPos = cars[p].pos;
     this.raceOrder = cars;
   }
 

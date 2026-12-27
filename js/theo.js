@@ -13,22 +13,22 @@ const ell = (r) => (r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r)));
 const buf = new Map();
 
 // tiempo de vuelta del modelo con esos nodos; commit: agarre usado en cada zona de curva (null = todo al 100 %)
-export function modelLap(T, nodes, commit = null) {
+export function modelLap(T, nodes, commit = null, reuseGeo = false) {
   const N = T.N;
   let B = buf.get(T); if (!B) buf.set(T, B = { k: new Float64Array(N), len: new Float64Array(N), v: new Float64Array(N), line: new Float64Array(N), mu: new Float64Array(N) });
   const { k, len, v, line, mu } = B, zoneOf = T.zoneOf;
-  buildLine(T, { nodes }, line); lineGeometry(T, line, k, len);
+  if (!reuseGeo) { buildLine(T, { nodes }, line); lineGeometry(T, line, k, len); }
   for (let i = 0; i < N; i++) {
     const z = zoneOf[i], m = mu[i] = MU * (commit && z >= 0 ? Math.min(1.05, commit[z]) : 1);
     const kk = Math.abs(k[i]), den = kk - m * A; v[i] = den <= 1e-6 ? 110 : Math.min(110, Math.sqrt(m * G / den));
   }
   for (let p = 0; p < 2; p++) for (let i = N - 1; i >= 0; i--) {
-    const vn = v[(i + 1) % N], cap = mu[i] * (G + A * vn * vn);
+    const vn = v[i + 1 === N ? 0 : i + 1], cap = mu[i] * (G + A * vn * vn);
     const dec = BRK * cap * ell(vn * vn * Math.abs(k[i]) / cap) + (CD * vn * vn + ROLL) / MASS;
     const lim = Math.sqrt(vn * vn + 2 * dec * len[i]); if (lim < v[i]) v[i] = lim;
   }
   for (let p = 0; p < 2; p++) for (let i = 0; i < N; i++) {
-    const vp = v[(i - 1 + N) % N], cap = mu[i] * (G + A * vp * vp);
+    const vp = v[i === 0 ? N - 1 : i - 1], cap = mu[i] * (G + A * vp * vp);
     const acc = Math.min(TRAC * cap * ell(vp * vp * Math.abs(k[i]) / cap), PW * gearPower(vp) / (MASS * Math.max(vp, 8))) - (CD * vp * vp + ROLL) / MASS;
     const lim = Math.sqrt(Math.max(0, vp * vp + 2 * acc * len[i])); if (lim < v[i]) v[i] = lim;
   }
@@ -44,6 +44,6 @@ export function idealLap(T) {
 
 // la de un piloto con su memoria de seco o de mojado (kb: { nodes, commit })
 export function theoLap(T, kb) {
-  const ideal = idealLap(T), line = modelLap(T, kb.nodes), full = modelLap(T, kb.nodes, kb.commit);
+  const ideal = idealLap(T), line = modelLap(T, kb.nodes), full = modelLap(T, kb.nodes, kb.commit, true);
   return { t: full, ideal, line: Math.max(0, line - ideal), att: Math.max(0, full - line), pct: (ideal / full) * 100 };
 }
