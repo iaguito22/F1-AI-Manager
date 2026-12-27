@@ -85,7 +85,7 @@ export class Post {
         if ( uVol.w > 0.0 || uMOn > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; vec2 s = vec2( 0.0 ); float w = 1e-4;
           for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.rb * k; w += k; } s /= w;
           vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = 0.72, ph = 0.0796 * ( ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * m, 1.5 ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s.x;
-          if ( uMOn > 0.0 ) { float c = 0.5 + 0.5 * dot( normalize( vd.xz + 1e-5 ), normalize( uAtm[ 2 ].xz + 1e-5 ) ); col = mix( mix( uAtm[ 1 ].rgb, uAtm[ 0 ].rgb, c * c * c ) + uMc * ( 0.35 + 2.2 * ph ), col, exp( - s.y ) ); } }
+          if ( uMOn > 0.0 ) { float c = 0.5 + 0.5 * dot( normalize( vd.xz + 1e-5 ), normalize( uAtm[ 2 ].xz + 1e-5 ) ); col = mix( mix( uAtm[ 1 ].rgb, uAtm[ 0 ].rgb, c * c * c ) + uMc * ( 0.3 + 0.6 * ph ), col, exp( - s.y ) ); } }
         #endif
         if ( uAir > 0.0 ) { vec3 q = vpos( vUv, min( z, 900.0 ) ); float L = length( q ); col += airGlow( mat3( uCW ) * ( q / L ), L ) * uAir; }
         gl_FragColor = vec4( col, 1.0 ); }`, { ...(Q.ao ? { AO: '' } : {}), ...(Q.vol ? { VOL: '' } : {}) });
