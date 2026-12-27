@@ -49,7 +49,7 @@ Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nac
 | Campo | Rango (defecto) | Efecto |
 |---|---|---|
 | `shake` | 0 a 2 (1) | Vibración en T-cam, cockpit, morro y trasera. 1 es la ya reducida; 0 quita las ondas y casi todo lo que transmite la carrocería. La inclinación lenta en curva y frenada se queda |
-| `wide` | 0 a 20 (0) | Grados de más en los planos exteriores. Por debajo de unos 17° de campo se abre en proporción (hasta 2,2 veces): sumar 20° a un teleobjetivo de 6° dejaría el coche en un punto. No toca a bordo, cámara libre ni modo foto |
+| `wide` | 0 a 20 (0) | Grados de más en los planos exteriores. El campo de visión se limita a 100°. No toca a bordo, cámara libre ni modo foto |
 | `hold` | 0,75 a 2 (1) | Multiplica el mínimo (2,6 s) y el ritmo de los planos, también a mitad de plano. Por encima de 1 las cámaras fijas siguen más tiempo al coche tras pasar |
 
 Una cámara fija no puede durar más de lo que ve el coche: con `hold` alto salen más planos de seguimiento. Accidentes, salida, boxes y meta mandan sobre el mínimo.

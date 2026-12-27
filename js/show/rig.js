@@ -127,7 +127,9 @@ export class CameraRig {
   }
 
   // el realizador ha cambiado de plano a mitad del cálculo: se hace el nuevo en este mismo fotograma
-  redo() { this.fallback = null; this.update(0); this.redone = true; return this.d.fov; }
+  redo() { this.fallback = null; this.depth = (this.depth || 0) + 1; this.update(0); this.depth--; this.redone = true; return this.d.fov; }
+  // ¿ha puesto el realizador otro plano? Dos veces como mucho por fotograma
+  lost(left) { return (this.depth || 0) < 2 && this.d.stationLost(left); }
 
   companion() {
     const d = this.d, c = this.car;
@@ -390,7 +392,7 @@ export class CameraRig {
     if (this.safeMode && this.age < minShot()) return this.safety();
     if (!this.flightOK && (this.snap || this.safeMode || this.hiddenT > .9)) {
       if (!this.snap && !this.safeMode && this.age < minShot() && this.hiddenT < 1.6) { /* aguanta */ }
-      else { if (!this.snap && !this.safeMode && d.stationLost(0)) return this.redo(); return this.safety(); }
+      else { if (!this.snap && !this.safeMode && this.lost(0)) return this.redo(); return this.safety(); }
     }
     this.clearSafety();
     candidate(azimuth + this.azOff, radius * this.boom, this.lift + .92 * Math.sin(this.age * .58));
@@ -420,7 +422,7 @@ export class CameraRig {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
       this.drone.copy(this.goal); cam.position.copy(this.goal); this.hiddenT = 0; this.shut = false; this.cut();
     }
-    const frame = this.compose(wide ? 195 : heli ? (this.other ? 64 : 52) : 22, wide ? 0 : .46, .06, false);
+    const frame = this.compose(wide ? 195 : heli ? (this.other ? 60 : 46) : 22, wide ? 0 : .46, .06, false);
     if (!wide && !heli) {
       const turn = clamp(angle(yaw - this.heading), -.9, .9);
       cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));
@@ -565,7 +567,7 @@ export class CameraRig {
       best = cam; top = score;
     }
     // si la mejor torre lo pierde enseguida, un soporte en la valla más adelante da el plano entero
-    if (best && (finish || c.inPit || this.left(best, false) >= minShot())) return best;
+    if (best && (finish || this.left(best, false) >= minShot())) return best;
     const wall = this.fixed(false, preferred);
     return wall && (!best || this.left(wall, false) > this.left(best, false)) ? wall : best;
   }
@@ -589,7 +591,7 @@ export class CameraRig {
       this.hiddenT = this.shut ? this.hiddenT + this.dt * this.rate : 0;
       // tapado un momento (un poste, un árbol): se aguanta. Tapado de verdad: siguiente cámara.
       const lost = a < -Math.max(low ? 9 : 14, c.v * this.tail(low)) || a > (d.wantLine ? 460 : 370) ||
-        (c.inPit !== !!station.pit) || this.hiddenT > (this.age < minShot() ? .9 : .4);
+        (c.inPit !== !!station.pit && this.age > minShot()) || this.hiddenT > (this.age < minShot() ? .9 : .4);
       if (lost) {
         // Si un decorado acaba de tapar la posición, sostener el siguiente ángulo
         // y no encadenar dos o tres intentos de teleobjetivo en un segundo.
@@ -603,7 +605,7 @@ export class CameraRig {
       if (low && !station) { low = false; station = this.choose(false, d.trackCam); }
       // la cámara siguiente (o la primera, si el plano nace ya corto) apenas lo vería: que decida el realizador
       const left = station ? this.left(station, low) : 0;
-      if ((this.snap ? left < minShot() && !d.wantLine : d.trackCam) && d.stationLost(left)) return this.redo();
+      if ((this.snap ? left < minShot() && !d.wantLine : d.trackCam) && this.lost(left)) return this.redo();
       if (!station) { d.trackCam = null; this.retry = this.clock + 1.6; return this.safety(); }
       station.pit = !!c.inPit;
       d.trackCam = station;

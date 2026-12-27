@@ -10,6 +10,4 @@ export const camPrefs = {
 };
 // ningún plano dura menos que esto, salvo por un accidente o la meta (s reales)
 export const minShot = () => 2.6 * camPrefs.hold;
-// Un gran angular se abre los grados pedidos. A un teleobjetivo, tal cual, 20° le dejarían el coche en un punto:
-// se abre en proporción, hasta 2,2 veces.
-export const widen = (fov, wide = camPrefs.wide) => Math.min(100, fov + wide * Math.min(1, fov * .06));
+export const widen = (fov, wide = camPrefs.wide) => Math.min(100, fov + wide);

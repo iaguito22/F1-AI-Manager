@@ -17,6 +17,8 @@ export class RaceStories {
   constructor(d) { this.d = d; this.sim = d.sim; this.T = d.T; this.reset(); this.brakes = this.findBrakes(); }
   // edad del plano para el ritmo: la preferencia de duración la estira o la encoge
   get age() { return this.d.rig.age / camPrefs.hold; }
+  // acaba de haber un adelantamiento en pantalla: se ve cómo queda antes de ir a otra cosa
+  get justPassed() { const P = this.d.passed, f = this.d.focus; return !!P && (P.a === f || P.b === f) && this.d.clock - P.at < 2.2 * camPrefs.hold; }
   reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.pitAir = 0; this.hurtAir = []; this.jit = 1; }
   // frenadas fuertes: curva con una recta decente delante
   findBrakes() {
@@ -113,12 +115,12 @@ export class RaceStories {
     // el duelo cambia de pareja sin dejar de ser la misma pelea (uno se mete en medio, o el tren sigue)
     if (!S && this.story?.kind === 'duel') S = L.find((x) => x.kind === 'duel' && [x.a, x.b].some((c) => c === this.story.a || c === this.story.b) && x.v > 4);
     let go = !S;
-    if (go && this.story && this.age < 2.6 && !d.focus.out && top.v < 26) return;      // la historia se ha acabado de golpe: no por eso se corta a los medio segundo
+    if (go && this.story && (this.age < 2.6 || this.justPassed) && !d.focus.out && top.v < 26) return;      // la historia se ha acabado de golpe: no por eso se corta a los medio segundo
     if (S && top.id !== S.id) {
       const crit = this.criticalOf(S), inc = top.kind === 'incident' && top.big && S.kind !== 'incident', end = top.kind === 'flag' || top.finish || (top.kind === 'line' && top.v > 18) || top.kind === 'restart';
       const tired = Math.max(0, held - (S.kind === 'duel' ? 55 : S.kind === 'calm' ? 14 : S.kind === 'pit' ? 12 : 26)) / 8;
       if (inc || end) go = !(S.kind === 'flag' && S.v > top.v); else if (!crit) go = top.v > S.v - tired + (held < 8 ? 6 : held < 20 ? 3 : 1.2);
-      if (go && !inc && !(top.kind === 'flag' && top.v >= 45) && this.age < 2.6) go = false;
+      if (go && !inc && !(top.kind === 'flag' && top.v >= 45) && (this.age < 2.6 || this.justPassed && !end)) go = false;
     }
     if (go) {
       if (this.story) this.told.set(this.story.id, now);
@@ -155,7 +157,7 @@ export class RaceStories {
     if (d.events.some((e) => e.big && sim.t < e.until && e.car !== d.focus)) return false;
     const br = this.nextBrake(lead), step = this.open?.sess === this.sess ? this.open : (this.open = { sess: this.sess, n: 0 });
     if (d.reason === 'lights' && (t < 1.7 || t < 4 && this.T.rel(9, lead.s) < 0)) return true;                      // arrancan hacia la cámara y la rodean
-    if (t < 5.4) { if (d.type !== 'heli' || d.reason !== 'start') this.shoot('heli', lead, 'start'); return true; }
+    if (t < 5.4 || step.n === 0 && d.type === 'heli' && d.reason === 'start' && this.age < 2.6) { if (d.type !== 'heli' || d.reason !== 'start') this.shoot('heli', lead, 'start'); return true; }
     if (step.n === 0) { step.n = 1; const mid = sim.raceOrder[4 + Math.floor(Math.random() * 5)] || lead; if (br.t > 5) this.shoot('tcam', this.d.mine()[0] || mid, 'start'); return true; }
     if (step.n === 1 && (br.t < 2.8 || t > 11)) { step.n = 2; this.shoot('track', lead, 'start', { s: br.s }); return true; }
     if (step.n === 2 && d.rig.age > 5.5) { step.n = 3; const pack = sim.raceOrder[7] || lead; this.shoot(Math.random() < 0.5 ? 'aerial' : 'heli', pack, 'start'); return true; }
@@ -167,16 +169,14 @@ export class RaceStories {
   beat(S, first) {
     const now = this.sim.t, d = this.d, age = this.age, L = LEN[d.type] || LEN.track, onb = BOARD.has(d.type), ph = this.phase(S);
     // la trasera sin nadie detrás no cuenta nada
-    if (!first && d.type === 'rear' && age > 1.4 && !d.chaser(d.focus, 44)) return this.next(S, ph);
+    if (!first && d.type === 'rear' && age > 2.6 && !d.chaser(d.focus, 44)) return this.next(S, ph);
     if (!first && d.focus !== S.a && d.focus !== S.b && (age > 2.4 || d.focus.out)) return this.next(S, ph);
     if (first) return this.next(S, ph);
     if (age < 2.6) return;
     if (S.kind === 'duel') {
-      // acaba de haber un adelantamiento: se ve terminar en el mismo plano
-      if (this.lead !== S.b) { this.lead = S.b; this.passT = d.clock; }
-      if (d.clock - (this.passT ?? -99) < 2.2 * camPrefs.hold && age < L[2]) return;
+      if (this.justPassed) return;
       // con la frenada encima ya no se sale del coche: el corte llegaría a mitad de la maniobra
-      const late = this.nextBrake(S.a).t < 1.3;
+      const late = this.nextBrake(S.a).t < 1.3 || Math.abs(this.T.rel(S.a.s, S.b.s)) < 5;
       if (ph === 'side') { if (onb && !late) return this.next(S, ph); if (age < 14) return; }
       // se acerca la frenada: fuera del coche ya, con la cámara esperándoles
       if (ph === 'attack' && onb && !late) return this.next(S, ph);
@@ -204,7 +204,7 @@ export class RaceStories {
     let r = Math.random() * sum; for (const [k, w] of L) if ((r -= w) <= 0) return k; return L[0]?.[0] || (this.noTower ? 'heli' : 'track');
   }
   next(S, ph) {
-    this.lead = S.b; const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 5 ? { s: br.s } : null, behind = !!d.chaser(a, 24) && !(this.sim.wx?.wet > 0.3);
+    const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 5 ? { s: br.s } : null, behind = !!d.chaser(a, 24) && !(this.sim.wx?.wet > 0.3);
     switch (S.kind) {
       case 'duel': {
         const tail = S.rel < 24 && !(this.sim.wx?.wet > 0.3) && d.chaser(b, 26), far = S.rel > 48;
@@ -246,6 +246,6 @@ export class RaceStories {
     if (d.reason === 'start' && d.type === 'track' && this.open?.n === 2 && d.rig.age > 0) { this.open.n = 3; this.shoot('heli', this.sim.raceOrder[7] || d.focus, 'start'); return true; }
     if (!S || this.sess !== this.sim.session || d.wantLine || this.sim.session.phase !== 'green' && this.sim.session.phase !== 'flag') return false;
     if (S.kind === 'pit' || S.kind === 'restart' || S.kind === 'incident' || S.kind === 'safety' && S.out || !onlyShort && d.rig.age < 3.2 && d.type === 'track') return false;
-    const t = d.type; this.noTower = onlyShort || t === 'kerb' && left < 3; this.noKerb = true; this.next(S, this.phase(S)); this.noTower = this.noKerb = false; return d.type !== t;
+    const t = d.type; this.noTower = onlyShort || t === 'kerb' && left < 3; this.noKerb = true; this.next(S, this.phase(S)); this.noTower = this.noKerb = false; return true;
   }
 }

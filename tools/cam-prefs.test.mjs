@@ -21,12 +21,14 @@ test('La duración escala el mínimo de plano', () => {
   assert.equal(long, 2 * minShot());
 });
 
-test('Abrir el plano: sin cambio a 0, creciente, grados enteros en gran angular y legible en teleobjetivo', () => {
-  for (const fov of [2.65, 6, 12, 35, 60, 78]) {
-    assert.equal(widen(fov, 0), fov);
-    let last = fov;
-    for (let w = 1; w <= 20; w++) { const f = widen(fov, w); assert.ok(f > last || f === 100); last = f; }
-    assert.ok(last <= 100 && last <= fov * 2.2 + 1e-9);
-  }
-  assert.equal(widen(35, 20), 55);
+test('Los exteriores suman los grados elegidos en vivo, también en teleobjetivo', () => {
+  globalThis.f1CameraPrefs = {};
+  try {
+    for (const fov of [2.65, 6, 12, 35, 60, 78]) {
+      for (const wide of [0, 1, 10, 20, 25]) {
+        globalThis.f1CameraPrefs.wide = wide;
+        assert.equal(widen(fov), fov + Math.min(wide, 20));
+      }
+    }
+  } finally { delete globalThis.f1CameraPrefs; }
 });

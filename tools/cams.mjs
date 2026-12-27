@@ -1,7 +1,7 @@
 // Banco de cámaras: mueve el juego real fotograma a fotograma SIN dibujar (con WebGL por software: no ocupa la GPU) y mide lo que ve el operador.
 //   node tools/cams.mjs track=gp,urban laps=5 secs=240            realización automática: duración de planos, encuadre, tapados, adelantamientos
-//   node tools/cams.mjs track=gp mode=board hz=144 t=30           vibración a bordo (T-cam, cockpit, morro, trasera), en píxeles a 1080p
-//   prefs=shake:0,wide:10,hold:1.5   window.f1CameraPrefs         out=fichero.json   start=RACE|Q1|FP1   speed=1   cam=track (fija un plano)
+//   node tools/cams.mjs track=gp mode=board hz=144 t=30           vibración a bordo (T-cam, cockpit, morro, trasera), en píxeles a 1080p; piano=1: siempre sobre el piano
+//   prefs=shake:0,wide:10,hold:1.5   window.f1CameraPrefs         out=fichero.json   start=RACE|Q1|FP   speed=1   cam=track (fija un plano)
 import fs from 'node:fs'; import path from 'node:path';
 import { acquireGPU, releaseGPU, serve, launch } from './lib/gpu.mjs';
 const a = Object.fromEntries(process.argv.slice(2).map((x) => { const i = x.indexOf('='); return i < 0 ? [x, '1'] : [x.slice(0, i), x.slice(i + 1)]; }));
@@ -46,6 +46,7 @@ try {
     if (mode === 'board') {
       for (const cam of (a.cam || 'tcam,cockpit,nose,rear').split(',')) {
         await p.evaluate((c) => { __dir.setAuto(false); __dir.setFocus(__sim.raceOrder[2]); __dir.setType(c); }, cam);
+        if (a.piano) await p.evaluate(() => { for (const c of __sim.cars) for (const w of c.w) Object.defineProperty(w, 'surf', { get: () => 4, set() {}, configurable: true }); });
         const L = (await many(+(a.secs || 30))).slice(hz);
         // vibración = lo que se mueve por encima de ~2,5 Hz (se resta la media móvil de 0,2 s a cada lado)
         const hp = (g, scale, w = Math.round(hz * .2)) => { const x = L.map(g); let o = []; for (let i = 1; i < x.length; i++) while (Math.abs(x[i] - x[i - 1]) > 3) x[i] -= Math.sign(x[i] - x[i - 1]) * 2 * Math.PI; for (let i = w; i < x.length - w; i++) { let m = 0; for (let j = -w; j <= w; j++) m += x[i + j]; o.push(Math.abs(x[i] - m / (2 * w + 1)) * scale); } const r = Math.sqrt(o.reduce((s, v) => s + v * v, 0) / o.length); o.sort((x, y) => x - y); return [+r.toFixed(2), +o[Math.floor(o.length * .99)].toFixed(2)]; };

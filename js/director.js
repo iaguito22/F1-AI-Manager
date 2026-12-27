@@ -121,6 +121,7 @@ export class Director {
       if (e.type === 'contact' && e.sev < 6) return;
       this.events.push({ car: e.car, w: W[k] || 6, big: k === 'retire' || k === 'spin' || (k === 'contact' && e.sev > 10), until: this.sim.t + (k === 'spin' || k === 'retire' ? 8 : 5) });
     }
+    if (e.type === 'overtake') this.passed = { a: e.car, b: e.other, at: this.clock };
     if (e.type === 'overtake') this.events.push({ car: e.car, w: 3 + 8 * posW(e.pos || e.car.pos), until: this.sim.t + 5 });
     if (e.type === 'pitstop' && this.sim.session?.id === 'RACE') this.events.push({ car: e.car, w: 2 + 6 * posW(e.car.pos), until: this.sim.t + 6, pit: true });
     if (e.type === 'fastest') this.events.push({ car: e.car, w: 4, until: this.sim.t + 4 });
@@ -341,7 +342,7 @@ export class Director {
   }
 
   shotCycleS(cur, force = false) {
-    if (this.shotT <= this.shotLen && !force) return;
+    if ((this.shotT <= this.shotLen || this.rig.age < minShot()) && !force) return;      // (la cámara fija puede haber cambiado hace nada)
     if (this.wantLine && this.qHold && this.sim.t < this.qHold) return;   // viendo el tiempo: no cortar
     const st = cur || { kind: this.story?.kind || 'filler', toLine: 1e9 };
     let t = this.sessionShot(st);
@@ -373,7 +374,7 @@ export class Director {
     // auto fijo en un piloto: solo cambia de plano
     if (this.lockFocus) {
       const spin = this.focus.mistake?.type === 'spin', st = { kind: spin ? 'mistake' : this.focus.inPit ? 'pitexit' : this.focus.lapKind === 'push' ? 'hotlap' : 'filler', toLine: this.T.ahead(this.focus.s, 0) };
-      if (this.shotT > this.shotLen || (spin && this.onboard && this.shotT > 1.5)) this.shotCycleS(st, true);
+      if (this.shotT > this.shotLen && this.rig.age >= minShot() || (spin && this.onboard && this.shotT > 1.5)) this.shotCycleS(st, true);
       return;
     }
     this.directSession();
