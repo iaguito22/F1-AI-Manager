@@ -26,6 +26,11 @@ En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huell
 - `js/season/hub.js` es el paddock entre carreras, dentro de la portada. `store.js` guarda una sola partida en `localStorage`.
 - `tools/season.mjs` juega cientos de temporadas con las reglas rápidas (`quick.js`); `tools/calibrate.mjs` mide en la simulación de verdad cuánto pesan coche, piloto y parrilla.
 
+## Retos y primera carrera
+
+- `js/challenges.js`: seis situaciones con semilla fija (parrilla, gomas gastadas y guion de lluvia), tres umbrales de estrellas y botón de reintentar. La idea es la de los escenarios de F1 Manager: empezar con tiempo para leer la situación y una decisión cercana.
+- `js/hud/coach.js`: la primera carrera desde el muro enseña las órdenes de una en una, en un globo pegado a lo que toca (ver la charla de George Fan citada arriba). Se apunta en el navegador y no vuelve a salir.
+
 ## Cambios en archivos de otros hilos
 
 - `js/replay.js` (Espectáculo): la repetición automática pregunta `app.replayOk?.(P)` para no tapar una decisión abierta.

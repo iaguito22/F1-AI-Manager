@@ -53,5 +53,7 @@ for (let i = 0; i < N; i++) {
   while (!G.over(S)) G.processRace(S, quickReport(S));
   const c = G.seasonVerdict(S).champion; champ[c] = (champ[c] || 0) + 1;
 }
+// cuánto se mueve un resultado frente a lo que dicen las cifras (la simulación real, unos 5 puestos)
+{ let se = 0, n = 0; for (let i = 0; i < 100; i++) { const S = G.newSeason({ team: 'kin', seed: 77 + i, races, laps: 12 }); const exp = G.expectedOrder(S); for (const x of quickReport(S).results) if (!x.retired) { se += (x.pos - 1 - exp.indexOf(x.code)) ** 2; n++; } } console.log(`\nerror típico frente a lo esperado: ${Math.sqrt(se / n).toFixed(1)} puestos`); }
 console.log('\ncampeones (% de temporadas):', Object.entries(champ).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c, n]) => `${c} ${Math.round((n / N) * 100)}`).join('  '));
 void AREAS;

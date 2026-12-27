@@ -223,3 +223,24 @@ button:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* retos */
+.chIntro { margin: 16px 0 12px; color: var(--soft-ink); font-size: 15px; }
+.chGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; padding-bottom: 22px; }
+#paddock .chCard { display: flex; flex-direction: column; align-items: stretch; text-align: left; color: var(--ink); background: linear-gradient(125deg,#d9eaff0d,#d9eaff04); border: 1px solid var(--line); border-top: 3px solid var(--one); border-radius: 9px; padding: 14px 16px; }
+#paddock .chCard:hover { background: #d6e8ff18; transform: translateY(-2px); }
+.chTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chTop small { font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.chTop small i { display: inline-block; width: 8px; height: 13px; margin-right: 7px; vertical-align: -2px; transform: skew(-13deg); background: linear-gradient(90deg,var(--one) 0 50%,var(--two) 50%); }
+.chCard b { font: italic 800 25px/1.05 var(--title); text-transform: uppercase; margin: 8px 0 6px; }
+.chCard p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--soft-ink); }
+.chCard ol { list-style: none; margin: auto 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.chCard li::before { content: '★ '; opacity: .35; }
+.chCard li.on { color: var(--acc); }
+.chCard li.on::before { opacity: 1; }
+.stars { font-size: 16px; letter-spacing: 2px; white-space: nowrap; }
+.stars i { font-style: normal; color: #d6e8ff30; }
+.stars i.on { color: var(--acc); }
+@media (max-width: 1000px) { .chGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 620px) { .chGrid { grid-template-columns: 1fr; } }
+@media (max-height: 800px) and (min-width: 1001px) { .chCard p { font-size: 12px; } #paddock .chCard { padding: 11px 13px; } .chCard b { font-size: 21px; margin: 5px 0 3px; } .chIntro { margin: 10px 0 8px; } .chGrid { padding-bottom: 14px; } .chCard ol { font-size: 11px; } }

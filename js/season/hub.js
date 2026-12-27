@@ -91,8 +91,9 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
       const lv = C.lv[id], busy = G.devBusy(S, id);
       const rank = TEAMS.map((t) => S.cars[t.id][A.key] * (A.step < 0 ? -1 : 1)).sort((a, b) => b - a).indexOf(C[A.key] * (A.step < 0 ? -1 : 1)) + 1;
       const pips = Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < lv ? 'on' : busy && i === lv ? 'soon' : ''}"></i>`).join('');
-      const btn = (risky) => `<button class="btn ${risky ? 'ghost' : ''}" data-hub="dev" data-area="${id}" data-risk="${risky ? 1 : 0}" ${G.canDevelop(S, id, risky) ? '' : 'disabled'}><b>${risky ? 'Apuesta' : 'Segura'}</b><small>${money(G.devCost(S, id, risky))} · ${risky ? `${A.unit(A.step * 1.8)} o casi nada` : A.unit(A.step)}</small></button>`;
-      return `<article class="sCard area"><header><h3>${A.name}</h3><span class="rank">${ordinal(rank)} de 11</span></header><p class="hint">${A.hint}.</p><div class="pips">${pips}</div>
+      const k = G.frontier(S, S.team, id), step = A.step * k;
+      const btn = (risky) => `<button class="btn ${risky ? 'ghost' : ''}" data-hub="dev" data-area="${id}" data-risk="${risky ? 1 : 0}" ${G.canDevelop(S, id, risky) ? '' : 'disabled'}><b>${risky ? 'Apuesta' : 'Segura'}</b><small>${money(G.devCost(S, id, risky))} · ${risky ? `${A.unit(step * 1.8)} o casi nada` : A.unit(step)}</small></button>`;
+      return `<article class="sCard area"><header><h3>${A.name}</h3><span class="rank">${ordinal(rank)} de 11</span></header><p class="hint">${A.hint}.${k < 1 ? ' Vas delante: cada mejora rinde menos.' : k > 1 ? ' Vas detrás: copiar cunde más.' : ''}</p><div class="pips">${pips}</div>
         ${busy ? '<p class="coming">En el taller: llega para el siguiente gran premio.</p>' : lv >= MAX_LEVEL ? '<p class="coming">Al máximo este reglamento.</p>' : `<div class="devBtns">${btn(false)}${btn(true)}</div>`}</article>`;
     }).join('');
     return `<p class="factoryNote">Puedes tener <b>2 mejoras en el taller</b> a la vez (${S.dev.length} en marcha). La segura siempre llega; la apuesta da casi el doble, pero una de cada tres veces no funciona.</p><div class="areaGrid">${cards}</div>`;

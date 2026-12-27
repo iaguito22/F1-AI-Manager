@@ -413,3 +413,15 @@ body.replay #top, body.replay #radio, body.replay #battle, body.replay #qlive, b
 #coach[data-side="bottom"] i { top: -6px; left: calc(var(--ax) - 7px); }
 #coach[data-side="left"] i { right: -6px; top: 18px; }
 @keyframes coachIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* veredicto de un reto, arriba del resultado */
+.chVerdict { display: flex; align-items: center; gap: 18px; margin: 0 0 14px; padding: 14px 18px; border-radius: 12px; background: #d6e8ff10; border-left: 5px solid #d6e8ff50; }
+.chVerdict.ok { background: #c6fa3916; border-color: var(--acc); }
+.chVerdict .st { display: flex; gap: 4px; font-size: 40px; line-height: 1; }
+.chVerdict .st i { font-style: normal; color: #d6e8ff30; }
+.chVerdict .st i.on { color: var(--acc); animation: starIn .45s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes starIn { from { opacity: 0; transform: scale(2.2) rotate(-30deg); } }
+.chVerdict div:nth-child(2) { flex: 1; min-width: 0; }
+.chVerdict b { display: block; font: italic 800 24px/1.1 var(--title); text-transform: uppercase; }
+.chVerdict span { display: block; font-size: 14px; color: var(--soft-ink); margin-top: 3px; }
+@media (max-width: 600px) { .chVerdict { flex-wrap: wrap; gap: 10px; } .chVerdict div:nth-child(2) { flex-basis: 100%; order: -1; } }

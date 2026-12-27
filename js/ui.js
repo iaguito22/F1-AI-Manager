@@ -472,6 +472,7 @@ export class UI {
 
   update(dt) {
     this.tvTick(dt);
+    this.app.coach?.update(dt);
     this.acc += dt; this.accCard += dt;
     if (this.acc > 0.25) { this.acc = 0; this.tower(); this.battle(); this.lights(); this.map(); this.syncButtons(); this.nextBar(); }
     if (this.accCard > 0.08) { this.accCard = 0; this.card(); this.tele(); this.qualiLive(); }
@@ -492,7 +493,7 @@ export class UI {
   }
 
   // en multijugador pasar de sesión se vota (y tras la carrera se vuelve a la sala)
-  nextLabel(id) { if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
+  nextLabel(id) { if (this.app.choice?.challenge) return 'Volver a los retos'; if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
   closeModal() {
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     if (this.pausedSpeed != null) { this.app.setSpeed(this.pausedSpeed); this.pausedSpeed = null; }
@@ -548,10 +549,15 @@ export class UI {
     const lead = race ? `Vuelta rápida: <b>${sim.fastest ? sim.fastest.car.code + ' ' + fmtLap(sim.fastest.t) : '—'}</b>. `
       : cut ? `Quedan eliminados del ${cut + 1}.º al ${id === 'Q1' ? 22 : 16}.º.` : id === 'Q3' ? `Pole para <b>${cls[0].drv.first} ${cls[0].drv.last}</b>.` : 'Los pilotos han probado trazadas y frenadas en cada curva. Mira el panel de IA para ver cuánto han mejorado.';
     const table = `<div class="tw"><table class="cls"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const V = race && this.app.verdict;
+    const verdict = V ? `<div class="chVerdict ${V.stars ? 'ok' : 'no'}"><div class="st">${[0, 1, 2].map((i) => `<i class="${i < V.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</i>`).join('')}</div>
+      <div><b>${esc(V.challenge.title)}</b><span>${V.stars === 3 ? 'Perfecto: ' : V.stars ? 'Conseguido: ' : 'Esta vez no: '}${esc(V.what)}. ${V.stars < 3 ? `Siguiente estrella: ${esc(V.challenge.goal[V.stars].toLowerCase())}.` : ''}</span></div>
+      <button class="btn ghost" id="mRetry">Reintentar</button></div>` : '';
     const tabs = race ? `<div class="rtabs"><button data-t="cls" class="on">Clasificación</button><button data-t="stats">Estadísticas</button></div>` : '';
     const m = this.modal(`<header><span class="kicker">${race ? 'Carrera' : SESSIONS[id].short}</span><h2>${title}</h2><button class="btn ghost" id="mLearn">Ver aprendizaje</button><button class="btn" id="mNext">${this.nextLabel(id)}</button></header>
-      <div class="body"><p class="lead">${lead}</p>${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
-    m.querySelector('#mNext').onclick = () => { this.closeModal(); this.app.nextSession(); };
+      <div class="body">${verdict}<p class="lead">${lead}</p>${tabs}<div class="rpane" data-p="cls">${race && this.app.manager ? this.app.manager.summaryHTML(cls) : ''}${table}</div>${race ? `<div class="rpane hidden" data-p="stats">${this.raceStatsHTML(cls)}</div>` : ''}</div>`);
+    m.querySelector('#mNext').onclick = () => { this.closeModal(); if (this.app.choice?.challenge) return this.app.leaveTo('challenges'); this.app.nextSession(); };
+    const retry = m.querySelector('#mRetry'); if (retry) retry.onclick = () => this.app.leaveTo('retry:' + this.app.choice.challenge);
     m.querySelector('#mLearn').onclick = () => this.showLearning(true);
     if (race) {
       m.querySelector('.rtabs').onclick = (e) => {
