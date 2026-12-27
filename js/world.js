@@ -1,7 +1,6 @@
 // Circuito 3D y alrededores: asfalto con goma, pianos, escapatorias, muros con publicidad, vallas,
 // pit lane con garajes por equipo, semáforo de salida, gradas con público, pantallas, árboles, colinas.
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
@@ -49,9 +48,9 @@ function smooth(a, r, loops = 2) {
 
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
-export function buildWorld(T, scene, renderer, quality = 'high') {
+export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.scene = scene;
+  world.scene = scene; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const STEP = 2;
@@ -1053,84 +1052,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
     world.overheads.push({ s, h0: 9.6, h1: 13.4, w: HW + 7, len: 2.2 });
   }
 
-  // ---------- cielo, sol, niebla
-  const sky = new Sky(); sky.scale.setScalar(20000);
-  const su = sky.material.uniforms;
-  su.turbidity.value = 2.2; su.rayleigh.value = 2.2; su.mieCoefficient.value = 0.0035; su.mieDirectionalG.value = 0.86;
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(215));
-  su.sunPosition.value.copy(sunDir);
-  const pm = new THREE.PMREMGenerator(renderer);
-  let sun;
-  if (night) {
-    // noche con focos: luz blanca casi cenital que sigue a la cámara (la pista siempre bien iluminada),
-    // cielo casi negro y reflejos de focos en la carrocería
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(24), THREE.MathUtils.degToRad(150));
-    scene.fog = new THREE.Fog(0x070a14, 900, 5200);
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8), new THREE.MeshBasicMaterial({ color: 0x0a0f1e, side: THREE.BackSide })));
-    const lampM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; const b = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 1), lampM); b.position.set(Math.cos(a) * 70, 38 + (k % 3) * 8, Math.sin(a) * 70); b.lookAt(0, 0, 0); envScene.add(b); }
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x2a2620 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -10; envScene.add(floor);
-    scene.environment = pm.fromScene(envScene, 0.02).texture;
-    scene.environmentIntensity = 0.8;
-    world.hemi = new THREE.HemisphereLight(0xaab8ff, 0x3b3226, 0.95); scene.add(world.hemi);
-    sun = new THREE.DirectionalLight(0xf4f6ff, 3.1);
-  } else if (autumn) {
-    // otoño nublado: sol alto y tapado (luz difusa, sombras suaves), niebla gris azulada que difumina las lomas del fondo
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(40), THREE.MathUtils.degToRad(200));
-    scene.fog = new THREE.Fog(0xa7adb2, 650, 5200);
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 8), new THREE.MeshBasicMaterial({ color: 0x9aa1a8, side: THREE.BackSide })));
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x4a3a2a })); fl.rotation.x = -Math.PI / 2; fl.position.y = -5; envScene.add(fl);
-    scene.environment = pm.fromScene(envScene, 0.04).texture;
-    scene.environmentIntensity = 0.6;
-    const hemi = world.hemi = new THREE.HemisphereLight(0xd6dde4, 0x5a4630, 0.9); scene.add(hemi);
-    sun = new THREE.DirectionalLight(0xfff4e6, 1.7);
-  } else if (coast) {
-    // mediodía de verano en la costa: sol alto del sursuroeste, cielo azul intenso y limpio, poca calima (más contraste)
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(32), THREE.MathUtils.degToRad(-25));
-    su.turbidity.value = 1.6; su.rayleigh.value = 1.5; su.mieCoefficient.value = 0.003;
-    scene.fog = new THREE.Fog(0x9dc2e2, 2600, 16000);
-    const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); envScene.add(sky2);
-    Object.assign(sky2.material.uniforms.sunPosition.value, sunDir);
-    for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) sky2.material.uniforms[k].value = su[k].value;
-    // (el mar abajo: los coches y cristales reflejan azul, no hierba)
-    const sea = new THREE.Mesh(new THREE.CircleGeometry(900, 32), new THREE.MeshBasicMaterial({ color: 0x1d5f80 })); sea.rotation.x = -Math.PI / 2; sea.position.y = -30; envScene.add(sea);
-    scene.environment = pm.fromScene(envScene, 0.03).texture;
-    scene.environmentIntensity = 0.45;
-    const hemi = world.hemi = new THREE.HemisphereLight(0xbcd8ff, 0x6b5a40, 0.36); scene.add(hemi);
-    sun = new THREE.DirectionalLight(0xfff0d6, 2.95);
-  } else if (sunset) {
-    // atardecer en la montaña: sol bajo (~10° elevación), cielo naranja/rosado hacia el sol y azul violáceo al otro lado,
-    // sombras largas, niebla cálida suave en la distancia, luz hemisférica cálida
-    sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(80), THREE.MathUtils.degToRad(225));
-    scene.fog = new THREE.Fog(0xd49b82, 1200, 9000);
-    const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); envScene.add(sky2);
-    su.turbidity.value = 6.0; su.rayleigh.value = 4.0; su.mieCoefficient.value = 0.02; su.mieDirectionalG.value = 0.82;
-    Object.assign(sky2.material.uniforms.sunPosition.value, sunDir);
-    for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) sky2.material.uniforms[k].value = su[k].value;
-    scene.environment = pm.fromScene(envScene, 0.03).texture;
-    scene.environmentIntensity = 0.7;
-    const hemi = world.hemi = new THREE.HemisphereLight(0xffb896, 0x483e34, 0.65); scene.add(hemi);
-    sun = new THREE.DirectionalLight(0xffa868, 2.5);
-  } else {
-    scene.fog = new THREE.Fog(0xaec8de, 1100, 6500);
-    const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); envScene.add(sky2);
-    Object.assign(sky2.material.uniforms.sunPosition.value, sunDir);
-    for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) sky2.material.uniforms[k].value = su[k].value;
-    scene.environment = pm.fromScene(envScene, 0.03).texture;
-    scene.environmentIntensity = 0.55;
-    const hemi = world.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3d, 0.45); scene.add(hemi);
-    sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
-  }
-  sun.castShadow = true;
-  const smap = quality === 'low' ? 1024 : 2048;
-  sun.shadow.mapSize.set(smap, smap);
-  const S = 52; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 10, far: 650 });
-  sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.008;
-  scene.add(sun); scene.add(sun.target);
-  world.sun = sun; world.sunDir = sunDir;
-
+  // (cielo, sol, niebla y entorno: js/render; main.js los deja en world.sunDir y world.render)
   const shadowGeo = new THREE.PlaneGeometry(2.4, 6.2);
   shadowGeo.rotateX(-Math.PI / 2);
   shadowGeo.translate(0, 0.014, 0.1);
@@ -1266,11 +1188,6 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
       }
       if (count >= 20) world._carShadowsAttached = true;
     }
-    // la sombra sigue al coche enfocado (o a la cámara)
-    const c = focus || camPos;
-    sun.position.set(c.x + sunDir.x * 300, c.y + sunDir.y * 300, c.z + sunDir.z * 300);
-    sun.target.position.copy(c);
-
     // respuesta dinámica de asfalto y charcos según sim.wx
     const wx = sim?.wx;
     const wet = wx ? (wx.line * 0.6 + wx.wet * 0.4) : 0;
