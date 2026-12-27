@@ -5,6 +5,11 @@ import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
+import { surface, surf, SURF } from './render/materials.js';
+import { bakeStatic } from './render/static.js';
+import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
+import { buildBarriers } from './world/barriers.js';
+import { buildStand, standMaterials } from './world/stands.js';
 
 const HW = HALF_W;
 
@@ -53,6 +58,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   world.scene = scene; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
+  const first = scene.children.length;
   const STEP = 2;
   const M = Math.floor(T.L / STEP);
   const P = [0, 0, 0];
@@ -65,197 +71,26 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   world.barrier = T.barrier;
 
   // ---------- materiales
+  // (terreno: el color de verdad va en los vértices; la foto solo pone el detalle)
+  const terrainMat = (n) => { const m = surface(n, { macro: 0.18, rough: 1.1, size: SURF[n].size * 2, vertexColors: true }), k = SURF[n].mean, f = night ? 0.8 : 0.5; m.color.setRGB(f / k[0], f / k[1], f / k[2]); return m; };
   const mat = {
-    asphalt: new THREE.MeshStandardMaterial({
-      map: TX.asphalt(),
-      normalMap: TX.asphaltNormal(),
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: TX.asphaltRough(),
-      roughness: 0.90,
-      metalness: 0.0,
-      color: 0xd4d4d8,
-      envMapIntensity: 0.35,
-    }),
-    rubber: new THREE.MeshStandardMaterial({
-      map: TX.rubber(),
-      transparent: true,
-      depthWrite: false,
-      roughness: 0.82,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-    white: new THREE.MeshStandardMaterial({
-      color: 0xf2f2f2,
-      roughness: 0.65,
-      normalMap: TX.asphaltNormal(),
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    }),
-    kerb: new THREE.MeshStandardMaterial({
-      map: TX.kerb(),
-      roughness: 0.58,
-      normalMap: TX.asphaltNormal(),
-      normalScale: new THREE.Vector2(0.25, 0.25),
-    }),
-    kerbY: new THREE.MeshStandardMaterial({
-      map: TX.kerb('#FFD200', '#1b1b1b'),
-      roughness: 0.58,
-      normalMap: TX.asphaltNormal(),
-      normalScale: new THREE.Vector2(0.25, 0.25),
-    }),
-    verge: new THREE.MeshStandardMaterial({
-      map: TX.asphalt(),
-      normalMap: TX.asphaltNormal(),
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: TX.asphaltRough(),
-      color: 0xb9bcc2,
-      roughness: 0.92,
-      // (va encima de la escapatoria, a 1,5 cm: sin desplazamiento parpadeaba con ella desde lejos)
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
-    }),
-    grass: new THREE.MeshStandardMaterial({ map: night ? TX.sand() : TX.grass(), roughness: 1 }),
-    gravel: new THREE.MeshStandardMaterial({ map: TX.gravel(), roughness: 1 }),
-    paint: new THREE.MeshStandardMaterial({ map: TX.runoffPaint(), roughness: 0.9 }),
-    // (una cara por lado: con DoubleSide la de atrás salía reflejada y desde la grada los carteles se leían al revés)
-    wall: new THREE.MeshStandardMaterial({ map: TX.sponsorBoard(3, 64), roughness: 0.6 }),
-    wall2: new THREE.MeshStandardMaterial({ map: TX.sponsorBoard(8, 64), roughness: 0.6 }),
-    concrete: new THREE.MeshStandardMaterial({ map: TX.concreteWall(), roughness: 0.9, side: THREE.DoubleSide }),
-    tecpro: new THREE.MeshStandardMaterial({ map: TX.tecpro(), roughness: 0.7 }),
-    fence: new THREE.MeshStandardMaterial({ map: TX.fence(), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 }),
+    asphalt: roadMaterial('track', T.id, render.Q),
+    tarmac: surface('asfalto', { color: 0x6a6a6c, rough: 1.5 }),   // asfalto corriente, para lo que no es la pista
+    pit: roadMaterial('pit', T.id, render.Q),
+    white: roadMaterial('line', T.id, render.Q, { a: 0xd9d9d4, offset: 3 }),
+    kerb: roadMaterial('kerb', T.id, render.Q, { a: 0xb3201c, b: 0xd6d4cc, offset: 2 }),
+    kerbY: roadMaterial('kerb', T.id, render.Q, urban ? { a: 0x1f4fa0, b: 0xd6d4cc, offset: 2 } : { a: 0xd9a800, b: 0x23221f, offset: 2 }),
+    verge: roadMaterial('verge', T.id, render.Q, { offset: 1 }),
+    paint: roadMaterial('painted', T.id, render.Q, night ? { a: 0x1c5a86, b: 0xc9b27c } : { a: 0x2a549a, b: 0xa8322e }),
+    grass: roadMaterial('grass', T.id, render.Q),
+    gravel: roadMaterial('gravel', T.id, render.Q),
     post: new THREE.MeshStandardMaterial({ color: 0x8a9096, metalness: 0.7, roughness: 0.4 }),
-    terrain: new THREE.MeshStandardMaterial({ map: night ? TX.sand() : TX.terrainGrass(), roughness: 1, vertexColors: true }),
+    terrain: terrainMat(night ? 'arena' : 'hierba'),
     check: new THREE.MeshStandardMaterial({ map: checkTex(), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
-  if (coast) mat.grass.color.set(0xe0d49a);   // (costa: hierba seca de verano)
-  mat.asphalt.map.repeat.set(1, 1);
-  if (mat.asphalt.normalMap) mat.asphalt.normalMap.repeat.set(1, 1);
-  if (mat.asphalt.roughnessMap) mat.asphalt.roughnessMap.repeat.set(1, 1);
-
-  const setupAsphaltShader = (material) => {
-    material.userData.customUniforms = {
-      uWet: { value: 0 },
-      uLine: { value: 0 },
-      uTime: { value: 0 },
-    };
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uWet = material.userData.customUniforms.uWet;
-      shader.uniforms.uLine = material.userData.customUniforms.uLine;
-      shader.uniforms.uTime = material.userData.customUniforms.uTime;
-
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vWorldPos;
-        varying vec2 vAsphaltUv;`
-      );
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vAsphaltUv = uv;`
-      );
-
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <common>',
-        `#include <common>
-        uniform float uWet;
-        uniform float uLine;
-        uniform float uTime;
-        varying vec3 vWorldPos;
-        varying vec2 vAsphaltUv;
-
-        float ash21(vec2 p) {
-          p = fract(p * vec2(234.34, 435.345));
-          p += dot(p, p + 34.23);
-          return fract(p.x * p.y);
-        }
-        float asnoise2(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          return mix(mix(ash21(i + vec2(0.0,0.0)), ash21(i + vec2(1.0,0.0)), u.x),
-                     mix(ash21(i + vec2(0.0,1.0)), ash21(i + vec2(1.0,1.0)), u.x), u.y);
-        }
-        float aspuddleFbm(vec2 p) {
-          return asnoise2(p) * 0.55 + asnoise2(p * 2.1 + 1.2) * 0.30 + asnoise2(p * 4.4 + 5.7) * 0.15;
-        }`
-      );
-
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        if (uWet > 0.001) {
-          vec2 wPos = vWorldPos.xz * 0.028;
-          float n = aspuddleFbm(wPos);
-          float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
-          float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
-
-          float wetRoughness = mix(0.84, 0.04, puddle);
-          roughnessFactor = mix(roughnessFactor, wetRoughness, uWet);
-        }`
-      );
-
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        if (uWet > 0.001) {
-          vec2 wPos = vWorldPos.xz * 0.028;
-          float n = aspuddleFbm(wPos);
-          float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
-          float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
-
-          if (puddle > 0.01) {
-            vec3 flatNormal = vec3(0.0, 0.0, 1.0);
-            float ripple = sin((vWorldPos.x + vWorldPos.z) * 14.0 + uTime * 6.0) * 0.025 * uWet;
-            flatNormal.xy += vec2(ripple);
-            normal = normalize(mix(normal, flatNormal, puddle * 0.90));
-          }
-        }`
-      );
-
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        if (uWet > 0.001) {
-          vec2 wPos = vWorldPos.xz * 0.028;
-          float n = aspuddleFbm(wPos);
-          float edgeBias = smoothstep(0.10, 0.48, abs(vAsphaltUv.x - 0.5));
-          float puddleThresh = mix(0.66, 0.52, edgeBias);
-          float puddle = smoothstep(puddleThresh, puddleThresh + 0.12, n) * uWet;
-          puddle *= mix(1.0, 0.20, uLine * (1.0 - edgeBias));
-
-          diffuseColor.rgb *= mix(1.0, 0.48 - 0.15 * puddle, uWet);
-        }`
-      );
-    };
-  };
-  setupAsphaltShader(mat.asphalt);
-  setupAsphaltShader(mat.verge);
-
   // ---------- pista
-  {
-    const r = new Ribbon(), cols = 6;
-    for (let i = 0; i <= M; i++) {
-      const s = i * STEP, row = [];
-      const W = T.hwAt(s);   // (la pista se estrecha en algunos tramos: T.hw)
-      for (let c = 0; c <= cols; c++) { const d = -W + (2 * W * c) / cols; const p = pos(s, d); row.push([...p, (d + W) / 4.5, s / 4.5]); }
-      r.strip([row]);
-      r.idx.length; // se cierran abajo
-    }
-    // reconstruir índices para tiras conectadas
-    r.idx = []; const cc = cols + 1;
-    for (let i = 0; i < M; i++) for (let c = 0; c < cols; c++) { const a = i * cc + c, b = a + cc; r.idx.push(a, b, a + 1, a + 1, b, b + 1); }
-    const mesh = new THREE.Mesh(r.geo(), mat.asphalt); mesh.receiveShadow = true; scene.add(mesh);
-  }
+  const pace = paceProfile(T), batch = () => new RoadBatch(T, pace);
+  batch().add(0, T.L, spread((s) => -T.lerp(T.hw, s), (s) => T.lerp(T.hw, s), 2.3), STEP).mesh(mat.asphalt, scene);
   // ribbon genérico a lo largo de s
   function along(s0, len, dA, dB, dy, material, uScale = 1, vScale = 4, shadow = true, stepM = STEP) {
     const r = new Ribbon(); const n = Math.max(1, Math.ceil(len / stepM));
@@ -273,18 +108,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     r.strip(rows);
     const m = new THREE.Mesh(r.geo(), material); m.receiveShadow = shadow; scene.add(m); return m;
   }
-  // goma en la trazada ideal
-  {
-    const r = new Ribbon(); const rows = [];
-    for (let i = 0; i <= M; i++) {
-      const s = i * STEP, c = T.ideal[T.idx(s)];
-      rows.push([[...pos(s, c - 1.6, 0.012), 0, s / 30], [...pos(s, c + 1.6, 0.012), 1, s / 30]]);
-    }
-    r.strip(rows);
-    const mGoma = new THREE.Mesh(r.geo(), mat.rubber);
-    mGoma.receiveShadow = true;
-    scene.add(mGoma);
-  }
   // carril de boxes: eje (también antes de la entrada y después de la salida, pegado al borde) y tramos donde pisa la pista
   const pit = T.pit, PH = pit.halfW;
   const laneC = (s) => (between(T, s, T.wrap(pit.entryA - 90), pit.entryA) || between(T, s, pit.exitB, T.wrap(pit.exitB + 90)) ? pit.edgeD : pit.laneD(s));
@@ -294,15 +117,13 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
   const dashIn = [T.wrap(pit.entryA - 90), sepIn], dashOut = [sepOut, T.wrap(pit.exitB + 90)];
   const pitRamp = (s) => between(T, s, T.wrap(pit.entryA - 20), T.wrap(pit.exitB + 30));
   // líneas blancas de borde (la derecha, discontinua donde se entra y se sale de boxes)
-  along(0, T.L, (s) => T.hwAt(s) - 0.45, (s) => T.hwAt(s) - 0.2, 0.01, mat.white);
-  const paint = new Ribbon();
+  const paint = batch(), strip = (s0, len, dA, dB, dy, step = STEP) => paint.add(s0, len, spread(dA, dB, 3, dy), step);
+  strip(0, T.L, (s) => T.hwAt(s) - 0.45, (s) => T.hwAt(s) - 0.2, 0.01);
   const stripe = (s0, len, dFn, w, dash = 0, gap = 0) => {
     const pieces = dash ? [] : [[s0, len]];
     if (dash) for (let q = 0; q < len; q += dash + gap) pieces.push([s0 + q, Math.min(dash, len - q)]);
     for (const [a, l] of pieces) {
-      const n = Math.max(1, Math.ceil(l / 1.5)), rows = [];
-      for (let k = 0; k <= n; k++) { const ss = a + (l * k) / n, d = dFn(ss); rows.push([[...pos(ss, d - w / 2, 0.012), 0, 0], [...pos(ss, d + w / 2, 0.012), 1, 0]]); }
-      paint.strip(rows);
+      paint.add(a, l, (ss) => { const d = dFn(ss); return [[d - w / 2, 0.012], [d + w / 2, 0.012]]; }, 1.5);
     }
   };
   {
@@ -318,19 +139,20 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     for (const gs of T.grid) {
       const d = gs.d;
       // casilla a la medida del coche (su origen va entre ejes: el morro llega a +3,1 m); antes el morro pisaba la raya
-      along(gs.s + 3.25, 0.25, d - 1.4, d + 1.4, 0.013, mat.white, 1, 1, true, 1);
-      along(gs.s - 2.2, 5.45, d - 1.5, d - 1.35, 0.013, mat.white, 1, 1, true, 1);
+      strip(gs.s + 3.25, 0.25, d - 1.4, d + 1.4, 0.013, 1);
+      strip(gs.s - 2.2, 5.45, d - 1.5, d - 1.35, 0.013, 1); strip(gs.s - 2.2, 5.45, d + 1.35, d + 1.5, 0.013, 1);
     }
   }
-  // pianos en curvas
+  // pianos en curvas: suben desde la pista hasta 6 cm con dientes y bajan por detrás; los extremos, en rampa
   {
+    const KP = [[-0.18, 0.002], [0.02, 0.016], [0.5, 0.036], [1.1, 0.056], [1.36, 0.054], [1.52, -0.02]], kerbs = [batch(), batch()];
     for (const side of [1, -1]) {
       let run = null;
       const flush = (a, b) => {
         if (b - a < 10) return;
-        const mm = along(a, b - a, (s) => (side > 0 ? T.hwAt(s) - 0.3 : -T.hwAt(s) - 1.5), (s) => (side > 0 ? T.hwAt(s) + 1.5 : -T.hwAt(s) + 0.3),
-          (s, e) => (side > 0 ? (e ? 0.02 : 0.07) : (e ? 0.07 : 0.02)), (a * 7) % 3 < 1 ? mat.kerbY : mat.kerb, 1.8, 3.2, true, 1);
-        mm.castShadow = false;
+        kerbs[(a * 7) % 3 < 1 ? 1 : 0].add(a, b - a, (s) => {
+          const W = T.hwAt(s), f = Math.min(1, (s - a) / 3, (b - s) / 3), row = KP.map(([o, h]) => [side * (W + o), h * f - 0.004 * (1 - f), (o + 0.18) / 1.7]); return side > 0 ? row : row.reverse();
+        }, 1);
       };
       // con cornerKerbs, además, en cada curva detectada: por dentro de la entrada a la salida y por fuera del vértice a la
       // salida (la curvatura suavizada no llega al umbral en las chicanes, que se compensan, ni en las curvas rápidas o cortas)
@@ -346,8 +168,10 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         if (!need && run != null) { flush(run - 12, i * STEP + 12); run = null; }
       }
     }
+    kerbs[0].mesh(mat.kerb, scene); if (kerbs[1].n) kerbs[1].mesh(mat.kerbY, scene);
   }
   // escapatorias por tipo
+  const runoffB = [];
   const byType = (side, type) => {
     const B = side > 0 ? BLs : BRs, tp = side > 0 ? typeL : typeR;
     let run = null;
@@ -357,18 +181,23 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       if (!on && run != null) {
         const s0 = run * STEP, len = (i - run) * STEP;
         const inner = (s) => side * (T.hwAt(s) + 1.5), outer = (s) => side * (B[Math.floor(T.wrap(s) / STEP) % M] - 0.4);
-        const material = type === 0 ? mat.grass : type === 1 ? mat.gravel : type === 2 ? mat.paint : mat.verge;
         const [a, b] = side > 0 ? [inner, outer] : [outer, inner];
-        along(s0, len + STEP, a, b, -0.02, material, type === 2 ? 30 : 6, type === 2 ? 60 : 6);
+        (runoffB[type] ||= batch()).add(s0, len + STEP, spread(a, b, 4, -0.02));
         run = null;
       }
     }
   };
   for (const side of [1, -1]) for (const t of [0, 1, 2, 3]) byType(side, t);
-  // arcén asfaltado junto a la pista (encima de la escapatoria)
-  const vergeW = (s, side) => Math.min(T.hwAt(s) + 3, world.barrier(s, side) - 0.45);
-  along(0, T.L, (s) => T.hwAt(s) + 0.1, (s) => vergeW(s, 1), -0.005, mat.verge, 6, 6);
-  along(0, T.L, (s) => (pitRamp(s) ? -T.hwAt(s) - 0.1 : -vergeW(s, -1)), (s) => -T.hwAt(s) - 0.1, -0.005, mat.verge, 6, 6);
+  runoffB.forEach((b, t) => b.mesh([mat.grass, mat.gravel, mat.paint, mat.verge][t], scene));
+  // arcén asfaltado junto a la pista (encima de la escapatoria); el borde de fuera, mordido por la hierba o la grava
+  {
+    const vergeW = (s, side) => Math.min(T.hwAt(s) + 3, world.barrier(s, side) - 0.45), v = batch();
+    for (const side of [1, -1]) v.add(0, T.L, (s) => {
+      const W = T.hwAt(s), o = side < 0 && pitRamp(s) ? W + 0.1 : vergeW(s, side), soft = (side > 0 ? typeL : typeR)[Math.floor(T.wrap(s) / STEP) % M] < 2 ? 1 : 0, w = o - W;
+      const row = [0, 0.5, 0.85, 1].map((f) => [side * (W - 0.02 + (w + 0.02) * f), -0.005, soft, (1 - f) * w]); return side > 0 ? row : row.reverse();
+    });
+    v.mesh(mat.verge, scene);
+  }
 
   // ---------- muros, tecpro y vallas (y sus segmentos en planta, para saber si tapan un plano)
   const WC = 16, wallGrid = new Map();
@@ -378,47 +207,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       const k = cx * 100003 + cz; let l = wallGrid.get(k); if (!l) wallGrid.set(k, l = []); l.push(seg);
     }
   };
-  {
-    for (const side of [1, -1]) {
-      const B = side > 0 ? BLs : BRs, tp = side > 0 ? typeL : typeR;
-      const wall = new Ribbon(), wallB = new Ribbon(), top = new Ribbon(), fence = new Ribbon(), tec = new Ribbon();
-      const posts = [];
-      for (let i = 0; i < M; i++) {
-        if (tp[i] === 3 || tp[(i + 1) % M] === 3) continue;
-        if (T.inTunnel(i * STEP) && T.inTunnel((i + 1) * STEP)) continue;   // (el túnel tiene sus propias paredes: coast.js)
-        const s0 = i * STEP, s1 = s0 + STEP, i1 = (i + 1) % M;
-        const d0 = side * B[i], d1 = side * B[i1];
-        const g0 = pos(s0, d0, -0.3), g1 = pos(s1, d1, -0.3);
-        const t0 = pos(s0, d0, 1.2), t1 = pos(s1, d1, 1.2);
-        const soft = tp[i] >= 1;
-        if (soft) {
-          const o0 = pos(s0, d0 - side * 1.0, -0.3), o1 = pos(s1, d1 - side * 1.0, -0.3), q0 = pos(s0, d0 - side * 1.0, 1.0), q1 = pos(s1, d1 - side * 1.0, 1.0);
-          tec.quad(o0, o1, q1, q0, [[s0 / 4, 0], [s1 / 4, 0], [s1 / 4, 1], [s0 / 4, 1]]);
-          tec.quad(q0, q1, pos(s1, d1, 1.0), pos(s0, d0, 1.0), [[s0 / 4, 0], [s1 / 4, 0], [s1 / 4, 0.2], [s0 / 4, 0.2]]);
-        }
-        addWall(g0[0], g0[2], g0[1], g1[0], g1[2], g1[1], 4.5);
-        // cara hacia la pista y cara hacia fuera, cada una con el texto al derecho visto desde su lado
-        const fA = [g0, g1, t1, t0], uA = [[s0 / 24, 0], [s1 / 24, 0], [s1 / 24, 1], [s0 / 24, 1]];
-        const fB = [g1, g0, t0, t1], uB = [[-s1 / 24, 0], [-s0 / 24, 0], [-s0 / 24, 1], [-s1 / 24, 1]];
-        if (side > 0) { wall.quad(...fA, uA); wallB.quad(...fB, uB); } else { wall.quad(...fB, uB); wallB.quad(...fA, uA); }
-        const h0 = pos(s0, d0 + side * 0.4, 1.2), h1 = pos(s1, d1 + side * 0.4, 1.2);
-        top.quad(t0, t1, h1, h0);
-        const b0 = pos(s0, d0 + side * 0.3, 1.2), b1 = pos(s1, d1 + side * 0.3, 1.2), u0 = pos(s0, d0 + side * 0.3, 4.2), u1 = pos(s1, d1 + side * 0.3, 4.2);
-        fence.quad(b0, b1, u1, u0, [[s0 / 3, 0], [s1 / 3, 0], [s1 / 3, 1], [s0 / 3, 1]]);
-        if (i % 3 === 0) posts.push(pos(s0, d0 + side * 0.35, 0));
-      }
-      const wm = new THREE.Mesh(wall.geo(), side > 0 ? mat.wall : mat.wall2); wm.receiveShadow = true; wm.castShadow = true; scene.add(wm);
-      const wb = new THREE.Mesh(wallB.geo(), side > 0 ? mat.wall : mat.wall2); wb.receiveShadow = true; scene.add(wb);
-      scene.add(new THREE.Mesh(top.geo(), mat.concrete));
-      const tm = new THREE.Mesh(tec.geo(), mat.tecpro); tm.castShadow = true; scene.add(tm);
-      scene.add(new THREE.Mesh(fence.geo(), mat.fence));
-      const pg = new THREE.BoxGeometry(0.1, 4.4, 0.1); pg.translate(0, 2.1, 0);
-      const inst = new THREE.InstancedMesh(pg, mat.post, posts.length);
-      const m4 = new THREE.Matrix4();
-      posts.forEach((p, k) => { m4.makeTranslation(p[0], p[1], p[2]); inst.setMatrixAt(k, m4); });
-      scene.add(inst);
-    }
-  }
+  const BAR = buildBarriers({ T, id: T.id, scene, pos, STEP, M, BL: BLs, BR: BRs, typeL, typeR, addWall, dust: ROAD[T.id]?.dust, quality });
+  mat.wall = BAR.board[0]; mat.concrete = BAR.concrete; mat.fence = BAR.fence;
 
   // ---------- terreno
   const bb = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
@@ -487,7 +277,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       p.setY(i, y); uv.setXY(i, x / 40, z / 40);
       // cerca: césped; lejos: mosaico de campos de cultivo
       const dT = nearest(x, z, 5).d;
-      const lush = [0.34, 0.5, 0.19];
+      const lush = [0.385, 0.45, 0.25];
       const fx = Math.floor((x + 40 * Math.sin(z / 230)) / 150), fz = Math.floor((z + 40 * Math.sin(x / 260)) / 110);
       const h = hash(fx * 17.3 + fz * 31.7);
       const FIELDS = [[0.42, 0.56, 0.22], [0.66, 0.6, 0.3], [0.36, 0.48, 0.18], [0.52, 0.42, 0.28], [0.5, 0.6, 0.26], [0.72, 0.66, 0.36], [0.3, 0.44, 0.17]];
@@ -621,9 +411,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const sm = (f) => { f = Math.min(1, Math.max(0, f)); return f * f * (3 - 2 * f); };
     const garW = (s) => sm(Math.min(T.ahead(pit.entryB, s) / 45, T.ahead(s, pit.exitA) / 45) * (between(T, s, pit.entryB, pit.exitA) ? 1 : 0));
     const outer = (s) => { const l = Math.max(-34, laneC(s) - PH - 1.4); return l + (-34 - l) * garW(s); };
-    along(A, len, outer, -HW - 0.1, -0.01, mat.asphalt, 9, 9);
+    batch().add(A, len, spread(outer, -HW - 0.1, 3, -0.004)).mesh(mat.pit, scene);
     // fuera del carril en las rampas: hierba/arena (en la ciudad, acera)
-    along(A, len, -33.6, (s) => Math.min(-HW - 0.2, outer(s) + 0.05), -0.012, urban ? mat.verge : mat.grass, 6, 6);
+    batch().add(A, len, spread(-33.6, (s) => Math.min(-HW - 0.2, outer(s) + 0.3), 4, -0.05)).mesh(urban ? mat.verge : mat.grass, scene);
     // líneas del carril: continuas fuera de la pista, discontinuas donde se incorpora o sale de ella
     const inner = (s) => laneC(s) + PH;
     const outerL = (s) => laneC(s) - PH;
@@ -633,9 +423,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     stripe(T.wrap(pit.entryA - 30), T.ahead(T.wrap(pit.entryA - 30), T.wrap(pit.exitB + 30)), outerL, 0.3);
     // líneas transversales del límite de velocidad y del final del carril
     for (const ls of [pit.limitA, pit.limitB]) {
-      const rows = [];
-      for (let k = 0; k <= 6; k++) { const d = laneC(ls) - PH - 4 + (2 * PH + 4) * k / 6; rows.push([[...pos(ls - 0.3, d, 0.013), 0, 0], [...pos(ls + 0.3, d, 0.013), 1, 0]]); }
-      paint.strip(rows);
+      strip(ls - 0.3, 0.6, laneC(ls) - PH - 4, laneC(ls) + PH, 0.013, 1);
     }
     // zona cebreada entre la pista y el carril hasta el morro del muro
     const hatchM = new THREE.MeshStandardMaterial({ map: TX.hatch(), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -671,9 +459,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     // muro del pit (con huecos en las rampas)
     const wA = T.wrap(pit.entryB + 20), wLen = T.ahead(wA, pit.exitA - 20);
     along(wA, wLen, pit.wallD - 0.4, pit.wallD - 0.4, (s, e) => (e ? 1.2 : -0.2), mat.concrete, 1, 8);
-    along(wA, wLen, pit.wallD + 0.4, pit.wallD + 0.4, (s, e) => (e ? -0.2 : 1.2), mat.wall, 1, 24);
+    along(wA, wLen, pit.wallD + 0.4, pit.wallD + 0.4, (s, e) => (e ? -0.3 : 1.2), mat.wall, 1, 48);
     along(wA, wLen, pit.wallD - 0.4, pit.wallD + 0.4, 1.2, mat.concrete, 1, 8);
-    along(wA, wLen, pit.wallD, pit.wallD, (s, e) => (e ? 4.5 : 1.2), mat.fence, 1, 3);
+    BAR.pitFence(wA, wLen, pit.wallD, -1);
     for (let q = 0; q < wLen; q += 2) { const a = pos(wA + q, pit.wallD, -0.2), b = pos(wA + q + 2, pit.wallD, -0.2); addWall(a[0], a[2], a[1], b[0], b[2], b[1], 4.8); }
     // edificio de boxes: tres plantas como los de ahora (Yas Marina, Lusail, Madring): garajes abajo, oficinas y hospitality
     // de los equipos en la primera con balcón, Paddock Club en la segunda con terraza volada sobre el pit lane y vidrio
@@ -843,7 +631,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       teamBoxes.push({ s: bs, team });
     });
     garageDetail();
-    { const pm = new THREE.Mesh(paint.geo(), mat.white); pm.receiveShadow = true; scene.add(pm); }
     // torre de control: núcleo blanco con franjas de vidrio y sala de dirección de carrera con el vidrio inclinado hacia fuera
     {
       const ts = T.wrap(pit.boxes[pit.boxes.length - 1].s + 70), tp = pos(ts, -44, 0), grp = new THREE.Group();
@@ -875,7 +662,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const b = new THREE.Mesh(bodyG, suit); b.castShadow = true; m.add(b); m.add(new THREE.Mesh(headG, hel));
         m.userData.base = [x, z]; grp.add(m); men.push(m);
       }
-      grp.visible = false; scene.add(grp);
+      grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
       world.crews.push({ grp, men, s: T.pit.boxes[k].s });
     });
   }
@@ -898,7 +685,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const ban = new THREE.Mesh(new THREE.PlaneGeometry(2 * HW + 4, 1.5), new THREE.MeshBasicMaterial({ map: bt }));
     ban.position.set(...pos(s - 0.5, 0, 9.3)); ban.rotation.y = yaw + Math.PI; scene.add(ban);
     // 5 columnas de luces mirando a la parrilla
-    const lampOff = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0x000000, roughness: 0.3 });
+    const lampOff = new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0x000000, roughness: 0.3 }); lampOff.userData.live = true;
     for (let k = 0; k < 5; k++) {
       const pod = new THREE.Group();
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.4), dark); pod.add(back);
@@ -916,46 +703,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
 
   // ---------- gradas
   const stands = [];
-  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => {
-    const B = (s) => world.barrier(s, side) + 6;
-    const seatMat = new THREE.MeshStandardMaterial({ map: TX.crowd(seed), roughness: 0.9 });
-    seatMat.map.repeat.set(len / 40, 1);
-    const depth = rows * 0.85, H = rows * 0.5;
-    const d0 = (s) => side * B(s), d1 = (s) => side * (B(s) + depth);
-    const baseY = 1.5;
-    // asientos inclinados
-    const r = new Ribbon(); const rs = [];
-    const n = Math.ceil(len / 4);
-    for (let k = 0; k <= n; k++) {
-      const s = s0 + (len * k) / n;
-      const a = pos(s, d0(s), baseY), b = pos(s, d1(s), baseY + H);
-      rs.push(side > 0 ? [[...a, (s - s0) / len * (len / 40), 0], [...b, (s - s0) / len * (len / 40), 1]] : [[...b, (s - s0) / len * (len / 40), 1], [...a, (s - s0) / len * (len / 40), 0]]);
-    }
-    r.strip(rs); const sm = new THREE.Mesh(r.geo(), seatMat); sm.receiveShadow = true; scene.add(sm);
-    const struct = new THREE.MeshStandardMaterial({ color: 0xcfd3d8, roughness: 0.7 });
-    along(s0, len, d0, d0, (s, e) => (e ? baseY : -0.5), struct, 1, 10);
-    along(s0, len, d1, d1, (s, e) => (e ? -0.5 : baseY + H + 0.6), standBack(seed), 1, 24);
-    // laterales: tapan el hueco bajo los asientos (de lado se veía a través de la grada) con un pretil por encima
-    {
-      const cap = new Ribbon(), sideM = new THREE.MeshStandardMaterial({ color: 0xc4c9cf, roughness: 0.75, side: THREE.DoubleSide });
-      for (const s of [s0, s0 + len]) {
-        const a0 = d0(s), a1 = d1(s);
-        cap.quad(pos(s, a0, -0.5), pos(s, a1, -0.5), pos(s, a1, baseY + H + 0.6), pos(s, a0, baseY + 1.1));
-      }
-      const cm = new THREE.Mesh(cap.geo(), sideM); cm.castShadow = cm.receiveShadow = true; scene.add(cm);
-    }
-    if (roof) {
-      const rr = new THREE.MeshStandardMaterial({ map: TX.roofTex(), roughness: 0.6, side: THREE.DoubleSide });
-      along(s0, len, (s) => side * (B(s) - 2), (s) => side * (B(s) + depth + 0.5), (s, e) => (baseY + H + 5.5) - (e ? 0 : 1.2) * (side > 0 ? 1 : -1) * 0 + (e ? 0.8 : -0.4), rr, 8, 8);
-      const cg = new THREE.CylinderGeometry(0.18, 0.18, 1, 8); cg.translate(0, 0.5, 0);
-      const cols = []; for (let s = s0; s <= s0 + len; s += 12) cols.push(s);
-      const inst = new THREE.InstancedMesh(cg, struct, cols.length);
-      const m4 = new THREE.Matrix4();
-      cols.forEach((s, k) => { const p = pos(s, side * (B(s) + depth + 0.3), -0.5); m4.compose(new THREE.Vector3(...p), new THREE.Quaternion(), new THREE.Vector3(1, baseY + H + 6.5, 1)); inst.setMatrixAt(k, m4); });
-      inst.castShadow = true; scene.add(inst);
-    }
-    stands.push({ s0, len, side, depth, h: 1.5 + H + (roof ? 6.5 : 1) });
-  };
+  const standM = standMaterials(T.id, night);
+  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => stands.push(buildStand({ T, scene, pos, barrier: (s) => world.barrier(s, side), mats: standM, quality }, { s0, len, side, rows, roof, seed }));
   grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
   const cT = (i) => T.corners[i % T.corners.length];
   grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
@@ -1036,9 +785,11 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       const p = pos(z.a, HW + 3, 0);
       const b = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: boardTex('DRS', '#111111', '#ffffff') }));
       b.position.set(p[0], p[1] + 2, p[2]); b.rotation.y = Math.atan2(T.tx[T.idx(z.a)], T.tz[T.idx(z.a)]) + Math.PI; scene.add(b);
-      along(T.wrap(z.detect), 0.4, (s) => -T.hwAt(s), (s) => T.hwAt(s), 0.013, mat.white, 1, 1, true, 1);
+      strip(T.wrap(z.detect), 0.4, (s) => -T.hwAt(s), (s) => T.hwAt(s), 0.013, 1);
     }
   }
+
+  paint.mesh(mat.white, scene);   // todas las líneas pintadas, en una malla
 
   // ---------- puente publicitario
   {
@@ -1188,37 +939,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
       if (count >= 20) world._carShadowsAttached = true;
     }
-    // respuesta dinámica de asfalto y charcos según sim.wx
-    const wx = sim?.wx;
-    const wet = wx ? (wx.line * 0.6 + wx.wet * 0.4) : 0;
-    const lineWet = wx ? wx.line : 0;
-    const wetVal = THREE.MathUtils.clamp(wet * 1.5, 0, 1);
-    const lineVal = THREE.MathUtils.clamp(lineWet * 1.5, 0, 1);
-    const nowTime = (performance.now() / 1000) % 3600;
-
-    for (const m of [mat.asphalt, mat.verge]) {
-      const u = m.userData.customUniforms;
-      if (u) {
-        u.uWet.value = wetVal;
-        u.uLine.value = lineVal;
-        u.uTime.value = nowTime;
-      }
-    }
-
-    // weatherFx.update fija envMapIntensity y roughness antes; aquí ajustamos para evitar
-    // la sábana blanca en mojado y garantizar brillo suave y uniforme en seco
-    if (wet < 0.01) {
-      mat.asphalt.roughness = 0.90;
-      mat.asphalt.envMapIntensity = 0.35;
-      mat.verge.roughness = 0.92;
-      mat.verge.envMapIntensity = 0.35;
-    } else {
-      const k = Math.min(1, wet * 1.6);
-      mat.asphalt.roughness = THREE.MathUtils.lerp(0.90, 0.84, k);
-      mat.asphalt.envMapIntensity = THREE.MathUtils.lerp(0.35, 0.38, k);
-      mat.verge.roughness = THREE.MathUtils.lerp(0.92, 0.86, k);
-      mat.verge.envMapIntensity = THREE.MathUtils.lerp(0.35, 0.35, k);
-    }
     if (world.ferris) world.ferris.rotation.z += dt * 0.03;
     // semáforo
     const lit = sim.session?.id === 'RACE' && sim.session.phase === 'lights' ? sim.lights : 0;
@@ -1269,37 +989,14 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
     }
   };
+  // (las decoraciones de otros módulos no entran: cada una puede llamar a bakeStatic con lo suyo)
+  const own = scene.children.slice(first); world.bake = () => bakeStatic(scene, own);
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }
 
 // trasera de una grada (24 m por repetición): pilares de acero, paneles de hormigón, escaleras de evacuación y una lona
 // de patrocinador arriba (antes era una pared lisa de 500 m que desde lejos parecía un muro blanco)
-const standBackCache = new Map();
-function standBack(seed) {
-  if (standBackCache.has(seed % 4)) return standBackCache.get(seed % 4);
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = '#b9bdc2'; g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 64) { g.fillStyle = y % 128 ? '#c3c7cc' : '#aeb3b9'; g.fillRect(0, y + 2, 512, 60); }      // paneles
-  g.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 512, 2);
-  // franja de ventilación (rejilla) a media altura
-  g.fillStyle = '#4a4f55'; g.fillRect(0, 300, 512, 40); g.fillStyle = '#6a7077'; for (let x = 0; x < 512; x += 8) g.fillRect(x, 300, 3, 40);
-  // pilares
-  for (const x of [0, 256]) { g.fillStyle = '#6d737a'; g.fillRect(x, 0, 26, 512); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 3, 0, 4, 512); }
-  // escalera en zigzag entre pilares
-  g.strokeStyle = '#3d4248'; g.lineWidth = 5;
-  g.beginPath(); for (let k = 0; k < 6; k++) { const y0 = 470 - k * 72; g.moveTo(60, y0); g.lineTo(200, y0 - 60); } g.stroke();
-  g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 6; k++) { const y0 = 455 - k * 72; g.moveTo(60, y0); g.lineTo(200, y0 - 60); } g.stroke();
-  // lona de patrocinador arriba
-  const [name, bg, fg] = [['NEURAL', '#0B1B3A', '#5CE1E6'], ['APEX OIL', '#D40000', '#FFFFFF'], ['GRIDLINE', '#111111', '#FFD400'], ['ORBITAL', '#0D47A1', '#FFFFFF']][seed % 4];
-  g.fillStyle = bg; g.fillRect(0, 18, 512, 92); g.fillStyle = fg; g.font = 'bold 64px sans-serif'; g.textAlign = 'center';
-  // (al revés en el lienzo: la trasera se ve desde fuera, por la otra cara del muro, que está hecho para leerse desde la pista)
-  g.save(); g.scale(-1, 1); g.fillText(name, -256, 88); g.restore();
-  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, 108, 512, 4);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide });
-  standBackCache.set(seed % 4, m); return m;
-}
 
 function checkTex() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 32; const g = c.getContext('2d');
