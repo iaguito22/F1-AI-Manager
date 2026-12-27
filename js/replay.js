@@ -225,7 +225,7 @@ export class Replay {
       const P = this.pending;
       if (P && sim.t >= P.at) {
         // no se corta una pelea al rojo vivo para repetir otra cosa: espera hasta 12 s y, si no, se deja para el resumen
-        const hot = this.dir.auto && this.dir.busy?.(P.m), ok = this.app.speed > 0 && this.app.speed <= 2 && !this.app.skipping && !sim.session?.done && !SHOW.now.photo && !document.querySelector('.modal');
+        const hot = this.dir.auto && this.dir.busy?.(P.m), ok = this.app.speed > 0 && (this.app.speed <= 2 || this.app.ui?.tv) && !this.app.skipping && !sim.session?.done && !SHOW.now.photo && !document.querySelector('.modal') && (this.app.replayOk?.({ car: P.m.car, why: P.m.kind === 'crash' ? 'retire' : P.m.kind }) ?? true);
         if (hot && sim.t < P.at + 12) return false;
         this.pending = null; if (ok && !hot) { this.lastAuto = sim.t; this.start(P.m); }
       }

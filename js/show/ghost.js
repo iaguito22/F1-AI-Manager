@@ -10,7 +10,7 @@ export class Ghost {
   constructor(scene, T, sim, dir, visuals) {
     this.T = T; this.sim = sim; this.dir = dir; this.k = 0; this.P = [0, 0, 0]; this.Q = [0, 0, 0];
     const V = visuals[0], inv = new THREE.Matrix4(), geos = []; V.root.updateMatrixWorld(true); inv.copy(V.root.matrixWorld).invert();
-    (V.hi || V.lo).traverse((o) => { if (!o.isMesh || !o.geometry.attributes.normal) return; const s = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), g = new THREE.BufferGeometry(); g.setAttribute('position', s.attributes.position.clone()); g.setAttribute('normal', s.attributes.normal.clone()); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); geos.push(g); });
+    (V.hi || V.lo).traverse((o) => { if (!o.isMesh || !o.geometry.attributes.normal || o.material?.colorWrite === false) return; for (let q = o; q; q = q.parent) if (q === V.levels?.[1].parent || q === V.pilot?.column) return; if (V.wheels?.some((w) => w.midBand === o)) return; const s = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), g = new THREE.BufferGeometry(); g.setAttribute('position', s.attributes.position.clone()); g.setAttribute('normal', s.attributes.normal.clone()); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); geos.push(g); });
     // solo la cara de delante de cada píxel: primero la profundidad y luego el brillo, si no se ven las tripas
     const geo = join(geos), U = this.U = { uK: { value: 0 }, uT: { value: 0 } };
     const mat = new THREE.ShaderMaterial({

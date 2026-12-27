@@ -107,12 +107,6 @@ export class CameraRig {
     if (Math.abs(cam.fov - fov) > .003 || near !== cam.near) {
       cam.near = near; cam.fov = fov; cam.updateProjectionMatrix();
     }
-    // El LOD de main se eligió antes del corte con la cámara anterior. En ese primer
-    // fotograma se llegaba a ver un coche sin volante ni halo delante del espectador.
-    if (this.snap && V.hi && V.lo && (isBoard(actual) || range < 28 || actual === 'track')) {
-      V.detailed = true; V.hi.visible = true; V.lo.visible = false;
-      if (V.mid) { V.mid = false; for (const mesh of V.midHide || []) mesh.visible = true; }
-    }
     d.first = false;
   }
 
@@ -212,7 +206,7 @@ export class CameraRig {
   wing(V) {
     const box = new THREE.Box3(), part = new THREE.Box3(), inv = new THREE.Matrix4().copy(V.body.matrixWorld).invert(), m = new THREE.Matrix4();
     V.body.updateWorldMatrix(true, true); inv.copy(V.body.matrixWorld).invert(); box.makeEmpty();
-    V.rw?.traverse(o => { if (!o.isMesh) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); box.union(part.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); });
+    V.levels?.[0].rear.traverse(o => { if (!o.isMesh) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); box.union(part.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); });
     return box.isEmpty() ? { y: 1.04, z: -2.7 } : { y: box.max.y, z: box.min.z };
   }
 

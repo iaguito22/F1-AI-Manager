@@ -74,7 +74,7 @@ agarre que se atreve a usar en cada curva y lo último que ha aprendido cada pil
 Se elige en la pantalla de inicio:
 
 - **Neural Park**: permanente, de día, 5,2 km, escapatorias de grava y hierba.
-- **Porto Cidade**: urbano y rápido junto al puerto, 6,2 km, muros cerca y yates.
+- **Puerto Alba**: ciudad de galerías blancas entre la bahía y el castillo, 5,7 km: avenida rápida junto a la playa, horquilla de la plaza y subida al casco viejo.
 - **Al Noor**: desierto de noche con torres de focos, 6 km, hotel iluminado.
 - **Monte Alto**: montaña al atardecer, 5,9 km con desniveles fuertes.
 - **Val d'Ambre**: bosque en otoño, nublado; la lluvia llega por zonas.

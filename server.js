@@ -25,7 +25,7 @@ const args = process.argv.slice(isSea ? 1 : 2);
 const PORT = +(args.find((a) => /^\d+$/.test(a)) || process.env.PORT || 8765);
 const OPEN = !args.includes('--no-open');
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.gz': 'application/octet-stream', '.glb': 'model/gltf-binary' };
 
 function lanIPs() {
   const out = [];
@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
   if (p.endsWith('/')) p += 'index.html';
   // solo lo que necesita el juego: nada de .git, tools, etc. (con el túnel esto se ve desde Internet)
-  if (!/^\/(index\.html|favicon\.ico|js\/[\w.-]+\.(?:js|css)|vendor\/[\w./-]+)$/.test(p) || p.includes('..')) { res.writeHead(404); res.end(); return; }
+  if (!/^\/(index\.html|favicon\.ico|js\/[\w./-]+\.(?:js|css)|vendor\/[\w./-]+|assets\/[\w./-]+)$/.test(p) || p.includes('..')) { res.writeHead(404); res.end(); return; }
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {

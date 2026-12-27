@@ -45,4 +45,15 @@ step(300); out.push('grid ' + hash() + ' hold=' + sim.gridHold);
 B.exec({ a: 'start' });
 step(20000); A.exec({ a: 'stop', i: a0.i }); A.exec({ a: 'order', v: 'swap' }); B.exec({ a: 'op', op: ['set', b0.i, 'ers', 'boost'], i: b0.i });
 step(40000); out.push('RACE ' + hash() + ' lap=' + Math.max(...sim.cars.map((c) => c.lap)));
+// segunda carrera: órdenes en plena pelea para que algún piloto no haga caso (tira de sim.rng en todas las máquinas)
+sim.startSession('RACE'); A.exec({ a: 'start' }); B.exec({ a: 'start' });
+let asked = 0, refused = 0;
+for (let k = 0; k < 160; k++) {
+  step(300);
+  for (const [m, c] of [[A, a0], [A, a1], [B, b0]]) {
+    const x = ['pace', 'fight', 'ers'][k % 3], v = x === 'pace' ? (k % 2 ? 'save' : 'push') : x === 'fight' ? (k % 2 ? 'calm' : 'hard') : (k % 2 ? 'charge' : 'boost');
+    const had = c.mgr.pend; m.exec({ a: 'lev', x, v, i: c.i }); asked++; if (c.mgr.pend && c.mgr.pend !== had) refused++;
+  }
+}
+out.push('MURO ' + hash() + ` desobedecen=${refused}/${asked} confianza=${[a0, a1, b0].map((c) => c.mgr.trust.toFixed(2)).join('/')}`);
 console.log(out.join('\n'), `\nn=${n} wall=${((Date.now() - t0) / 1000).toFixed(1)}s`);

@@ -251,16 +251,6 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     }
   }
 
-  // ---------------------------------------------------------------- daños en el modelo
-  const bent = (car, V) => {
-    const p = car.parts || {}, f = p.fw >= 0.5, r = p.rw >= 0.5, s = p.susp >= 0.5, key = (f ? 1 : 0) + (r ? 2 : 0) + (s ? 4 : 0);
-    if (V.fwLo) V.fwLo.visible = !f && !V.detailed; if (V.rwLo) V.rwLo.visible = !r && !V.detailed;
-    if (V.bentKey === key) return; V.bentKey = key;
-    if (V.fw) { V.fw0 ??= V.fw.position.clone(); V.fw.rotation.set(f ? 0.09 : 0, f ? 0.24 : 0, f ? -0.19 : 0); V.fw.position.copy(V.fw0); if (f) { V.fw.position.x += 0.08; V.fw.position.y -= 0.06; V.fw.position.z -= 0.06; } }
-    if (V.rw) { V.rw0 ??= V.rw.position.clone(); V.rw.rotation.set(r ? -0.16 : 0, r ? 0.19 : 0, r ? 0.25 : 0); V.rw.position.copy(V.rw0); if (r) { V.rw.position.x += 0.07; V.rw.position.y -= 0.05; V.rw.position.z += 0.04; } }
-    const w = V.wheels?.[1]?.steer; if (w) { w.rotation.z = s ? 0.38 : 0; w.rotation.x = s ? 0.12 : 0; } if (V.loWheels?.[1]) V.loWheels[1].rotation.z = s ? 0.38 : 0;
-  };
-
   // ---------------------------------------------------------------- sucesos
   const live = () => sim.session && !sim.session.done && !window.__app?.skipping;
   function onEvent(e, replaying) {
@@ -297,7 +287,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     for (const car of sim.cars) { const V = visuals[car.i], e = V.rain?.material?.emissiveIntensity || 0; if (e < 0.5 || car.out || car.state === 'garage') continue; const d = V.root.position.distanceToSquared(camera.position); if (d < 40000) list.push([d, V, e]); }
     list.sort((a, b) => a[0] - b[0]);
     soft.setLights(list.slice(0, 8).map(([, V, e]) => {
-      V.rain.getWorldPosition(tmpV); const x = tmpV.x, y = tmpV.y, z = tmpV.z; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); tmpV.sub(camera.position).normalize();
+      V.body.localToWorld(tmpV.set(0, 0.3, -2.5)); const x = tmpV.x, y = tmpV.y, z = tmpV.z; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); tmpV.sub(camera.position).normalize();
       const f = clamp(0.06 + 1.5 * tmpV.dot(F), 0.04, 1); e *= f;      // la lámpara mira hacia atrás: de frente la tapa el propio coche
       return { x, y, z, k: 0.07, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e };
     }));
@@ -316,7 +306,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     const vap = [];
     soft.update(simDt);
     for (const car of sim.cars) {
-      const V = visuals[car.i]; if (!V) continue; bent(car, V);
+      const V = visuals[car.i]; if (!V) continue;
       const st = state[car.i]; st.lockT -= simDt;
       if (simDt <= 0 || !burst || car.out || car.state === 'garage' || car.parked) continue;
       const o = V.root.position, eff = o.distanceTo(cam) * zoom; if (eff > 420) { st.scrape = 0; continue; }

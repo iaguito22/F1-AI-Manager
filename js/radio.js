@@ -188,6 +188,15 @@ export class Radio {
     if (this.gap > 0 || !this.q.length) return;
     const m = this.cur = this.q.shift();
     const c = m.car, col = c.team.c1 === '#141414' ? c.team.c2 : c.team.c1;
+    // con muro solo se oyen los tuyos
+    if (this.app.manager && !this.mgr(c)) { this.cur = null; return; }
+    // mánager: tus pilotos hablan en su tarjeta del muro, sin ventana aparte
+    if (this.mgr(c)) {
+      this.app.manager.dock?.radio(c, m.lines);
+      this.curT = Math.max(2.5, 1 + m.lines.reduce((n, [, t]) => n + t.length, 0) * 0.05);
+      if (this.app.audio?.on && speed > 0 && speed <= 2) this.speak(m);
+      return;
+    }
     el.innerHTML = `<div class="rh"><span class="bar" style="background:${col}"></span><b>${c.code}</b><span>Radio · ${c.team.short}</span><i class="wave"><em></em><em></em><em></em><em></em></i></div>` +
       m.lines.map(([w, t]) => `<p class="${w}"><span>${w === 'd' ? c.drv.last : 'Ingeniero'}</span>${t}</p>`).join('');
     // justo debajo de la torre de tiempos (su alto cambia con la sesión); en pantallas bajas, donde taparía la ficha

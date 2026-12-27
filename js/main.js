@@ -20,6 +20,7 @@ import { Ghost } from './show/ghost.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
+import { loadNature } from './nature/index.js';
 import { MP } from './net.js';
 import { startScreen, configureGame } from './paddock.js';
 
@@ -52,13 +53,16 @@ async function main(choice) {
   const lmark = (k) => { const n = performance.now(); lp[k] = +(n - _lt).toFixed(0); _lt = n; };
   // empieza a descargar/decodificar el cielo en paralelo mientras se traza el circuito
   const R3p = createRender(RR, scene, camera, trackId);
+  const natP = loadNature(trackId, quality);   // (mapas naturales: relieve y texturas; null en los demás)
   msg('Trazando el circuito…'); await frame(); lmark('frame0');
   const T = buildTrack(trackId); lmark('buildTrack');
   msg('Levantando gradas, boxes y escapatorias…');
   const R3 = await R3p; lmark('createRender');
-  const world = buildWorld(T, scene, renderer, quality, R3); lmark('buildWorld');
+  const nature = await natP; lmark('loadNature');
+  const world = buildWorld(T, scene, renderer, quality, R3, nature); lmark('buildWorld');
   msg('Plantando bosques y montando el paddock…');
-  const scenery = buildScenery(T, scene, world, quality, world.sunDir); lmark('buildScenery');
+  world.camera = camera;
+  const scenery = buildScenery(T, scene, world, quality, world.sunDir); await scenery.city?.ready; lmark('buildScenery');
   msg('Preparando los 22 monoplazas…');
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality); lmark('buildWeather');
   world.autoOccluders(scene); lmark('autoOccluders');
@@ -68,7 +72,7 @@ async function main(choice) {
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
-  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
+  const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv, quality); scene.add(v.root); R3.addCar(v.root, v.lo); return v; }); lmark('buildCars');
   const carPool = createCarPool(scene, visuals); lmark('carPool');
   const fx = buildFx(scene, T, sim, visuals, world, quality); lmark('buildFx');
 
@@ -131,7 +135,7 @@ async function main(choice) {
       startSession(nx);
     },
   };
-  const ui = new UI(app);
+  const ui = app.ui = new UI(app);
   const radio = app.radio = new Radio(sim, director, app);
   const replay = app.replay = new Replay(app, sim, director);
   app.fx = fx;
@@ -158,20 +162,14 @@ async function main(choice) {
   const P = [0, 0, 0], P2 = [0, 0, 0];
   let simLead = 0;
   const camWorld = new THREE.Vector3();
-  // (después de mover la cámara: con la del fotograma anterior, cada corte empezaba con el coche lejano en primer plano)
-  function lod(V) {
-    const root = V.root;
+  function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
-    const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
-    if (V.detailed && eff > 110) { V.detailed = false; V.hi.visible = false; V.lo.visible = true; }
-    else if (!V.detailed && eff < 85) { V.detailed = true; V.hi.visible = true; V.lo.visible = false; }
-    const mid = V.mid ? eff > 26 : eff > 32;
-    if (mid !== V.mid) { V.mid = mid; for (const o of V.midHide) o.visible = !mid; }
-    // el volante dentro del cockpit solo se ve en planos muy cercanos (onboard / chase cercano)
-    if (V.swheel) V.swheel.visible = V.detailed && eff < 14;
+    const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
+    V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
+      camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag === 'VSC' });
   }
   function place(car, V, dt, realDt) {
-    const root = V.root;
+    const root = V.root, updateCar = (steer) => dress(car, V, dt, steer);
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -181,7 +179,7 @@ async function main(choice) {
       const i = T.idx(s);
       root.position.set(P[0], P[1] + 0.02, P[2]);
       root.rotation.set(0, Math.atan2(T.lx[i], T.lz[i]), 0, 'YXZ');
-      V.body.rotation.set(0, 0, 0); V.teleport = true;
+      updateCar(0); V.teleport = true;
       return;
     }
     // interpolación: se dibuja donde estará tras el tiempo aún no simulado (evita saltos de 0/2 pasos por fotograma)
@@ -205,18 +203,7 @@ async function main(choice) {
     const bank = Math.abs(dv) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
     root.position.set(P[0], P[1], P[2]);
     root.rotation.set(-Math.atan(grade), trackYaw + V.visYaw + car.slide, -bank, 'YXZ');
-    V.body.rotation.set(car.pitch, 0, car.roll * 0.6);
-    // ruedas
-    // giro de rueda: por encima de ~1/4 de vuelta por fotograma se ve estroboscópico -> se limita
-    const spin = Math.min((car.v * dt) / 0.36, 0.9);
-    for (const w of V.wheels) { w.spin.rotation.x += spin; if (w.front) w.steer.rotation.y = THREE.MathUtils.clamp(V.visSteer * 0.5, -0.38, 0.38); }
-    // volante: unas 6 veces el ángulo de las ruedas (hasta ~130°), con el contravolante de las derrapadas
-    if (V.swheel && V.swheel.visible) V.swheel.rotation.z = THREE.MathUtils.clamp(-V.visSteer * 3, -2.3, 2.3);
-    V.flap.rotation.x += ((car.drs ? -0.55 : 0) - V.flap.rotation.x) * Math.min(1, dt * 12);
-    // luz trasera: parpadea en el pit lane, con VSC o despacio; con pista mojada, encendida siempre
-    const blink = (car.inPit || sim.flag === 'VSC' || car.v < 15) && Math.floor(performance.now() / 250) % 2 === 0;
-    V.rain.material.emissiveIntensity = blink ? 3 : (sim.wx?.wet ?? 0) > 0.15 ? 2.2 : 0;
-    V.setCompound(car.tyre.c, car.v > 22);
+    updateCar(V.visSteer);
   }
 
   const title = new StoryTitle(app, sim, director), ghost = new Ghost(scene, T, sim, director, visuals);
@@ -233,7 +220,7 @@ async function main(choice) {
   window.addEventListener('resize', fit); window.addEventListener('portrait', fit);
   let last = performance.now(), acc = 0, skipFrame = 0;
   const focusPos = new THREE.Vector3();
-  let lastFrame = performance.now();
+  let lastFrame = performance.now(), lastCut = null;
   function loop(now) {
     requestAnimationFrame(loop);
     lastFrame = performance.now();
@@ -273,13 +260,15 @@ async function main(choice) {
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
     director.update(dt);
     photo.frame(dt, visuals); title.update(); ghost.update(dt, simLead);
-    visuals.forEach(lod);
+    // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
+    if (camera.userData.cut !== lastCut) { lastCut = camera.userData.cut; for (const car of sim.cars) dress(car, visuals[car.i], 0, car.state === 'garage' || car.out ? 0 : visuals[car.i].visSteer || 0); }
     carPool.update();
     weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
     fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
+    nature?.update(dt, camera, focusPos, sim);
     R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; if (photo.on) R3.post.exposure *= photo.k; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
