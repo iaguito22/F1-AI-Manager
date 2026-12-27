@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { clamp, sstep, noise2, fbm, rng, hash1 } from './noise.js';
 import { floraMaterial, impostorMaterial, bakeImpostors, conifer, broadleaf, deadTree } from './flora.js';
 
+const SHADE = 9;   // capa de los árboles que solo dan sombra (cascadas fina y media)
+
 const GEN = { conifer, broadleaf, dead: deadTree };
 
 // distancia a la valla más cercana en la rejilla de cerca (e < 0: dentro), con un tope de 90 m
@@ -64,34 +66,53 @@ export function buildForest(nat, ctx, renderer) {
   }
   // --- modelos cercanos
   const mat = floraMaterial(tFA, tFN); nat.mats.flora = mat; const CAP = [hi ? 90 : 8, hi ? 900 : 260];
-  const sets = kinds.map((kd) => [kd.g0, kd.g1].map((geo, L) => { const m = new THREE.InstancedMesh(geo.clone(), mat, CAP[L]); m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(CAP[L] * 4), 4)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.geometry.attributes.aI.setUsage(THREE.DynamicDrawUsage); m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.count = 0; m.userData.vis = m.userData.all = 0; m.onBeforeShadow = (_r, o, _c, sc) => { o.count = sc.right > 160 ? 0 : o.userData.all; }; m.onAfterShadow = (_r, o) => { o.count = o.userData.vis; }; m.matrixAutoUpdate = false; group.add(m); return m; }));
+  const sets = kinds.map((kd) => [kd.g0, kd.g1].map((geo, L) => { const m = new THREE.InstancedMesh(geo.clone(), mat, CAP[L]); m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(CAP[L] * 4), 4)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.geometry.attributes.aI.setUsage(THREE.DynamicDrawUsage); m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = true; m.count = 0; m.userData.vis = 0; m.matrixAutoUpdate = false; group.add(m); return m; }));
   const CC = 48, cells = new Map(); for (let k = 0; k < M; k++) { const q = Math.floor(X[k] / CC) * 100003 + Math.floor(Z[k] / CC); let l = cells.get(q); if (!l) cells.set(q, l = { cx: (Math.floor(X[k] / CC) + 0.5) * CC, cz: (Math.floor(Z[k] / CC) + 0.5) * CC, y0: 1e9, y1: -1e9, l: [] }); l.l.push(k); l.y0 = Math.min(l.y0, Yy[k]); l.y1 = Math.max(l.y1, Yy[k] + 28); }
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 34 : 0, D0b = hi ? 41 : 0.1;
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
-  const extra = []; let on = true, lastKey = '';
+  // --- sombras de las cascadas fina y media: los árboles que tapan el sol en ellas, los mire o no la cámara y sin cambio de detalle
+  // (de la lejana se ocupan los impostores). Se rehacen solo cuando las cascadas se mueven unos metros.
+  const bare = (g) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== 'aI') o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); return o; };   // (mismos vértices, sin copiarlos)
+  const cast = kinds.map((kd) => { const m = new THREE.InstancedMesh(bare(kd.g1), mat, 384); m.name = 'sombra árboles'; m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = true; m.userData.noOcclude = true; m.layers.set(SHADE); m.matrixAutoUpdate = false; m.count = 0; m.userData.n = [0, 0];
+    m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(384 * 4), 4)); m.onBeforeShadow = (_r, o, _c, sc) => { o.count = o.userData.n[sc.right > 50 ? 1 : 0]; }; m.onAfterShadow = (_r, o) => { o.count = o.userData.n[1]; }; group.add(m); return m; });
+  const sun = world.render.sun; sun.lights[0].shadow.camera.layers.enable(SHADE); sun.lights[1].shadow.camera.layers.enable(SHADE); let castKey = '';
+  const room = (m, n) => {   // sitio para n árboles de esta clase
+    const old = m.instanceMatrix.count; if (n <= old) return; const cap = Math.ceil(n * 1.5), im = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16), at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), g = bare(m.geometry);
+    im.setUsage(THREE.DynamicDrawUsage); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', at); m.geometry = g; m.instanceMatrix = im;
+  };
+  const shade = () => {
+    const A = sun.lights[0].target.position, B = sun.lights[1].target.position, key = `${Math.round(A.x / 5)},${Math.round(A.z / 5)},${Math.round(B.x / 5)},${Math.round(B.z / 5)}`; if (key === castKey) return; castKey = key;
+    const L = kinds.map(() => [[], []]), R = sun.reach(1) + 60, i0 = Math.floor((B.x - R) / CC), i1 = Math.floor((B.x + R) / CC), j0 = Math.floor((B.z - R) / CC), j1 = Math.floor((B.z + R) / CC);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const l = cells.get(i * 100003 + j); if (!l) continue; const cy = (l.y0 + l.y1) / 2, cr = Math.hypot(CC * 0.71, (l.y1 - l.y0) / 2) + 8, a = sun.hits(0, l.cx, cy, l.cz, cr, 8); if (!a && !sun.hits(1, l.cx, cy, l.cz, cr, 8)) continue;
+      for (const k of l.l) { if (!S[k]) continue; const h = kinds[K[k]].H * S[k] * 0.55, y = Yy[k] + h, r = h + 2; if (a && sun.hits(0, X[k], y, Z[k], r, 8)) L[K[k]][0].push(k); else if (sun.hits(1, X[k], y, Z[k], r, 8)) L[K[k]][1].push(k); }
+    }
+    L.forEach(([a, b], q) => { const m = cast[q], n = a.length + b.length; room(m, n); m.userData.n = [a.length, n]; m.count = n; m.visible = n > 0; if (!n) return; let o = 0; for (const k of a) put(m, o++, k, 1); for (const k of b) put(m, o++, k, 1);
+      const im = m.instanceMatrix, t = m.geometry.attributes.aI; im.clearUpdateRanges(); im.addUpdateRange(0, n * 16); im.needsUpdate = true; t.clearUpdateRanges(); t.addUpdateRange(0, n * 4); t.needsUpdate = true; });
+  };
+  let lastKey = '';
   const update = (cam, focus, zoom) => {
+    shade();
     uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
-    const ce = cam.matrixWorldInverse.elements, fx = focus ? focus.x : cx, fz = focus ? focus.z : cz;
-    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * 24)},${Math.round(ce[6] * 24)},${Math.round(ce[10] * 24)},${Math.round(fx / 2)},${Math.round(fz / 2)},${zoom.toFixed(1)}`;
+    const ce = cam.matrixWorldInverse.elements;
+    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * 24)},${Math.round(ce[6] * 24)},${Math.round(ce[10] * 24)},${zoom.toFixed(1)}`;
     if (key === lastKey) return; lastKey = key;
-    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0; extra.length = 0;
-    const SR = 95, q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC), sx = world.sunDir.x, sz = world.sunDir.z;
-    const visit = (l, shadowOnly) => {
-      const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; const vis = !shadowOnly && fr.intersectsSphere(sph), sd = Math.min(Math.hypot(l.cx - fx - sx * 40, l.cz - fz - sz * 40), Math.hypot(l.cx - cx, l.cz - cz) + 20) < SR; if (!vis && !sd) return;
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0;
+    const q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC);
+    const visit = (l) => {
+      const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; if (!fr.intersectsSphere(sph)) return;
       for (const k of l.l) {
-        if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); let seen = false; if (vis && d < R1) { sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; seen = fr.intersectsSphere(sph); }
-        if (!seen) { if (sd) extra.push(k); continue; } const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
+        if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R1) continue;
+        sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; if (!fr.intersectsSphere(sph)) continue; const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
         const g0 = (de - D0) / (D0b - D0) - 0.75 * Se[k]; if (g0 < 0.25) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, clamp(2 - 8 * g0, 0.01, 1)); if (g0 < 0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp(1 - 8 * g0, 0.01, 0.99) - 1); continue; } }
         const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
       }
     };
-    for (let i = ic - q0; i <= ic + q0; i++) for (let j = jc - q0; j <= jc + q0; j++) { const l = cells.get(i * 100003 + j); if (l && Math.hypot(l.cx - cx, l.cz - cz) < R1 + CC) visit(l, false); }
-    if (Math.hypot(fx - cx, fz - cz) > R1) { const a = Math.floor(fx / CC), b = Math.floor(fz / CC); for (let i = a - 3; i <= a + 3; i++) for (let j = b - 3; j <= b + 3; j++) { const l = cells.get(i * 100003 + j); if (l) visit(l, true); } }
-    for (const s of sets) for (const m of s) m.userData.all = m.userData.vis; for (const k of extra) { const m = sets[K[k]][1]; if (m.userData.all < CAP[1]) put(m, m.userData.all++, k, 1); }
-    for (const s of sets) for (const m of s) { m.count = m.userData.vis; const a = m.userData.all; if (a) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, a * 16); m.instanceMatrix.needsUpdate = true; const t = m.geometry.attributes.aI; t.clearUpdateRanges(); t.addUpdateRange(0, a * 4); t.needsUpdate = true; } m.visible = a > 0; }
+    for (let i = ic - q0; i <= ic + q0; i++) for (let j = jc - q0; j <= jc + q0; j++) { const l = cells.get(i * 100003 + j); if (l && Math.hypot(l.cx - cx, l.cz - cz) < R1 + CC) visit(l); }
+    for (const s of sets) for (const m of s) { m.count = m.userData.vis; const a = m.userData.vis; if (a) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, a * 16); m.instanceMatrix.needsUpdate = true; const t = m.geometry.attributes.aI; t.clearUpdateRanges(); t.addUpdateRange(0, a * 4); t.needsUpdate = true; } m.visible = a > 0; }
   };
   // las cámaras de TV tienen que ver la pista: se talan los árboles que se cruzan
-  const remove = (k) => { if (!S[k]) return; S[k] = 0; const at = wb[k].attributes.aP; at.array[where[k] * 4 + 3] = 0; at.needsUpdate = true; };
+  const remove = (k) => { if (!S[k]) return; S[k] = 0; const at = wb[k].attributes.aP; at.array[where[k] * 4 + 3] = 0; at.needsUpdate = true; castKey = ''; };
   const clearLine = (a, b, w) => {
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), seen = new Set(); let cut = 0; for (let t = 0; t <= L; t += CC * 0.45) { const x = a.x + dx * t / L, z = a.z + dz * t / L, i = Math.floor(x / CC), j = Math.floor(z / CC); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const id = (i + p) * 100003 + j + q; if (seen.has(id)) continue; seen.add(id); const l = cells.get(id); if (!l) continue; for (const k of l.l) { if (!S[k]) continue; const u = clamp(((X[k] - a.x) * dx + (Z[k] - a.z) * dz) / (L * L)), ex = X[k] - a.x - dx * u, ez = Z[k] - a.z - dz * u, kd = kinds[K[k]]; if (Math.hypot(ex, ez) < kd.R * S[k] * 0.9 + w && Yy[k] + kd.H * S[k] > a.y + (b.y - a.y) * u - 1.5) { remove(k); cut++; } } } } return cut;
   };

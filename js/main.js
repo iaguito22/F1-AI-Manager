@@ -307,6 +307,7 @@ async function main(choice) {
     weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
     fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
+    R3.sun.update(camera, focusPos);                         // antes que el decorado: elige quién da sombra con las cascadas de este fotograma
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
     nature?.update(dt, camera, focusPos, sim);

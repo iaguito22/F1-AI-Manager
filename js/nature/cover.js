@@ -52,7 +52,7 @@ export function buildCover(nat, ctx) {
   grass.yAt = Y; const sets = [grass]; nat.updates.push((dt, cam, f, zoom) => { for (const s of sets) s.update(cam, zoom); });
   // --- arbustos, rocas y madera caída
   loadProps(nat.leafNames).then((props) => {
-    const list = [], add = (o) => list.push({ mat: m2, cap: hi ? 700 : 200, cast: true, ...o }) - 1, tag = { roca: [], tronco: [], tocon: [], mata: [], helecho: [] };
+    const list = [], add = (o) => list.push({ mat: m2, cap: hi ? 700 : 200, cast: false, ...o }) - 1, tag = { roca: [], tronco: [], tocon: [], mata: [], helecho: [] };
     for (const p of props) { const kd = /roca/.test(p.n) ? 'roca' : /tronco/.test(p.n) ? 'tronco' : 'tocon'; if (kd === 'roca' && (C.rocks || []).length && !C.rocks.includes(p.n)) continue; tag[kd].push(add({ geo: p.g[1], cap: 260, cast: false })); }
     for (const b of C.bushes || []) for (let v = 0; v < 2; v++) tag.mata.push(add({ geo: broadleaf({ H: 2, R: 1.5, y0: 0, limbs: 6, first: 0.03, lead: 0.35, trunk: 0.03, cards: 46, card: 0.95, rise: 0.35, bark: L(b.bark), ...b, leaf: b.leaf.map(L) }, 1, 300 + v * 7) }));
     for (const f of C.ferns || []) tag.helecho.push(add({ geo: tuft(L(f), 1.25, 0.85, 4, 90, 0.3), cap: 1500, cast: false }));

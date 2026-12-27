@@ -75,49 +75,69 @@ const CASC = 6;                                        // capas 6, 7 y 8: lo que
 // ---------------------------------------------------------------- conjunto de instancias que se rellena según la cámara
 // Trozos (edificios, tramos de calle) con esfera y alcance; cada tipo de pieza es una sola malla instanciada.
 export class DynSet {
-  constructor(scene, types, { near = 110, layer = 0, shadow = 112, far = true } = {}) {   // far: también da sombra en la cascada lejana
-    this.scene = scene; this.types = types; this.near = near; this.chunks = []; this.on = new Set(); this.layer = layer; this.sh = shadow; this.far = far; this.fx = this.fz = this.nx = this.nz = this.hx = this.hz = 0;
+  constructor(scene, types, { near = 110, layer = 0, far = true } = {}) {   // far: también da sombra en la cascada lejana
+    this.scene = scene; this.types = types; this.near = near; this.chunks = []; this.on = new Set(); this.layer = layer; this.far = far; this.sc = [null, null]; this.sk = ''; this.sv = -1;
     this.mesh = types.map(() => null); this.dirty = false; this.onChange = null; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere();
   }
   // items: Map tipo -> Float32Array de 20 números por pieza (matriz + aInst), o función que lo devuelve (perezosa)
   add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0 }; this.chunks.push(c); return c; }
-  // centros de las cascadas de sombra fina y media (js/render/light.js)
-  focus(sun) { if (!this.sun) { this.sun = sun; sun.lights.forEach((l, i) => l.shadow.camera.layers.enable(CASC + i)); } const a = sun.lights[0].target.position, b = sun.lights[1].target.position; this.hx = a.x; this.hz = a.z; this.nx = b.x; this.nz = b.z; }
+  // las cascadas de sombra (js/render/light.js), ya colocadas para este fotograma
+  focus(sun) { if (!this.sun) { this.sun = sun; sun.lights.forEach((l, i) => l.shadow.camera.layers.enable(CASC + i)); } }
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 22;
+    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = false;
     for (const c of this.chunks) {
       const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = this.on.has(c);
       let want = false;
       if (d < c.near * (was ? 1.12 : 1)) { this.sp.center.set(c.x, c.y, c.z); this.sp.radius = c.r + (was ? 14 : 6); want = d0 < 14 || this.fr.intersectsSphere(this.sp); }
       if (want !== was) { if (want) this.on.add(c); else this.on.delete(c); ch = true; }
     }
-    if (ch) this.fill(); return ch;
+    if (ch) this.fill(); if (this.sun) this.shadows(cx, cy, cz, Math.min(1, zoom) / k); return ch;
+  }
+  // Quién da sombra no depende de hacia dónde mira la cámara: lo que tapa el sol en cada cascada, esté o no a la vista. El alcance es
+  // mayor que el de la pieza y, en las cercanas, llega hasta donde acaba la cascada media (~200 m): así ninguna sombra sale de golpe.
+  shadows(cx, cy, cz, z) {
+    const S = this.sun, A = S.lights[0].target.position, B = S.lights[1].target.position, M = 8, zk = Math.round(Math.log2(z) * 6);
+    const at = `${Math.round(A.x / 5)},${Math.round(A.z / 5)},${Math.round(B.x / 5)},${Math.round(B.z / 5)},${zk}`;
+    const pick = (i, o) => { const l = []; for (const c of this.chunks) if (S.hits(i, c.x, c.y, c.z, c.r, i > 1 ? 0 : M) && (Math.hypot(c.x - cx, c.y - cy, c.z - cz) - c.r) * z < c.near * (i > 1 ? 1.3 : 2) && !(o && o.has(c))) l.push(c); return l; };
+    if (at !== this.sk) {
+      this.sk = at; const a = pick(0), b = pick(1, new Set(a)), id = a.map((c) => c.id) + '|' + b.map((c) => c.id);
+      if (id !== this.si) { this.si = id; this.cast(0, a, b); }
+    }
+    if (this.far && this.sv !== S.version) { this.sv = S.version; this.cast(1, pick(2), []); }   // (la lejana, solo cuando se repinta)
+  }
+  // j: 0 cascadas fina y media (la fina dibuja solo las primeras), 1 la lejana
+  cast(j, Z, A) {
+    const n0 = new Uint32Array(this.types.length), n = new Uint32Array(this.types.length), G = this.sc[j] ||= this.types.map(() => null);
+    for (const [l, first] of [[Z, 1], [A, 0]]) for (const c of l) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) { n[t] += a.length / 20; if (first) n0[t] += a.length / 20; } }
+    this.types.forEach((ty, t) => {
+      if (ty.shadow === false) return; let w = G[t]; if (!n[t]) { if (w) for (const m of w.m) m.visible = false; return; }
+      if (!w || w.cap < n[t]) {
+        const cap = Math.max(32, Math.ceil(n[t] * 1.5)); if (w) { this.scene.remove(...w.m); w.g.dispose(); for (const m of w.m) m.dispose(); }
+        const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index); const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', at);
+        w = G[t] = { cap, g, at, m: (j ? [2] : [0, 1]).map((i) => { const m = new THREE.InstancedMesh(g, ty.mat, i === 1 ? 0 : cap); m.castShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.set(CASC + i); m.userData = { noOcclude: true, dynamic: true, city: true }; if (ty.depth) m.customDepthMaterial = ty.depth; this.scene.add(m); return m; }) };
+        w.m[0].instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (w.m[1]) w.m[1].instanceMatrix = w.m[0].instanceMatrix;
+      }
+      const M = w.m[0].instanceMatrix, a4 = w.at.array; let o = 0;
+      for (const l of [Z, A]) for (const c of l) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20, o++) { for (let q = 0; q < 16; q++) M.array[o * 16 + q] = a[k + q]; for (let q = 0; q < 4; q++) a4[o * 4 + q] = a[k + 16 + q]; } }
+      w.m.forEach((m, i) => { m.count = i || j ? o : n0[t]; m.visible = m.count > 0; }); M.clearUpdateRanges(); M.addUpdateRange(0, o * 16); M.needsUpdate = true; w.at.clearUpdateRanges(); w.at.addUpdateRange(0, o * 4); w.at.needsUpdate = true;
+    });
   }
   fill() {
-    const n = this.types.map(() => 0), n0 = this.types.map(() => 0), ns = this.types.map(() => 0); this.fx = this.nx; this.fz = this.nz;
-    // orden: lo que cae en la cascada fina, lo de la media y el resto; cada pase de sombras dibuja solo su parte
-    const Z = [], A0 = [], B0 = []; for (const c of this.on) (Math.hypot(c.x - this.hx, c.z - this.hz) < c.r + 45 ? Z : Math.hypot(c.x - this.fx, c.z - this.fz) < c.r + this.sh ? A0 : B0).push(c); const L = Z.concat(A0, B0);
-    for (const c of Z) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) { n0[t] += a.length / 20; ns[t] += a.length / 20; } }
-    for (const c of A0) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) ns[t] += a.length / 20; }
+    const n = this.types.map(() => 0), L = [...this.on];
     for (const c of L) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) n[t] += a.length / 20; }
     this.types.forEach((ty, t) => {
-      let m = this.mesh[t]; if (!n[t]) { if (m) { m.visible = false; for (const w of m.userData.tw) w.visible = false; } return; }
+      let m = this.mesh[t]; if (!n[t]) { if (m) { m.visible = false; } return; }
       if (!m || m.userData.cap < n[t]) {
-        const cap = Math.max(96, Math.ceil(n[t] * 1.6) + 32); if (m) { this.scene.remove(m, ...m.userData.tw); m.geometry.dispose(); m.dispose(); }
+        const cap = Math.max(96, Math.ceil(n[t] * 1.6) + 32); if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
-        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true, tw: [] }; m.frustumCulled = false; m.raycast = () => {};
+        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true }; m.frustumCulled = false; m.raycast = () => {};
         m.receiveShadow = true; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
-        // la sombra la dan gemelas con los mismos datos, una por cascada: si en ella no cae ninguna pieza, no cuesta nada
-        if (ty.shadow !== false) for (let i = 0; i < (this.far ? 3 : 2); i++) {
-          const w = new THREE.InstancedMesh(g, ty.mat, cap); w.instanceMatrix = m.instanceMatrix; w.castShadow = true; w.frustumCulled = false; w.raycast = () => {}; w.layers.set(CASC + i); w.userData = { noOcclude: true, dynamic: true, city: true };
-          if (ty.depth) w.customDepthMaterial = ty.depth; m.userData.tw.push(w); this.scene.add(w);
-        }
       }
       let o = 0; const A = m.instanceMatrix.array, B = m.geometry.attributes.aInst.array;
       for (const c of L) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20) { for (let j = 0; j < 16; j++) A[o * 16 + j] = a[k + j]; B[o * 4] = a[k + 16]; B[o * 4 + 1] = a[k + 17]; B[o * 4 + 2] = a[k + 18]; B[o * 4 + 3] = a[k + 19]; o++; } }
-      m.count = o; m.visible = true; m.userData.tw.forEach((w, i) => { w.count = [n0[t], ns[t], o][i]; w.visible = w.count > 0; }); m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
+      m.count = o; m.visible = true; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
       const at = m.geometry.attributes.aInst; at.clearUpdateRanges(); at.addUpdateRange(0, o * 4); at.needsUpdate = true;
     });
     this.onChange?.();

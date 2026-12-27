@@ -1,6 +1,7 @@
 // Posprocesado: la escena se dibuja en HDR con MSAA y aquí se le pone oclusión ambiental, desenfoque de movimiento (de cámara y
 // de cada coche), bloom, exposición automática contenida, tonemapping AgX, gradación del circuito, FXAA y grano.
 import * as THREE from 'three';
+import { alongK } from './light.js';
 import { FLOODS, FLOOD_GLSL } from './floods.js';
 import { ATM } from './chunks.js';
 import { MIST, MIST_GLSL } from './mist.js';
@@ -54,7 +55,7 @@ export class Post {
       void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0, invN = 1.0 / float( VOL_N ); vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
         if ( uVOn > 0.0 ) for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); vec3 p = o + d * t; float vis = 1.0;
           vec3 c = ( uM1 * vec4( p, 1.0 ) ).xyz; vec2 e = abs( c.xy - 0.5 );
-          if ( max( e.x, e.y ) < 0.48 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS1, c ); else { c = ( uM2 * vec4( p, 1.0 ) ).xyz; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
+          if ( max( max( e.x, e.y ), abs( c.z - 0.5 ) * ${ alongK( 1 ) } ) < 0.48 ) vis = texture( tS1, c ); else { c = ( uM2 * vec4( p, 1.0 ) ).xyz; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
           s += vis * ( t1 - pt ) * exp( - max( 0.0, p.y - uHz.x ) * uHz.y ); pt = t1; }
         gl_FragColor = vec4( s / 170.0, z, uMOn > 0.0 ? mistTo( o, d, min( z * k, 520.0 ), j ) : 0.0, 1.0 ); }`, { VOL_N: Q.vol });
     if (Q.vol) this.mBlurV = mk({ tA: T(), uD: V2() }, `uniform highp sampler2D tA; uniform vec2 uD;

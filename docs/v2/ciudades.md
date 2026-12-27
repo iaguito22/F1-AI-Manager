@@ -22,8 +22,8 @@ Circuito nuevo entero, trazado incluido (decisión del usuario). El id sigue sie
 - **Fachadas**: cada edificio es un plano por fachada con los módulos horneados (color, normal, oclusión) y, a menos de ~95 m,
   los módulos de verdad instanciados. Los interiores son falsos, con paralaje en el shader.
 - **Agua**: capa **5 (`REFL`)** para lo que se refleja. Una consulta de oclusión evita pintar el reflejo si el agua no se ve.
-- **Sombras**: capas **6, 7 y 8** de las cámaras de sombra, una por cascada. Las piezas tienen gemelas en esas capas y solo se
-  dibujan en la cascada donde cae alguna. Lo que se mueve o se rellena en marcha lleva `userData.dynamic`.
+- **Sombras**: capas **6, 7 y 8** de las cámaras de sombra, una por cascada. Las piezas tienen gemelas en esas capas, con su propia
+  lista: lo que tapa el sol en cada cascada, se vea o no (`DynSet.shadows`; ver «Quién da sombra» en `luz.md`). Lo que se mueve o se rellena en marcha lleva `userData.dynamic`.
 - **Lugares**: Torre del Alba (horquilla de la plaza), castillo, basílica, concha del auditorio, noria del morro, puente
   colgante, terminal de contenedores, crucero, paseo y playa de la bahía, isla del faro, tren elevado.
 - **Medir**: `node tools/ciudad/perfil.mjs track=urban views="chase;1500,26,6,1560"` da el tiempo con y sin cada parte.
