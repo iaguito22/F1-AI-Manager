@@ -60,16 +60,28 @@ function controls(parent,d,material) {
         b.add(rod([x,-0.035,-0.01],[x,-0.035,-0.025],0.003,8),STEEL,'chrome');
       }
       // Guantes con costura, nudillos, pulgar y puño. El antebrazo une la muñeca móvil al codo.
-      b.add(ball(0.035,0.052,0.035).translate(s*0.14,0,-0.017),d.a,'cloth');
+      b.add(ball(0.035,0.052,0.035,20,14).translate(s*0.14,0,-0.017),d.a,'cloth');
+      const glove=(u,v)=>{
+        const x=(0.5-u)*0.041,y=(v-0.5)*0.032+0.006;
+        return [s*0.14+x,y,-0.018-0.035*Math.sqrt(1-(x/0.035)**2-(y/0.052)**2)];
+      };
+      b.add(surface(9,5,glove,{uv:(_,u,v)=>panel('label',u,1-v)}),0xffffff,'cloth',true);
+      for(const k of [0,1]) {
+        const seam=Array.from({length:7},(_,i)=>glove(i/6,k));
+        b.add(tube(seam,0.00072,7,5),d.b,'cloth');
+      }
       b.add(rod([s*0.145,-0.034,-0.028],[s*0.149,-0.065,-0.052],0.039,16,0.041),d.b,'cloth');
       b.add(rod([s*0.146,-0.042,-0.035],[s*0.147,-0.048,-0.039],0.041,16),d.ink,'cloth');
       for(let j=0;j<4;j++) {
         const y=0.034-j*0.018;
         b.add(tube([[s*0.147,y,-0.037],[s*0.164,y,-0.008],[s*0.146,y,0.024],[s*0.115,y,0.015]],0.0105,10,7),j===0?d.b:d.a,'cloth');
       }
-      b.add(rod([s*0.141,-0.005,-0.04],[s*0.109,0.021,-0.028],0.016,10,0.012),d.a,'cloth');
+      b.add(tube([[s*0.127,-0.019,-0.041],[s*0.121,-0.004,-0.039],[s*0.109,0.021,-0.028]],0.012,8,10),d.a,'cloth');
       b.add(ball(0.012,0.013,0.013).translate(s*0.109,0.021,-0.028),d.b,'cloth');
     }
+    // Placa de identificación sobre la pantalla.
+    b.add(surface(1,1,(u,v)=>[(0.5-u)*0.079,0.052+v*0.009,-0.015],
+      {uv:(_,u,v)=>panel('halo',u,1-v)}),0xffffff,'satin',true);
     for(const s of [-1,0,1]){
       const x=s*0.038, y=-0.046;
       button(x,y,0.014,[0x18b6ff,0xff4431,0xffda28][s+1],12);

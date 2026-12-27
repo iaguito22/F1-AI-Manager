@@ -5,6 +5,7 @@ import { buildTrack, HALF_W, CIRCUITS } from './track.js';
 import { Sim, DT } from './sim.js';
 import { buildWorld } from './world.js';
 import { buildScenery } from './scenery.js';
+import { installMirrors } from './car/mirrors.js';
 import { buildCar, createCarPool } from './carModel.js';
 import { Director } from './director.js';
 import { UI, NEXT } from './ui.js';
@@ -73,6 +74,7 @@ async function main(choice) {
   const fx = buildFx(scene, T, sim, visuals, world); lmark('buildFx');
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals); lmark('director');
+  installMirrors(R3, director, visuals, carPool, quality);
   scenery.addCameraTowers(director.trackCams); lmark('camTowers');
 
   // precarga en la GPU: todo (geometrías, texturas, shaders, las dos versiones de cada coche) se sube ahora, en la
@@ -160,7 +162,7 @@ async function main(choice) {
     const root = V.root;
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
-    const updateCar = steer => V.update(car, { dt, time: replay.active ? replay.t : sim.t, steer, distance: eff,
+    const updateCar = steer => V.update(car, { dt, sim, time: replay.active ? replay.t : sim.t, steer, distance: eff,
       camera: director.focus === car ? director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag === 'VSC' });
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {

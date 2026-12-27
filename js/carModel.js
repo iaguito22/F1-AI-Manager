@@ -76,7 +76,7 @@ export function buildCar(team,drv,quality='high') {
       pilot.head.rotation.set(0.095*(car.brake??0),clamp(steer*1.38,-0.49,0.49),clamp(steer*0.46,-0.13,0.13));
       pilot.column.visible=n===0;
       if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio,camera==='cockpit'||studio||(opts.distance??99)<8);
-      updateWheels(this,car,opts,n,progress,pit?nextCompound(car):null);
+      updateWheels(this,car,opts,n,progress,pit?nextCompound(car,opts.sim):null);
     }
   };
   V.update({v:0,tyre:{c:'M'}},{time:0,dt:0,steer:0,lod:0});
@@ -160,6 +160,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           pg.texIdx.set(tx.uuid, layerIdx);
           pg.texList.push(tx);
         }
+        V.paintLayer = layerIdx;
         const key = `${m.geometry.uuid}|CP_${pk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
         let b = buckets.get(key);
         if (!b) buckets.set(key, b = { geo: m.geometry, mat: m.material, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored: false, arrKey: null, paintKey: pk, entries: [] });
@@ -404,6 +405,7 @@ export function createCarPool(scene, visuals, layer = 1) {
   }
 
   return {
+    liveries: sharedPaintArr,
     update() {
       for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
       for (let p = 0; p < staticPools.length; p++) {

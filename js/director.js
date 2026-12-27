@@ -588,8 +588,9 @@ export class Director {
     if (this.focus.inPit && this.focus.pitPhase === 'stop' && (this.type === 'track' || this.type === 'heli')) {
       const T = this.T, box = T.pit.boxes[Math.max(0, TEAMS.indexOf(this.focus.team))], P = [0, 0, 0];
       const high = this.type === 'heli';
-      T.pos(box.s + (high ? -7 : 8.5), T.pit.d + (high ? 2 : 4.5), P);
-      cam.position.set(P[0], P[1] + (high ? 10 : 1.9), P[2]);
+      // El dron mira por la abertura entre los brazos de las pistolas.
+      T.pos(box.s + (high ? -3.2 : 8.5), high ? box.d - 0.4 : T.pit.d + 4.5, P);
+      cam.position.set(P[0], P[1] + (high ? 11.6 : 1.9), P[2]);
       this.smoothLook.copy(carPos).add(v3.set(0, 0.4, 0));
       cam.up.set(0, 1, 0); cam.lookAt(this.smoothLook);
       this.fov = high ? 42 : 48; if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
