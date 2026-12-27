@@ -35,7 +35,7 @@ function drops(L, U, hi) {
         float D = - 0.5 * ( a.z + b.z ), L = length( st ), k = step( fract( r * 97.31 ), uAmt );
         float al = uOp * k * ( w / ww ) * smoothstep( uFade.x, uFade.y, D ) * ( 1.0 - smoothstep( uFade.z, uFade.w, D ) ) * clamp( 0.34 / max( 0.1, L ), 0.3, 1.0 );   // más larga, más tenue
         vec3 W = uCam + p; float up = W.y; vec3 col = uAmb * ( 0.8 + 0.7 * r );
-        if ( uAtm[5].x > 0.5 ) { col += floodRain( W, normalize( p ) ) * 0.55; }
+        if ( uAtm[5].x > 0.5 ) { col += floodRain( W, normalize( p ) ) * 0.55 * mix( 0.3, 1.0, smoothstep( -0.62, -0.18, - viewMatrix[1][2] ) ); }
         vC = vec4( col * al, al * 0.75 ); vU = position.xy; if ( al < 0.004 ) { gl_Position = vec4( 0.0, 0.0, -9.0, 1.0 ); return; }
         gl_Position = projectionMatrix * vec4( q, 1.0 );
       }`,
@@ -61,7 +61,7 @@ function curtains(U, n) {
         vec3 lean = vec3( uWind.x, 0.0, uWind.z ) * -0.11; vec3 q = p + vec3( r.x, 0.0, r.y ) * position.x * w; float y0 = min( 0.0, -uCam.y + uAtm[3].x - 12.0 ); q.y = mix( y0, h, position.y ); q += lean * q.y;
         vec4 mvPosition = viewMatrix * vec4( q, 0.0 ); mvPosition.w = 1.0; vS = vec4( position.x * w, q.y, position.x, position.y ); 
         vec3 col = uAmb * 1.02; if ( uAtm[5].x > 0.5 ) col += floodRain( uCam + p + vec3( 0.0, 8.0, 0.0 ), normalize( p + 1e-3 ) ) * 0.4;
-        vC = vec4( col, smoothstep( 0.25, 0.9, uAmt ) * smoothstep( 34.0, 75.0, D ) * ( 1.0 - smoothstep( 160.0, 208.0, D ) ) * ( 0.35 + 0.65 * fract( aP.w * 7.7 ) ) );
+        vC = vec4( col, smoothstep( 0.25, 0.9, uAmt ) * smoothstep( 34.0, 75.0, D ) * ( 1.0 - smoothstep( 160.0, 208.0, D ) ) * ( 0.35 + 0.65 * fract( aP.w * 7.7 ) ) * mix( 0.12, 1.0, smoothstep( -0.62, -0.18, - viewMatrix[1][2] ) ) );   // mirando hacia abajo (helicóptero) no se ven de canto
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,

@@ -6,7 +6,7 @@ import { ATM } from './chunks.js';
 
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 const TRI = new THREE.BufferGeometry(); TRI.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-const MAXC = 8;   // coches con desenfoque propio (los más cercanos)
+const SV = new THREE.Vector3(), MAXC = 8;   // coches con desenfoque propio (los más cercanos)
 // de la profundidad guardada a la distancia por delante de la cámara (vale con profundidad normal e invertida)
 const DEPTH = `uniform vec4 uProj;   // P00, P11, P22, P32
 uniform float uRev;
@@ -128,6 +128,12 @@ export class Post {
       void main() {
         vec2 uv = vUv; float dr = 0.0; if ( uLens.x > 0.004 ) { vec3 L = lens( vUv ); dr = L.z; uv = clamp( vUv + L.xy, 0.002, 0.998 ); }
         vec3 c = mix( texture2D( tC, uv ).rgb, texture2D( tB, uv ).rgb, uBloom ); if ( uLens.x > 0.004 ) { vec3 fb = texture2D( tB, vUv ).rgb; c = mix( c, fb, 0.12 * uLens.x * ( 1.0 - dr ) ) * ( 1.0 + 0.1 * dr ); }
+        if ( vSun > 0.002 ) {   // el sol de cara: velo de luz en la óptica, estrella del diafragma y unos reflejos tenues
+          vec2 a = vec2( uLens.w, 1.0 ), p = ( vUv - 0.5 ) * a, s = ( uSunP.xy - 0.5 ) * a, dd = p - s; float r = length( dd ), an = atan( dd.y, dd.x );
+          vec3 f = uSunC * ( 0.045 * exp( - r * 2.6 ) + 0.22 * exp( - r * 15.0 ) + 0.16 * exp( - r * 9.0 ) * pow( abs( cos( an * 4.0 + 0.6 ) ), 60.0 ) );
+          for ( int i = 0; i < 5; i ++ ) { float fi = float( i ), k = i == 0 ? 0.42 : i == 1 ? -0.35 : i == 2 ? -0.62 : i == 3 ? -1.05 : -1.5, R = i == 0 ? 0.05 : i == 1 ? 0.028 : i == 2 ? 0.075 : i == 3 ? 0.04 : 0.15; float q = length( p - s * k ) / R;
+            f += uSunC * vec3( 0.7 + 0.3 * sin( fi * 2.1 ), 0.85, 0.7 + 0.3 * cos( fi * 1.7 ) ) * 0.0095 * smoothstep( 1.0, 0.9, q ) * ( 0.35 + 0.65 * q * q ); }
+          c += f * vSun * ( 1.0 + 2.0 * dr ); }
         float ev = clamp( ( uAuto.x - texture2D( tL, vec2( 0.5 ) ).r ) * uAuto.y, uAuto.z, uAuto.w );
         c *= uExp * exp2( ev + 0.12 * uMood ) * vec3( 1.0 + uG.z - 0.02 * uMood, 1.0, 1.0 - uG.z + 0.015 * uMood );
         vec2 q = vUv - 0.5; c *= 1.0 - uG.w * smoothstep( 0.12, 0.62, dot( q, q ) * 1.3 );
@@ -137,6 +143,11 @@ export class Post {
         c = clamp( agxEnd( c ) * 1.085 - 0.022, 0.0, 1.0 );   // (ya en curva de pantalla)
         c = mix( c, vec3( 1.0 ), uFlash );
         gl_FragColor = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`);
+    this.mOut.vertexShader = `varying vec2 vUv; varying float vSun; uniform highp sampler2D tZ; uniform vec4 uSunP;   // cuánto disco se ve: se mira la profundidad alrededor
+      void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); vSun = 0.0; if ( uSunP.z <= 0.0 ) return;
+        for ( int i = 0; i < 24; i ++ ) { float a = float( i ) * 2.39996, r = 0.011 * sqrt( ( float( i ) + 0.5 ) / 24.0 ); vec2 u = uSunP.xy + vec2( cos( a ) / uSunP.w, sin( a ) ) * r; if ( min( u.x, u.y ) > 0.0 && max( u.x, u.y ) < 1.0 ) vSun += step( 50000.0, textureLod( tZ, u, 0.0 ).r ) / 24.0; }
+        vSun *= uSunP.z; }`;
+    this.mOut.fragmentShader = 'varying float vSun; uniform vec4 uSunP; uniform vec3 uSunC;\n' + this.mOut.fragmentShader; Object.assign(this.mOut.uniforms, { tZ: T(), uSunP: T(new THREE.Vector4()), uSunC: T(new THREE.Vector3()) });
     this.mEnd = mk({ tC: T(), uTx: V2(), uT: T(0) }, `uniform sampler2D tC; uniform vec2 uTx; uniform float uT; ${HASH}
       void main() {
         vec4 M = texture2D( tC, vUv ); vec3 c = M.rgb;
@@ -208,6 +219,11 @@ export class Post {
     const last = this.mips.length - 1; let up = this.mips[last][0];
     this.pass(set(this.mLum, { tC: this.mips[Math.min(3, last)][0].texture, tP: this.lum[0].texture, uK: this.lumNew || cut ? 1 : 1 - Math.exp(-dt * 1.8) }), this.lum[1]); this.lum.reverse(); this.lumNew = false;
     for (let i = last - 1; i >= 0; i--) { this.pass(set(this.mUp, { tC: up.texture, tB: this.mips[i][0].texture, uTx: [1 / up.width, 1 / up.height] }), this.mips[i][1]); up = this.mips[i][1]; }
+    { const u = this.mOut.uniforms, p = u.uSunP.value; p.z = 0;
+      if (S && this.z && (this.Q.ao || this.Q.mb || this.Q.ssr) && ATM[20] < 0.5 && this.mood < 0.6) {
+        const v = SV.copy(S.dir).transformDirection(camera.matrixWorldInverse), l = S.lights[0];
+        if (v.z < -0.05) { p.set(0.5 + 0.5 * P[0] * v.x / -v.z, 0.5 + 0.5 * P[5] * v.y / -v.z, Math.max(0, 1 - this.mood * 1.7), this.w / this.h); u.uSunC.value.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); u.tZ.value = this.z.texture; }
+      } }
     this.mOut.uniforms.uLens.value.set(this.lens, this.lensAir, this.time, this.w / this.h);
     this.pass(set(this.mOut, { tC: col.texture, tB: up.texture, tL: this.lum[0].texture, uExp: this.exposure * 2 ** this.grade.ev, uMood: ATM[20] > 0.5 ? this.mood * 0.3 : this.mood }), this.ldr);
     this.pass(set(this.mEnd, { tC: this.ldr.texture, uTx: [1 / this.w, 1 / this.h], uT: this.time }), null);
