@@ -7,6 +7,7 @@ import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
+import { setFloods } from './render/floods.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
@@ -55,7 +56,7 @@ function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.f
 
 export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.scene = scene; world.render = render; world.sunDir = render.sunDir;
+  world.T = T; world.scene = scene; world.render = render; world.sunDir = render.sunDir;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const first = scene.children.length;
@@ -990,7 +991,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   };
   // (las decoraciones de otros módulos no entran: cada una puede llamar a bakeStatic con lo suyo)
-  const own = scene.children.slice(first); world.bake = () => bakeStatic(scene, own);
+  const own = scene.children.slice(first); world.bake = () => { setFloods(world.floods); return bakeStatic(scene, own); };
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }

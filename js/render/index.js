@@ -5,6 +5,7 @@ import { QUALITY } from './quality.js';
 import { Sun, CAR_LAYER } from './light.js';
 import { createSky } from './sky.js';
 import { Post } from './post.js';
+import { updateFloods } from './floods.js';
 import { setAnisotropy, surfacesReady } from './materials.js';
 import { CarShadows, PROXY_LAYER } from './static.js';
 export { bakeStatic } from './static.js';
@@ -36,7 +37,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       sun.set(tmp.copy(col).lerp(grey, cloud * (P.night ? 0 : 0.8)), I * k);
       const pen = P.night ? 1 : 1 + 2.2 * cloud; sun.lights[0].shadow.radius = P.soft * 1.6 * pen; sun.lights[1].shadow.radius = P.soft * pen;
       ATM[13] = P.clouds * (1 - cloud); ATM[14] += dt * 7; ATM[15] += dt * 4;
-      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : 0; ATM[22] = k;
+      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : 0; ATM[22] = k; post.mood = cloud; post.rain = rain;
     },
     // lo: el modelo lejano del coche; con él, la cascada media dibuja los 22 en una llamada
     addCar(root, lo) {
@@ -48,10 +49,10 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       R.resize(); renderer.info.reset();
       ATM[21] = R.tunnel; scene.environmentIntensity = R.tunnel;
       // corte de plano: sin desenfoque ni exposición arrastrada
-      const cut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93; prev.copy(camera.position); prevQ.copy(camera.quaternion);
-      camera.updateMatrixWorld(); blobs.update(); sun.update(camera, focus);
+      const cut = R.wasCut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93; prev.copy(camera.position); prevQ.copy(camera.quaternion);
+      camera.updateMatrixWorld(); blobs.update(); updateFloods(camera); sun.update(camera, focus);
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
-      SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && ATM[16] > 0 ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
+      SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && ATM[16] > 0 ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
       if (!R._skip) { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
       post.run(camera, dt, R.cars, cut);
     },
