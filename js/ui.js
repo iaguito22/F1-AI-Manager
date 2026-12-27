@@ -13,7 +13,7 @@ const fmtGap = (t) => (t < 60 ? `+${t.toFixed(3)}` : `+${Math.floor(t / 60)}:${(
 const tyreHTML = (c, age) => `<span class="tyre ${c}" title="${COMPOUNDS[c].name}${age != null ? ' · ' + age + ' vueltas' : ''}"><i>${c}</i></span>`;
 const PLAN = { inside: 'por dentro', outside: 'por fuera', cutback: 'cruce a la salida', exit: 'rebufo a la salida' };
 const NEXT = { FP: 'FP2', FP2: 'Q1', Q1: 'Q2', Q2: 'Q3', Q3: 'RACE' };
-const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Nuevo fin de semana' };
+const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Volver al inicio' };
 
 // color del dorsal en la ficha: el más luminoso de los dos del equipo (con el c2 oscuro, p. ej. azul marino, no se leía)
 const lum = (h) => { const n = parseInt(h.slice(1), 16); return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255); };
@@ -488,7 +488,7 @@ export class UI {
       : '<th>Pos</th><th>Piloto</th><th>Equipo</th><th class="num">Tiempo</th><th class="num">Vueltas</th><th class="num">Mejoras IA</th>';
     const cut = SESSIONS[id]?.cut;
     const title = race ? `Resultado · Gran Premio` : `Resultado · ${SESSIONS[id].label}`;
-    const lead = race ? `Vuelta rápida: <b>${sim.fastest ? sim.fastest.car.code + ' ' + fmtLap(sim.fastest.t) : '—'}</b>. El próximo fin de semana los pilotos empiezan de cero.`
+    const lead = race ? `Vuelta rápida: <b>${sim.fastest ? sim.fastest.car.code + ' ' + fmtLap(sim.fastest.t) : '—'}</b>. `
       : cut ? `Quedan eliminados del ${cut + 1}.º al ${id === 'Q1' ? 22 : 16}.º.` : id === 'Q3' ? `Pole para <b>${cls[0].drv.first} ${cls[0].drv.last}</b>.` : 'Los pilotos han probado trazadas y frenadas en cada curva. Mira el panel de IA para ver cuánto han mejorado.';
     const table = `<div class="tw"><table class="cls"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     const tabs = race ? `<div class="rtabs"><button data-t="cls" class="on">Clasificación</button><button data-t="stats">Estadísticas</button></div>` : '';
