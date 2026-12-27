@@ -6,12 +6,14 @@ import { clamp } from './car/surface.js';
 import { design } from './car/designs.js';
 import { bodywork } from './car/body.js';
 import { wings } from './car/wings.js';
-import { paint } from './car/materials.js';
+import { paint, microstructure } from './car/materials.js';
 import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
+import { tread } from './car/rubber.js';
 
 const wingCache=new Map();
+let lampGeo;
 export function buildCar(team,drv,quality='high') {
   const d=design(team), slot=Number(DRIVERS.find(p=>p.team===team.id)?.code!==drv.code);
   const root=new THREE.Group(), body=group(root), lod=group(body), hi=group(lod), lo=group(lod);
@@ -27,9 +29,12 @@ export function buildCar(team,drv,quality='high') {
     flap.position.set(0,0.985,-2.548);
     return {parent,front,rear,flap};
   });
-  const lamp=new Batch();
-  for(let i=0;i<5;i++) for(let j=0;j<3;j++) lamp.add(box(0.019,0.016,0.009).translate((j-1)*0.024,0.3+(i-2)*0.023,-2.497));
-  const rain=mesh(hi,lamp.bake(),new THREE.MeshStandardMaterial({color:0x680007,emissive:0xff2109,emissiveIntensity:0}),false);
+  if(!lampGeo){
+    const lamp=new Batch();
+    for(let i=0;i<5;i++) for(let j=0;j<3;j++) lamp.add(box(0.019,0.016,0.009).translate((j-1)*0.024,0.3+(i-2)*0.023,-2.497));
+    lampGeo=lamp.bake();
+  }
+  const rain=mesh(hi,lampGeo,new THREE.MeshStandardMaterial({color:0x680007,emissive:0xff2109,emissiveIntensity:0}),false);
   const pilot=cockpit(hi,lo,d,drv,near);
   const V={
     root,body,hi,lo,lod,levels,rain,pilot,dirt,level:0,detailed:true,mid:false,opening:0,
@@ -67,7 +72,7 @@ export function buildCar(team,drv,quality='high') {
       pilot.head.visible=camera!=='cockpit';
       pilot.head.rotation.set(0.095*(car.brake??0),clamp(steer*1.38,-0.49,0.49),clamp(steer*0.46,-0.13,0.13));
       pilot.column.visible=n===0;
-      if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio);
+      if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio,camera==='cockpit'||studio||(opts.distance??99)<8);
       updateWheels(this,car,opts,n,progress,pit?nextCompound(car):null);
     }
   };
@@ -101,10 +106,13 @@ export function createCarPool(scene, visuals, layer = 1) {
     return `A|${tp}|${w}x${h}|${r}|${me}|${m.side}|${env}|${m.transparent ? 1 : 0}|${m.depthWrite ? 1 : 0}${cc}`;
   };
   const arrGroups = new Map();   // arrayKey -> { baseMat, w, h, texList: [], texIdx: Map, mat: null }
+  const paintGroups = new Map(); // 'near'|'far' -> { close, baseMat, w, h, texList: [], texIdx: Map, mat: null }
   const plainMats = new Map();
-  const buckets = new Map();   // key -> { geo, mat, castShadow, receiveShadow, colored, arrKey, entries: [] }
+  const buckets = new Map();   // key -> { geo, mat, castShadow, receiveShadow, colored, arrKey, paintKey, entries: [] }
   const dynTyreEntries = [];   // flancos (side/sideIn) que cambian de compuesto/velocidad dinámicamente
   const dynLoWheelEntries = []; // ruedas lo que cambian de compuesto
+  const dynTreadEntries = [];  // bandas de rodadura (88) con deformación/desgaste por instancia
+  const dynDiscEntries = [];   // discos de freno (88) con incandescencia por instancia
 
   const isVisChain = (m, root) => {
     for (let o = m; o && o !== root; o = o.parent) if (!o.visible) return false;
@@ -125,6 +133,34 @@ export function createCarPool(scene, visuals, layer = 1) {
       if (loWheelSet.has(m)) {
         dynLoWheelEntries.push({ m, root, geo: m.geometry });
         m.layers.set(31);
+        return;
+      }
+      if (m.material.userData.carTread) {
+        dynTreadEntries.push({ m, root, geo: m.geometry, state: m.material.userData.carTread });
+        m.layers.set(31);
+        return;
+      }
+      if (m.material.userData.carDisc) {
+        dynDiscEntries.push({ m, root, geo: m.geometry });
+        m.layers.set(31);
+        return;
+      }
+      const cp = m.material.userData.carPaint;
+      if (cp) {
+        const pk = cp.close ? 'near' : 'far';
+        let pg = paintGroups.get(pk);
+        if (!pg) paintGroups.set(pk, pg = { close: cp.close, baseMat: m.material, w: m.material.map.image.width, h: m.material.map.image.height, texList: [], texIdx: new Map(), mat: null });
+        const tx = m.material.map;
+        let layerIdx = pg.texIdx.get(tx.uuid);
+        if (layerIdx === undefined) {
+          layerIdx = pg.texList.length;
+          pg.texIdx.set(tx.uuid, layerIdx);
+          pg.texList.push(tx);
+        }
+        const key = `${m.geometry.uuid}|CP_${pk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
+        let b = buckets.get(key);
+        if (!b) buckets.set(key, b = { geo: m.geometry, mat: m.material, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored: false, arrKey: null, paintKey: pk, entries: [] });
+        b.entries.push({ m, root, color: null, layer: layerIdx, dirt: cp.dirt });
         return;
       }
       const pk = plainKey(m.material);
@@ -153,9 +189,63 @@ export function createCarPool(scene, visuals, layer = 1) {
       }
       const key = `${m.geometry.uuid}|${mk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, b = { geo: m.geometry, mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored, arrKey: ak, entries: [] });
+      if (!b) buckets.set(key, b = { geo: m.geometry, mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored, arrKey: ak, paintKey: null, entries: [] });
       b.entries.push({ m, root, color: colored ? m.material.color.clone() : null, layer: layerIdx });
     });
+  }
+
+  // Construye un DataArrayTexture compartido para las 11 libreas de equipo (near + far comparten el mismo array)
+  let sharedPaintArr = null;
+  for (const [pk, pg] of paintGroups.entries()) {
+    if (pg.texList.length < 1) continue;
+    if (!sharedPaintArr) {
+      const { w, h, texList } = pg, depth = texList.length, stride = w * h * 4;
+      const data = new Uint8Array(stride * depth);
+      for (let i = 0; i < depth; i++) {
+        const cv = texList[i].image;
+        data.set(cv.getContext('2d').getImageData(0, 0, w, h).data, i * stride);
+      }
+      sharedPaintArr = new THREE.DataArrayTexture(data, w, h, depth);
+      sharedPaintArr.colorSpace = texList[0].colorSpace || THREE.SRGBColorSpace;
+      sharedPaintArr.format = THREE.RGBAFormat;
+      sharedPaintArr.type = THREE.UnsignedByteType;
+      sharedPaintArr.generateMipmaps = true;
+      sharedPaintArr.minFilter = THREE.LinearMipmapLinearFilter;
+      sharedPaintArr.magFilter = THREE.LinearFilter;
+      sharedPaintArr.wrapS = sharedPaintArr.wrapT = THREE.ClampToEdgeWrapping;
+      sharedPaintArr.anisotropy = texList[0].anisotropy || 8;
+      sharedPaintArr.needsUpdate = true;
+    }
+    const close = pg.close;
+    const params = { side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
+    const mat = close ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.84, clearcoatRoughness: 0.16 }) : new THREE.MeshStandardMaterial(params);
+    mat.customProgramCacheKey = () => 'monoplaza-inst-' + close;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.tArr = { value: sharedPaintArr };
+      sh.uniforms.uFibre = { value: microstructure() };
+      sh.vertexShader = 'attribute vec4 finish; attribute float aLayer, aDirt; varying vec4 vFinish; varying vec3 vPoint; varying float vLayer, vDirt; varying vec2 vArrUv;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish = finish; vPoint = position; vLayer = aLayer; vDirt = aDirt; vArrUv = uv;');
+      sh.fragmentShader = 'uniform sampler2DArray tArr; uniform sampler2D uFibre; varying vec4 vFinish; varying vec3 vPoint; varying float vLayer, vDirt; varying vec2 vArrUv;\n' +
+        sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( tArr, vec3( vArrUv.x, 1.0 - vArrUv.y, vLayer ) );')
+        .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 coord = vec2(vPoint.x + vPoint.z*0.68, vPoint.y + vPoint.z*0.81 - vPoint.x*0.37);
+        float grime = 0.0, grain = 0.0;
+        ${close ? `
+        vec2 fibre = texture2D(uFibre, coord*4.4).rg - 0.5;
+        float dust = texture2D(uFibre,coord*0.91).b;
+        grime = vDirt * (0.29 + 0.71 * (1.0-smoothstep(0.08,0.65,vPoint.y))) * min(1.0, 0.17 + dust*2.7);
+        grain = fibre.g*0.09 + fibre.x*vFinish.a*0.38;
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + grain*1.95),vec3(0.038,0.03,0.024),grime);
+        ` : ''}`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFinish.r + grime*0.48 - grain*0.45,0.09,1.0);')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.g*(1.0-grime);')
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= vFinish.b * (1.0-grime);
+        #endif`);
+    };
+    pg.mat = mat;
   }
 
   // Construye un DataArrayTexture por cada grupo texturizado que tenga al menos 2 capas
@@ -195,8 +285,21 @@ export function createCarPool(scene, visuals, layer = 1) {
   const staticPools = [];
   for (const b of buckets.values()) {
     if (b.entries.length < 2) continue;
-    let mat = b.mat, geo = b.geo, aLayer = null;
-    if (b.arrKey) {
+    let mat = b.mat, geo = b.geo, aLayer = null, aDirt = null;
+    if (b.paintKey) {
+      const pg = paintGroups.get(b.paintKey);
+      if (!pg?.mat) continue;
+      mat = pg.mat;
+      geo = new THREE.BufferGeometry();
+      for (const k in b.geo.attributes) geo.setAttribute(k, b.geo.attributes[k]);
+      if (b.geo.index) geo.setIndex(b.geo.index);
+      aLayer = new THREE.InstancedBufferAttribute(new Float32Array(b.entries.length), 1);
+      aDirt = new THREE.InstancedBufferAttribute(new Float32Array(b.entries.length), 1);
+      aLayer.setUsage(THREE.DynamicDrawUsage);
+      aDirt.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aLayer', aLayer);
+      geo.setAttribute('aDirt', aDirt);
+    } else if (b.arrKey) {
       const ag = arrGroups.get(b.arrKey);
       if (!ag?.mat) continue;
       mat = ag.mat;
@@ -222,7 +325,78 @@ export function createCarPool(scene, visuals, layer = 1) {
     im.userData.dynamic = true;
     scene.add(im);
     for (const e of b.entries) e.m.layers.set(31);   // oculta la malla original al render sin tocar .visible
-    staticPools.push({ im, colored: b.colored, aLayer, entries: b.entries });
+    staticPools.push({ im, colored: b.colored, aLayer, aDirt, entries: b.entries });
+  }
+
+  // Pool de 88 bandas de rodadura (2 geometrías: delante/detrás × 3 dibujos dry/I/W) con aContact por instancia
+  const treadPools = new Map();
+  if (dynTreadEntries.length) {
+    const treadGeos = new Map();
+    for (const e of dynTreadEntries) if (!treadGeos.has(e.geo.uuid)) treadGeos.set(e.geo.uuid, { geo: e.geo, cnt: 0 });
+    for (const e of dynTreadEntries) treadGeos.get(e.geo.uuid).cnt++;
+    const wornTex = tread('dry', true);
+    const treadMats = new Map();
+    for (const kind of ['dry', 'I', 'W']) {
+      const map = tread(kind, false);
+      const tm = new THREE.MeshStandardMaterial({ map, roughness: kind === 'dry' ? 0.75 : 0.48 });
+      tm.customProgramCacheKey = () => 'car-tread-inst';
+      tm.onBeforeCompile = (sh) => {
+        sh.uniforms.worn = { value: wornTex };
+        sh.vertexShader = 'attribute vec4 aContact; varying vec4 vContact;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          vContact = aContact;
+          vec2 down = vec2(-cos(aContact.x),sin(aContact.x));
+          float dy = dot(position.yz,down);
+          transformed.yz -= down * max(0.0,dy-aContact.y);
+          transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-aContact.y)*3.2;
+        `);
+        sh.fragmentShader = 'varying vec4 vContact; uniform sampler2D worn;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+          #include <map_fragment>
+          vec3 wear = texture2D(worn,vMapUv).rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb,wear,vContact.z) + vContact.w*vec3(0.058,0.035,0.012);
+        `);
+      };
+      treadMats.set(map.uuid, tm);
+    }
+    for (const [gu, { geo, cnt }] of treadGeos) {
+      for (const [mu, tm] of treadMats) {
+        const g = new THREE.BufferGeometry();
+        for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+        if (geo.index) g.setIndex(geo.index);
+        const aContact = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 4), 4);
+        aContact.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('aContact', aContact);
+        const im = new THREE.InstancedMesh(g, tm, cnt);
+        im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+        im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.count = 0; im.visible = false; im.userData.dynamic = true;
+        scene.add(im);
+        treadPools.set(gu + '|' + mu, { im, aContact, n: 0 });
+      }
+    }
+  }
+
+  // Pool de 88 discos de freno en 1 InstancedMesh con aHeat por instancia
+  let discPool = null;
+  if (dynDiscEntries.length) {
+    const geo = dynDiscEntries[0].geo, g = new THREE.BufferGeometry();
+    for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+    if (geo.index) g.setIndex(geo.index);
+    const aHeat = new THREE.InstancedBufferAttribute(new Float32Array(dynDiscEntries.length), 1);
+    aHeat.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aHeat', aHeat);
+    const dm = new THREE.MeshStandardMaterial({ color: 0x504542, metalness: 0.61, roughness: 0.53, emissive: 0xff3605, emissiveIntensity: 1 });
+    dm.customProgramCacheKey = () => 'car-disc-inst';
+    dm.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute float aHeat; varying float vHeat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = aHeat;');
+      sh.fragmentShader = 'varying float vHeat;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vHeat;');
+    };
+    const im = new THREE.InstancedMesh(g, dm, dynDiscEntries.length);
+    im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+    im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.count = 0; im.visible = false; im.userData.dynamic = true;
+    scene.add(im);
+    discPool = { im, aHeat };
   }
 
   // Pools dinámicos por compuesto para los 176 flancos de rueda (side + sideIn) y las 22 ruedas lo
@@ -258,7 +432,7 @@ export function createCarPool(scene, visuals, layer = 1) {
     update() {
       for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
       for (let p = 0; p < staticPools.length; p++) {
-        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored, aLayer = pool.aLayer;
+        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored, aLayer = pool.aLayer, aDirt = pool.aDirt;
         let n = 0;
         for (let i = 0; i < entries.length; i++) {
           const e = entries[i];
@@ -266,6 +440,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           im.setMatrixAt(n, e.m.matrixWorld);
           if (colored) im.setColorAt(n, e.color);
           if (aLayer) aLayer.setX(n, e.layer);
+          if (aDirt) aDirt.setX(n, e.dirt.value);
           n++;
         }
         im.count = n;
@@ -274,7 +449,40 @@ export function createCarPool(scene, visuals, layer = 1) {
           im.instanceMatrix.needsUpdate = true;
           if (colored) im.instanceColor.needsUpdate = true;
           if (aLayer) aLayer.needsUpdate = true;
+          if (aDirt) aDirt.needsUpdate = true;
         }
+      }
+      if (dynTreadEntries.length) {
+        for (const tp of treadPools.values()) tp.n = 0;
+        for (let i = 0; i < dynTreadEntries.length; i++) {
+          const e = dynTreadEntries[i];
+          if (!isVisChain(e.m, e.root)) continue;
+          const tp = treadPools.get(e.geo.uuid + '|' + e.m.material.map.uuid);
+          if (tp) {
+            const st = e.state.value;
+            tp.im.setMatrixAt(tp.n, e.m.matrixWorld);
+            tp.aContact.setXYZW(tp.n, st.x, st.y, st.z, st.w);
+            tp.n++;
+          }
+        }
+        for (const tp of treadPools.values()) {
+          tp.im.count = tp.n;
+          tp.im.visible = tp.n > 0;
+          if (tp.n > 0) { tp.im.instanceMatrix.needsUpdate = true; tp.aContact.needsUpdate = true; }
+        }
+      }
+      if (discPool) {
+        let n = 0;
+        for (let i = 0; i < dynDiscEntries.length; i++) {
+          const e = dynDiscEntries[i];
+          if (!isVisChain(e.m, e.root)) continue;
+          discPool.im.setMatrixAt(n, e.m.matrixWorld);
+          discPool.aHeat.setX(n, e.m.material.emissiveIntensity);
+          n++;
+        }
+        discPool.im.count = n;
+        discPool.im.visible = n > 0;
+        if (n > 0) { discPool.im.instanceMatrix.needsUpdate = true; discPool.aHeat.needsUpdate = true; }
       }
       if (dynTyreEntries.length) {
         for (const tp of tyrePools.values()) tp.n = 0;

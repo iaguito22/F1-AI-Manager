@@ -28,7 +28,7 @@ export function bakeModules(renderer) {
         else if (pass == 2) o = vec4(s == 1 ? 1.0 : 0.0, s == 2 ? 1.0 : 0.0, s == 3 ? 1.0 : 0.0, T.w / 255.0);
         else o = vec4(Z, 0.0, 0.0, 1.0); }`,
   });
-  const rt = new THREE.WebGLRenderTarget(R, R, { samples: 8 }), rh = new THREE.WebGLRenderTarget(R, R, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const rt = new THREE.WebGLRenderTarget(R, R, { samples: 4 }), rh = new THREE.WebGLRenderTarget(R, R, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.frustumCulled = false; scene.add(mesh);
   const keep = { t: renderer.getRenderTarget(), c: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha(), tm: renderer.toneMapping, cs: renderer.outputColorSpace, ac: renderer.autoClear, sh: renderer.shadowMap.enabled };
   renderer.setClearColor(0, 0); renderer.autoClear = true; renderer.shadowMap.enabled = false;
@@ -48,7 +48,7 @@ export function bakeModules(renderer) {
     p.needsUpdate = n.needsUpdate = true; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3); geos.push(geo);
   });
   renderer.setRenderTarget(keep.t); renderer.setClearColor(keep.c, keep.a); renderer.autoClear = keep.ac; renderer.shadowMap.enabled = keep.sh; rt.dispose(); rh.dispose(); mat.dispose();
-  const tex = D.map((d) => { const t = new THREE.DataArrayTexture(d, R, R, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; });
+  const tex = D.map((d) => { const t = new THREE.DataArrayTexture(d, R, R, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; });
   const rule = new Uint8Array(16 * 32); styleOf.forEach((s, k) => rule.set(s.rule, k * 16));
   const rt2 = new THREE.DataTexture(rule, 16, 32, THREE.RedIntegerFormat, THREE.UnsignedByteType); rt2.internalFormat = 'R8UI'; rt2.magFilter = rt2.minFilter = THREE.NearestFilter; rt2.unpackAlignment = 1; rt2.needsUpdate = true;
   const u = surfaces().u; u.uM0.value = tex[0]; u.uM1.value = tex[1]; u.uM2.value = tex[2]; u.uRule.value = rt2;
@@ -84,7 +84,7 @@ export class DynSet {
   focus(sun) { const a = sun.lights[0].target.position, b = sun.lights[1].target.position; this.hx = a.x; this.hz = a.z; this.nx = b.x; this.nz = b.z; }
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 22;
+    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 38;
     for (const c of this.chunks) {
       const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = this.on.has(c);
       let want = false;
@@ -103,7 +103,7 @@ export class DynSet {
     this.types.forEach((ty, t) => {
       let m = this.mesh[t]; if (!n[t]) { if (m) m.count = 0; return; }
       if (!m || m.userData.cap < n[t]) {
-        const cap = Math.ceil(n[t] * 1.4) + 16; if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
+        const cap = Math.max(128, Math.ceil(n[t] * 1.8) + 64); if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
         m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true, dynamic: true }; m.frustumCulled = false; m.raycast = () => {};
@@ -128,7 +128,7 @@ export class City {
   constructor(scene, renderer, { near = 95, cell = 620, night = 0 } = {}) {
     this.scene = scene; this.cell = cell; this.n = 0; this.flats = new Map(); this.roofs = new Map(); this.night = night; this.tris = 0;
     const b = bakeModules(renderer); this.modMat = cityMaterial('inst', { module: true });
-    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat })), { near, far: false });
+    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat, shadow: false })), { near, far: false });
     this.flag = new THREE.DataTexture(new Uint8Array(FLAGS * FLAGS), FLAGS, FLAGS, THREE.RedFormat, THREE.UnsignedByteType); this.flag.magFilter = this.flag.minFilter = THREE.NearestFilter; this.flag.unpackAlignment = 1; this.flag.needsUpdate = true;
     surfaces().u.uFlag.value = this.flag; paletteTexture();
     this.dyn.onChange = () => { const d = this.flag.image.data; d.fill(0); for (const c of this.dyn.on) d[c.bid] = 255; this.flag.needsUpdate = true; };

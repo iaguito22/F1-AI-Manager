@@ -14,8 +14,8 @@ const srv = await serve();
 const b = await launch(perf ? { args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--mute-audio', '--disable-gpu-vsync', '--disable-frame-rate-limit'] } : {});
 let code = 0;
 try {
-  const p = await b.newPage({ viewport: { width: W, height: H } }); const errs = [];
-  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errs.push(m.text()); });
+  const p = await b.newPage({ viewport: { width: W, height: H } }); const errs = [], logs = [];
+  p.on('console', (m) => { if (m.type() === 'info') logs.push(m.text()); }); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errs.push(m.text()); });
   const qs = new URLSearchParams({ track, autostart: a.start || 'RACE', laps: a.laps || '10', wx: a.wx || 'dry', q: a.q || 'high' });
   for (const kv of (a.url || '').split(',').filter(Boolean)) { const [k, v] = kv.split(':'); qs.set(k, v ?? '1'); }
   const t0 = Date.now(); await p.goto(srv.url + '?' + qs);
@@ -36,6 +36,7 @@ try {
     const st = await p.evaluate(async (ms) => { const ts = []; let t0 = performance.now(), l = t0; while (l - t0 < ms) { const n = await new Promise(requestAnimationFrame); ts.push(n - l); l = n; } ts.sort((x, y) => x - y); const i = __renderer.info; return { fps: +(1000 * ts.length / (l - t0)).toFixed(1), p95ms: +ts[Math.floor(ts.length * 0.95)].toFixed(1), calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; }, perf ? 5000 : 600);
     await p.screenshot({ path: f }); console.log(path.resolve(f), JSON.stringify(st));
   }
+  if (a.log) console.log(logs.join('\n'));
   if (errs.length) { code = 1; console.log('ERRORES:\n' + [...new Set(errs)].slice(0, 15).join('\n')); }
 } catch (e) { code = 2; console.error(e); } finally { await b.close(); srv.close(); releaseGPU(); }
 process.exit(code);

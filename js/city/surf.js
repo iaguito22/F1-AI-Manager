@@ -130,8 +130,15 @@ const COMMON_F = /* glsl */`
 // cristal: deja en diffuseColor / roughnessFactor / totalEmissiveRadiance lo que toca
 const GLASS_F = /* glsl */`
   void glassAt(vec2 cel, vec2 q, vec2 size, float seed, float lit, inout vec3 dif, inout float rough, inout vec3 emi){
-    vec3 V = normalize(cameraPosition - vWP); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN));
-    float lamp; vec3 r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp);
+    vec3 toC = cameraPosition - vWP; float dCam = length(toC);
+    float lamp = 0.75; vec3 r;
+    if (dCam < 110.0) {
+      vec3 V = toC / max(dCam, 1e-4); vec3 Tg = normalize(vec3(vFN.z, 0.0, -vFN.x)); vec3 L = vec3(dot(V, Tg), V.y, dot(V, vFN));
+      r = room(cel, clamp(q, 0.0, 1.0), L, size, seed, lamp);
+    } else {
+      float h1 = ch(cel + seed * 7.13), h2 = ch(cel * 1.7 + seed * 3.1 + 4.0);
+      r = mix(vec3(0.42, 0.38, 0.32), vec3(0.36, 0.40, 0.44), h2) * (0.65 + 0.45 * h1);
+    }
     float on = step(1.0 - lit, ch(cel * 3.7 + seed * 1.9)); float w = ch(cel * 5.1 + seed);
     vec3 lampC = mix(vec3(1.0, 0.62, 0.28), mix(vec3(1.0, 0.82, 0.6), vec3(0.75, 0.87, 1.0), step(0.8, w)), smoothstep(0.35, 0.8, w));
     dif = vec3(0.01); rough = 0.06;
@@ -144,7 +151,7 @@ const SURFACE_F = /* glsl */`
     // mugre y variación grande (rompe la repetición; más oscuro cerca del suelo lo ponen los edificios)
     float mac = cn(uv * 0.11 + vInst.y) * 0.6 + cn(uv * 0.47) * 0.4;
     col *= 0.88 + 0.24 * mac;
-    if (layer > 250.0) return;
+    if (layer > 250.0 || length(cameraPosition - vWP) > 150.0) return;
     int l = int(layer + 0.5); vec4 I = uSI[l]; vec2 q = uv * I.w;
     vec3 a = texture(uSA, vec3(q, layer)).rgb, b = texture(uSB, vec3(q, layer)).rgb;
     vec3 k = clamp(a * I.rgb, 0.0, 2.4); col *= mix(vec3(1.0), mix(vec3(dot(k, vec3(0.33))), k, 0.75), uSK[l]);
