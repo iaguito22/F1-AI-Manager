@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Batch, box, ball, rod, plate, tube, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
 import { panel, paintCanvas, texture, word } from './livery.js';
-import { clamp, surface } from './surface.js';
+import { clamp, smooth, spline, surface } from './surface.js';
+import { gauntlet, WRIST } from './hand.js';
 
 let legend, displayGeo, armGeo, visorMat;
 const wheelGeoCache = new Map(), seatGeoCache = new Map();
@@ -40,47 +41,14 @@ function instrument(parent,d) {
   };
 }
 
-function gauntlet(b,s,d){
-  // Secciones del dorso desde el antebrazo hasta la primera falange.
-  const rows=[
-    [-.105,.151,-.099,.044,.035],[-.086,.149,-.079,.045,.036],
-    [-.068,.147,-.058,.041,.035],[-.056,.145,-.046,.036,.032],
-    [-.047,.144,-.039,.037,.032],[-.042,.143,-.035,.035,.03],
-    [-.034,.142,-.03,.036,.03],[-.018,.142,-.022,.038,.033],
-    [.006,.143,-.016,.039,.037],[.026,.144,-.012,.037,.035],
-    [.039,.143,-.008,.031,.029],[.046,.14,-.005,.02,.018],[.048,.14,-.004,.003,.003]];
-  const point=(a,i,offset=0)=>{
-    const [y,x,z,w,h]=rows[i],fold=.0011*Math.cos(5*a+i*.8);
-    return [s*(x+(w+offset+fold)*Math.sin(a)),y+.005*Math.sin(a),z-(h+offset+fold)*Math.cos(a)];
-  };
-  const strip=(from,to,start,end,color,offset=0,label=false)=>{
-    b.add(surface(18,to-from,(u,v,i,j)=>point(start+(end-start)*u,from+j,offset),
-      {uv:(_,u,v)=>panel('label',s>0?1-u:u,1-v)}),color,'cloth',label,
-      (x,y,z)=>.48+.38*clamp((-z-.012)*22)+.12*Math.cos(y*290));
-  };
-  strip(0,12,-Math.PI,Math.PI,0x1c1e24);
-  strip(0,3,-Math.PI,Math.PI,0x24262c,.001);
-  strip(5,11,-.84,1.73,d.a,.0012);
-  strip(7,9,-.64,.52,0xffffff,.0026,true);
-  b.add(ball(.043,.024,.034,18,10).rotateX(.63).translate(s*.151,-.105,-.099),0x212329,'cloth');
-  for(const a of [-.84,.77,1.04]){
-    const path=rows.slice(4,12).map((_,i)=>point(a,i+4,.002));
-    b.add(tube(path,.0008,13,5),a===.77?d.b:0x555861,'cloth');
-  }
-  for(const i of [0,1,3,5,10]){
-    const seam=Array.from({length:15},(_,j)=>point(-1.5+j*.23,i,.0017));
-    b.add(tube(seam,i===1?.002:.00085,16,5),i===1?d.b:0x45464c,'cloth');
-  }
-  for(let j=0;j<4;j++){
-    const y=.035-j*.019;
-    b.add(tube([[s*.156,y,-.021],[s*.17,y,.002],[s*.148,y,.025],[s*.114,y,.014]],.0097,11,8),0x21232a,'cloth');
-    b.add(tube([[s*.16,y+.006,-.022],[s*.179,y+.005,0],[s*.157,y+.005,.029]],.001,8,5),d.b,'cloth');
-  }
-  const thumb=[[s*.131,-.025,-.04],[s*.119,-.011,-.042],[s*.113,.007,-.039],[s*.102,.019,-.03]];
-  b.add(tube(thumb,.013,14,12),0x24262d,'cloth');
-  b.add(ball(.012,.012,.011).translate(...thumb[3]),0x24262d,'cloth');
-  b.add(tube(thumb.map(([x,y,z])=>[x+s*.005,y,z-.011]),.0015,10,6),d.b,'cloth');
-  for(let i=0;i<3;i++)b.add(box(.013,.0016,.002).rotateZ(-s*.5).translate(s*(.11+i*.002),.013-i*.004,-.05),0x64666a,'rubber');
+// Manga con pliegues en el codo y la muñeca. Longitud unidad: la escala la fija cada brazo.
+function sleeve(){
+  return surface(28,34,(u,v)=>{
+    const a=u*Math.PI*2, r=.047-.017*smooth(0,.92,v);
+    const fold=.0016*Math.sin(v*41+1.7*Math.sin(a))*smooth(0,.3,v)+.0011*Math.sin(v*67-2*Math.cos(a+.6));
+    const cap=Math.sqrt(Math.max(0,1-Math.max(0,(v-.965)/.035)**2));
+    return [(r+fold)*cap*Math.cos(a),v-.5,(r+fold)*cap*Math.sin(a)];
+  },{wrapU:true,flip:true});
 }
 
 // Serigrafía compartida. Los huecos dejan pasar el carbono, la pantalla y los mandos.
@@ -113,6 +81,9 @@ function dialLegends(){
   return [geo,new THREE.MeshBasicMaterial({map:texture(g,4),alphaTest:.32,toneMapped:false})];
 }
 
+// Mono del equipo, algo más oscuro que la carrocería para que el guante destaque.
+const suit=d=>{const k=new THREE.Color(d.a);return k.multiplyScalar(k.r+k.g+k.b>1.2?0.6:0.85);};
+
 function controls(parent,d,material) {
   const column=group(parent,0,0.655,0.5); column.rotation.x=-0.16;
   const wheel=group(column);
@@ -128,7 +99,7 @@ function controls(parent,d,material) {
     };
     for (const s of [-1,1]) {
       b.add(tube([[s*0.095,-0.046,0],[s*0.126,-0.052,0],[s*0.131,0.041,0],[s*0.101,0.047,0]],0.015,16,10),DARK,'rubber');
-      b.add(box(0.022,0.093,0.007,0.003).translate(s*0.115,0,0.035),TI,'metal');
+      b.add(box(0.03,0.093,0.004,0.0015).translate(s*0.098,0,0.047),CF,'gloss');
       for(let i=0;i<3;i++) button(s*0.085,0.038-i*0.026,0.006,(s<0?[0x73ec50,0x219eff,0xffb82b]:[0xff352e,0x1380fa,0xb67fff])[i]);
       // Rodillos de pulgar, alojamientos y pulsadores secundarios.
       const ax=s*.078;
@@ -144,7 +115,6 @@ function controls(parent,d,material) {
         const x=s*(0.059+0.042*j);
         b.add(rod([x,-0.035,-0.01],[x,-0.035,-0.025],0.003,8),STEEL,'chrome');
       }
-      // Guantes con costura, nudillos, pulgar y puño. El antebrazo une la muñeca móvil al codo.
       gauntlet(b,s,d);
     }
     // Placa de identificación sobre la pantalla.
@@ -161,10 +131,10 @@ function controls(parent,d,material) {
   mesh(wheel,wg,material,false);
   mesh(wheel,...(legend ??= dialLegends()),false,false);
   const screen=instrument(wheel,d);
-  armGeo ??= new THREE.CylinderGeometry(0.023,0.046,1,24);
+  armGeo ??= sleeve();
   const arms=[1,-1].map(s=>{
-    const a=mesh(column,armGeo,new THREE.MeshStandardMaterial({color:0x202129,roughness:0.87}),false);
-    return {a,elbow:new THREE.Vector3(s*0.163,-0.175,-0.264),hand:new THREE.Vector3(s*0.151,-0.108,-0.103)};
+    const a=mesh(column,armGeo,new THREE.MeshStandardMaterial({color:suit(d),roughness:0.88}),false);
+    return {a,elbow:new THREE.Vector3(s*0.176,-0.186,-0.292),hand:new THREE.Vector3(s*WRIST[0],WRIST[1],WRIST[2])};
   });
   const dir=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
   return {wheel,column,turn(car,angle,time,force,dashVis=true){
@@ -216,7 +186,7 @@ function helmetTrim() {
 function helmetMap(d,drv){
   const g=paintCanvas(1024,512);g.scale(2,2);
   g.fillStyle=drv.helmet;g.fillRect(0,0,512,256);
-  for(const [color,y,h] of [[d.a,52,26],['#fbfbfe',84,4],[d.b,90,8],[d.a,157,49],[d.b,216,10]]) {
+  for(const [color,y,h] of [[d.helmetA,52,26],['#fbfbfe',84,4],[d.helmetB,90,8],[d.helmetA,157,49],[d.helmetB,216,10]]) {
     g.fillStyle=color; g.beginPath();
     for(let x=0;x<=512;x+=4) g.lineTo(x,y+21*Math.sin(x*Math.PI/128));
     for(let x=512;x>=0;x-=4) g.lineTo(x,y+h+21*Math.sin(x*Math.PI/128));g.fill();
@@ -224,14 +194,14 @@ function helmetMap(d,drv){
   for(const x of [126,386]) word(g,String(drv.num),'#fff',x,153,52,36,0.12,'#151826');
   for(const side of [-1,1]){
     g.save();g.translate(256,0);g.scale(side,1);
-    for(const [w,color] of [[15,d.a],[7,d.b],[2,'#fff']]){
+    for(const [w,color] of [[15,d.helmetA],[7,d.helmetB],[2,'#fff']]){
       g.beginPath();g.moveTo(98,0);g.bezierCurveTo(101,38,66,55,34,72);
       g.strokeStyle=color;g.lineWidth=w;g.stroke();
     }
     g.restore();
   }
   for(const x of [0,512]){
-    for(const [r,color] of [[74,d.a],[64,d.b],[59,'#fafafa'],[54,d.a]]){
+    for(const [r,color] of [[74,d.helmetA],[64,d.helmetB],[59,'#fafafa'],[54,d.helmetA]]){
       g.fillStyle=color;g.beginPath();g.ellipse(x,0,r,r*.61,0,0,7);g.fill();
     }
     word(g,String(drv.num),'#fff',x,23,56,17,.06,'#11151a');
@@ -258,7 +228,19 @@ export function cockpit(hi,lo,d,drv,material){
     const seat=new Batch();
     seat.add(ball(0.211,0.147,0.188).translate(0,0.537,0.022),d.a,'cloth');
     seat.add(rod([0,0.617,0.657],[0,0.655,0.51],0.032),CF);
-    seat.add(box(.424,.18,.46,.025).translate(0,.419,.348),DARK,'cloth');
+    // Muslos bajo el volante, hebilla y correas de la entrepierna.
+    const shade=(x,y,z)=>.2+.8*smooth(.56,.2,z)*smooth(.4,.56,y);
+    for(const s of [1,-1]){
+      const path=[[.082,.49,.02,.084],[.088,.505,.17,.08],[.084,.51,.33,.071],[.076,.485,.5,.062],[.07,.41,.62,.054]];
+      seat.add(surface(20,22,(u,v)=>{
+        const [x,y,z,r]=spline(path,v), a=u*Math.PI*2, f=r+.0014*Math.sin(v*37+2*Math.sin(a));
+        return [s*(x+f*Math.cos(a)),y+f*.86*Math.sin(a),z];
+      },{wrapU:true,flip:s>0}),suit(d),'cloth',false,shade);
+      seat.add(tube([.1,.2,.3,.4].map(z=>[s*(.088+.052),.555-.1*(z-.2)**2,z]),.0016,12,5),d.b,'cloth',false,shade);
+      seat.add(box(.026,.004,.17,.001).rotateX(-.1).rotateY(s*.13).translate(s*.026,.562,.13),0x24272d,'cloth');
+    }
+    seat.add(rod([0,.572,.05],[0,.584,.046],.026,18),0x30343b,'metal');
+    seat.add(rod([0,.584,.046],[0,.587,.045],.016,6),0xc92a20,'satin');
     for(const s of [1,-1]) seat.add(box(0.046,0.031,0.266,0.007).rotateX(0.65).translate(s*0.122,0.579,0.126),d.b,'cloth');
     seatGeoCache.set(d.id, sg=seat.bake());
   }

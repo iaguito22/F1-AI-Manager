@@ -10,7 +10,7 @@ import { paint } from './car/materials.js';
 import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
-import { tread } from './car/rubber.js';
+import { tread, treadFragment } from './car/rubber.js';
 
 const chassisCache=new Map();
 // steer = 2,2 × giro de las ruedas. Dirección 10:1, como un F1: 1° en la rueda son 10° en las manos.
@@ -143,7 +143,7 @@ export function createCarPool(scene, visuals, layer = 1) {
         return;
       }
       if (m.material.userData.carTread) {
-        dynTreadEntries.push({ m, root, geo: m.geometry, state: m.material.userData.carTread });
+        dynTreadEntries.push({ m, root, geo: m.geometry, ...m.material.userData.carTread });
         m.layers.set(31);
         return;
       }
@@ -322,22 +322,15 @@ export function createCarPool(scene, visuals, layer = 1) {
       tm.customProgramCacheKey = () => 'car-tread-inst';
       tm.onBeforeCompile = (sh) => {
         sh.uniforms.worn = { value: wornTex };
-        sh.vertexShader = 'attribute vec4 aContact; varying vec4 vContact;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+        sh.vertexShader = 'attribute vec4 aContact; attribute float aMould; varying float mould; varying vec4 contact;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
-          vContact = aContact;
+          contact = aContact; mould = aMould;
           vec2 down = vec2(-cos(aContact.x),sin(aContact.x));
           float dy = dot(position.yz,down);
           transformed.yz -= down * max(0.0,dy-aContact.y);
           transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-aContact.y)*3.2;
         `);
-        sh.fragmentShader = 'varying vec4 vContact; uniform sampler2D worn;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-          #include <map_fragment>
-          vec3 wear = texture2D(worn,vMapUv).rgb;
-          diffuseColor.rgb = mix(diffuseColor.rgb,wear,vContact.z) + vContact.w*vec3(0.058,0.035,0.012);
-        `).replace('#include <roughnessmap_fragment>',`
-          #include <roughnessmap_fragment>
-          roughnessFactor = clamp(roughnessFactor + (diffuseColor.g - 0.032)*3.2 + vContact.z*0.1,0.27,0.91);
-        `);
+        sh.fragmentShader = 'varying float mould; varying vec4 contact;\n' + treadFragment(sh.fragmentShader);
       };
       treadMats.set(map.uuid, tm);
     }
@@ -349,12 +342,15 @@ export function createCarPool(scene, visuals, layer = 1) {
         const aContact = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 4), 4);
         aContact.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('aContact', aContact);
+        const aMould = new THREE.InstancedBufferAttribute(new Float32Array(cnt), 1);
+        aMould.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('aMould', aMould);
         const im = new THREE.InstancedMesh(g, tm, cnt);
         im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
         im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         im.count = 0; im.visible = false; im.userData.dynamic = true;
         scene.add(im);
-        treadPools.set(gu + '|' + mu, { im, aContact, n: 0 });
+        treadPools.set(gu + '|' + mu, { im, aContact, aMould, n: 0 });
       }
     }
   }
@@ -448,6 +444,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           if (tp) {
             const st = e.state.value;
             tp.im.setMatrixAt(tp.n, e.m.matrixWorld);
+            tp.aMould.setX(tp.n, e.mould.value);
             tp.aContact.setXYZW(tp.n, st.x, st.y, st.z, st.w);
             tp.n++;
           }
@@ -455,7 +452,7 @@ export function createCarPool(scene, visuals, layer = 1) {
         for (const tp of treadPools.values()) {
           tp.im.count = tp.n;
           tp.im.visible = tp.n > 0;
-          if (tp.n > 0) { tp.im.computeBoundingSphere(); tp.im.instanceMatrix.needsUpdate = true; tp.aContact.needsUpdate = true; }
+          if (tp.n > 0) { tp.im.computeBoundingSphere(); tp.im.instanceMatrix.needsUpdate = true; tp.aContact.needsUpdate = tp.aMould.needsUpdate = true; }
         }
       }
       if (discPool) {
