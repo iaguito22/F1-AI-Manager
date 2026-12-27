@@ -1,4 +1,4 @@
-// Texturas procedurales (canvas): asfalto, pianos, hierba, grava, publicidad, gradas, libreas, neumáticos.
+// Texturas procedurales (canvas): asfalto, pianos, hierba, grava, publicidad, gradas.
 import * as THREE from 'three';
 
 const cache = new Map();
@@ -16,8 +16,29 @@ function tex(c, repeat = true, srgb = true) {
 function once(key, fn) { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); }
 function rnd(seed) { let a = seed; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
 
-function noise(ctx, w, h, n, colFn, r) {
-  for (let i = 0; i < n; i++) { ctx.fillStyle = colFn(r()); ctx.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+// Ruido procedural directo en ImageData: evita 174k-234k fillRect + parseo CSS rgba() en la carga
+function noiseRGBA(ctx, w, h, n, r0, g0, b0, a0, k0, r1, g1, b1, a1, k1, r) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < n; i++) {
+    const v = r();
+    const x0 = (r() * w) | 0, y0 = (r() * h) | 0;
+    const rw = 1 + ((r() * 2) | 0), rh = 1 + ((r() * 2) | 0);
+    let cr, cg, cb, ca;
+    if (v < 0.5) { cr = r0; cg = g0; cb = b0; ca = a0 + v * k0; }
+    else { cr = r1; cg = g1; cb = b1; ca = a1 + v * k1; }
+    const ia = 1 - ca;
+    const x1 = x0 + rw < w ? x0 + rw : w;
+    const y1 = y0 + rh < h ? y0 + rh : h;
+    for (let y = y0; y < y1; y++) {
+      let p = (y * w + x0) * 4;
+      for (let x = x0; x < x1; x++, p += 4) {
+        d[p] = d[p] * ia + cr * ca;
+        d[p + 1] = d[p + 1] * ia + cg * ca;
+        d[p + 2] = d[p + 2] * ia + cb * ca;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 export const SPONSORS = [
@@ -202,7 +223,7 @@ export function grass() {
     g.fillStyle = '#4c7a2f'; g.fillRect(0, 0, 512, 512);
     // franjas de cortacésped
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,220,0.05)' : 'rgba(0,30,0,0.06)'; g.fillRect(0, i * 64, 512, 64); }
-    noise(g, 512, 512, 50000, (v) => (v < 0.5 ? `rgba(40,70,20,${0.3 + v * 0.3})` : `rgba(120,160,70,${v * 0.25})`), r);
+    noiseRGBA(g, 512, 512, 50000, 40, 70, 20, 0.3, 0.3, 120, 160, 70, 0, 0.25, r);
     return tex(c);
   });
 }
@@ -213,7 +234,7 @@ export function terrainGrass() {
     const c = canvas(512, 512), g = c.getContext('2d'), r = rnd(12);
     g.fillStyle = '#d8d8d0'; g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '90,90,80' : '255,255,245'},${0.05 + r() * 0.08})`; g.beginPath(); g.arc(r() * 512, r() * 512, 10 + r() * 50, 0, 7); g.fill(); }
-    noise(g, 512, 512, 70000, (v) => (v < 0.5 ? `rgba(70,75,60,${0.18 + v * 0.3})` : `rgba(255,255,240,${v * 0.2})`), r);
+    noiseRGBA(g, 512, 512, 70000, 70, 75, 60, 0.18, 0.3, 255, 255, 240, 0, 0.2, r);
     return tex(c);
   });
 }
@@ -222,7 +243,7 @@ export function gravel() {
   return once('gravel', () => {
     const c = canvas(256, 256), g = c.getContext('2d'), r = rnd(13);
     g.fillStyle = '#b9a47f'; g.fillRect(0, 0, 256, 256);
-    noise(g, 256, 256, 30000, (v) => (v < 0.5 ? `rgba(120,100,70,${0.4 + v * 0.4})` : `rgba(235,225,200,${v * 0.5})`), r);
+    noiseRGBA(g, 256, 256, 30000, 120, 100, 70, 0.4, 0.4, 235, 225, 200, 0, 0.5, r);
     return tex(c);
   });
 }
@@ -234,7 +255,7 @@ export function runoffPaint() {
     // bandas azul/rojo pintadas a lo largo
     g.fillStyle = '#2f5fa8'; g.fillRect(40, 0, 70, 256);
     g.fillStyle = '#b8323a'; g.fillRect(120, 0, 70, 256);
-    noise(g, 256, 256, 20000, (v) => `rgba(${v < 0.5 ? '0,0,0' : '255,255,255'},${0.05 + v * 0.08})`, r);
+    noiseRGBA(g, 256, 256, 20000, 0, 0, 0, 0.05, 0.08, 255, 255, 255, 0.05, 0.08, r);
     return tex(c);
   });
 }
@@ -259,7 +280,7 @@ export function concreteWall() {
   return once('wall', () => {
     const c = canvas(256, 64), g = c.getContext('2d'), r = rnd(31);
     g.fillStyle = '#c9c9c4'; g.fillRect(0, 0, 256, 64);
-    noise(g, 256, 64, 4000, (v) => `rgba(${v < 0.5 ? '60,60,60' : '255,255,255'},${0.1 + v * 0.1})`, r);
+    noiseRGBA(g, 256, 64, 4000, 60, 60, 60, 0.1, 0.1, 255, 255, 255, 0.1, 0.1, r);
     g.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = 0; x < 256; x += 64) g.fillRect(x, 0, 2, 64);
     return tex(c);
   });
@@ -276,7 +297,7 @@ export function tecpro() {
 
 export function fence() {
   return once('fence', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 128, 128); g.strokeStyle = 'rgba(210,215,220,0.9)'; g.lineWidth = 2;
     for (let i = -128; i < 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke(); }
     return tex(c, true);
@@ -356,299 +377,6 @@ export function shutter() {
   });
 }
 
-export function numberTex(num, fg = '#ffffff', bg = null) {
-  return once('num' + num + fg + bg, () => {
-    const c = canvas(256, 256), g = c.getContext('2d');
-    if (bg) { g.fillStyle = bg; g.fillRect(0, 0, 256, 256); }
-    g.fillStyle = fg; g.font = '900 190px "Titillium Web", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String(num), 128, 140);
-    const t = tex(c, false); return t;
-  });
-}
-
-// Librea: u alrededor de la sección (0 = abajo), v a lo largo (0 = morro)
-export function livery(team, num) {
-  return once('liv' + team.id + num, () => {
-    const W = 1024, H = 1024, c = canvas(W, H), g = c.getContext('2d');
-    // Base c1
-    g.fillStyle = team.c1; g.fillRect(0, 0, W, H);
-
-    // Vientre y bajos en fibra de carbono expuesta
-    g.fillStyle = '#101114';
-    g.fillRect(0, 0, W * 0.14, H);
-    g.fillRect(W * 0.86, 0, W * 0.14, H);
-
-    // Patrón sutil de carbono en los bajos
-    g.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let y = 0; y < H; y += 8) {
-      for (let x = 0; x < W * 0.14; x += 8) { if (((x + y) / 8) % 2 === 0) g.fillRect(x, y, 4, 4); }
-      for (let x = W * 0.86; x < W; x += 8) { if (((x + y) / 8) % 2 === 0) g.fillRect(x, y, 4, 4); }
-    }
-
-    // Líneas de corte inferior en color terciario c3
-    g.fillStyle = team.c3;
-    g.fillRect(W * 0.136, 0, W * 0.012, H);
-    g.fillRect(W * 0.852, 0, W * 0.012, H);
-
-    // Franja central en el morro y lomo (c2 y c3)
-    g.fillStyle = team.c2;
-    g.beginPath();
-    g.moveTo(W * 0.45, 0); g.lineTo(W * 0.55, 0);
-    g.lineTo(W * 0.57, H * 0.35); g.lineTo(W * 0.43, H * 0.35);
-    g.closePath(); g.fill();
-
-    // Fileteados c3 a los lados de la franja del morro
-    g.fillStyle = team.c3;
-    g.fillRect(W * 0.425, 0, W * 0.01, H * 0.35);
-    g.fillRect(W * 0.565, 0, W * 0.01, H * 0.35);
-
-    // Espina superior del airbox y capó motor (v: 0.35 a 0.95)
-    g.fillStyle = team.c2;
-    g.fillRect(W * 0.46, H * 0.35, W * 0.08, H * 0.62);
-    g.fillStyle = team.c3;
-    g.fillRect(W * 0.445, H * 0.38, W * 0.012, H * 0.58);
-    g.fillRect(W * 0.543, H * 0.38, W * 0.012, H * 0.58);
-
-    // Gráficos dinámicos laterales en los pontones (u ≈ 0.26 y 0.74)
-    for (const u of [0.26, 0.74]) {
-      const sgn = u < 0.5 ? 1 : -1;
-      // Cuña c2
-      g.fillStyle = team.c2;
-      g.beginPath();
-      g.moveTo(W * (u - 0.11 * sgn), H * 0.22);
-      g.lineTo(W * (u + 0.11 * sgn), H * 0.32);
-      g.lineTo(W * (u + 0.10 * sgn), H * 0.72);
-      g.lineTo(W * (u - 0.11 * sgn), H * 0.78);
-      g.closePath(); g.fill();
-
-      // Franjas de acento c3
-      g.fillStyle = team.c3;
-      g.beginPath();
-      g.moveTo(W * (u - 0.12 * sgn), H * 0.21);
-      g.lineTo(W * (u + 0.12 * sgn), H * 0.31);
-      g.lineTo(W * (u + 0.12 * sgn), H * 0.33);
-      g.lineTo(W * (u - 0.12 * sgn), H * 0.23);
-      g.closePath(); g.fill();
-
-      g.beginPath();
-      g.moveTo(W * (u + 0.11 * sgn), H * 0.71);
-      g.lineTo(W * (u - 0.11 * sgn), H * 0.77);
-      g.lineTo(W * (u - 0.11 * sgn), H * 0.79);
-      g.lineTo(W * (u + 0.11 * sgn), H * 0.73);
-      g.closePath(); g.fill();
-    }
-
-    // Nombre del equipo en grande en los pontones
-    g.save();
-    g.fillStyle = '#ffffff';
-    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 6; g.shadowOffsetX = 2; g.shadowOffsetY = 2;
-    g.font = `900 ${W * 0.056}px "Titillium Web", Arial, sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const u of [0.26, 0.74]) {
-      g.save();
-      g.translate(W * u, H * 0.52);
-      g.rotate(u < 0.5 ? Math.PI / 2 : -Math.PI / 2);
-      g.scale(-1, 1);
-      g.fillText(team.short, 0, 0);
-      g.restore();
-    }
-    g.restore();
-
-    // Patrocinadores técnicos secundarios en los pontones
-    const spIdx = Math.abs((team.id.charCodeAt(0) * 7 + (team.id.charCodeAt(1) || 0)) % SPONSORS.length);
-    const sp1 = SPONSORS[spIdx], sp2 = SPONSORS[(spIdx + 4) % SPONSORS.length];
-    g.save();
-    g.fillStyle = 'rgba(255,255,255,0.85)';
-    g.font = `800 ${W * 0.024}px "Titillium Web", Arial`;
-    g.textAlign = 'center';
-    for (const u of [0.26, 0.74]) {
-      g.save();
-      g.translate(W * u, H * 0.36);
-      g.rotate(u < 0.5 ? Math.PI / 2 : -Math.PI / 2);
-      g.scale(-1, 1);
-      g.fillText(sp1[0], 0, 0);
-      g.translate(0, W * 0.28);
-      g.fillText(sp2[0], 0, 0);
-      g.restore();
-    }
-    g.restore();
-
-    // Número del piloto en el morro (superior)
-    g.save();
-    g.translate(W * 0.5, H * 0.15);
-    g.rotate(Math.PI / 2);
-    // Placa porta-número estilizada
-    g.fillStyle = 'rgba(0,0,0,0.5)';
-    g.beginPath();
-    g.roundRect(-W * 0.07, -W * 0.05, W * 0.14, W * 0.10, 8);
-    g.fill();
-    g.strokeStyle = team.c3; g.lineWidth = 2; g.stroke();
-    // Número
-    g.fillStyle = '#ffffff';
-    g.font = `900 ${W * 0.08}px "Titillium Web", Arial`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String(num), 0, 0);
-    g.restore();
-
-    // Número del piloto en los flancos de la aleta trasera
-    for (const u of [0.38, 0.62]) {
-      g.save();
-      g.translate(W * u, H * 0.78);
-      g.rotate(u < 0.5 ? Math.PI / 2 : -Math.PI / 2);
-      g.scale(-1, 1);
-      g.fillStyle = team.c2;
-      g.beginPath(); g.roundRect(-W * 0.05, -W * 0.04, W * 0.10, W * 0.08, 6); g.fill();
-      g.strokeStyle = team.c3; g.lineWidth = 1.5; g.stroke();
-      g.fillStyle = '#ffffff';
-      g.font = `900 ${W * 0.055}px "Titillium Web", Arial`;
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(num), 0, 0);
-      g.restore();
-    }
-
-    const t = tex(c, false); return t;
-  });
-}
-
-export function tyreSide(color, blur = false) {
-  return once('tyre' + color + blur, () => {
-    const c = canvas(512, 512), g = c.getContext('2d');
-    g.fillStyle = '#141518'; g.fillRect(0, 0, 512, 512);
-
-    // Anillo exterior de caucho
-    g.strokeStyle = '#1d1f24'; g.lineWidth = 8;
-    g.beginPath(); g.arc(256, 256, 245, 0, Math.PI * 2); g.stroke();
-
-    // Banda de compuesto principal (vibrante)
-    g.strokeStyle = color; g.lineWidth = 22;
-    g.beginPath(); g.arc(256, 256, 222, 0, Math.PI * 2); g.stroke();
-
-    // Filetes de acento interior y exterior de la banda
-    g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(256, 256, 233, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(256, 256, 211, 0, Math.PI * 2); g.stroke();
-
-    // Anillo interior de unión con la llanta
-    g.strokeStyle = '#22252b'; g.lineWidth = 6;
-    g.beginPath(); g.arc(256, 256, 175, 0, Math.PI * 2); g.stroke();
-
-    if (blur) {
-      // (girando: la banda se emborrona con su propio color; con blanco encima el rojo se volvía rosa)
-      g.globalAlpha = 0.55; g.strokeStyle = color; g.lineWidth = 30;
-      g.beginPath(); g.arc(256, 256, 222, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
-    } else {
-      g.fillStyle = '#f5f5f7'; g.font = '900 24px "Titillium Web", Arial, sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const a0 of [0, Math.PI]) {
-        const txt = 'GRIPTEC';
-        for (let k = 0; k < txt.length; k++) {
-          g.save(); g.translate(256, 256);
-          g.rotate(a0 + (k - 3) * 0.09);
-          g.fillText(txt[k], 0, -222);
-          g.restore();
-        }
-      }
-      // Marcas de código de barras / RFID en el flanco
-      g.fillStyle = 'rgba(255,255,255,0.6)';
-      for (let i = 0; i < 6; i++) {
-        g.fillRect(250 + (i % 2 ? 3 : 0), 65 + i * 4, 12, 2);
-        g.fillRect(250 + (i % 2 ? 3 : 0), 435 + i * 4, 12, 2);
-      }
-    }
-    return tex(c, false);
-  });
-}
-
-export function wheelCover(teamColor) {
-  return once('cover' + teamColor, () => {
-    const c = canvas(512, 512), g = c.getContext('2d');
-    // Fondo de carbono mate
-    g.fillStyle = '#16171a'; g.beginPath(); g.arc(256, 256, 256, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#222429'; g.beginPath(); g.arc(256, 256, 230, 0, Math.PI * 2); g.fill();
-
-    // Aletas / radios aerodinámicos de la llanta (10 álabes de flujo)
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      g.save();
-      g.translate(256, 256);
-      g.rotate(a);
-      g.fillStyle = i % 2 === 0 ? '#2d3038' : '#1b1c20';
-      g.beginPath();
-      g.moveTo(60, -10); g.lineTo(220, -22); g.lineTo(218, 12); g.lineTo(60, 6);
-      g.closePath(); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; g.stroke();
-      g.restore();
-    }
-
-    // Anillo aerodinámico con color de equipo
-    g.strokeStyle = teamColor; g.lineWidth = 14;
-    g.beginPath(); g.arc(256, 256, 185, 0.2, 2.3); g.stroke();
-    g.beginPath(); g.arc(256, 256, 185, 3.3, 5.4); g.stroke();
-
-    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(256, 256, 194, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(256, 256, 176, 0, Math.PI * 2); g.stroke();
-
-    // Centro / tuerca de bloqueo central de titanio anodizado
-    g.fillStyle = '#0f1012'; g.beginPath(); g.arc(256, 256, 56, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#8e96a0'; g.beginPath(); g.arc(256, 256, 42, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#b0b8c2'; g.beginPath(); g.arc(256, 256, 32, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1c1e22'; g.beginPath(); g.arc(256, 256, 18, 0, Math.PI * 2); g.fill();
-
-    // 5 pines de bloqueo de rueda
-    g.fillStyle = '#111316';
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      g.beginPath(); g.arc(256 + Math.cos(a) * 110, 256 + Math.sin(a) * 110, 12, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 2; g.stroke();
-    }
-    return tex(c, false);
-  });
-}
-
-export function carbon() {
-  return once('carbon', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
-    g.fillStyle = '#141518'; g.fillRect(0, 0, 128, 128);
-    for (let y = 0; y < 128; y += 8) {
-      for (let x = 0; x < 128; x += 8) {
-        const alt = ((x + y) / 8) % 2;
-        g.fillStyle = alt ? '#22252a' : '#101113';
-        g.fillRect(x, y, 8, 4);
-        g.fillStyle = alt ? '#181a1e' : '#282b32';
-        g.fillRect(x + (alt ? 0 : 4), y + 4, 4, 4);
-      }
-    }
-    const t = tex(c); t.repeat.set(8, 8); return t;
-  });
-}
-
-export function helmet(color, accent) {
-  return once('helm' + color + accent, () => {
-    const c = canvas(256, 128), g = c.getContext('2d');
-    g.fillStyle = color; g.fillRect(0, 0, 256, 128);
-    // Franjas de diseño de casco moderno
-    g.fillStyle = accent;
-    g.fillRect(0, 48, 256, 16);
-    g.beginPath();
-    g.moveTo(0, 80); g.lineTo(256, 110); g.lineTo(256, 128); g.lineTo(0, 98);
-    g.closePath(); g.fill();
-    // Banda superior y franja dorsal
-    g.fillStyle = '#111215';
-    g.fillRect(116, 0, 24, 128);
-    g.fillStyle = '#ffffff';
-    g.fillRect(124, 0, 8, 128);
-    // Tira de patrocinador en la visera
-    g.fillStyle = '#0a0a0c';
-    g.fillRect(0, 36, 256, 12);
-    g.fillStyle = '#ffffff';
-    g.font = '900 10px "Titillium Web", Arial';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('APEX RACING', 128, 42);
-    return tex(c, false);
-  });
-}
-
 export function screenTex(text, bg = '#0b0b0f', fg = '#ffffff') {
   const c = canvas(1024, 512), g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 1024, 512);
@@ -658,7 +386,7 @@ export function screenTex(text, bg = '#0b0b0f', fg = '#ffffff') {
 
 export function roofTex() {
   return once('roof', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#d7dadd'; g.fillRect(0, 0, 128, 128);
     g.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = 0; x < 128; x += 8) g.fillRect(x, 0, 2, 128);
     return tex(c);
@@ -683,7 +411,7 @@ export function sand() {
     g.fillStyle = '#c9a36b'; g.fillRect(0, 0, 512, 512);
     // ondas de viento
     for (let y = 0; y < 512; y += 9) { g.strokeStyle = `rgba(${r() < 0.5 ? '120,85,45' : '255,235,190'},0.12)`; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 3); g.stroke(); }
-    noise(g, 512, 512, 60000, (v) => (v < 0.5 ? `rgba(110,80,40,${0.15 + v * 0.3})` : `rgba(255,240,200,${v * 0.25})`), r);
+    noiseRGBA(g, 512, 512, 60000, 110, 80, 40, 0.15, 0.3, 255, 240, 200, 0, 0.25, r);
     return tex(c);
   });
 }
@@ -693,7 +421,7 @@ export function facade(seed = 1) {
   return once('fac' + seed, () => {
     const c = canvas(256, 512), g = c.getContext('2d'), r = rnd(seed * 7 + 3);
     g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 256, 512);
-    noise(g, 256, 512, 8000, (v) => `rgba(0,0,0,${v * 0.06})`, r);
+    noiseRGBA(g, 256, 512, 8000, 0, 0, 0, 0, 0.06, 0, 0, 0, 0, 0.06, r);
     const cols = seed % 3 === 0 ? 5 : 4, rows = 16, cw = 256 / cols, rh = 512 / rows;
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 512 - rh * 1.4, 256, rh * 1.4);                 // bajos
     for (let y = 0; y < rows - 1; y++) {
@@ -726,7 +454,7 @@ export function litFacade(seed = 1) {
 // destello redondo para los focos (sprites aditivos)
 export function glow() {
   return once('glow', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.12, 'rgba(255,250,235,0.85)'); gr.addColorStop(0.4, 'rgba(255,235,200,0.18)'); gr.addColorStop(1, 'rgba(255,230,190,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -737,7 +465,7 @@ export function glow() {
 // rayado diagonal blanco (zona cebreada entre la pista y el carril de boxes)
 export function hatch() {
   return once('hatch', () => {
-    const c = canvas(128, 128), g = c.getContext('2d');
+    const c = canvas(128, 128), g = c.getContext('2d', { willReadFrequently: true });
     g.clearRect(0, 0, 128, 128); g.strokeStyle = 'rgba(245,245,245,0.95)'; g.lineWidth = 26;
     for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 128 - 10, -10); g.lineTo(k * 128 + 138, 138); g.stroke(); }
     return tex(c);

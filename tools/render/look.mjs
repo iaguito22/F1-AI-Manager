@@ -22,11 +22,13 @@ for (const track of (a.track || 'gp').split(',')) {
     if (a.hud !== '1') await p.addStyleTag({ content: '#hud,.modal,#mgr{display:none!important}' });
     let n = 0;
     for (const vw of (a.views || 'chase').split(';')) {
-      const [v, opt] = vw.split('@'), num = v.split(',').map(Number), fixed = num.length > 1;
+      let [v, opt] = vw.split('@'); if (v[0] === '#') v = await p.evaluate(([k, i, b, q]) => { const w = __world, a = k === 'marshal' ? [w.marshal[i].s, 12] : w.spots[k][i % w.spots[k].length], n = +(b || 16), d = a[1]; return [a[0] - n, Math.sign(d) * Math.max(0, Math.abs(d) - (+q || 14)), 2.2, a[0], d, a[2] ?? 2, 45].join(); }, v.slice(1).split('.'));   // «#tv.0.16.10»: mueble, número, metros antes, metros hacia la pista
+      const num = v.split(',').map(Number), fixed = num.length > 1;
       await p.evaluate(({ v, num, fixed, opt }) => {
         const f = /focus=(\d+)/.exec(opt || ''); __dir.focus = f ? __sim.raceOrder?.[+f[1]] || __sim.cars[+f[1]] : __sim.raceOrder?.[0] || __sim.cars[0];
         if (!fixed) { __dir.update = __dir._upd; __dir.type = v; __dir.first = true; return; }
         const T = __app.T, P = [0, 0, 0], [s, d, h, ls = s + 60, ld = 0, lh = 0.5, fov = 50] = num; T.pos(s, d, P); const c = [P[0], P[1] + h, P[2]]; T.pos(ls, ld, P); const l = [P[0], P[1] + lh, P[2]];
+        if (/sol/.test(opt || '')) { const D = __world.sunDir, k = +(/sol(-?[\d.]+)/.exec(opt)?.[1] || 0) * Math.PI / 180, x = D.x * Math.cos(k) - D.z * Math.sin(k), z = D.x * Math.sin(k) + D.z * Math.cos(k), q = Math.hypot(x, z); l[0] = c[0] + x / q * 50; l[2] = c[2] + z / q * 50; l[1] = c[1] + 50 * lh; }   // «@sol20»: de cara al sol, girada 20°; h de la mira = pendiente
         __dir.type = 'track'; __dir.update = function () { const m = this.cam; m.position.set(...c); m.fov = fov; m.updateProjectionMatrix(); m.lookAt(...l); };
       }, { v, num, fixed, opt });
       await p.waitForTimeout(perf ? 1500 : 900);

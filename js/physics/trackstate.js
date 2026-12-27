@@ -30,17 +30,24 @@ export function laneGrip(T, g, s, d, c) {
 
 // un coche recorre la celda c por el carril de sus ruedas izquierdas (a) y derechas (b)
 export function layRubber(g, c, a, b, work, drying) {
-  for (const l of a === b ? [a] : [a, b]) {
-    const k = c * LANES + l, w = g.wat[k];
-    if (w < 0.08) g.rub[k] += (1 - g.rub[k]) * 0.0011 * work;
-    g.marb[k] *= 0.86;
-    if (w > 0) g.wat[k] = w * (1 - drying);
+  const base = c * LANES, rub = g.rub, marb = g.marb, wat = g.wat;
+  const kA = base + a, wA = wat[kA];
+  if (wA < 0.08) rub[kA] += (1 - rub[kA]) * 0.0011 * work;
+  marb[kA] *= 0.86;
+  if (wA > 0) wat[kA] = wA * (1 - drying);
+  if (b !== a) {
+    const kB = base + b, wB = wat[kB];
+    if (wB < 0.08) rub[kB] += (1 - rub[kB]) * 0.0011 * work;
+    marb[kB] *= 0.86;
+    if (wB > 0) wat[kB] = wB * (1 - drying);
   }
-  // los restos salen hacia fuera de donde se pisa
-  const lo = Math.min(a, b) - 1, hi = Math.max(a, b) + 1;
-  for (const [l, q] of [[lo, 0.6], [lo - 1, 1], [hi, 0.6], [hi + 1, 1]]) if (l >= 0 && l < LANES) {
-    const k = c * LANES + l; g.marb[k] = Math.min(1, g.marb[k] + 0.0035 * q * work);
-  }
+  // los restos salen hacia fuera de donde se pisa (desenrollado sin arrays temporales)
+  const lo = a < b ? a - 1 : b - 1, hi = a > b ? a + 1 : b + 1;
+  const m06 = 0.0035 * 0.6 * work, m10 = 0.0035 * work;
+  if (lo >= 0 && lo < LANES) { const k = base + lo; const v = marb[k] + m06; marb[k] = v < 1 ? v : 1; }
+  if (lo - 1 >= 0 && lo - 1 < LANES) { const k = base + lo - 1; const v = marb[k] + m10; marb[k] = v < 1 ? v : 1; }
+  if (hi >= 0 && hi < LANES) { const k = base + hi; const v = marb[k] + m06; marb[k] = v < 1 ? v : 1; }
+  if (hi + 1 >= 0 && hi + 1 < LANES) { const k = base + hi + 1; const v = marb[k] + m10; marb[k] = v < 1 ? v : 1; }
 }
 
 // un trozo de rejilla por paso: el agua tiende a lo que llueve y se evapora; el chaparrón se lleva la goma

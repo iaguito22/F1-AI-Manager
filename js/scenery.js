@@ -1,10 +1,13 @@
 // Alrededores: cielo con nubes, paddock (motorhomes, camiones, carpas), aparcamientos, camping,
 // lago, noria, bosques, aerogeneradores, ciudad, torres de cámaras de TV y helicóptero de la tele.
+import { buildCameraTowers } from './world/furniture.js';
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { TEAMS } from './teams.js';
 import { HALF_W, between } from './track.js';
-import { buildUrban, buildNight, buildMountain } from './decor.js';
+import { buildMountain } from './decor.js';
+import { buildUrban } from './city/urban.js';
+import { buildNight } from './city/night.js';
 import { buildForest } from './forest.js';
 import { buildCoast } from './coast.js';
 
@@ -13,8 +16,29 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vecto
 
 export function buildScenery(T, scene, world, quality, sunDir) {
   const r = rng(4242);
-  const occ = [];
-  const G = (x, z) => (world.coast ? world.meshY(x, z) : world.groundY(x, z));
+  const occ = [], occGrid = new Map(), OCC_C = 64;
+  const occFree = (x, z, rad) => {
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const lst = occGrid.get(cx * 100003 + cz); if (!lst) continue;
+      for (let i = 0; i < lst.length; i++) {
+        const o = lst[i], dx = o.x - x, dz = o.z - z, rr = o.r + rad;
+        if (dx * dx + dz * dz <= rr * rr) return false;
+      }
+    }
+    return true;
+  };
+  const claim = (x, z, rad) => {
+    const o = { x, z, r: rad }; occ.push(o);
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const k = cx * 100003 + cz; let lst = occGrid.get(k); if (!lst) occGrid.set(k, (lst = []));
+      lst.push(o);
+    }
+  };
+  const G = (x, z) => (world.coast || world.alba ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
     const n = world.nearest(x, z, 6);
@@ -31,8 +55,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     }
     return true;
   };
-  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad) && !(world.isSea && world.isSea(x, z, rad));
-  const claim = (x, z, rad) => occ.push({ x, z, r: rad });
+  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
   const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
@@ -138,9 +161,9 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
-  if (urban) buildUrban(ctx);
-  if (night) buildNight(ctx);
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack, out };
+  if (urban) out.city = buildUrban(ctx);
+  if (night) out.city = buildNight(ctx);
   if (sunset) buildMountain(ctx);
   if (autumn) buildForest(ctx);
   if (coast) out.coast = buildCoast(ctx);
@@ -197,7 +220,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
       if (!free(x, z, 40)) continue;
       claim(x, z, 40);
-      const fw = new THREE.Group(); const gy = G(x, z);
+      const fw = new THREE.Group(); fw.userData.dynamic = true; const gy = G(x, z);
       const wm = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.3 });
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(26, 0.6, 6, 48), wm));
       fw.add(new THREE.Mesh(new THREE.TorusGeometry(22, 0.3, 6, 48), wm));
@@ -213,28 +236,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   }
 
   // -------------------------------------------------------------- torres de TV
-  out.addCameraTowers = (cams) => {
-    const leg = new THREE.CylinderGeometry(0.06, 0.06, 1, 4); leg.translate(0, 0.5, 0);
-    const legM = new THREE.MeshStandardMaterial({ color: 0xb0b6bc, metalness: 0.7, roughness: 0.4 });
-    const plat = new THREE.BoxGeometry(2.2, 0.15, 2.2);
-    const camG = new THREE.BoxGeometry(0.5, 0.45, 0.9);
-    const person = new THREE.CapsuleGeometry(0.25, 0.8, 4, 8); person.translate(0, 0.65, 0);
-    const list = cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel');
-    const iL = new THREE.InstancedMesh(leg, legM, list.length * 4), iP = new THREE.InstancedMesh(plat, legM, list.length);
-    const iC = new THREE.InstancedMesh(camG, new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.4 }), list.length);
-    const iM = new THREE.InstancedMesh(person, new THREE.MeshStandardMaterial({ color: 0xff6d00, roughness: 0.7 }), list.length);
-    list.forEach((c, k) => {
-      const gy = G(c.pos.x, c.pos.z); const h = c.pos.y - gy - 1.7;
-      let n = 0; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { m4.compose(v.set(c.pos.x + a, gy, c.pos.z + b), q.identity(), sc.set(1, h, 1)); iL.setMatrixAt(k * 4 + n++, m4); }
-      m4.compose(v.set(c.pos.x, gy + h, c.pos.z), q.identity(), sc.set(1, 1, 1)); iP.setMatrixAt(k, m4);
-      // la cámara física y el operario, detrás del punto de vista (lado contrario a la pista): nunca tapan el plano
-      const i = T.idx(c.s), bx = c.side * T.lx[i], bz = c.side * T.lz[i];
-      m4.compose(v.set(c.pos.x + bx * 0.9, c.pos.y - 0.35, c.pos.z + bz * 0.9), q.identity(), sc.set(1, 1, 1)); iC.setMatrixAt(k, m4);
-      m4.compose(v.set(c.pos.x + bx * 1.0 - bz * 0.7, gy + h + 0.1, c.pos.z + bz * 1.0 + bx * 0.7), q.identity(), sc.set(1, 1, 1)); iM.setMatrixAt(k, m4);
-    });
-    iL.castShadow = iP.castShadow = true;
-    scene.add(iL, iP, iC, iM);
-  };
+  out.addCameraTowers = (cams) => buildCameraTowers({ T, scene, world, G, cams: cams.filter((c) => c.tag !== 'boxes' && c.tag !== 'tunel') });   // (js/world/furniture.js)
 
   // -------------------------------------------------------------- aerogeneradores en las colinas
   const turbines = [];
@@ -248,7 +250,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, 62, 10), tm); tower.position.set(x, gy + 31, z); scene.add(tower);
       const hub = new THREE.Group(); hub.position.set(x, gy + 62, z); hub.rotation.y = -0.6;
       const nac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6), tm); nac.position.z = -2; hub.add(nac);
-      const rot = new THREE.Group(); rot.position.z = 1.2; hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; rot.position.z = 1.2; hub.add(rot);
       for (let b = 0; b < 3; b++) { const bl = new THREE.Mesh(blade, tm); bl.rotation.z = (b * Math.PI * 2) / 3; rot.add(bl); }
       scene.add(hub); turbines.push({ rot, sp: 0.6 + r() * 0.3 });
     }
@@ -322,7 +324,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
 
   // -------------------------------------------------------------- helicóptero de la tele
   {
-    const heli = new THREE.Group();
+    const heli = new THREE.Group(); heli.userData.dynamic = true;
     const hm = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.4, metalness: 0.3 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 10), hm); body.scale.set(1, 0.9, 1.7); heli.add(body);
     const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 7, 6), hm); tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.3, -5); heli.add(tail);
@@ -333,6 +335,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     let a = 0;
     out.update = (dt, focus, camPos) => {
       if (out.coast) out.coast.update(dt, camPos);
+      if (out.city) out.city.update(dt, world.camera, focus);
       for (const t of turbines) t.rot.rotation.z += dt * t.sp;
       if (out.ferris) out.ferris.rotation.z += dt * 0.03;
       a += dt * 0.12;

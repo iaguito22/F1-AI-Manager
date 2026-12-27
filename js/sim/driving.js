@@ -13,6 +13,14 @@ import { LANES, laneOf, laneGrip, layRubber, cellAt } from '../physics/trackstat
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ENV = { air: 24, road: 34, water: [0, 0], lane: [1, 1], dirt: [0, 0] };
+// Atajos exactos para consultas calientes sobre la pista (sin tocar track.js)
+const fastWrap = (s, L) => (s >= 0 ? (s < L ? s : s < L + L ? s - L : s % L) : (s >= -L ? s + L : ((s % L) + L) % L));
+const fastIdx = (s, L, ds, N) => { const w = fastWrap(s, L); const i = Math.floor(w / ds); return i >= N ? 0 : i; };
+const fastAhead = (a, b, L) => { let d = b - a; if (d < 0) d += L; if (d >= L) d -= L; return d; };
+const fastLerp = (arr, s, L, ds, N) => {
+  const u = fastWrap(s, L) / ds; const f0 = Math.floor(u); const i = f0 >= N ? 0 : f0; const f = u - f0;
+  const i2 = i + 1; return arr[i] * (1 - f) + arr[i2 === N ? 0 : i2] * f;
+};
 
 export class Driving {
   commitAt(car, z) { return z < 0 ? 1 : this.commit0(car, z) * (1 - 0.35 * car.wary[z]); }
@@ -93,10 +101,11 @@ export class Driving {
 
   // ---------------------------------------------------------------- un paso de un coche
   physics(car) {
-    const T = this.T, ss = this.session, race = ss.id === 'RACE';
+    const T = this.T, L = T.L, dsT = T.ds, N = T.N, ss = this.session, race = ss.id === 'RACE';
     if (car.retired) return this.rollOut(car);
     if (car.mistake && car.mistake.type === 'spin') return this.spinTiming(car);
-    const i = T.idx(car.s), z = T.zoneOf[i], pit = car.inPit;
+    const i = fastIdx(car.s, L, dsT, N), z = T.zoneOf[i], pit = car.inPit;
+    const road = this._road || (this._road = roadData(T));
     const v = Math.max(0.1, car.v), v2 = v * v, dev = car.dev, wx = this.wx;
     const I = car.I || (car.I = { target: 0, mult: 1, k: 0, kFF: 0 });
     this.speedTarget(car, i, z);
@@ -133,7 +142,7 @@ export class Driving {
     const off = pit ? 1 : this.offLineK(car);
     let muP = car.muPlan;
     if (wx.wet > 0.02 && !pit) muP *= this.waterPlan(car)[cellAt(T, g, car.s)];
-    const down = G + (AEROP * this.aeroK(car) * (car.drs ? 0.8 : 1) + (pit ? 0 : roadData(T).crest[i])) * v2;
+    const down = G + (AEROP * this.aeroK(car) * (car.drs ? 0.8 : 1) + (pit ? 0 : road.crest[i])) * v2;
     const capP = pit ? MU * 0.8 * down : muP * (z >= 0 ? this.commitAt(car, z) : 1) * exec * dk * dk * save * save * off * down;
 
     // --- volante: persigue un punto de su trazada (más su desvío)
@@ -155,7 +164,7 @@ export class Driving {
 
     // --- pedales
     const drag = CD * this.dragK(car) * (car.drs ? 0.8 : 1) * car.towK, res = (drag * v2 + ROLL) / mass;
-    const slope = pit ? 0 : G * roadData(T).grade[i];
+    const slope = pit ? 0 : G * road.grade[i];
     let axT;
     if (v < target - 0.05) {
       const pw = car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car) / (mass * Math.max(v, 8));
@@ -294,15 +303,18 @@ export class Driving {
 
   // curvatura que pide con el volante para volver a su carril. Deja en I la de su trazada aquí (kLine)
   steerTo(car, i, v, capP) {
-    const T = this.T, I = car.I, Ls = T.lerp(car.line, car.s);
+    const T = this.T, L = T.L, dsT = T.ds, N = T.N, hw = T.hw, I = car.I, cs = car.s;
+    const Ls = fastLerp(car.line, cs, L, dsT, N);
     const Pp = Math.max(10, Math.min(42, 8 + v * 0.42));
-    const dLs = (T.lerp(car.line, car.s + 1.5) - T.lerp(car.line, car.s - 1.5)) / 3;
+    const dLs = (fastLerp(car.line, cs + 1.5, L, dsT, N) - fastLerp(car.line, cs - 1.5, L, dsT, N)) / 3;
     const psiL = Math.atan(dLs / Math.max(0.3, 1 - T.k[i] * Ls));
     // (curvatura media de ~15 m y adelantada lo que tarda el coche en girar)
-    const s1 = car.s + v * 0.09, e = car.d - Ls, pe = car.psi - psiL, klI = (car.kl[T.idx(s1)] + car.kl[T.idx(s1 - 5)] + car.kl[T.idx(s1 + 5)]) / 3;
+    const s1 = cs + v * 0.09, e = car.d - Ls, pe = car.psi - psiL;
+    const klI = (car.kl[fastIdx(s1, L, dsT, N)] + car.kl[fastIdx(s1 - 5, L, dsT, N)] + car.kl[fastIdx(s1 + 5, L, dsT, N)]) / 3;
     const kFF = I.kFF = klI / Math.max(0.3, 1 - klI * e);
     // su punto (trazada + desvío), pero nunca fuera de la pista
-    const lim = Math.min(T.hwAt(car.s), T.hwAt(car.s + 10)) - CAR_HALF - 0.15;
+    const hwS = hw[i];
+    const lim = Math.min(hwS, hw[fastIdx(cs + 10, L, dsT, N)]) - CAR_HALF - 0.15;
     let goal = Math.max(-lim, Math.min(lim, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
     // los que lleva al lado: no se les echa encima (ve cuánto hueco queda y a qué velocidad se cierra)
     for (const { o, rel } of car.nb) {
@@ -320,7 +332,7 @@ export class Driving {
     // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
     const fbMax = 0.35 * capP / (v * v);
     // a poca velocidad no apunta más de unos grados fuera de su trazada (salvo para volver de la escapatoria)
-    const hMax = Math.abs(car.d) > T.hwAt(car.s) + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
+    const hMax = Math.abs(car.d) > hwS + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
     const de = Math.max(-hMax, Math.min(hMax, err));
     // velocidad lateral hacia su carril: nunca más de la que puede frenar con esa corrección
     const vlat = v * Math.sin(pe), vAlong = v * Math.sin(psiL);
@@ -397,18 +409,27 @@ export class Driving {
   }
 
   drsStep(car, i, dev, muNow, prevS, race) {
-    const T = this.T, kl0 = car.kl[i], kk = kl0 / Math.max(0.3, 1 - kl0 * dev), dz = T.inDRS[car.idx = T.idx(car.s)];
-    const allowed = this.flag === 'GREEN' && (!race || (car.lap >= 2 && car.lap >= this.drsLap)) && !this.wx.noDRS && !(race && this.yellowAt(car.s)), aero = AERO * this.aeroK(car) * 0.8;
+    const T = this.T, L = T.L, dsT = T.ds, N = T.N, kl0 = car.kl[i], kk = kl0 / Math.max(0.3, 1 - kl0 * dev);
+    const dz = T.inDRS[car.idx = fastIdx(car.s, L, dsT, N)];
+    const allowed = this.flag === 'GREEN' && (!race || (car.lap >= 2 && car.lap >= this.drsLap)) && !this.wx.noDRS && !(race && this.yellowAt(car.s));
     // el DRS se cierra antes de cualquier curva que sin el alerón no se pueda pasar a esta velocidad (mira ~1,3 s por delante)
-    let safe = !!(dz || car.drs) && vCorner(kk, muNow, aero) > car.v * 1.06;
-    for (let q = 15; safe && q < 40 + car.v * 1.3; q += 15) if (vCorner(car.kl[T.idx(car.s + q)], muNow, aero) < car.v * 1.06) safe = false;
+    let safe = false;
+    if (dz || car.drs) {
+      const aero = AERO * this.aeroK(car) * 0.8, vLim = car.v * 1.06;
+      safe = vCorner(kk, muNow, aero) > vLim;
+      const qMax = 40 + car.v * 1.3;
+      for (let q = 15; safe && q < qMax; q += 15) if (vCorner(car.kl[fastIdx(car.s + q, L, dsT, N)], muNow, aero) < vLim) safe = false;
+    }
     if (car.drs && !safe) car.drs = false;
     else if (dz && car.drsOk && allowed && car.brake === 0 && !car.inPit && safe) car.drs = true;
     else if (car.drs && (car.brake > 0 || !dz)) { car.drs = false; if (!dz) car.drsOk = false; }
-    for (const zn of T.drs) {
-      if (between(T, zn.detect, prevS, car.s) && T.ahead(prevS, car.s) < 50) {
-        if (!race) car.drsOk = true;
-        else { const ah = this.carAheadOnTrack(car); car.drsOk = ah && this.trackGap(car, ah) < 1.0; }
+    if (fastAhead(prevS, car.s, L) < 50) {
+      const drsList = T.drs;
+      for (let q = 0; q < drsList.length; q++) {
+        if (between(T, drsList[q].detect, prevS, car.s)) {
+          if (!race) car.drsOk = true;
+          else { const ah = this.carAheadOnTrack(car); car.drsOk = ah && this.trackGap(car, ah) < 1.0; }
+        }
       }
     }
   }

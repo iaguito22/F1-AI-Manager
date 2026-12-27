@@ -42,12 +42,12 @@ export const DRIVERS = [
 ];
 
 export const COMPOUNDS = {
-  S: { name: 'SOFT',   letter: 'S', color: '#FF2E2E', grip: 0.994, wear: 1.78, warm: 1.35 },   // (24/09: equilibrados con estadística de carrera)
-  M: { name: 'MEDIUM', letter: 'M', color: '#FFD12E', grip: 0.983, wear: 1.00, warm: 1.00 },
-  H: { name: 'HARD',   letter: 'H', color: '#F2F2F2', grip: 0.971, wear: 0.60, warm: 0.80 },
+  S: { name: 'Blando', letter: 'S', color: '#FF2E2E', grip: 0.994, wear: 1.78, warm: 1.35 },   // (24/09: equilibrados con estadística de carrera)
+  M: { name: 'Medio',  letter: 'M', color: '#FFD12E', grip: 0.983, wear: 1.00, warm: 1.00 },
+  H: { name: 'Duro',   letter: 'H', color: '#F2F2F2', grip: 0.971, wear: 0.60, warm: 0.80 },
   // lluvia: su agarre depende del agua en pista (ver wetGrip en sim.js)
-  I: { name: 'INTER',  letter: 'I', color: '#35C759', grip: 1, wear: 0.9, warm: 1.25, wet: true },
-  W: { name: 'LLUVIA', letter: 'W', color: '#2E7BFF', grip: 1, wear: 0.75, warm: 1.3, wet: true },
+  I: { name: 'Intermedio', letter: 'I', color: '#35C759', grip: 1, wear: 0.9, warm: 1.25, wet: true },
+  W: { name: 'Lluvia',  letter: 'W', color: '#2E7BFF', grip: 1, wear: 0.75, warm: 1.3, wet: true },
 };
 
 export const teamById = Object.fromEntries(TEAMS.map((t) => [t.id, t]));

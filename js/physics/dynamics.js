@@ -116,9 +116,10 @@ function substep(car, mass, mu, ax, ay, feel, pit, dt) {
     const x = w.fx = longitudinal(w, along, hub, cap * Math.sqrt(1 - 0.64 * lateral * lateral), dt, !f);
     const beyond = Math.max(0, Math.abs(w.slip) - PEAK_X);
     const y = w.fy = lateral * Math.sqrt(Math.max(0, cap * cap - x * x)) / (1 + 6 * beyond);
-    fx += f ? x * cd - y * sd : x;
+    const xx = f ? x * cd - y * sd : x;
     const yy = f ? x * sd + y * cd : y;
-    fy += yy; mz += yy * w.x - (f ? x * cd - y * sd : x) * w.y;
+    fx += xx;
+    fy += yy; mz += yy * w.x - xx * w.y;
     if (w.surf === GRAVEL) drag += 2.25; else if (w.surf === GRASS) drag += 0.625;
     if (w.puncture) drag += 0.45;
     // (la rueda interior sin apenas carga puede bloquearse: ni frena ni echa humo como la apoyada)

@@ -110,7 +110,6 @@ function setDriver(i) {
   if (car) scene.remove(car.root);
   if (!cars.has(d)) cars.set(d, buildCar(team, d));
   car = cars.get(d);
-  for (const key of ['speed', 'wear', 'brake', 'damage', 'dirt']) $(key).parentNode.hidden = !car.update;
   scene.add(car.root);
   $('name').textContent = team.name;
   $('driver').textContent = `#${d.num}  ${d.last}`;
@@ -155,21 +154,11 @@ function render(now = performance.now()) {
     rpm: speed ? 7600 + (speed % 41) * 112 : 4400, throttle: speed ? 1 - brake : 0, brake,
     drs, ers: 0.68, lap: 5, tyre: { c: compound, wear }, parts: { fw: damage, rw: damage, susp: damage },
   };
-  if (car.update) {
-    car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
-  } else {
-    car.hi.visible = lod !== 2;
-    car.lo.visible = lod === 2;
-    for (const o of car.midHide) o.visible = lod === 0;
-    for (const w of car.wheels) if (w.front) w.steer.rotation.y = steer * 0.5;
-    car.swheel.rotation.z = -3 * steer;
-    car.flap.rotation.x = drs ? -0.55 : 0;
-    car.setCompound(compound, speed > 80);
-  }
+  car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
   renderer.render(scene, cam);
   const info = renderer.info.render;
   $('stats').textContent = `${info.triangles.toLocaleString('es-ES')} triángulos · ${info.calls} llamadas`;
-  if (controls.autoRotate || (speed && car.update)) schedule();
+  if (controls.autoRotate || speed) schedule();
 }
 function schedule() { if (!pending) pending = requestAnimationFrame(render); }
 function configure(opts) {
