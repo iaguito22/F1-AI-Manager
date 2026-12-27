@@ -12,7 +12,7 @@ const only = process.argv[2], seeds = +(process.argv[3] || 1);
 const opt = Object.fromEntries(process.argv.slice(4).map((a) => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
 // «azar»: N jugadores que contestan cada tarjeta a voleo, para ver qué se puede llegar a sacar
 // «plan»: no contesta tarjetas, pero para cuando lo pide el plan
-const PLANS = { nada: null, plan: 'plan', primera: 0, segunda: 1, cuida: { pace: 'save' }, ataca: { pace: 'push', fight: 'hard' }, defiende: { fight: 'hard', ers: 'boost' } };
+const PLANS = { nada: null, plan: 'plan', primera: 0, segunda: 1, cuida: { pace: 'save' }, ataca: { pace: 'push', fight: 'hard' }, defiende: { fight: 'hard', ers: 'boost' }, gestiona: { pace: 'save', fight: 'hard' }, aguanta: { pace: 'save', fight: 'hard', ers: 'boost' }, listo: 'listo' };
 for (let n = 1; n <= +(opt.azar || 0); n++) PLANS['azar' + n] = -n;
 if (opt.planes) for (const k of Object.keys(PLANS)) if (!opt.planes.split(',').includes(k)) delete PLANS[k];
 const patch = JSON.parse(opt.prueba || '{}');
@@ -46,7 +46,13 @@ function play(ch, seed, pick) {
     if (i % 120) continue;
     M.alerts = M.alerts.filter((a) => !a.valid || a.valid());
     if (pick && typeof pick === 'object') for (const c of M.cars) for (const [x, v] of Object.entries(pick)) M.setLever(c, x, v);
-    if (pick === 'plan' || (pick && typeof pick === 'object')) for (const c of M.cars) {
+    // «listo»: cuida la goma, y solo defiende o ataca cuando hay alguien a tiro (lo que haría un jugador atento)
+    if (pick === 'listo') for (const c of M.cars) {
+      const { ah, bh } = M.around(c), gB = bh && !bh.retired ? sim.gapTo(bh, c) : 9, gA = ah && !ah.retired ? sim.gapTo(c, ah) : 9;
+      const pelea = gB < 1.2, caza = gA < 1.5 && c.tyre.wear < 0.6, fin = sim.raceLaps - c.lap <= 1;
+      M.setLever(c, 'pace', caza || fin ? 'normal' : 'save'); M.setLever(c, 'fight', pelea || caza ? 'hard' : 'normal'); M.setLever(c, 'ers', pelea || caza || fin ? 'boost' : 'charge');
+    }
+    if (pick === 'plan' || pick === 'listo' || (pick && typeof pick === 'object')) for (const c of M.cars) {
       const st = c.strategy.stints;
       if (c.stint < st.length - 1 && c.lap + 1 >= st[c.stint].to && !c.mgr.stopNow && !c.inPit && !c.retired) M.exec({ a: 'op', op: ['stopNow', c.i, st[c.stint + 1].c], i: c.i });
     }
