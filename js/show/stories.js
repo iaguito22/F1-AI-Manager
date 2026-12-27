@@ -173,10 +173,10 @@ export class RaceStories {
     let r = Math.random() * sum; for (const [k, w] of L) if ((r -= w) <= 0) return k; return L[0]?.[0] || (this.noTower ? 'heli' : 'track');
   }
   next(S, ph) {
-    this.lead = S.b; const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 4.5 ? { s: br.s } : null, behind = !!d.chaser(a, 24);
+    this.lead = S.b; const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 4.5 ? { s: br.s } : null, behind = !!d.chaser(a, 24) && !(this.sim.wx?.wet > 0.3);
     switch (S.kind) {
       case 'duel': {
-        const tail = S.rel < 24 && d.chaser(b, 26), far = S.rel > 48;
+        const tail = S.rel < 24 && !(this.sim.wx?.wet > 0.3) && d.chaser(b, 26), far = S.rel > 48;
         if (ph === 'side') return this.shoot(this.pick({ track: 4, heli: 3, aerial: 2 }), a, 'battle', aim);
         if (ph === 'attack') return this.shoot(this.pick({ track: 6, kerb: 1.5, heli: 1.8, aerial: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);
         if (far) return this.shoot(this.pick({ track: 4, aerial: 1.4, tcam: 1.4, kerb: 1.3, heli: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);

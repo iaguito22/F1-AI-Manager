@@ -95,8 +95,16 @@ export function buildForest(nat, ctx, renderer) {
   const clearLine = (a, b, w) => {
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), seen = new Set(); let cut = 0; for (let t = 0; t <= L; t += CC * 0.45) { const x = a.x + dx * t / L, z = a.z + dz * t / L, i = Math.floor(x / CC), j = Math.floor(z / CC); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const id = (i + p) * 100003 + j + q; if (seen.has(id)) continue; seen.add(id); const l = cells.get(id); if (!l) continue; for (const k of l.l) { if (!S[k]) continue; const u = clamp(((X[k] - a.x) * dx + (Z[k] - a.z) * dz) / (L * L)), ex = X[k] - a.x - dx * u, ez = Z[k] - a.z - dz * u, kd = kinds[K[k]]; if (Math.hypot(ex, ez) < kd.R * S[k] * 0.9 + w && Yy[k] + kd.H * S[k] > a.y + (b.y - a.y) * u - 1.5) { remove(k); cut++; } } } } return cut;
   };
+  // ¿tapa alguna copa la línea de a a b? (dron y helicóptero de la realización)
+  const hides = (a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = Math.sqrt(L2) || 1, seen = new Set();
+    for (let t = 0; t <= L; t += CC * 0.4) for (const [ox, oz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) { const q = Math.floor((a.x + dx * t / L + ox) / CC) * 100003 + Math.floor((a.z + dz * t / L + oz) / CC); if (seen.has(q)) continue; seen.add(q);
+      for (const k of cells.get(q)?.l || []) { if (!S[k]) continue; const ex = X[k] - a.x, ez = Z[k] - a.z, u = (ex * dx + ez * dz) / L2; if (u < 0.01 || u > 0.97) continue; const kd = kinds[K[k]], R = kd.R * S[k], px = ex - dx * u, pz = ez - dz * u; if (px * px + pz * pz > R * R) continue;
+        const h = (a.y + dy * u - Yy[k]) / (kd.H * S[k]); if (h > 0.12 && h < 1 && Math.hypot(px, pz) < R * Math.min(1, 1.25 - h)) return true; } }
+    return false;
+  };
   const clearDisc = (x, z, rad) => { for (let i = Math.floor((x - rad) / CC); i <= Math.floor((x + rad) / CC); i++) for (let j = Math.floor((z - rad) / CC); j <= Math.floor((z + rad) / CC); j++) for (const k of cells.get(i * 100003 + j)?.l || []) if (Math.hypot(X[k] - x, Z[k] - z) < rad) remove(k); };
   const near = (x, z, rad, f) => { for (let i = Math.floor((x - rad) / CC); i <= Math.floor((x + rad) / CC); i++) for (let j = Math.floor((z - rad) / CC); j <= Math.floor((z + rad) / CC); j++) for (const k of cells.get(i * 100003 + j)?.l || []) if (S[k] && Math.hypot(X[k] - x, Z[k] - z) < rad) f(X[k], Yy[k], Z[k], S[k], kinds[K[k]]); };
   console.info('bosque', M, 'árboles', JSON.stringify(mix), 'modelos', kinds.map((k) => k.name + ' ' + k.g0.index.count / 3 + '/' + k.g1.index.count / 3).join(', '));
-  return { update, clearLine, clearDisc, near, group, count: M, kinds, sets, imps, uLod };
+  return { update, hides, clearLine, clearDisc, near, group, count: M, kinds, sets, imps, uLod };
 }

@@ -60,7 +60,7 @@ function build(nat, ctx) {
   nat.dens = densityMap(nat, nat.relief.near, nat.edge); nat.densF = densityMap(nat, nat.relief.far, null); mark('densidad');
   paintControls(nat, world.sunDir); mark('luces');
   { const g = nat.relief.near, c = nat.relief.c; nat.shadeY = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.ray[j * g.n + i]; }; }
-  nat.trees = buildForest(nat, ctx, world.renderer); mark('bosque');
+  nat.trees = buildForest(nat, ctx, world.renderer); world.treeBlocked = nat.trees.hides; mark('bosque');
   if (plan.cover) nat.cover = buildCover(nat, ctx); mark('suelo');
   console.info('naturaleza (ms):', lap.join(' · '));
 }

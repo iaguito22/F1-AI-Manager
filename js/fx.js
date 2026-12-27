@@ -289,7 +289,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     soft.setLights(list.slice(0, 8).map(([, V, e]) => {
       V.body.localToWorld(tmpV.set(0, 0.3, -2.5)); const x = tmpV.x, y = tmpV.y, z = tmpV.z; F.set(0, 0, 1).applyQuaternion(V.root.quaternion); tmpV.sub(camera.position).normalize();
       const f = clamp(0.06 + 1.5 * tmpV.dot(F), 0.04, 1); e *= f;      // la lámpara mira hacia atrás: de frente la tapa el propio coche
-      return { x, y, z, k: 0.07, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e };
+      return { x, y, z, k: 0.07, r: 0.095 * e, g: 0.004 * e, b: 0.002 * e, e };
     }));
   }
 

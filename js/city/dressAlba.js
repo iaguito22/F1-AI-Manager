@@ -17,7 +17,9 @@ export function dressAlba(ctx, C) {
   const { T, world, scene } = ctx, { L, trk, low, quay, occ } = C, r = rng(777), cat = catalog(), id = cat.id, PP = peoplePal(), CP = carPal(), pick = (l) => l[Math.floor(r() * l.length)];
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL, far: false });
   const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 120 * big }), TH = new Scatter(near, id, { cell: 44, near: 68 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 140 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 145 * big });
-  const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
+  // copa (desde, hasta, radio): tapa a las cámaras de TV
+  const CROWN = { palma: [7.4, 10.6, 2.6], palmera: [4.8, 7.6, 2.8], platano: [4, 10.5, 2.6], tilo: [3.4, 9.6, 2], jacaranda: [5, 8.6, 2.7], olivo: [2.3, 4.9, 1.7], pino: [9, 11.6, 3.6], alamo: [2.6, 13, 1.1], cipres: [1, 9, 0.9] };
+  const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()), C = CROWN[k]; if (C && T.nearest(x, z, 4).d < 110) world.addOccluder(x, z, C[2] * s, C[2] * s, 0, y + C[0] * sy, y + C[1] * sy); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
   const POSE = { pie: [], anda: [], anima: [], apoya: [], sienta: [] }; PEOPLE.forEach(([p], k) => POSE[p].push('p' + k));
   // de pie: el público recortado de world/crowd.js en grupos de 110 m, con una sombra propia; sentados y tumbados, de bulto
   const GE = new Map(), man = (pose, x, y, z, yaw) => { if (pose === 'sienta') { PE.add(pick(POSE.sienta), x, y, z, yaw, 0.94 + r() * 0.12, pick(PP)); return; } const k = Math.floor(x / 360) * 1009 + Math.floor(z / 360); let l = GE.get(k); if (!l) GE.set(k, l = []); l.push({ p: [x, y, z], yaw }); };

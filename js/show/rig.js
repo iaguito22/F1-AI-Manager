@@ -318,7 +318,7 @@ export class CameraRig {
         const boom = [1, .84, .93, .53, .42, .69, .14][mode];
         const rise = [0, 3, 5, 8, 7, 9, 4][mode];
         candidate(azimuth + offset, radius * boom, rise);
-        if (world.losBlocked(this.goal, target) || heli && this.eaves(this.goal, target)) continue;
+        if (world.losBlocked(this.goal, target) || heli && this.eaves(this.goal, target) || world.treeBlocked?.(this.goal, target)) continue;
         if (mode < 6) {
           this.test.copy(this.goal).add(this.offset.copy(this.future).sub(target));
           if (world.losBlocked(this.test, this.future)) continue;

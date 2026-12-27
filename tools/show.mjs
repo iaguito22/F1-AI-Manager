@@ -47,7 +47,9 @@ try {
     }, { seed, perf });
     const qs = new URLSearchParams({ track, autostart: start, laps, wx, q, seed });
     await p.goto(server.url + '?' + qs);
-    await p.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 240000 });
+    // un error al cargar corta en seco: si no, se tenía una plaza de GPU ocupada cuatro minutos para nada
+    const ready = p.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 240000 }), bad = setInterval(() => { if (errors.size) { console.error('fallo al cargar: ' + [...errors][0]); process.exit(1); } }, 500);
+    try { await ready; } finally { clearInterval(bad); }
     }
     const gl = await p.evaluate(({ cfg, cam, pos, at, fresh }) => {
       const a = __app, s = __sim, d = __dir;

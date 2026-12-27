@@ -135,7 +135,7 @@ export function buildSoft(post, scene, quality) {
   const lamp = new THREE.Mesh(LG, new THREE.ShaderMaterial({
     uniforms: { uL: U.uL, uLC: U.uLC, tZ: U.tZ, uPx: U.uPx, uWet: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: `uniform vec4 uL[ ${LIGHTS} ]; uniform vec3 uLC[ ${LIGHTS} ]; attribute float iI; varying vec2 q; varying vec3 vC; varying float vZ;
-      void main() { int i = int( iI ); vec4 p = viewMatrix * vec4( uL[ i ].xyz, 1.0 ); vZ = - p.z; q = position.xy; float r = 0.10 + min( 1.1, vZ * 0.011 ); p.xy += q * r; vC = uLC[ i ] * 9.0 * smoothstep( 1.0, 4.0, vZ ); gl_Position = projectionMatrix * p; }`,
+      void main() { int i = int( iI ); vec4 p = viewMatrix * vec4( uL[ i ].xyz, 1.0 ); vZ = - p.z; q = position.xy; float r = 0.07 + min( 0.8, vZ * 0.006 ); p.xy += q * r; vC = uLC[ i ] * 6.0 * smoothstep( 1.0, 4.0, vZ ); gl_Position = projectionMatrix * p; }`,
     fragmentShader: `uniform highp sampler2D tZ; uniform vec2 uPx; uniform float uWet; varying vec2 q; varying vec3 vC; varying float vZ;
       void main() { float d = dot( q, q ); if ( d > 1.0 ) discard; float z = texture2D( tZ, gl_FragCoord.xy * uPx ).r; float a = ( 1.0 - d ) * ( 1.0 - d ); gl_FragColor = vec4( vC * a * a * uWet * clamp( ( z - vZ ) * 1.4 + 1.0, 0.0, 1.0 ), 0.0 ); }`,
   }));
