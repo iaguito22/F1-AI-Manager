@@ -15,12 +15,9 @@ import { Replay } from './replay.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
-import { lobby, MP, pendingRejoin } from './net.js';
+import { MP } from './net.js';
+import { startScreen, configureGame } from './paddock.js';
 
-// solo se guardan los ajustes: lo aprendido empieza de cero cada fin de semana (cada uno es un mundo)
-const SETTINGS = 'ngp-settings-v1';
-const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
-const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 const msg = (t) => { const el = document.getElementById('loadMsg'); if (el) el.textContent = t; };
 // (con la ventana en segundo plano no hay requestAnimationFrame: el temporizador hace que la carga siga igual)
 const frame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 100); });
@@ -63,7 +60,7 @@ async function main(choice) {
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
   world.autoOccluders(scene);
   // (multijugador: la misma semilla en todas las máquinas -> el mismo fin de semana)
-  const sim = new Sim(T, { raceLaps: choice.raceLaps, brains: {}, seed: choice.mp?.seed });
+  const sim = configureGame(Sim, T, choice);
   sim.weatherMode = choice.weather;
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
@@ -90,7 +87,7 @@ async function main(choice) {
     for (const o of hidden) o.visible = false;
   }
   const app = {
-    sim, T, director, speed: 1, lastSpeed: 1, skipping: false, audio: new EngineAudio(),
+    sim, T, choice, director, speed: 1, lastSpeed: 1, skipping: false, audio: new EngineAudio(),
     setSpeed(s) { if (s > 0) this.lastSpeed = s; this.speed = s; ui.syncButtons(); this.mp?.renderPlayers(); },
     // lo que pide el jugador: en solitario se hace; en multijugador pausar es inmediato y lo demás se vota
     reqSpeed(s) {
@@ -298,141 +295,10 @@ async function main(choice) {
     return;
   }
   app.audio.start(); ui.syncButtons();
-  if (!params.get('autostart')) startSession(params.get('start') || 'FP');
+  if (!params.get('autostart')) startSession(choice.start || 'FP');
   if (params.get('autostart')) { ui.closeModal(); startSession(params.get('autostart')); }
   requestAnimationFrame(loop);
   window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__fx = fx;
 }
 
-// --- pantalla de inicio: sale al momento, sin construir nada (el circuito elegido se carga al empezar)
-async function startScreen() {
-  await document.fonts?.ready;
-  const settings = readJSON(SETTINGS) || {};
-  const quality = params.get('q') || settings.quality || 'high';
-  const trackId = CIRCUITS[params.get('track')] ? params.get('track') : CIRCUITS[settings.track] ? settings.track : 'gp';
-  const laps = +(params.get('laps') || settings.raceLaps || 20), wx = params.get('wx') || settings.weather || 'random';
-  const fpMin = [60, 30, 15].includes(+settings.fpMin) ? +settings.fpMin : 60;
-  const loading = document.getElementById('loading'); loading.style.display = 'none'; document.body.classList.add('menu');
-  // circuitos: dibujo del trazado de cada uno (del eje real), longitud y curvas
-  const trackCard = (c) => {
-    const TT = buildTrack(c.id);
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (let i = 0; i < TT.N; i += 10) { x0 = Math.min(x0, TT.x[i]); x1 = Math.max(x1, TT.x[i]); z0 = Math.min(z0, TT.z[i]); z1 = Math.max(z1, TT.z[i]); }
-    const W = 150, H = 96, k = Math.min((W - 12) / (x1 - x0), (H - 12) / (z1 - z0)), ox = (W - (x1 - x0) * k) / 2, oz = (H - (z1 - z0) * k) / 2;
-    let d = ''; for (let i = 0; i < TT.N; i += 12) d += `${i ? 'L' : 'M'}${(ox + (TT.x[i] - x0) * k).toFixed(1)},${(oz + (TT.z[i] - z0) * k).toFixed(1)}`;
-    const sx = ox + (TT.x[0] - x0) * k, sz = oz + (TT.z[0] - z0) * k;
-    return `<button class="tcard ${c.id === trackId ? 'on' : ''}" data-track="${c.id}"><svg viewBox="0 0 ${W} ${H}"><path d="${d}Z"/><circle cx="${sx.toFixed(1)}" cy="${sz.toFixed(1)}" r="3.2"/></svg>
-      <b>${c.name}</b><span>${c.place}</span><em>${(TT.L / 1000).toFixed(2)} km · ${TT.corners.length} curvas</em></button>`;
-  };
-  const seg = (id, opts, cur) => `<div class="seg" data-for="${id}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  const hidden = (id, opts, cur) => `<select id="${id}" hidden>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  const O = {
-    iLaps: [10, 15, 20, 30].map((l) => [l, l]),
-    iFP: [[60, '1 h'], [30, '30 min'], [15, '15 min']],
-    iWx: [['random', 'Aleatorio'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['wet', 'Lluvia']],
-    iMode: [['watch', 'Espectador'], ['mgr', 'Mánager'], ['mp', 'Multijugador']],
-    iQ: [['high', 'Alta'], ['low', 'Baja']],
-  };
-  const rejoin = pendingRejoin();
-  const HINT = {
-    mgr: 'Llevas a los dos pilotos desde el muro: salidas a pista, reglaje, plan de paradas, ritmo, motor y órdenes de equipo.',
-    watch: 'La retransmisión se realiza sola; puedes elegir piloto y plano cuando quieras.',
-    mp: 'Cada amigo lleva su equipo en el mismo fin de semana. Uno crea la partida (el anfitrión) y el resto se une con su dirección.',
-  };
-  const curMode = rejoin ? 'mp' : ['mgr', 'mp'].includes(settings.mode) ? settings.mode : 'watch', curTeam = TEAMS.some((t) => t.id === settings.team) ? settings.team : TEAMS[0].id;
-  const intro = document.createElement('div'); intro.className = 'modal'; document.body.appendChild(intro);
-  intro.innerHTML = `<div class="sheet"><div class="start">
-      <div class="st-l">
-        <div class="logo">F1 AI <i>Manager</i></div>
-        <p class="tag">Veintidós pilotos con IA que aprenden dando vueltas. Buscan la trazada en libres, la exprimen en clasificación y pelean en carrera. Cada fin de semana empiezan de cero.</p>
-        <h3>Circuito</h3>
-        <div class="tcards">${Object.values(CIRCUITS).map(trackCard).join('')}</div>
-        <h3>El fin de semana</h3>
-        <div class="sched"><div><b>Libres 1 y 2</b><span id="schedFP">${fpMin === 60 ? '1 h' : fpMin + ' min'} cada una · buscan trazada y límite</span></div><div><b>Clasificación</b><span>Q1 12′ · Q2 10′ · Q3 9′</span></div><div><b>Carrera</b><span id="schedLaps">${laps} vueltas · paradas y peleas</span></div></div>
-      </div>
-      <div class="st-r">
-        <h3>Modo</h3>${seg('iMode', O.iMode, curMode)}
-        <div class="teams ${curMode === 'mgr' ? '' : 'off'}">${TEAMS.map((t) => `<button data-team="${t.id}" class="${t.id === curTeam ? 'on' : ''}" title="${t.name}"><i style="background:${t.c1}"></i><i style="background:${t.c2}"></i><span>${t.short}</span></button>`).join('')}</div>
-        <div class="mpbox ${curMode === 'mp' ? '' : 'off'}">
-          <label>Tu nombre<input id="mpName" maxlength="20" autocomplete="off" value="${(rejoin?.name || settings.mpName || '').replace(/"/g, '')}" placeholder="Piloto"></label>
-          <button class="btn" id="mpHost">Crear partida (anfitrión)</button>
-          <label>Dirección del anfitrión<input id="mpAddr" autocomplete="off" value="${(rejoin?.role === 'join' ? rejoin.addr : settings.mpAddr || (location.hostname && !['localhost', '127.0.0.1'].includes(location.hostname) ? location.host : '')).replace(/"/g, '')}" placeholder="192.168.1.20:8765"></label>
-          <button class="btn ghost" id="mpJoin">Unirse a una partida</button>
-          <p class="hint mpErr"></p>
-        </div>
-        <p class="hint">${HINT[curMode]}</p>
-        <div class="spOnly ${curMode === 'mp' ? 'off' : ''}">
-        <h3>Tiempo</h3>${seg('iWx', O.iWx, wx)}
-        <h3>Vueltas de carrera</h3>${seg('iLaps', O.iLaps, laps)}
-        <h3>Duración de los libres</h3>${seg('iFP', O.iFP, fpMin)}
-        <h3>Calidad gráfica</h3>${seg('iQ', O.iQ, quality)}
-        <button class="btn go" id="iGo">Empezar el fin de semana</button>
-        </div>
-        <p class="keys"><b>A</b> auto · <b>1–8</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>L</b> aprendizaje · <b>Esc</b> menú · <b>G</b> garaje (mánager)</p>
-      </div>
-      ${hidden('iTrack', Object.values(CIRCUITS).map((c) => [c.id, c.name]), trackId)}${hidden('iLaps', O.iLaps, laps)}${hidden('iFP', O.iFP, fpMin)}${hidden('iWx', O.iWx, wx)}${hidden('iMode', O.iMode, curMode)}${hidden('iQ', O.iQ, quality)}${hidden('iTeam', TEAMS.map((t) => [t.id, t.name]), curTeam)}
-    </div></div>`;
-  intro.querySelector('.sheet').classList.add('startSheet');
-  // los controles visibles mueven los <select> ocultos (que son los que se leen al empezar)
-  intro.querySelectorAll('.seg').forEach((g) => g.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    g.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    const s = intro.querySelector('#' + g.dataset.for); s.value = b.dataset.v; s.dispatchEvent(new Event('change'));
-    if (g.dataset.for === 'iLaps') intro.querySelector('#schedLaps').textContent = `${b.dataset.v} vueltas · paradas y peleas`;
-    if (g.dataset.for === 'iFP') intro.querySelector('#schedFP').textContent = `${b.dataset.v === '60' ? '1 h' : b.dataset.v + ' min'} cada una · buscan trazada y límite`;
-  }));
-  intro.querySelectorAll('[data-team]').forEach((b) => (b.onclick = () => { intro.querySelectorAll('[data-team]').forEach((x) => x.classList.toggle('on', x === b)); intro.querySelector('#iTeam').value = b.dataset.team; }));
-  // elegir circuito no carga nada: se carga al empezar
-  const pickTrack = (id) => { intro.querySelectorAll('[data-track]').forEach((x) => x.classList.toggle('on', x.dataset.track === id)); intro.querySelector('#iTrack').value = id; };
-  intro.querySelectorAll('[data-track]').forEach((b) => (b.onclick = () => pickTrack(b.dataset.track)));
-  intro.querySelector('#iTrack').onchange = (e) => pickTrack(e.target.value);
-  intro.querySelector('#iMode').onchange = (e) => {
-    const m = e.target.value;
-    intro.querySelector('.teams').classList.toggle('off', m !== 'mgr');
-    intro.querySelector('.mpbox').classList.toggle('off', m !== 'mp');
-    intro.querySelector('.spOnly').classList.toggle('off', m === 'mp');
-    intro.querySelector('.st-r > .hint').textContent = HINT[m];
-  };
-  // multijugador: la columna derecha pasa a ser la sala; el circuito se sigue eligiendo a la izquierda (el anfitrión)
-  const mpStart = (role, retry) => {
-    const name = intro.querySelector('#mpName').value.trim() || 'Piloto', addr = intro.querySelector('#mpAddr').value.trim();
-    const err = intro.querySelector('.mpErr');
-    if (location.protocol === 'file:') { err.textContent = 'Para jugar en red abre el juego con el ejecutable (servidor), no como archivo.'; return null; }
-    if (role === 'join' && !addr) { err.textContent = 'Escribe la dirección que te pase el anfitrión (por ejemplo 192.168.1.20:8765).'; return null; }
-    writeJSON(SETTINGS, { ...readJSON(SETTINGS), mode: 'mp', mpName: name, mpAddr: role === 'join' ? addr : readJSON(SETTINGS)?.mpAddr });
-    const v = (id) => intro.querySelector('#' + id).value;
-    const ui = {
-      root: intro.querySelector('.st-r'),
-      getSettings: () => ({ track: v('iTrack'), weather: v('iWx'), raceLaps: +v('iLaps'), quality: v('iQ') }),
-      setSettings: (s) => {
-        if (s.track && s.track !== v('iTrack')) pickTrack(s.track);
-        if (s.weather) intro.querySelector('#iWx').value = s.weather;
-        if (s.raceLaps) { intro.querySelector('#iLaps').value = s.raceLaps; intro.querySelector('#schedLaps').textContent = `${s.raceLaps} vueltas · paradas y peleas`; }
-        if (s.quality) intro.querySelector('#iQ').value = s.quality;
-      },
-      lockLeft: (on) => intro.querySelector('.st-l').classList.toggle('locked', on),
-    };
-    return lobby(ui, { role, name, addr, retry });
-  };
-  return new Promise((resolve) => {
-    const goMP = (p) => p?.then((choice) => {
-      intro.remove(); loading.style.display = ''; document.body.classList.remove('menu');
-      resolve(choice);
-    }, () => location.reload());
-    intro.querySelector('#mpHost').onclick = () => goMP(mpStart('host'));
-    intro.querySelector('#mpJoin').onclick = () => goMP(mpStart('join'));
-    const go = () => {
-      const v = (id) => intro.querySelector('#' + id).value;
-      const choice = { quality: v('iQ'), track: v('iTrack'), raceLaps: +v('iLaps'), weather: v('iWx'), mode: v('iMode'), team: v('iTeam'), fpMin: +v('iFP') };
-      writeJSON(SETTINGS, { ...settings, ...choice });
-      intro.remove(); loading.style.display = ''; document.body.classList.remove('menu');
-      resolve(choice);
-    };
-    intro.querySelector('#iGo').onclick = go;
-    if (params.get('autostart')) go();
-    // volver a la sala o reconectar tras recargar: se entra solo
-    else if (rejoin) goMP(mpStart(rejoin.role, true));
-  });
-}
-
-startScreen().then(main).catch((e) => { console.error(e); const el = document.getElementById('loadMsg'); if (el) el.textContent = 'Error: ' + e.message; });
+startScreen(params).then(main).catch((e) => { console.error(e); const el = document.getElementById('loadMsg'); if (el) el.textContent = 'Error: ' + e.message; });
