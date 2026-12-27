@@ -23,7 +23,8 @@ export function trialText(r) {
 }
 // dónde gana y dónde pierde frente a otro piloto (mejor paso limpio de cada curva, en segundos; + es perder)
 export function cornerGaps(sim, c, o) {
-  const a = c.kb, b = o.brain === o.kb ? o.kb : c.kb === c.brain ? o.brain : o.kb, out = [];
+  // misma condición para los dos (la memoria de seco o la de mojado de cada uno)
+  const a = c.kb, b = c.kb === c.brain ? o.brain : o.brain.wet, out = [];
   if (!a || !b?.zoneN) return out;
   for (let z = 0; z < a.zoneN.length; z++) if (a.zoneN[z] > 0 && b.zoneN[z] > 0) out.push({ z, name: sim.T.corners[z]?.name || `T${z + 1}`, d: a.zoneBase[z] - b.zoneBase[z] });
   return out;

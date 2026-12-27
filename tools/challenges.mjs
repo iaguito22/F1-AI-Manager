@@ -11,7 +11,8 @@ import { CHALLENGES, gridFor, weatherModeFor, applyChallenge, judge } from '../j
 const only = process.argv[2], seeds = +(process.argv[3] || 1);
 const opt = Object.fromEntries(process.argv.slice(4).map((a) => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
 // «azar»: N jugadores que contestan cada tarjeta a voleo, para ver qué se puede llegar a sacar
-const PLANS = { nada: null, primera: 0, segunda: 1 };
+// «plan»: no contesta tarjetas, pero para cuando lo pide el plan
+const PLANS = { nada: null, plan: 'plan', primera: 0, segunda: 1 };
 for (let n = 1; n <= +(opt.azar || 0); n++) PLANS['azar' + n] = -n;
 if (opt.planes) for (const k of Object.keys(PLANS)) if (!opt.planes.split(',').includes(k)) delete PLANS[k];
 const patch = JSON.parse(opt.prueba || '{}');
@@ -37,14 +38,18 @@ function play(ch, seed, pick) {
     if (act.op) M.exec({ a: 'op', op: act.op, i: a.car.i });
     answered++;
   };
-  if (pick != null) for (const a of [...M.alerts]) answer(a);
+  if (typeof pick === 'number') for (const a of [...M.alerts]) answer(a);
   M.alerts = [];
   M.exec({ a: 'start' });
   for (let i = 0; i < 60 * 60 * 30 && !end; i++) {
     sim.step(); M.tickLogic();
     if (i % 120) continue;
     M.alerts = M.alerts.filter((a) => !a.valid || a.valid());
-    if (pick != null) for (const a of [...M.alerts]) answer(a); else M.alerts = [];
+    if (pick === 'plan') for (const c of M.cars) {
+      const st = c.strategy.stints;
+      if (c.stint < st.length - 1 && c.lap + 1 >= st[c.stint].to && !c.mgr.stopNow && !c.inPit && !c.retired) M.exec({ a: 'op', op: ['stopNow', c.i, st[c.stint + 1].c], i: c.i });
+    }
+    if (typeof pick === 'number') for (const a of [...M.alerts]) answer(a); else M.alerts = [];
   }
   return { v: end ? judge(ch, end, ch.team) : { stars: -1, what: 'no terminó' }, answered };
 }
