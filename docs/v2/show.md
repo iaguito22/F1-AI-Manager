@@ -65,13 +65,17 @@ FPS tras juntar `v2` (física, ciudades, coches, coche de seguridad), RTX 3050 p
 | Cámara T | 138 y 141 (121 y 147) | 10,4 y 9,7 (11,6 y 9,2) |
 | Exterior | 138 y 133 (126 y 119) | 9,8 y 9,9 (11,2 y 11,7) |
 
-En gp mojado: pista 87, helicóptero 117, cámara T 126, exterior 111. En urban seco: pista 120, helicóptero 120, cámara T 89 y exterior 87, estas dos con tirones (p95 de 39 ms) por aclarar. El helicóptero dibuja un 50 % más de triángulos que antes (3,3 millones frente a 2,2).
+En gp mojado: pista 87, helicóptero 117, cámara T 126, exterior 111. En urban seco: pista 120, helicóptero 120, cámara T 89 y exterior 87, estas dos con tirones (ver Peticiones). En urban con calidad baja: pista 166, exterior 164. El helicóptero dibuja un 50 % más de triángulos que antes (3,3 millones frente a 2,2).
 
 Dos pasadas alternadas en gp seco y una en lo demás, con la máquina compartida: entre pasadas iguales ha llegado a haber el doble de diferencia. El coste de los efectos se mide mejor con `tools/fxcost.mjs`, que alterna encendido y apagado: 0,6 ms o menos por fotograma, medido antes de esta fusión.
 
 Comprobado: `tools/e2e.mjs` en modo ver (60 de 60) y mánager (75 de 75); una carrera de tres vueltas en cada circuito con el director automático, repeticiones de accidente en gp y urban, coche de seguridad en gp y forest, y la meta en gp, urban y night.
 
-Sin medir tras la fusión: FPS en calidad baja. Sin comprobar: repeticiones en multijugador.
+Sin comprobar: repeticiones en multijugador.
+
+## Peticiones
+
+- **Ciudades o rendimiento:** tirones en `urban` con calidad alta, en cámara T y exterior. Medido por turnos, dos pasadas: p95 de 31 a 70 ms en `v2` antes de Espectáculo y de 24 a 56 ms después, con medias de 88 a 97 FPS en los dos. No salen en calidad baja (8 ms). Causa sin buscar. Se reproduce con `node tools/show.mjs track=urban t=30 cam=tcam,chase perf=1`.
 
 ## Referencias
 
