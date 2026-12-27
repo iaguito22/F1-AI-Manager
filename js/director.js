@@ -6,6 +6,7 @@ import { CameraRig } from './show/rig.js';
 import { SESSIONS, isFP } from './sim.js';
 import { RaceStories, posW } from './show/stories.js';
 import { SHOW } from './show/signals.js';
+import { camPrefs, minShot } from './show/prefs.js';
 
 const SESSIONS_CUT = { Q1: SESSIONS.Q1.cut, Q2: SESSIONS.Q2.cut, Q3: 0 };
 
@@ -63,16 +64,16 @@ export class Director {
     add(-70, 1, 12, 4, 'meta'); add(30, 1, 10, 4, 'meta');
     // pit lane
     for (const b of [T.pit.boxes[2], T.pit.boxes[7]]) { T.pos(b.s + 40, T.pit.wallD - 2, P); cams.push({ s: T.wrap(b.s + 40), pos: new THREE.Vector3(P[0], P[1] + 4, P[2]), side: -1, tag: 'boxes' }); }
-    // cobertura: tramos de BIN m en los que cada cámara ve el coche (a menos de 210 m, sin nada en medio) y, como
+    // cobertura: tramos de BIN m en los que cada cámara ve el coche (a menos de 290 m, sin nada en medio) y, como
     // mucho, dos cámaras por tramo: si una tercera ve lo mismo, sobra (antes en una recta cambiaba 3 veces).
     // Se quedan primero las de meta y curva; se descartan las que apenas ven un trozo.
     const BIN = this.BIN = 10, NB = this.NB = Math.ceil(T.L / BIN), tgt = new THREE.Vector3();
     for (const c of cams) {
       if (c.tag === 'boxes') continue;
       let run = [], best = [];
-      for (let a = 250; a >= -50; a -= BIN) {           // a: cuánto le falta al coche para llegar a la cámara
+      for (let a = 320; a >= -140; a -= BIN) {           // a: cuánto le falta al coche para llegar a la cámara
         const sc = T.wrap(c.s - a); T.pos(sc, 0, P); tgt.set(P[0], P[1] + 0.8, P[2]);
-        const ok = c.pos.distanceTo(tgt) < 210 && !this.world.losBlocked(c.pos, tgt) && !this.world.treeBlocked?.(c.pos, tgt);
+        const ok = c.pos.distanceTo(tgt) < 290 && !this.world.losBlocked(c.pos, tgt) && !this.world.treeBlocked?.(c.pos, tgt);
         if (ok) run.push(Math.floor(sc / BIN) % NB); else run = [];
         if (run.length > best.length) best = run.slice();
       }
@@ -90,7 +91,7 @@ export class Director {
   // ¿ve esta cámara el tramo en el que está (o estará) el coche?
   covers(c, s) { return c.tag === 'boxes' || c.covSet.has(Math.floor(this.T.wrap(s) / this.BIN) % this.NB); }
   // metros que le quedan al coche dentro de lo que ve la cámara
-  covLeft(c, s) { let m = 0; while (m < 320 && this.covers(c, s + m)) m += this.BIN; return m; }
+  covLeft(c, s) { let m = 0; while (m < 460 && this.covers(c, s + m)) m += this.BIN; return m; }
 
   setType(t, manual = true) {
     if (!CAM_TYPES.includes(t)) return;
@@ -293,6 +294,7 @@ export class Director {
         if (alt) { top = alt; go = true; this.lastFill = now; }
       }
     }
+    if (go && f && !f.out && this.rig.age < minShot() && top.kind !== 'mistake') return true;      // nada de planos de un segundo
     if (go && top.car !== f) {
       this.story = { kind: top.kind, car: top.car, t0: now };
       this.focus = top.car; this.storyT = now; this.qLap = top.car.lap; this.qHold = 0; this.lineShot = -1; this.shotN = 0;
@@ -303,7 +305,7 @@ export class Director {
     }
     if (cur) { this.story = { ...(this.story || {}), kind: cur.kind, car: f }; this.seen[f.i] = now; }
     // llegada a meta: plano desde una cámara de meta (una vez por vuelta)
-    if (cur && (cur.kind === 'finish' || cur.kind === 'hotlap') && cur.good && cur.toLine < 330 && this.lineShot !== f.lap) {
+    if (cur && (cur.kind === 'finish' || cur.kind === 'hotlap') && cur.good && cur.toLine < 400 && (this.rig.age > 2 || cur.toLine < 230) && this.lineShot !== f.lap) {
       this.lineShot = f.lap; this.cutTo('track', 12, true); return true;
     }
     this.shotCycleS(cur);
@@ -329,7 +331,7 @@ export class Director {
       case 'pitexit': return r < 0.45 ? 'track' : r < 0.7 ? 'tcam' : 'heli';
       case 'traffic': return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.9 ? (this.focus && this.chasedBy(this.focus) ? 'rear' : 'heli') : 'chase';
       case 'finish': case 'hotlap': {
-        if (st.toLine < 330) return 'track';
+        if (st.toLine < 400) return 'track';
         if (n % 2 === 0) return r < 0.6 ? 'track' : r < 0.78 ? 'kerb' : r < 0.9 ? 'heli' : 'aerial';
         // dentro del coche: la T-cam es la preferida
         return r < 0.7 ? 'tcam' : r < 0.85 ? 'cockpit' : r < 0.93 ? 'nose' : 'chase';
@@ -363,7 +365,7 @@ export class Director {
   mine() { return window.__app?.manager?.cars || []; }
 
   direct(dt) {
-    this.shotT += dt;
+    this.shotT += dt / camPrefs.hold;      // duración elegida por el jugador, también a mitad de plano
     const ss = this.sim.session; if (!ss) return;
     if (ss.id === 'RACE') { this.race.update(dt); const S = this.race.story; if (S && this.fight) { this.fight.a = S.a; this.fight.b = S.b; this.fight.gap = S.gap; this.fight.v = S.v; } return; }
     this._acc = (this._acc || 0) + dt; if (this._acc < 0.3) return; this._acc = 0;
