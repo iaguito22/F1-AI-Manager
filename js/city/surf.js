@@ -257,15 +257,5 @@ function patch(mat, mode, opt = {}) {
   };
   return mat;
 }
+// las fachadas planas dan sombra siempre, también las que están en detalle: solo cuenta su cara de atrás
 export const cityMaterial = (mode, opt = {}) => patch(new THREE.MeshStandardMaterial({ side: opt.side ?? THREE.FrontSide, ...(opt.std || {}) }), mode, opt);
-
-// profundidad para sombras: las fachadas planas que están en detalle no proyectan (lo hacen sus módulos)
-export function flatDepth() {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uFlag: surfaces().u.uFlag });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aInst; uniform sampler2D uFlag;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n if (texelFetch(uFlag, ivec2(int(aInst.z) & 127, int(aInst.z) >> 7), 0).r > 0.5) transformed = vec3(0.0, -5000.0, 0.0);');
-  };
-  return m;
-}

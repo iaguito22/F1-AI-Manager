@@ -23,7 +23,7 @@ function waves(N = 256) {
 
 export class Water {
   // ground(x, z): altura del fondo; box: [x0, z0, x1, z1] donde se conoce; amp: altura de ola (m); shore: fuerza de la espuma de orilla
-  constructor(scene, renderer, { y = 0, ground, box, res = 512, amp = 0.05, chop = 1, shore = 1, deep = '#03202b', mid = '#0c4a55', shallow = '#3fa39a', sun, sunCol = '#fff1d8', sky = ['#a9c4dc', '#3f6fae'], reflect = 0.5, clar = 5, active = null }) {
+  constructor(scene, renderer, { y = 0, ground, box, res = 512, amp = 0.05, chop = 1, shore = 1, deep = '#03202b', mid = '#0c4a55', shallow = '#3fa39a', sun, sunCol = '#fff1d8', sky = ['#a9c4dc', '#3f6fae'], reflect = 0.5, clar = 5, active = null, lum = 2 }) {
     const g = new THREE.BufferGeometry(), NA = 128, NR = 90, p = new Float32Array((NA + 1) * (NR + 1) * 3), ix = [];
     for (let j = 0; j <= NR; j++) { const r = j ? 0.8 * Math.pow(1.107, j) : 0; for (let i = 0; i <= NA; i++) { const a = (i / NA) * 6.283185, o = (j * (NA + 1) + i) * 3; p[o] = Math.cos(a) * r; p[o + 2] = Math.sin(a) * r; if (i && j) { const k = j * (NA + 1) + i; ix.push(k - 1, k - NA - 2, k, k, k - NA - 2, k - NA - 1); } } }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(ix);
@@ -31,7 +31,7 @@ export class Water {
     const half = new Uint16Array(res * res); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(Math.max(-20, Math.min(60, D[k])));
     const dt = new THREE.DataTexture(half, res, res, THREE.RedFormat, THREE.HalfFloatType); dt.magFilter = dt.minFilter = THREE.LinearFilter; dt.needsUpdate = true;
     const C = (c) => ({ value: new THREE.Color(c) }), u = this.u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]);
-    Object.assign(u, { tW: { value: waves() }, tD: { value: dt }, uBox: { value: new THREE.Vector4(...(box || [0, 0, 1, 1])) }, uT: { value: 0 }, uAmp: { value: amp }, uChop: { value: chop }, uShore: { value: shore }, uDeep: C(deep), uMid: C(mid), uShal: C(shallow), uSun: { value: (sun || new THREE.Vector3(0.4, 0.7, 0.3)).clone().normalize() }, uSunC: C(sunCol), uSk0: C(sky[0]), uSk1: C(sky[1]), uClar: { value: clar }, tR: { value: null }, uRM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uC: { value: new THREE.Vector2() }, uLum: { value: 1 } });
+    Object.assign(u, { tW: { value: waves() }, tD: { value: dt }, uBox: { value: new THREE.Vector4(...(box || [0, 0, 1, 1])) }, uT: { value: 0 }, uAmp: { value: amp }, uChop: { value: chop }, uShore: { value: shore }, uDeep: C(deep), uMid: C(mid), uShal: C(shallow), uSun: { value: (sun || new THREE.Vector3(0.4, 0.7, 0.3)).clone().normalize() }, uSunC: C(sunCol), uSk0: C(sky[0]), uSk1: C(sky[1]), uClar: { value: clar }, tR: { value: null }, uRM: { value: new THREE.Matrix4() }, uRef: { value: 0 }, uC: { value: new THREE.Vector2() }, uLum: { value: lum } });
     const mat = this.mat = new THREE.ShaderMaterial({
       uniforms: u, fog: true, defines: ground ? { HAS_D: 1 } : {},
       vertexShader: `uniform float uT, uAmp; uniform vec2 uC; uniform mat4 uRM; uniform sampler2D tW; varying vec3 vW; varying vec4 vR; varying float vH;
@@ -42,10 +42,10 @@ export class Water {
           vR = uRM * vec4(vW.x, modelMatrix[3].y, vW.z, 1.0); vec4 mvPosition = viewMatrix * vec4(vW, 1.0); gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
-      fragmentShader: `uniform sampler2D tW, tD, tR; uniform vec4 uBox; uniform float uT, uAmp, uChop, uShore, uClar, uRef, uLum; uniform vec3 uDeep, uMid, uShal, uSun, uSunC, uSk0, uSk1; varying vec3 vW; varying vec4 vR; varying float vH;
+      fragmentShader: `uniform sampler2D tW, tD, tR; uniform vec4 uBox; uniform float uT, uAmp, uChop, uShore, uClar, uRef, uLum; uniform vec3 uDeep, uMid, uShal, uSunC, uSk0, uSk1; varying vec3 vW; varying vec4 vR; varying float vH;
         #include <common>
         #include <fog_pars_fragment>
-        void main(){
+        void main(){ vec3 uSun = uAtm[2].xyz; float day = mix(0.3, 1.0, uAtm[5].z), sol = uAtm[5].z, lm = uLum * day;
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec2 q = vW.xz;
           vec4 a = texture2D(tW, q / 7.0 + uT * vec2(0.035, 0.022)), b = texture2D(tW, q.yx / 17.0 - uT * vec2(0.017, 0.024)), c = texture2D(tW, q / 61.0 + uT * vec2(0.006, -0.009)), e = texture2D(tW, q.yx / 233.0 + uT * 0.0016);
           vec2 s = ((a.xy - 0.5) * 0.55 * smoothstep(420.0, 20.0, dist) + (b.yx - 0.5) * 0.6 * smoothstep(1500.0, 90.0, dist) + (c.xy - 0.5) * 0.55) * uChop; s *= 0.55 + 0.9 * e.b;
@@ -55,23 +55,21 @@ export class Water {
           #ifdef HAS_D
             vec2 du = (q - uBox.xy) / (uBox.zw - uBox.xy); if (du.x > 0.0 && du.y > 0.0 && du.x < 1.0 && du.y < 1.0) { dep = texture2D(tD, du).r; }
           #endif
-          vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 sky = mix(uSk0, uSk1, pow(clamp(R.y, 0.0, 1.0), 0.5)) , rf = sky;
+          vec3 R = reflect(-V, N); R.y = abs(R.y); vec3 sky = mix(atmColor(R), uSk1 * lm, pow(clamp(R.y, 0.0, 1.0), 0.5)) , rf = sky;
           if (uRef > 0.5) { vec2 ru = vR.xy / vR.w + s * vec2(0.075, 0.16) * clamp(28.0 / dist + 0.25, 0.25, 1.0); rf = mix(sky, texture2D(tR, clamp(ru, 0.003, 0.997)).rgb, 0.93); }
           float path = max(dep, 0.0) / max(0.35, nv * 0.7 + 0.3), k = 1.0 - exp(-path / uClar);
           vec3 body = mix(uShal, mix(uMid, uDeep, smoothstep(0.35, 1.0, k)), smoothstep(0.0, 0.7, k)); body *= 0.82 + 0.5 * e.b;
           body += uMid * 1.3 * max(0.0, dot(normalize(vec3(uSun.x, 0.0, uSun.z)), -V) * 0.5 + 0.5) * max(0.0, vH / max(uAmp, 0.05)) * 0.5;   // luz que atraviesa la cresta
-          vec3 col = mix(body * uLum, rf, F);
-          vec3 Hv = normalize(uSun + V); float nh = max(dot(N, Hv), 0.0), gl = pow(nh, 520.0) * 9.0 + pow(nh, 90.0) * 0.35; col += uSunC * gl * step(0.0, uSun.y) * uLum;
+          vec3 col = mix(body * lm, rf, F);
+          vec3 Hv = normalize(uSun + V); float nh = max(dot(N, Hv), 0.0), gl = pow(nh, 520.0) * 9.0 + pow(nh, 90.0) * 0.35; col += uSunC * gl * step(0.0, uSun.y) * uLum * sol;
           #ifdef HAS_D
           // espuma: orlas que avanzan hacia la orilla y restos deshilachados
           float fn = a.b * 0.55 + b.b * 0.45, sh = 1.0 - smoothstep(0.0, 1.6, dep), run = 0.5 + 0.5 * sin(dep * 4.6 - uT * 0.9 + (e.b + c.b) * 9.0);
           float fo = smoothstep(0.52, 0.7, fn + sh * 0.42 - 0.12) * sh * (0.45 + 0.75 * run) + smoothstep(0.30, 0.02, dep) * 0.75 * smoothstep(0.3, 0.55, fn);
-          col = mix(col, vec3(0.86, 0.9, 0.92) * uLum, clamp(fo * uShore, 0.0, 0.92));
+          col = mix(col, vec3(0.74, 0.78, 0.8) * lm, clamp(fo * uShore, 0.0, 0.92));
           #endif
-          float cr = smoothstep(0.80, 0.95, b.b * 0.5 + c.b * 0.35 + a.b * 0.15 + (uAmp - 0.25) * 0.12) * smoothstep(0.12, 0.5, uAmp); col = mix(col, vec3(0.9) * uLum, cr * 0.7);
+          float cr = smoothstep(0.80, 0.95, b.b * 0.5 + c.b * 0.35 + a.b * 0.15 + (uAmp - 0.25) * 0.12) * smoothstep(0.12, 0.5, uAmp); col = mix(col, vec3(0.76) * lm, cr * 0.7);
           gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
     });
@@ -85,10 +83,12 @@ export class Water {
     const c = this.cam, sz = rn.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, sz.x * this.k | 0), h = Math.max(64, sz.y * this.k | 0); if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     // cámara al otro lado del espejo y plano cercano inclinado para recortar lo que hay bajo el agua
     const e = cam.matrixWorld.elements, pos = new THREE.Vector3(e[12], 2 * this.y - e[13], e[14]), fw = new THREE.Vector3(-e[8], e[9], -e[10]), up = new THREE.Vector3(e[4], -e[5], e[6]);
-    c.position.copy(pos); c.up.copy(up); c.lookAt(pos.clone().add(fw)); c.far = cam.far; c.near = cam.near; c.updateMatrixWorld(); c.projectionMatrix.copy(cam.projectionMatrix); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    c.position.copy(pos); c.up.copy(up); c.lookAt(pos.clone().add(fw)); c.far = cam.far; c.near = cam.near; c._reversedDepth = cam.reversedDepth; c.updateMatrixWorld(); c.projectionMatrix.copy(cam.projectionMatrix); c.matrixWorldInverse.copy(c.matrixWorld).invert();
     this.u.uRM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
-    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.y + 0.05).applyMatrix4(c.matrixWorldInverse), cp = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), P = c.projectionMatrix.elements, q = new THREE.Vector4((Math.sign(cp.x) + P[8]) / P[0], (Math.sign(cp.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]);
-    cp.multiplyScalar(2 / cp.dot(q)); P[2] = cp.x; P[6] = cp.y; P[10] = cp.z + 1; P[14] = cp.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.y + 0.05).applyMatrix4(c.matrixWorldInverse), cp = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), P = c.projectionMatrix.elements;
+    // el plano del agua pasa a ser el plano cercano (z = w con profundidad invertida, z = -w sin ella)
+    const rv = cam.reversedDepth, q = new THREE.Vector4((Math.sign(cp.x) + P[8]) / P[0], (Math.sign(cp.y) + P[9]) / P[5], -1, rv ? 1 / cam.far : (1 + P[10]) / P[14]), k = (rv ? 1 : 2) / cp.dot(q), sg = rv ? -k : k;
+    P[2] = sg * cp.x; P[6] = sg * cp.y; P[10] = sg * cp.z + (rv ? -1 : 1); P[14] = sg * cp.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.layers.set(REFL); this.busy = true; const U = surfaces().u, fl = U.uFlag.value, au = rn.shadowMap.autoUpdate, keep = rn.getRenderTarget(), info = rn.info.autoReset; U.uFlag.value = this.blank; rn.shadowMap.autoUpdate = false; this.mesh.visible = false; for (const f of this.before) f(); if (!this.lit) { sc.traverse((o) => { if (o.isLight) o.layers.enable(REFL); }); this.lit = true; }
     rn.info.autoReset = false; rn.setRenderTarget(this.rt); if (rn.autoClear === false) rn.clear(); rn.render(sc, c); rn.setRenderTarget(keep); rn.info.autoReset = info;
     this.mesh.visible = true; U.uFlag.value = fl; rn.shadowMap.autoUpdate = au; for (const f of this.after) f(); this.busy = false;

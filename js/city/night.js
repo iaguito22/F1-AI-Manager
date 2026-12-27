@@ -118,7 +118,7 @@ export function buildNight(ctx) {
   const frame = new THREE.BoxGeometry(6.4, 3.4, 0.5); frame.translate(0, 0, 0);
   const panel = new THREE.PlaneGeometry(5.8, 2.8);
   const pm = new THREE.MeshStandardMaterial({ color: 0x5d636b, metalness: 0.7, roughness: 0.4 });
-  const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 6, toneMapped: false });
+  const lm = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf2f6ff, emissiveIntensity: 45 });
   const ip = new THREE.InstancedMesh(pole, pm, towers.length), iF = new THREE.InstancedMesh(frame, pm, towers.length), iL = new THREE.InstancedMesh(panel, lm, towers.length);
   const glowPts = [];
   const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.55);
@@ -135,11 +135,11 @@ export function buildNight(ctx) {
   ip.castShadow = true; scene.add(ip, iF, iL);
   // halos de los focos (se ven de lejos)
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
-  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: TX.glow(), size: 26, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff3dc, fog: false })));
+  scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: TX.glow(), size: 34, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.22, color: 0xf4f6ff, fog: false })));
   // luces en los tejados de las gradas
   const strips = [];
   for (const st of world.stands) for (let s = st.s0; s < st.s0 + st.len; s += 9) { const B = world.barrier(s, st.side); const p = pos(s, st.side * (B + 6 + st.depth * 0.5)); strips.push(p[0], p[1] + st.h - 0.2, p[2]); }
-  if (strips.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strips, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ map: TX.glow(), size: 7, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xcfe4ff }))); }
+  if (strips.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strips, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ map: TX.glow(), size: 7, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.3, color: 0xcfe4ff }))); }
   // hotel iluminado junto a la curva más lenta, con corona LED que cambia de color
   const slow = T.corners.slice().sort((a, b) => a.radius - b.radius)[0];
   const out = -(Math.sign(slow.dir) || 1);

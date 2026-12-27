@@ -3,6 +3,7 @@
 import { HALF_W, CAR_HALF, between } from './track.js';
 import { TEAMS, DRIVERS, COMPOUNDS, teamById, shuffleWeekend } from './teams.js';
 import { newBrain, buildLine, lineGeometry, degSlope, addDeg, gauss, NODE_STEP, nodeSpan, ensureWet } from './brain.js';
+import { newWheels, readWheels } from './physics/wheels.js';
 
 // (24/09: algo menos de agarre y bastante menos carga aerodinámica: en las curvas rápidas iban a 6,5-7 g; ahora ~6)
 const G = 9.81, MU = 1.53, AERO = 0.0038, MASS = 798, CD = 0.96, ROLL = 160, POWER = 0.96;
@@ -77,7 +78,8 @@ const live = (o) => !o.out && o.state !== 'garage' && !o.parked;
 export class Sim {
   constructor(T, opts = {}) {
     this.T = T;
-    this.rng = mulberry(opts.seed ?? (Date.now() & 0xffffff));
+    this.seed = (opts.seed ?? 7) >>> 0;
+    this.rng = mulberry(this.seed);
     if (!opts.noShuffle) shuffleWeekend(this.rng); // coches y aprendizaje repartidos al azar este fin de semana (el simulador del mánager no)
     this.raceLaps = opts.raceLaps ?? 20;
     this.weekend = opts.weekend ?? 1;
@@ -112,7 +114,7 @@ export class Sim {
     const T = this.T;
     const team = teamById[drv.team];
     const car = {
-      i, drv, team, code: drv.code,
+      i, drv, team, code: drv.code, w: newWheels(),
       brain: brain && brain.v === 3 && brain.nodes.length === Math.round(T.L / NODE_STEP) ? brain : newBrain(T, drv, this.rng),
       line: new Float64Array(T.N), kl: new Float64Array(T.N), len: new Float64Array(T.N), vprof: new Float64Array(T.N),
       s: 0, lap: 0, dist: 0, v: 0, d: 0, dev: 0, devV: 0, devTarget: 0, targetAbs: 0,
@@ -129,6 +131,7 @@ export class Sim {
       stats: { ot: 0, lost: 0 },
     };
     ensureWet(car.brain, drv, this.rng); car.kb = car.brain;
+    readWheels(T, car, MASS + car.fuel, 0, 0);
     this.rebuildLine(car);
     return car;
   }
@@ -227,6 +230,10 @@ export class Sim {
     }
     for (const car of this.cars) this.rebuildLine(car);
     if (isRace) this.setupGrid();
+    for (const car of this.cars) {
+      car.a = car.alat = car.brake = car.throttle = car.lock = 0;
+      readWheels(T, car, MASS + car.fuel, 0, 0);
+    }
     this.emit({ type: 'session', id });
   }
 
@@ -494,6 +501,7 @@ export class Sim {
     for (const car of cars) {
       if (car.out || car.state === 'garage' || car.state === 'grid') continue;
       this.physics(car);
+      readWheels(T, car, MASS + car.fuel, AERO * this.aeroK(car) * (car.drs ? 0.8 : 1), -Math.sign(car.roll) * car.alat);
     }
     this.collide();
     if (ss.id === 'RACE') this.updateOrder();
