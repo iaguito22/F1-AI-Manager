@@ -35,9 +35,9 @@ function atlas() {
       else h *= 0.65 + 0.7 * f;
       H[i] = h * Math.min(1, Math.max(0, (1 - rr) * 4)); G[i] = f;
     }
-    if (k >= DROPS) for (let n = 0; n < 230; n++) {   // gotas: puntos y rayitas
-      const a = rnd() * 6.283, r = Math.pow(rnd(), 0.7) * 0.46, cx = (0.5 + Math.cos(a) * r) * TILE, cy = (0.5 + Math.sin(a) * r) * TILE, z = 0.5 + rnd() * rnd() * 1.7, e = 1 + rnd() * 2.5;
-      for (let y = -6; y <= 6; y++) for (let x = -3; x <= 3; x++) { const px = Math.round(cx + x), py = Math.round(cy + y); if (px < 1 || py < 1 || px > TILE - 2 || py > TILE - 2) continue; const d = (x * x + (y * y) / (e * e)) / (z * z); if (d < 1) H[py * TILE + px] = Math.min(1.4, H[py * TILE + px] + (1 - d) * 0.9); }
+    if (k >= DROPS) for (let n = 0; n < 190; n++) {   // gotas: rayitas finas y algún goterón
+      const a = rnd() * 6.283, r = Math.pow(rnd(), 0.7) * 0.46, cx = (0.5 + Math.cos(a) * r) * TILE, cy = (0.5 + Math.sin(a) * r) * TILE, z = 0.55 + rnd() ** 4 * 1.5, e = 1.6 + rnd() * 5;
+      for (let y = -9; y <= 9; y++) for (let x = -3; x <= 3; x++) { const px = Math.round(cx + x), py = Math.round(cy + y); if (px < 1 || py < 1 || px > TILE - 2 || py > TILE - 2) continue; const d = (x * x + (y * y) / (e * e)) / (z * z); if (d < 1) H[py * TILE + px] = Math.min(1.4, H[py * TILE + px] + (1 - d) * 0.62); }
     }
     const ox = (k % GRID) * TILE, oy = Math.floor(k / GRID) * TILE;
     for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {

@@ -146,7 +146,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
       }
       if (near > 0) for (let n = due(st, 'd' + i, near * force * DETAIL * (rear ? 70 : 55) * dt); n > 0; n--) {
         const out = sd * rnd() * 6.5, f = 0.2 + rnd() * 0.55;
-        soft.emit(W.x, y + 0.04, W.z, vx * f + L.x * out, 0.8 + rnd() * rnd() * 7 * q, vz * f + L.z * out, 0.3 + rnd() * 0.5, 0.12 + rnd() * 0.16, 0.4 + rnd() * 0.5, 0.8, 0.9, -9, r * 1.15, g * 1.15, b * 1.15, DROPS + Math.floor(rnd() * 4), 0.012, 0.2);
+        soft.emit(W.x, y + 0.04, W.z, vx * f + L.x * out, 0.8 + rnd() * rnd() * 7 * q, vz * f + L.z * out, 0.3 + rnd() * 0.5, 0.10 + rnd() * 0.12, 0.34 + rnd() * 0.4, 0.62, 0.9, -9, r * 1.15, g * 1.15, b * 1.15, DROPS + Math.floor(rnd() * 4), 0.022, 0.2);
       }
     }
     // cola: sale de detrás de las traseras y del difusor, sube y se abre
@@ -295,17 +295,17 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     const list = [];
     for (const car of sim.cars) { const V = visuals[car.i], e = V.rain?.material?.emissiveIntensity || 0; if (e < 0.5 || car.out || car.state === 'garage') continue; const d = V.root.position.distanceToSquared(camera.position); if (d < 40000) list.push([d, V, e]); }
     list.sort((a, b) => a[0] - b[0]);
-    soft.setLights(list.slice(0, 8).map(([, V, e]) => { V.rain.getWorldPosition(tmpV); return { x: tmpV.x, y: tmpV.y, z: tmpV.z, k: 0.09, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e }; }));
+    soft.setLights(list.slice(0, 8).map(([, V, e]) => { V.rain.getWorldPosition(tmpV); return { x: tmpV.x, y: tmpV.y, z: tmpV.z, k: 0.07, r: 0.13 * e, g: 0.005 * e, b: 0.003 * e, e }; }));
   }
 
   let wasReplay = false, vapT = 0;
   function update(dt, camera, onboard = false, cut = false) {
     if (dt <= 0 || !camera) return;
-    const app = window.__app, isReplay = !!app?.replay?.active;
+    const app = window.__app, isReplay = !!app?.replay?.active || SHOW.now.photo;
     again = isReplay;
     if (isReplay !== wasReplay) { wasReplay = isReplay; clearAir(); }
     if (app?.skipping) { if (soft.alive) clearAir(); return; }
-    const mult = SHOW.now.photo ? 0 : isReplay ? app.replay.rate || 1 : sim.session && !sim.session.done ? app?.speed ?? 1 : 1;
+    const mult = SHOW.now.roll ? 1 : SHOW.now.photo ? 0 : isReplay ? app.replay.rate || 1 : sim.session && !sim.session.done ? app?.speed ?? 1 : 1;
     const simDt = Math.min(0.25, dt * mult), burst = mult > 8 ? 0 : 1;
     cam.copy(camera.position); const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577;
     const vap = [];

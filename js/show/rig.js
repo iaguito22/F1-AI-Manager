@@ -88,8 +88,9 @@ export class CameraRig {
       case 'kerb': case 'track': fov = this.tv(kind === 'kerb'); break;
       case 'free': {
         const c = d.controls;
-        this.offset.copy(p).sub(c.target);
-        c.target.add(this.offset); cam.position.add(this.offset); c.update();
+        // sigue al coche; en el modo foto, conservando a dónde apunta
+        this.offset.copy(p).sub(d.freeAnchor || c.target); d.freeAnchor?.copy(p);
+        c.target.add(this.offset); cam.position.add(this.offset); c.update(); if (d.photoRoll) cam.rotateZ(d.photoRoll);
         fov = d.photoFov ?? 55; break;
       }
       default: fov = this.chase();

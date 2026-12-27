@@ -13,6 +13,8 @@ import { EngineAudio } from './audio.js';
 import { Radio } from './radio.js';
 import { Manager } from './manager.js';
 import { Replay } from './replay.js';
+import { Photo } from './show/photo.js';
+import { SHOW } from './show/signals.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
@@ -215,6 +217,14 @@ async function main(choice) {
     V.setCompound(car.tyre.c, car.v > 22);
   }
 
+  const photo = app.photo = new Photo(app, { sim, director, replay, camera, renderer, render: R3, place });
+  // vuelve a pasar unos segundos grabados sin dibujarlos: así un instante congelado, o un ángulo nuevo, tiene ya su humo y su agua
+  app.roll = (src, a, b) => {
+    fx.fresh(); SHOW.now.roll = true; const h = 1 / 25;
+    try { for (let t = a; t <= b; t += h) { replay.apply(t, src); for (const car of sim.cars) place(car, visuals[car.i], h, h); fx.update(h, camera, false, false); replay.restore(); } } finally { SHOW.now.roll = false; replay.restore(); }
+    for (const v of visuals) v.teleport = true;
+  };
+
   // --- bucle
   const fit = () => { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   window.addEventListener('resize', fit); window.addEventListener('portrait', fit);
@@ -245,7 +255,7 @@ async function main(choice) {
       const ss = sim.session;
       const prog = ss.id === 'RACE' ? (sim.raceOrder?.[0]?.lap ?? 0) / sim.raceLaps : sim.t / (ss.dur + 60);
       const bar = document.querySelector('#skipBar i'); if (bar) bar.style.width = `${Math.min(100, prog * 100)}%`;
-    } else if (replay.active) {
+    } else if (replay.active || photo.on) {
       acc = 0;                                             // repetición: la carrera se congela
     } else if (sim.session && !sim.session.done) {
       acc += dt * app.speed;
@@ -253,26 +263,28 @@ async function main(choice) {
       while (acc >= DT && n < maxSteps) { app.stepOnce(); acc -= DT; n++; }
       if (n >= maxSteps) acc = 0;
     }
-    if (!app.skipping && !replay.active) replay.record(); else if (replay.active && app.mp) replay.record();   // (en red la carrera sigue por debajo)
-    const replaying = replay.update(dt);
+    if (!app.skipping && !replay.active && !photo.on) replay.record(); else if ((replay.active || photo.on) && app.mp) replay.record();   // (en red la carrera sigue por debajo)
+    const replaying = photo.update(dt) || replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
-    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
+    sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
     director.update(dt);
+    photo.frame(dt, visuals);
     visuals.forEach(lod);
     carPool.update();
-    weatherFx.update(dt, sim, director.type, visuals);
+    weatherFx.update(replay.active && !photo.on ? dt * replay.rate : dt, sim, director.type, visuals);
     fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
-    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
+    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; if (photo.on) R3.post.exposure *= photo.k; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
     radio.update(dt, app.skipping ? 99 : app.speed);
     app.manager?.update(dt);
     ui.update(dt);
     R3.render(dt, focusPos);
+    photo.after(() => { photo.frame(dt, visuals); R3.render(dt, focusPos); });
   }
 
   // --- empieza

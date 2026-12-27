@@ -60,7 +60,7 @@ export class Post {
       const mats = () => ({ value: Array.from({ length: MAXC }, () => new THREE.Matrix4()) });
       this.mVel = mk({ ...this.U, tZ: T(), uInv: T(new THREE.Matrix4()), uPrev: T(new THREE.Matrix4()), uCI: mats(), uCP: mats(), uN: T(0), uK: T(1) }, `uniform highp sampler2D tZ; uniform mat4 uInv, uPrev, uCI[ ${MAXC} ], uCP[ ${MAXC} ]; uniform int uN; uniform float uK; ${DEPTH}
         void main() { float z = texture2D( tZ, vUv ).r; vec4 w = uInv * vec4( vpos( vUv, z ), 1.0 ), pw = w;
-          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.4 ) { pw = uCP[ i ] * vec4( l, 1.0 ); break; } }
+          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.9 ) { pw = uCP[ i ] * vec4( l, 1.0 ); break; } }
           vec3 a = vpos( vUv, z ), q = mix( a, ( uPrev * pw ).xyz, uK ); q.z = min( q.z, -0.25 ); vec2 v = vUv - ( q.xy * uProj.xy / - q.z * 0.5 + 0.5 ); float m = length( v ); v *= min( 1.0, 0.045 / max( m, 1e-5 ) );
           gl_FragColor = vec4( v, z, 1.0 ); }`);
       this.mMB = mk({ tC: T(), tV: T(), uPx: V2() }, `uniform sampler2D tC; uniform highp sampler2D tV; uniform vec2 uPx; ${IGN}
@@ -147,6 +147,7 @@ export class Post {
     }
     this.pass(set(this.mRes, { tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx }), this.col);
     this.soft?.draw(this, camera);   // humo, polvo y agua levantada, a media resolución (js/show/soft.js)
+    this.dof?.draw(this, camera);    // enfoque de la cámara (js/show/dof.js)
     let col = this.col;
     if (this.Q.mb) {
       const vp = camera.matrixWorldInverse, u = this.mVel.uniforms, near = [];

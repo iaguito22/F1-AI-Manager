@@ -62,7 +62,7 @@ export class UI {
       <div class="grp"><button id="bAuto" class="on" title="Realización automática (A)">Auto</button><button id="bAutoD" title="Automática pegada al piloto elegido: solo cambia de plano (P)">Auto piloto</button>${camBtns}</div>
       <div class="grp"><button id="bPrev" title="Piloto anterior ([)">‹</button><span class="lbl" id="focusLbl">—</span><button id="bNext" title="Piloto siguiente (])">›</button></div>
       <div class="spacer"></div>
-      <div class="grp" id="speeds"><button id="bReplay" title="Repetición de los últimos 12 s del piloto enfocado (R)">Repetir</button>${[0, 1, 2, 4, 8, 16, 32].map((s) => `<button data-speed="${s}">${s === 0 ? 'II' : s + '×'}</button>`).join('')}</div>
+      <div class="grp" id="speeds"><button id="bReplay" title="Repetición de los últimos 12 s del piloto enfocado (R)">Repetir</button><button id="bPhoto" title="Modo foto: congela, retrocede y busca el encuadre (F)">Foto</button>${[0, 1, 2, 4, 8, 16, 32].map((s) => `<button data-speed="${s}">${s === 0 ? 'II' : s + '×'}</button>`).join('')}</div>
  <div class="grp"><button id="bSound" title="Sonido de motor (M)">Sonido</button><button id="bSkip" title="Simular el resto de la sesión a máxima velocidad">Saltar</button><button id="bLearn" class="red" title="Qué han aprendido los pilotos (L)">IA · Aprendizaje</button></div>`;
     c.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.dir.setType(b.dataset.cam)));
     c.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => this.app.reqSpeed(+b.dataset.speed)));
@@ -73,7 +73,8 @@ export class UI {
     $('bSkip').onclick = () => this.app.skip();
     $('bSound').onclick = () => { this.app.audio.toggle(); this.syncButtons(); };
     $('bLearn').onclick = () => this.showLearning();
-    $('bReplay').onclick = () => { if (this.app.mp) return; const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); };
+    $('bPhoto').onclick = () => this.app.photo?.open();
+    $('bReplay').onclick = () => { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); };
     // vertical: pestañas bajo la imagen (Muro solo en mánager) y un botón de menú, que en el móvil no hay Esc
     if (!$('ptabs')) {
       const t = document.createElement('div'); t.id = 'ptabs';
@@ -94,7 +95,8 @@ export class UI {
       else if (k === '+' || k === '=') this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2)));
       else if (k === '-') this.app.reqSpeed(Math.max(1, this.app.speed / 2));
       else if (k === 'l') this.showLearning();
-      else if (k === 'r' && !this.app.mp) { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
+      else if (k === 'f') this.app.photo?.open();
+      else if (k === 'r') { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
       else if (k === 'm') { this.app.audio.toggle(); this.syncButtons(); }
       else if (k === 'h') $('hud').classList.toggle('hidden');
       else if (k === 'escape') { if (document.querySelector('.modal')) this.closeModal(); else this.pauseMenu(); }
@@ -451,13 +453,13 @@ export class UI {
         <button class="btn big" id="pGo">Seguir</button>
         <div class="prow"><button id="pReplay">Repetición</button><button id="pLearn">IA · Aprendizaje</button><button id="pSound">${this.app.audio?.on ? 'Silenciar' : 'Activar sonido'}</button></div>
         ${this.app.manager ? `<button class="ptog" id="pAl">Parar la sesión con cada aviso <b>${this.app.manager.pauseOnAlert ? 'Sí' : 'No'}</b></button>` : ''}
-        <p class="keys"><b>A</b> auto · <b>1–8</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
+        <p class="keys"><b>A</b> auto · <b>1–9</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>F</b> foto · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
         <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : 'Reiniciar fin de semana'}</button>
         <p class="warn">Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.</p>
       </div>`);
     m.querySelector('.sheet').classList.add('pauseSheet');
     // (multijugador: el menú no para la sesión de los demás; la pausa es el botón II)
-    if (!this.app.mp) { this.pausedSpeed = was; this.app.setSpeed(0); } else m.querySelector('#pReplay').style.display = 'none';
+    if (!this.app.mp) { this.pausedSpeed = was; this.app.setSpeed(0); }
     m.querySelector('#pGo').onclick = () => this.closeModal();
     m.querySelector('#pReplay').onclick = () => { this.closeModal(); this.app.replay?.replayLast(); };
     m.querySelector('#pLearn').onclick = () => this.showLearning();
