@@ -96,13 +96,14 @@ export class Tactics {
       const pastApex = inAtk && T.ahead(ac.apex, car.s) < T.ahead(ac.apex, az.b);
       const approaching = !inAtk && T.ahead(car.s, ac.sIn) < brakeDist + 60;
       // por dentro / por fuera / cruce: cambia a la trazada alternativa que ha ido aprendiendo para esa curva
-      if ((plan === 'inside' || plan === 'outside' || plan === 'cutback') && (!inAtk || !car.alt) && car.target &&
+      if ((plan === 'inside' || plan === 'outside' || plan === 'cutback') && (!inAtk || !car.alt) && !car.atk.late && car.target &&
         (inAtk || T.ahead(car.s, az.a) < 260) && T.rel(car.s, car.target.s) < Math.max(25, car.v * 0.9)) this.setAlt(car, car.atk.z, plan);
       if (plan === 'cutback') { if (!car.alt && (approaching || (inAtk && !pastApex))) car.brakeEarly = 0.985; if (pastApex) car.exitBoost = 0.015; }
       if (plan === 'exit') { if (approaching || inAtk) car.followGap = car.v * 0.32; if (pastApex) car.exitBoost = 0.014; }
       car.atkPhase = pastApex ? 'exit' : inAtk || approaching ? 'corner' : 'setup';
     }
-    if (car.alt && zNow !== car.alt.z && !(car.atk && car.atk.z === car.alt.z)) this.clearAlt(car);
+    // (si deja el ataque ya encima de la curva, la hace por donde iba)
+    if (car.alt && zNow !== car.alt.z && !(car.atk && car.atk.z === car.alt.z) && T.ahead(car.s, T.zones[car.alt.z].a) > 90) this.clearAlt(car);
     // defender
     if (race && car.mode !== 'yield' && !vsc && fight.def) {
       for (const { o, rel } of near) {
@@ -259,7 +260,7 @@ export class Tactics {
     }
     if (!A.sw && A.type === 'inside' && o.defMoved && o.cover > 0 && toCorner < brakeDist + 160) {
       A.sw = true;
-      if (this.rng() < D.craft) { A.type = this.T.corners[A.z].radius > 60 ? 'outside' : 'cutback'; if (car.alt && car.alt.z === A.z) this.clearAlt(car); }
+      if (this.rng() < D.craft) { A.type = this.T.corners[A.z].radius > 60 ? 'outside' : 'cutback'; }
     }
   }
   // El que defiende lee por dónde viene: los buenos cierran el interior aunque les amaguen
@@ -372,13 +373,20 @@ export class Tactics {
 
   setAlt(car, z, type) {
     if (car.alt && car.alt.z === z && car.alt.type === type) return;
-    this.clearAlt(car);
     if (car.cand && car.cand.z === z) return;               // ya está en la curva probando otra cosa
+    const was = car.alt, i = this.T.idx(car.s), v0 = car.vprof[i];
+    this.clearAlt(car);
     if (car.candNext && car.candNext.z === z) { this.revertCand(car, car.candNext); car.candNext = null; }
     const e = this.altEntry(car, z, type), [lo, hi] = this.zRange[z];
     this.writeNodes(car, lo, hi, this.altNodes(car, z, type, e));
     car.alt = { z, type };
     this.rebuildProfile(car, this.T.zones[z]);
+    // ¿aún da tiempo? Si por ahí habría que haber frenado ya, sigue por donde iba
+    if (car.vprof[i] < Math.min(car.v, v0) - 1) {
+      if (car.atk) car.atk.late = true;
+      this.clearAlt(car);
+      if (was && was.z === z) { this.writeNodes(car, lo, hi, this.altNodes(car, z, was.type, this.altEntry(car, z, was.type))); car.alt = was; this.rebuildProfile(car, this.T.zones[z]); }
+    }
   }
 
   clearAlt(car) {

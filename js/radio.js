@@ -96,6 +96,8 @@ export class Radio {
     }
     const eng = c.drv.first;
     switch (e.type) {
+      case 'puncture':
+        this.say(c, [['d', 'Pinchazo, tengo una rueda en el suelo.'], ['e', this.mgr(c) ? 'Recibido. Tráelo despacio.' : 'Recibido. Tráelo despacio y a boxes.']], 3); break;
       case 'debris':
         if (e.broken && this.once(c, 'dmg' + e.part, 60)) {
           const what = e.part === 'fw' ? 'el alerón delantero' : e.part === 'rw' ? 'el alerón trasero' : 'la suspensión';

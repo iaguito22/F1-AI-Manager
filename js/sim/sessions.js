@@ -198,7 +198,12 @@ export class Sessions {
         for (const car of this.cars) {
           if (car.out) continue;
           car.state = 'track'; car.react = Math.max(0.12, 0.2 + gauss(this.rng) * 0.05 + (0.9 - car.drv.cons) * 0.15);
-          car.launch = Math.min(1.05, 0.93 + this.rng() * 0.08 + car.drv.cons * 0.04); car.lapStart = this.t; car.sectorStart = this.t;
+          car.launch = Math.min(1.05, 0.93 + this.rng() * 0.08 + car.drv.cons * 0.04);
+          // a uno o dos se les va la mano con el embrague y pierden varios puestos; otros la clavan
+          const luck = this.rng();
+          if (luck < 0.05 + 0.25 * (1 - car.drv.cons)) { car.launch = 0.5 + 0.25 * this.rng(); car.react += 0.1 + 0.25 * this.rng(); this.emit({ type: 'launch', car, bad: true }); }
+          else if (luck > 1.06 - 0.16 * car.drv.craft) { car.launch = 1.06; car.react = Math.max(0.11, car.react - 0.06); this.emit({ type: 'launch', car, bad: false }); }
+          car.lapStart = this.t; car.sectorStart = this.t;
         }
         this.emit({ type: 'start' });
       }

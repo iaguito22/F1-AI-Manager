@@ -143,7 +143,7 @@ export class Strategy {
     if (wx && lapsLeft > 0) { car.pitReq = true; car.wxC = wx; return; }
     // empieza a llover y va con lisos: la parada prevista se aguanta hasta la de gomas de agua (salvo gomas muertas)
     const W = this.wx;
-    if (want && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.3) want = false;
+    if (want && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.42 && !car.puncture) want = false;
     if (want && lapsLeft > 0) {
       car.pitReq = true;
       if (!car.strategy.stints[car.stint + 1]) {
