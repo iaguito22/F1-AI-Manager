@@ -147,7 +147,7 @@ export const DESIGNS = {
   coast(T, c, track) {
     const C = serena(T), G = (d, s) => Math.exp(-(d * d) / (2 * s * s));
     const macro = (x, z, s) => {
-      if (s > 0) { const e = sstep(-1250, -3600, x), rd = ridged(x / 1500 + 2, z / 1500, 5, 7); return 34 + e * (260 + 620 * rd) * sstep(0, 1500, s) * (0.75 + 0.5 * (0.5 + 0.5 * fbm(x / 2600, z / 2600, 3, 15))) + 210 * G(Math.hypot((x + 2050) / 1.2, z - 160), 420) * sstep(0, 420, s) + 90 * G(Math.hypot(x + 1560, z - 60), 210); }
+      if (s > 0) { const e = sstep(-1000, -2700, x), rd = ridged(x / 1500 + 2, z / 1500, 5, 7); return 34 + e * (260 + 620 * rd) * sstep(0, 1500, s) * (0.75 + 0.5 * (0.5 + 0.5 * fbm(x / 2600, z / 2600, 3, 15))) + 210 * G(Math.hypot((x + 2050) / 1.2, z - 160), 420) * sstep(0, 420, s) + 90 * G(Math.hypot(x + 1560, z - 60), 210); }
       let h = MAR - Math.min(41, 6 + -s * 0.05);
       for (const [a, b, R, H, k] of ISLAS) { const an = Math.atan2(z - b, x - a), d = Math.hypot((x - a) / k, z - b) / (R * (1 + 0.34 * fbm(Math.cos(an) * 1.4 + a, Math.sin(an) * 1.4 + b, 3, 21))); if (d < 1.3) h = Math.max(h, d < 1 ? MAR + H * (0.24 * sstep(1, 0.93, d) + 0.76 * Math.pow(1 - d, 0.8)) * (0.6 + 0.75 * ridged(x / 760, z / 760, 5, 23)) : MAR - (d - 1) * 130); }
       // costa de enfrente, al otro lado del golfo

@@ -257,7 +257,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   };
   world.hills = hills;
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
-  const CT = coast ? coastTerrain(T) : null;
+  const CT = coast && !nature ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
   const PT = world.alba = urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
   const groundY = (x, z) => {

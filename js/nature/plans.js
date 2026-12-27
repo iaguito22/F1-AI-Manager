@@ -2,6 +2,7 @@
 // orden de capas: hierba, hierba seca/alta, suelo de bosque, tierra, roca, pedrera, nieve, peñas con hierba
 import { RIVERS, PARK, fieldEdge } from './layout.js';
 import { noise2 } from './noise.js';
+import { MAR, GALERIA } from '../city/serena.js';
 export const PLANS = {
   mount: {
     viaducts: [[1868, 2002], [4712, 4884]], cut: 0.6, fill: 0.5, water: { lake: -226 }, river: RIVERS.mount,
@@ -92,6 +93,37 @@ export const PLANS = {
       mix: (o) => { const op = 1 - Math.min(1, o.d * 1.5), wild = Math.min(1, Math.max(0, o.n * 1.6 + 0.35)), k = op * (0.35 + 0.65 * wild) + 0.05; return [k * 0.95, k * (0.05 + 0.18 * wild), k * (0.02 + o.dry * 0.16), k * (o.n > 0.05 ? 0.26 : 0.05)]; },
       bushes: [{ leaf: ['bush'], bark: 'barkPine' }, { leaf: ['oakG', 'bush'], bark: 'barkPine', H: 2.6, R: 1.6, cards: 44, card: 1.0 }], ferns: ['fern'],
       big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.004 + (o.n > 0.3 ? 0.012 : 0), rs: 0.8, mata: 0.004 + 0.12 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.4 : 0.06), tronco: f * 0.018, tocon: f * 0.016 }; },
+    },
+  },
+  // Punta Serena: pinar de copa ancha, cipreses, olivar en bancales, maquia y retama; caliza y arena a la orilla del mar
+  coast: {
+    mar: true, tunnel: [2040, 2460], galeria: GALERIA, muelle: [1795, 2040], llanos: [[1780, 2040, 0, 15], [2462, 2560, 4, 6]],
+    cut: 0.66, fill: 0.6, ditch: 0.5, water: { lake: MAR },
+    layers: [
+      { tex: 'meadow', scale: 3.0, tint: [0.66, 0.68, 0.44], rough: 0.96 }, { tex: 'secano', scale: 3.6, tint: [0.80, 0.72, 0.56], rough: 0.96 },
+      { tex: 'needles', scale: 2.4, tint: [0.74, 0.60, 0.44], rough: 0.97 }, { tex: 'path', scale: 2.6, tint: [0.98, 0.86, 0.68], rough: 0.95 },
+      { tex: 'caliza', scale: 13, tint: [0.80, 0.74, 0.64], rough: 0.9, nrm: 1.4 }, { tex: 'scree', scale: 3.6, tint: [0.92, 0.86, 0.74], rough: 0.93 },
+      { tex: 'arena', scale: 4.5, tint: [1.02, 0.96, 0.86], rough: 0.92, nrm: 0.8 }, { tex: 'crag', scale: 9, tint: [0.86, 0.82, 0.66], rough: 0.94, nrm: 1.2 }],
+    rock: [0.24, 0.36, 0.12, 0.22], snow: [5000, 6000, 620, 0], alt: [900, 1500, 0.95, MAR], litter: 0.8,
+    leaves: ['pine', 'cipres', 'olivo', 'maquia', 'retama', 'adelfa', 'limonero', 'buganvilla', 'oakG', 'grassA', 'grassB', 'grassDry', 'flowers', 'barkPine', 'barkBeech', 'barkPlane', 'barkSpruce', 'rocaMusgoA', 'rocaMusgoB', 'troncoA', 'troncoB', 'toconA', 'toconB'],
+    species: {
+      pino: { gen: 'broadleaf', H: 14, R: 6.2, y0: 0.62, limbs: 15, first: 0.62, lead: 0.72, cards: 330, card: 1.9, leaf: ['pine'], bark: 'barkPine', trunk: 0.34, rise: 0.75, sag: -0.04, lump: 0.12, wob: 0.24, shape: (t) => Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, t - 0.12) / 0.88, 2.4)), 0.5) * Math.min(1, 0.55 + t * 3) },
+      pinoJoven: { gen: 'broadleaf', H: 6.5, R: 2.9, y0: 0.24, limbs: 10, first: 0.28, lead: 0.8, cards: 150, card: 1.35, leaf: ['pine'], bark: 'barkPine', trunk: 0.14, rise: 0.6, sag: -0.03, lump: 0.16 },
+      cipres: { gen: 'broadleaf', H: 13, R: 1.15, y0: 0.05, limbs: 18, first: 0.08, lead: 0.95, cards: 300, card: 1.5, leaf: ['cipres'], bark: 'barkSpruce', trunk: 0.16, rise: 2.6, sag: -0.06, shape: (t) => Math.pow(Math.sin(Math.min(1, t * 0.9 + 0.12) * 3.05), 0.7) },
+      olivo: { gen: 'broadleaf', H: 5.4, R: 3.0, y0: 0.26, limbs: 11, first: 0.3, lead: 0.55, cards: 230, card: 1.15, leaf: ['olivo'], bark: 'barkPlane', trunk: 0.3, rise: 0.2, sag: 0.08, lump: 0.22, wob: 0.55 },
+      encina: { gen: 'broadleaf', H: 8.5, R: 4.4, y0: 0.16, limbs: 13, first: 0.2, lead: 0.55, cards: 280, card: 1.6, leaf: ['maquia', 'oakG', 'maquia'], bark: 'barkPine', trunk: 0.3, rise: 0.15, sag: 0.03, lump: 0.2 },
+      limonero: { gen: 'broadleaf', H: 3.8, R: 1.9, y0: 0.2, limbs: 8, first: 0.24, lead: 0.6, cards: 110, card: 1.0, leaf: ['limonero'], bark: 'barkBeech', trunk: 0.1, rise: 0.2, sag: 0.06, vars: 1 },
+      adelfa: { gen: 'broadleaf', H: 3.0, R: 1.7, y0: 0.0, limbs: 7, first: 0.04, lead: 0.5, cards: 80, card: 1.05, leaf: ['adelfa'], bark: 'barkBeech', trunk: 0.05, rise: 0.7, sag: 0.04, vars: 1 },
+      buganvilla: { gen: 'broadleaf', H: 3.2, R: 2.0, y0: 0.0, limbs: 7, first: 0.04, lead: 0.5, cards: 95, card: 1.0, leaf: ['buganvilla'], bark: 'barkBeech', trunk: 0.05, rise: 0.4, sag: 0.1, vars: 1 },
+      lentisco: { gen: 'broadleaf', H: 2.3, R: 1.9, y0: 0.0, limbs: 8, first: 0.03, lead: 0.4, cards: 95, card: 0.85, leaf: ['maquia'], bark: 'barkPine', trunk: 0.05, rise: 0.4, sag: 0.02, lump: 0.2 },
+    },
+    forest: { space: 5.6, steep: 1.25, treeline: 900, clear: [0.0, 0.3], slope: 0.55, hollow: 0, canopy: 7, edge: 12, seed: 9,
+      mix: (x, z, y, d, q) => { const ed = d < 0.5 ? 1 : 0, w = 1 - Math.min(1, Math.max(0, (y - 8) / 30)), c = Math.max(0, noise2(x / 170, z / 170, 61) - 0.18) * 2.2; return { pino: 0.85 * (1 - ed * 0.55) + w * 0.4, pinoJoven: 0.18 + ed * 0.2, cipres: 0.03 + c * 0.6, encina: 0.34 + Math.max(0, q.n) * 0.7, olivo: 0.05 + ed * 0.12, lentisco: 0.35 + ed * 0.9 }; } },
+    cover: {
+      dens: 3.0, tufts: [{ leaf: 'grassDry', w: 1.0, h: 0.55 }, { leaf: 'grassB', w: 1.0, h: 0.55 }, { leaf: 'grassA', w: 0.95, h: 0.34 }, { leaf: 'flowers', w: 0.9, h: 0.5 }],
+      mix: (o) => { const op = 1 - Math.min(1, o.d * 1.3), k = op * (0.42 + 0.55 * o.n) + 0.06; return [k * (0.35 + 0.65 * o.dry), k * 0.34 * (1 - o.dry * 0.6), k * 0.5 * (1 - o.dry * 0.8), k * (o.n > 0.05 ? 0.2 : 0.03)]; },
+      bushes: [{ leaf: ['maquia'], bark: 'barkPine', H: 1.1, R: 0.95, cards: 44, card: 0.7 }, { leaf: ['retama'], bark: 'barkPine', H: 1.5, R: 0.9, cards: 34, card: 0.95, rise: 1.3 }], ferns: [],
+      big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.3) * 1.4; return { roca: 0.014 + 0.10 * o.talus + 0.07 * (o.sl > 0.4) + (o.n > 0.25 ? 0.03 : 0), rs: 0.9 + o.talus * 0.6 + (o.sl > 0.4 ? 0.4 : 0), mata: 0.05 + 0.16 * Math.max(0, ed) * (o.n > -0.15 ? 1 : 0.25) + (o.sl > 0.35 ? 0.08 : 0), helecho: 0, tronco: f * 0.006, tocon: f * 0.006 }; },
     },
   },
 };

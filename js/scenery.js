@@ -7,6 +7,7 @@ import { between } from './track.js';
 import { buildUrban } from './city/urban.js';
 import { buildNight } from './city/night.js';
 import { buildCoast } from './coast.js';
+import { buildSerena } from './city/buildSerena.js';
 import { buildPaddock, parkedCars, tvHelicopter } from './nature/paddock.js';
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
@@ -56,7 +57,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
-  const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, coast = !!world.coast;
+  const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, coast = !!world.coast && !world.nature;
   const nature = world.nature;
   const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack, out };
   if (nature) nature.build(ctx);   // (primero el terreno: el paddock se apoya en él)
@@ -123,6 +124,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   if (urban) out.city = buildUrban(ctx);
   if (night) out.city = buildNight(ctx);
   if (coast) out.coast = buildCoast(ctx);
+  if (nature?.mar) out.city = buildSerena(ctx);   // Punta Serena
   parkedCars(scene, parked.map(([x, z, yaw]) => [x, G(x, z) + 0.18, z, yaw]));
 
   // -------------------------------------------------------------- torres de TV
