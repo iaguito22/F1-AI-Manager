@@ -37,17 +37,17 @@ def needles(g, P, L, step, ang, wid, cols, rad=5, flat=.75, t0=0):
         for k in range(rad):
             a = base + i * 2.4 + 2 * math.pi * k / rad; o = nrm(u * math.cos(a) + w * math.sin(a) * flat); l = L * R.uniform(.75, 1.1) * (1 - .45 * max(0, t - .8) / .2); q = nrm(d * math.cos(ang) + o * math.sin(ang)); s = nrm(np.cross(q, V(0, 0, 1) + V(R.gauss(0, .4), R.gauss(0, .4), 0))) * wid; tip = p + q * l + V(0, -.1 * l, 0)
             c = cols[R.randrange(len(cols))]; f = R.uniform(.8, 1.2); c = tuple(min(1, x * f) for x in c); g.quad(p - s, p + s, tip + s * .25, tip - s * .25, c)
-def spruce(g, dens=1, droop=.02, cols=((.035, .075, .028), (.045, .095, .03), (.03, .06, .03)), tipc=(.09, .16, .045), L=.92, wide=.5):
+def spruce(g, dens=1, droop=.02, cols=((.04, .085, .03), (.055, .11, .035), (.032, .066, .032)), tipc=(.13, .21, .06), L=.92, wide=.5):
     main = bend((0, -.47, 0), (0, 1, 0), L, 10, 0, .03); bark = (.11, .075, .05); tube(g, main, .011, .004, bark); needles(g, main, .05, .006, .95, .0022, cols, 5)
-    n = int(17 * dens)
+    n = int(13 * dens)
     for i in range(n):
         t = .06 + .9 * i / n; p, d = along(main, t)
         for sd in (-1, 1):
-            l = wide * (1 - t) ** .75 * R.uniform(.75, 1.05) * min(1, .45 + t * 3) + .05; tw = bend(p, (sd * .8, .62 + .3 * t, R.uniform(-.25, .12)), l, 6, droop, .05); tube(g, tw, .005, .002, bark, 4); needles(g, tw, .044, .0058, .95, .002, cols, 5)
-            m = int(l / .055)
+            l = wide * (1 - t) ** .75 * R.uniform(.75, 1.05) * min(1, .45 + t * 3) + .05; tw = bend(p, (sd * .8, .62 + .3 * t, R.uniform(-.25, .12)), l, 6, droop, .05); tube(g, tw, .005, .002, bark, 4); needles(g, tw, .034, .0056, .95, .0019, cols, 5)
+            m = int(l / .07)
             for j in range(m):
-                q, e = along(tw, .2 + .75 * j / max(1, m)); ll = l * .38 * (1 - j / max(1, m) * .6) * R.uniform(.7, 1.1)
-                for s2 in (-1, 1): st = bend(q, nrm(e * .75 + V(-e[1], e[0], 0) * s2 * .75 + V(0, 0, R.uniform(-.2, .1))), ll, 4, droop, .05); needles(g, st, .036, .006, .9, .0019, cols if R.random() < .75 else cols + (tipc,), 4)
+                q, e = along(tw, .2 + .75 * j / max(1, m)); ll = l * .34 * (1 - j / max(1, m) * .6) * R.uniform(.7, 1.1)
+                for s2 in (-1, 1): st = bend(q, nrm(e * .75 + V(-e[1], e[0], 0) * s2 * .75 + V(0, 0, R.uniform(-.2, .1))), ll, 4, droop, .05); needles(g, st, .027, .0055, .9, .0018, cols if R.random() < .5 else cols + (tipc, tipc), 4)
 def pine(g):
     bark = (.16, .1, .07); cols = ((.05, .1, .05), (.06, .12, .05), (.075, .13, .06), (.05, .09, .055)); main = bend((0, -.47, 0), (0, 1, 0), .8, 8, 0, .06); tube(g, main, .014, .006, bark)
     for i in range(13):
@@ -89,8 +89,8 @@ def grass(g, n=150, h=.85, cols=((.12, .19, .04), (.16, .22, .05), (.1, .15, .04
 def fern(g, cols=((.09, .17, .035), (.12, .2, .04))):
     for k in range(9):
         a = -1.25 + 2.5 * k / 8 + R.gauss(0, .08); P = bend((R.gauss(0, .02), -.49, 0), (math.sin(a) * .9, math.cos(a) + .3, R.uniform(-.2, .3)), R.uniform(.62, .85), 12, .05 + .05 * abs(a), .02); tube(g, P, .004, .0015, (.12, .13, .04), 4); c0 = cols[k % 2]
-        for i in range(34):
-            t = .12 + .87 * i / 34; p, d = along(P, t); l = .17 * math.sin(math.pi * min(1, t * .85 + .18)) ** .8
+        for i in range(24):
+            t = .12 + .87 * i / 24; p, d = along(P, t); l = .17 * math.sin(math.pi * min(1, t * .85 + .18)) ** .8
             for sd in (-1, 1):
                 x = nrm(np.cross(d, V(0, 0, 1))) * sd; e = nrm(x + d * .35 + V(0, -.12, 0)); 
                 for j in range(7): q = p + e * l * (j + .3) / 7; r = l * .15 * (1 - j / 8); w = np.cross(e, V(0, 0, 1)); f = R.uniform(.8, 1.15); g.quad(q - w * r, q + e * r * .7 - w * r * .6, q + e * r * .7 + w * r * .6, q + w * r, tuple(x2 * f for x2 in c0))
@@ -112,7 +112,7 @@ def mats(g, sets, mode):
         if mode == 'n':
             ge = N('ShaderNodeNewGeometry'); vm = N('ShaderNodeVectorMath'); vm.operation = 'MULTIPLY_ADD'; vm.inputs[1].default_value = (.5,) * 3; vm.inputs[2].default_value = (.5,) * 3; k(ge.outputs['Normal'], vm.inputs[0]); k(vm.outputs[0], em.inputs[0])
         else:
-            at = N('ShaderNodeAttribute'); at.attribute_name = 'Col'; col = at.outputs['Color']; ao = N('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .16; ao.samples = 6; mr = N('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = .38; k(ao.outputs['AO'], mr.inputs[0]); mx = N('ShaderNodeVectorMath'); mx.operation = 'MULTIPLY'; k(col, mx.inputs[0])
+            at = N('ShaderNodeAttribute'); at.attribute_name = 'Col'; col = at.outputs['Color']; ao = N('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .16; ao.samples = 6; mr = N('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = .22; k(ao.outputs['AO'], mr.inputs[0]); mx = N('ShaderNodeVectorMath'); mx.operation = 'MULTIPLY'; k(col, mx.inputs[0])
         if s:
             f = glob.glob(f'{SRC}/acg/{s}/*_Color.jpg')[0]; ti = N('ShaderNodeTexImage'); ti.image = bpy.data.images.load(f, check_existing=True); tm = N('ShaderNodeTexImage'); tm.image = bpy.data.images.load(f.replace('_Color', '_Opacity'), check_existing=True); tm.image.colorspace_settings.name = 'Non-Color'
         if mode != 'n':

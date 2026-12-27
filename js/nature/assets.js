@@ -23,3 +23,10 @@ export async function loadArray(files, { srgb = true, size = 1024, aniso = 4 } =
   t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };   // (ya está en la GPU: 4 MB por capa que no hace falta guardar)
   return t;
 }
+// rocas, troncos y tocones (tools/nature/props.py): [{ n, size, g: [detalle, ligero] }]
+export async function loadProps(leafNames) {
+  let b = await (await fetch(BASE + 'props.bin.gz')).arrayBuffer(); if (new Uint8Array(b, 0, 1)[0] === 31) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const L = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, L))); let o = 4 + L; const out = [];
+  for (const h of head) { const lay = leafNames.indexOf(h.tex), g = h.lod.map(([v, i]) => { const f = (k) => { const a = new Float32Array(b, o, v * k).slice(); o += v * k * 4; return a; }, P = f(3), N = f(3), U = f(2), I = new Uint32Array(b, o, i).slice(); o += i * 4; const q = new THREE.BufferGeometry(), t = new Float32Array(v * 4); for (let k = 0; k < v; k++) { t[k * 4] = lay; t[k * 4 + 1] = 1; } q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); q.setAttribute('uv', new THREE.BufferAttribute(U, 2)); q.setAttribute('aT', new THREE.BufferAttribute(t, 4)); q.setIndex(new THREE.BufferAttribute(v < 65536 ? new Uint16Array(I) : I, 1)); return q; }); if (lay >= 0) out.push({ n: h.n, size: h.size, g }); }
+  return out;
+}

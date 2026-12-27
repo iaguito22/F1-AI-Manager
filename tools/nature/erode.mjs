@@ -41,3 +41,13 @@ export function resample(h, n, n2, x0 = 0, z0 = 0, sc = (n - 1) / (n2 - 1)) { co
   for (let z = 0; z < n2; z++) for (let x = 0; x < n2; x++) { const u = x0 + x * sc, w = z0 + z * sc, iu = Math.floor(u), iw = Math.floor(w), fu = u - iu, fw = w - iw, r = []; for (let k = -1; k < 3; k++) r.push(cub(at(iu - 1, iw + k), at(iu, iw + k), at(iu + 1, iw + k), at(iu + 2, iw + k), fu)); o[z * n2 + x] = cub(r[0], r[1], r[2], r[3], fw); } return o; }
 
 export function bicubic(H, n, u, w) { const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); const iu = Math.min(n - 3, Math.max(1, Math.floor(u))), iw = Math.min(n - 3, Math.max(1, Math.floor(w))), fu = u - iu, fw = w - iw, r = (k) => { const o = (iw + k) * n + iu; return cub(H[o - 1], H[o], H[o + 1], H[o + 2], fu); }; return cub(r(-1), r(0), r(1), r(2), fw); }
+// paredes de roca con bancos: en lo empinado, la altura se escalona siguiendo los estratos (con buzamiento) y se rompe con aristas
+export function strata(h, n, cell, X, Z, { P = [44, 15], amp = 0.85, s0 = 0.55, s1 = 1.0, rough = 16, scale = 110, dip = [0.05, -0.03], mask = null }, { noise2, fbm, ridged, sstep }) {
+  const o = h.slice();
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+    const k = j * n + i, s = Math.hypot(o[k + 1] - o[k - 1], o[k + n] - o[k - n]) / (2 * cell), w = sstep(s0, s1, s) * (mask ? mask[k] : 1); if (w <= 0) continue; const x = X(i), z = Z(j);
+    let y = o[k] + w * rough * (ridged(x / scale, z / scale, 4, 61) - 0.55) * 1.6; const b = 26 * fbm(x / 420, z / 420, 3, 62) + dip[0] * x + dip[1] * z;
+    for (let q = 0; q < P.length; q++) { const p = P[q], t = (y + b) / p, f = Math.floor(t), r = t - f, v = 0.5 + 0.5 * noise2(x / 160 + q * 9, z / 160 + f * 0.7, 63 + q); y += w * amp * v * p * (sstep(0.32, 0.72, r) - r); }
+    h[k] = y;
+  }
+}

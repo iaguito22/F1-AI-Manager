@@ -7,6 +7,7 @@ import { loadRelief, loadArray } from './assets.js';
 import { buildTerrain, reliefMaps } from './terrain.js';
 import { terrainMaterial, dataTex, SHARED } from './terrainMat.js';
 import { clamp, sstep, noise2, fbm } from './noise.js';
+import { buildCover } from './cover.js';
 import { buildForest, densityMap, edgeMap } from './forestry.js';
 
 export async function loadNature(id, quality = 'high') {
@@ -18,11 +19,11 @@ export async function loadNature(id, quality = 'high') {
   const rect = (g) => { const w = g.n * g.cell; return new THREE.Vector4(relief.c[0] - g.half - g.cell / 2, relief.c[1] - g.half - g.cell / 2, 1 / w, 1 / w); };
   const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt };
   const mats = { near: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'near'), far: terrainMaterial({ ...base, c1: f1, c2: f2, rect: rect(relief.far) }, 'far'), lawn: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'lawn') };
-  const nat = { id, plan, relief, mats, quality, hi, ctl: { c1, c2, f1, f2 }, leaf: { tFA, tFN }, leafNames: lf, updates: [] };
+  const nat = { id, plan, relief, mats, quality, hi, ctl: { c1, c2, f1, f2 }, leaf: { tFA, tFN }, leafNames: lf, uZoom: { value: 1 }, updates: [] };
   nat.build = (ctx) => build(nat, ctx);
   // cámaras de TV: se tala lo que tape la pista en el tramo que cubre cada una
   nat.clearViews = (T, cams) => { const P = [0, 0, 0], b = new THREE.Vector3(); let n = 0; for (const c of cams) { nat.trees.clearDisc(c.pos.x, c.pos.z, 7); for (const q of c.cov || []) { T.pos(q * 10, 0, P); b.set(P[0], P[1] + 0.8, P[2]); if (b.distanceTo(c.pos) > 12) n += nat.trees.clearLine(c.pos, b, 1.2); } } console.info('talados', n); };
-  nat.update = (dt, cam, focus) => { SHARED.uTime.value += dt; const zoom = 0.577 / Math.tan(cam.fov * Math.PI / 360); nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom); };
+  nat.update = (dt, cam, focus) => { SHARED.uTime.value += dt; const zoom = 0.577 / Math.tan(cam.fov * Math.PI / 360); nat.uZoom.value = zoom; nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom); };
   return nat;
 }
 
@@ -47,5 +48,6 @@ function build(nat, ctx) {
   paintControls(nat, world.sunDir); mark('luces');
   { const g = nat.relief.near, c = nat.relief.c; nat.shadeY = (x, z) => { const i = clamp(Math.round((x - c[0] + g.half) / g.cell), 0, g.n - 1), j = clamp(Math.round((z - c[1] + g.half) / g.cell), 0, g.n - 1); return nat.ray[j * g.n + i]; }; }
   nat.trees = buildForest(nat, ctx, world.renderer); mark('bosque');
+  if (plan.cover) nat.cover = buildCover(nat, ctx); mark('suelo');
   console.info('naturaleza (ms):', lap.join(' · '));
 }

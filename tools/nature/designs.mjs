@@ -2,6 +2,7 @@
 import { clamp, sstep, lerp, fbm, ridged, noise2, polyDist, curve } from '../../js/nature/noise.js';
 import { RIVERS } from '../../js/nature/layout.js';
 
+const NZ = { noise2, fbm, ridged, sstep };
 export const DESIGNS = {
   // Monte Alto: rellano alpino entre un macizo con glaciar (+x+z, de cara al sol) y un valle con lago hacia el sol (−x−z)
   mount(T, c, track) {
@@ -42,7 +43,7 @@ export const DESIGNS = {
         const A = E.fluvial(h, n, cell, { it: 2, K: 0.12, m: 0.42, fixed, mask: K, talus: 1.1 });
         // hielo: donde se acumula en la artesa y los circos altos poco empinados
         const ice = new Float32Array(N); for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i, [u, v] = uv(X(i), Z(j)); const s = Math.hypot(h[k + 1] - h[k - 1], h[k + n] - h[k - n]) / (2 * cell); ice[k] = Math.max(sstep(1450, 1650, u) * sstep(420, 300, Math.abs(v + 320 * noise2(X(i) / 1500, Z(j) / 1500, 9)) - 0.045 * (u - 1500)), sstep(780, 1000, h[k]) * sstep(0.62, 0.4, s)); }
-        E.smooth(h, n, 0.8, 14, ice.map((v) => v * 0.9)); return { h, area: A, talus: t, ice };
+        E.strata(h, n, cell, X, Z, { P: [150], rough: 95, scale: 420, s0: 0.45, s1: 0.8, mask: ice.map((v, k) => fixed[k] ? 0 : 1 - v) }, NZ); E.smooth(h, n, 0.8, 14, ice.map((v) => v * 0.9)); return { h, area: A, talus: t, ice };
       } },
       near: { n: 1024, cell: 5, make(n, cell, X, Z, up, E, log) {
         const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N), dT = new Float32Array(N), ice = new Float32Array(N), gorge = new Float32Array(N);
@@ -69,6 +70,7 @@ export const DESIGNS = {
         E.thermal(h, n, cell, 0.8, 5, fixed, t);
         // cerca de la pista manda el diseño; la garganta conserva sus paredes
         for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), gorge[k] * 0.75); h[k] = lerp(h[k], h0[k], w); }
+        E.strata(h, n, cell, X, Z, { P: [46, 15], rough: 26, scale: 130, s0: 0.5, s1: 0.95, mask: ice.map((v, k) => (1 - v) * sstep(70, 200, dT[k])) }, NZ);
         E.smooth(h, n, 0.7, 6, ice);
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (ice[k] > 0.05) { const x = X(i), z = Z(j); h[k] += ice[k] * (6 + 5 * ridged(x / 55 + z / 160, z / 55 - x / 160, 3, 91) - 9 * Math.pow(Math.abs(noise2(x / 38, z / 38, 92)), 0.35)); } }
         const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice };

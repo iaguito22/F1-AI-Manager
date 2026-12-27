@@ -120,12 +120,12 @@ void RE_Direct_Leaf(const in IncidentLight dl, const in vec3 gp, const in vec3 g
 #define RE_Direct RE_Direct_Leaf
 `;
 const SUNK = 'smoothstep(-1.2, 1.2, vLH - vI.y)';
-export function floraMaterial(tA, tN, { near = true } = {}) {
+export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.75 });
-  const u = { tFA: { value: tA }, tFN: { value: tN }, uTime: SHARED.uTime, uWind: SHARED.uWind }; m.userData.u = u;
-  const VP = `attribute vec4 aT; attribute vec4 aI; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; ${WIND}`;
+  const u = { tFA: { value: tA }, tFN: { value: tN }, uTime: SHARED.uTime, uWind: SHARED.uWind, uZoom: zoom || { value: 1 } }; m.userData.u = u;
+  const VP = `uniform float uZoom; attribute vec4 aT; attribute vec4 aI; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH; ${WIND}`;
   const VB = `#include <begin_vertex>
-    vU = uv; vT = aT; vI = aI; vLH = position.y; { vec3 b = instanceMatrix[3].xyz; float sc = length(instanceMatrix[1].xyz); vec3 o = windAt(b + position, min(position.y, 30.0) * 0.045, aT.z, aI.w); transformed += (transpose(mat3(instanceMatrix)) * o) / (sc * sc); }`;
+    vU = uv; vT = aT; vI = aI; vLH = position.y; { vec3 b = instanceMatrix[3].xyz; float sc = length(instanceMatrix[1].xyz); vec3 o = windAt(b + position, min(position.y, 30.0) * 0.045, aT.z, aI.w); transformed += (transpose(mat3(instanceMatrix)) * o) / (sc * sc); ${cover ? `float cd = length(cameraPosition - b) / uZoom, r1 = ${cover.toFixed(1)} * (0.4 + 0.6 * aI.w); transformed *= 1.0 - smoothstep(r1 * 0.8, r1, cd);` : ''} }`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB);
@@ -134,7 +134,7 @@ export function floraMaterial(tA, tN, { near = true } = {}) {
       .replace('#include <map_fragment>', `{
         if (vI.z < 1.0) { float d = ign(gl_FragCoord.xy); if (vI.z >= 0.0 ? d > vI.z : d < 1.0 + vI.z) discard; }
         vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl).xyz; vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-        if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.22) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
+        if (vT.w > 0.5 && tn.z * (1.0 + lod * 0.13) < 0.48) discard; gNT = vec3(tn.xy * 2.0 - 1.0, 0.0); gNT.z = sqrt(max(0.05, 1.0 - dot(gNT.xy, gNT.xy)));
         vec3 a = texture(tFA, uvl).rgb; float s = fract(vI.w * 7.31), s2 = fract(vI.w * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), vT.w * s2 * 0.75);
         diffuseColor.rgb = a; gLeaf = vT.w; gTrans = a * vec3(1.15, 1.2, 0.55) * vT.y; gSunK = ${SUNK}; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vT.w > 0.5 ? 0.62 : 0.92;')
@@ -142,10 +142,10 @@ export function floraMaterial(tA, tN, { near = true } = {}) {
         normal = normalize(n0 * (vT.w > 0.5 ? 1.1 : 1.0) + (Tn * gNT.x - Bn * gNT.y) * sc * (vT.w > 0.5 ? 0.6 : 1.0)); }`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vT.y; reflectedLight.indirectSpecular *= vT.y * vT.y; if (vT.w > 0.5) reflectedLight.directDiffuse *= 0.45 + 0.55 * vT.y;');
   };
-  m.customProgramCacheKey = () => 'nat-flora' + (near ? 1 : 0);
+  m.customProgramCacheKey = () => 'nat-flora' + cover;
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   d.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2DArray tFN; varying vec2 vU; varying vec4 vT; varying vec4 vI; varying float vLH;').replace('#include <map_fragment>', 'if (vT.w > 0.5 && texture(tFN, vec3(vU, floor(vT.x + 0.5))).z < 0.4) discard;'); };
-  d.customProgramCacheKey = () => 'nat-flora-prof'; m.userData.depth = d;
+  d.customProgramCacheKey = () => 'nat-flora-prof' + cover; m.userData.depth = d;
   return m;
 }
 
