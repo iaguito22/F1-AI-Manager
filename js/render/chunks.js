@@ -112,7 +112,9 @@ float sunShadow( vec3 vp ) {
   #ifdef NIGHT_MAP
   #define NIGHT_ON
   #endif
+  vec3 dSpc = reflectedLight.directSpecular;
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  reflectedLight.directSpecular = mix( dSpc, reflectedLight.directSpecular, smoothstep( 0.05, 0.45, uAtm[5].z ) );   // (con el cielo cerrado no hay disco que se refleje en el agua)
   #ifdef SSS   // hojas, hierba, telas: el sol las atraviesa y a contraluz brillan (defines: { SSS: '0.8' })
   { float sB = saturate( - dot( geometryNormal, directLight.direction ) ), sV = pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 5.0 );
     reflectedLight.directDiffuse += directLight.color * pow( diffuseColor.rgb, vec3( 0.75 ) ) * ( sB * 0.55 + sV * 0.5 ) * float( SSS ) * RECIPROCAL_PI; }
@@ -128,6 +130,9 @@ if ( uAtm[4].x > 0.0 ) {
   float wUp = ( vec4( normal, 0.0 ) * viewMatrix ).y, wK = uAtm[4].x * smoothstep( -0.3, 0.55, wUp );
   diffuseColor.rgb *= 1.0 - 0.52 * wK * smoothstep( 0.25, 0.8, roughnessFactor ) * ( 1.0 - metalnessFactor );
   roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.12 + 0.35 * roughnessFactor ), wK );
+  #ifdef USE_NORMALMAP   // relieve más fino que el píxel (chapas, gradas): a mate, o el agua dibuja aguas
+  { vec3 nX = dFdx( normal ), nY = dFdy( normal ); roughnessFactor = sqrt( sqrt( pow( roughnessFactor, 4.0 ) + min( 0.35, 1.6 * ( dot( nX, nX ) + dot( nY, nY ) ) ) ) ); roughnessFactor = min( roughnessFactor, 1.0 ); }
+  #endif
 }
 #endif
 ` + C.lights_physical_fragment;
