@@ -13,7 +13,28 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vecto
 
 export function buildScenery(T, scene, world, quality, sunDir) {
   const r = rng(4242);
-  const occ = [];
+  const occ = [], occGrid = new Map(), OCC_C = 64;
+  const occFree = (x, z, rad) => {
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const lst = occGrid.get(cx * 100003 + cz); if (!lst) continue;
+      for (let i = 0; i < lst.length; i++) {
+        const o = lst[i], dx = o.x - x, dz = o.z - z, rr = o.r + rad;
+        if (dx * dx + dz * dz <= rr * rr) return false;
+      }
+    }
+    return true;
+  };
+  const claim = (x, z, rad) => {
+    const o = { x, z, r: rad }; occ.push(o);
+    const r0 = Math.floor((x - rad) / OCC_C), r1 = Math.floor((x + rad) / OCC_C);
+    const c0 = Math.floor((z - rad) / OCC_C), c1 = Math.floor((z + rad) / OCC_C);
+    for (let cx = r0; cx <= r1; cx++) for (let cz = c0; cz <= c1; cz++) {
+      const k = cx * 100003 + cz; let lst = occGrid.get(k); if (!lst) occGrid.set(k, (lst = []));
+      lst.push(o);
+    }
+  };
   const G = (x, z) => (world.coast ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
@@ -31,8 +52,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     }
     return true;
   };
-  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad) && !(world.isSea && world.isSea(x, z, rad));
-  const claim = (x, z, rad) => occ.push({ x, z, r: rad });
+  const free = (x, z, rad) => clearOfTrack(x, z, rad) && occFree(x, z, rad) && !(world.isSea && world.isSea(x, z, rad));
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
   const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
@@ -138,7 +158,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
+  const ctx = { T, world, scene, G, r, quality, occ, claim, occFree, night, sunset, clearOfTrack };
   if (urban) buildUrban(ctx);
   if (night) buildNight(ctx);
   if (sunset) buildMountain(ctx);

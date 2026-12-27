@@ -51,6 +51,10 @@ function smooth(a, r, loops = 2) {
   return src;
 }
 
+const POW22 = new Float32Array(4097);
+for (let i = 0; i <= 4096; i++) POW22[i] = Math.pow(i / 2048, 2.2);
+const pow22 = (x) => (x <= 0 ? 0 : x >= 2 ? Math.pow(x, 2.2) : POW22[(x * 2048 + 0.5) | 0]);
+
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
 export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
@@ -256,10 +260,42 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const e = t * t * (3 - 2 * t);
     return (ty - 0.45) * (1 - e) + (hills(x, z) * e + 2 * e);
   };
-  // lejos de la pista (más de ~240 m) la rejilla no llega: barrido grueso de todo el trazado
+  // rejilla gruesa bilineal de 40 m para distancia a la pista: O(1) antes de llamar a nearest(x,z,6) (169 Map.get!)
+  let _tdGrid = null, _tdX0 = 0, _tdZ0 = 0, _tdNx = 0, _tdNz = 0;
+  const TD_C = 40;
+  const initTdGrid = () => {
+    _tdX0 = bb.x0 - 1600; _tdZ0 = bb.z0 - 1600;
+    _tdNx = Math.ceil((bb.x1 - bb.x0 + 3200) / TD_C) + 1;
+    _tdNz = Math.ceil((bb.z1 - bb.z0 + 3200) / TD_C) + 1;
+    _tdGrid = new Float32Array(_tdNx * _tdNz);
+    const sx = [], sz = [];
+    for (let i = 0; i < T.N; i += 8) { sx.push(T.x[i]); sz.push(T.z[i]); }
+    const sn = sx.length;
+    for (let j = 0; j < _tdNz; j++) {
+      const z = _tdZ0 + j * TD_C, row = j * _tdNx;
+      for (let i = 0; i < _tdNx; i++) {
+        const x = _tdX0 + i * TD_C;
+        let b = 1e18;
+        for (let k = 0; k < sn; k++) { const dx = sx[k] - x, dz = sz[k] - z, dd = dx * dx + dz * dz; if (dd < b) b = dd; }
+        _tdGrid[row + i] = Math.sqrt(b);
+      }
+    }
+  };
+  const coarseDist = (x, z) => {
+    if (!_tdGrid) initTdGrid();
+    const u = (x - _tdX0) / TD_C, v = (z - _tdZ0) / TD_C;
+    if (u >= 0 && v >= 0 && u < _tdNx - 1 && v < _tdNz - 1) {
+      const ix = u | 0, iz = v | 0, fu = u - ix, fv = v - iz, k = iz * _tdNx + ix;
+      return (_tdGrid[k] * (1 - fu) + _tdGrid[k + 1] * fu) * (1 - fv) + (_tdGrid[k + _tdNx] * (1 - fu) + _tdGrid[k + _tdNx + 1] * fu) * fv;
+    }
+    return -1;
+  };
   world.trackDist = (x, z) => {
+    const cd = coarseDist(x, z);
+    if (cd > 210) return cd;
     const n = nearest(x, z, 6); if (n.i >= 0) return n.d;
-    let b = 1e18; for (let i = 0; i < T.N; i += 8) { const dd = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (dd < b) b = dd; }
+    if (cd >= 0) return cd;
+    let b = 1e18; for (let i = 0; i < T.N; i += 8) { const dx = T.x[i] - x, dz = T.z[i] - z, dd = dx * dx + dz * dz; if (dd < b) b = dd; }
     return Math.sqrt(b);
   };
   world.groundY = groundY;
@@ -296,31 +332,31 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         // ciudad: aceras y plazas grises con parches; lejos, tejados y parques
         const park = hash(Math.floor(x / 180) * 5.3 + Math.floor(z / 180) * 9.1) < 0.12 && dT > 200;
         const base = park ? URB_PARK : URB_CONC;
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(base[k] * jit, 2.2) * 1.45;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(base[k] * jit) * 1.45;
       } else if (night) {
         // arena; iluminada cerca de la pista, a oscuras lejos (los focos no llegan)
         const lit = 0.18 + 0.82 * Math.exp(-Math.max(0, dT - 30) / 220);
         const sMul = jit * (0.9 + 0.1 * Math.sin(x * 0.05));
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(SAND_C[k] * sMul, 2.2) * 1.45 * lit;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22(SAND_C[k] * sMul) * 1.45 * lit;
       } else if (autumn) {
         // otoño: hierba apagada junto a la pista; bajo el bosque, hojarasca rojiza y ocre a manchas; algún prado
         const n1 = hash(Math.floor(x / 31) * 7.3 + Math.floor(z / 29) * 3.9), n2 = 0.5 + 0.5 * Math.sin(x * 0.021 + z * 0.017) * Math.sin(x * 0.007 - z * 0.012);
         const wf = Math.min(1, Math.max(0, (dT - 45) / 70));
         const fl = n2 > 0.55 ? AUT_L2 : AUT_L1, open = hash(fx * 3.1 + fz * 5.7) < 0.14 ? AUT_M : fl;
         const m1 = jit * (0.9 + 0.2 * n1);
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((AUT_G[k] * (1 - wf) + open[k] * wf) * m1, 2.2) * 1.4;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22((AUT_G[k] * (1 - wf) + open[k] * wf) * m1) * 1.4;
       } else if (sunset) {
         // montaña al atardecer: verde alpino en cotas bajas, transición a roca parda y canchales
         const alt = Math.min(1, Math.max(0, (y - 18) / 55));
         const rCol = alt > 0.65 ? HROCK : ROCK;
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((ALP[k] * (1 - alt) + rCol[k] * alt) * jit, 2.2) * 1.35;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22((ALP[k] * (1 - alt) + rCol[k] * alt) * jit) * 1.35;
       } else {
         const h = hash(fx * 17.3 + fz * 31.7);
         const f = FIELDS[Math.floor(h * FIELDS.length)];
         const w = Math.min(1, Math.max(0, (dT - 380) / 300));
         const edge = (Math.abs(((x + 40 * Math.sin(z / 230)) / 150) % 1) < 0.03 || Math.abs(((z + 40 * Math.sin(x / 260)) / 110) % 1) < 0.04) ? 0.82 : 1;
         const ym = jit * (y > 60 ? 0.9 : 1), wEdge = w * (w > 0.5 ? edge : 1);
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((LUSH[k] * (1 - w) + f[k] * wEdge) * ym, 2.2) * 1.45;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22((LUSH[k] * (1 - w) + f[k] * wEdge) * ym) * 1.45;
       }
     }
     if (CT) CT.paint(geo, nx, nz, col);
@@ -886,7 +922,20 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       if (!o.isMesh || !o.visible || o.userData.noOcclude || !o.geometry) return;
       const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
       if (o.isInstancedMesh) {
-        for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, m); m.premultiply(o.matrixWorld); take(bw.copy(g.boundingBox).applyMatrix4(m)); }
+        const mw = o.matrixWorld.elements, ia = o.instanceMatrix.array;
+        const isId = mw[0] === 1 && mw[5] === 1 && mw[10] === 1 && mw[12] === 0 && mw[13] === 0 && mw[14] === 0 && mw[1] === 0 && mw[2] === 0 && mw[4] === 0 && mw[6] === 0 && mw[8] === 0 && mw[9] === 0;
+        const gbx = (g.boundingBox.min.x + g.boundingBox.max.x) * 0.5, gbz = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
+        for (let k = 0; k < o.count; k++) {
+          // descarte O(1) con la rejilla gruesa antes de llamar a nearest (81 Map.get) o transformar el Box3
+          const off = k * 16;
+          let cx = ia[off + 12] + gbx, cz = ia[off + 14] + gbz;
+          if (!isId) { const lx = ia[off + 12], ly = ia[off + 13], lz = ia[off + 14]; cx = mw[0] * lx + mw[4] * ly + mw[8] * lz + mw[12]; cz = mw[2] * lx + mw[6] * ly + mw[10] * lz + mw[14]; }
+          if (cx < bb.x0 - 155 || cx > bb.x1 + 155 || cz < bb.z0 - 155 || cz > bb.z1 + 155) continue;
+          const cd = coarseDist(cx, cz);
+          if (cd > 175) continue;
+          o.getMatrixAt(k, m); if (!isId) m.premultiply(o.matrixWorld);
+          take(bw.copy(g.boundingBox).applyMatrix4(m));
+        }
       } else take(bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
     });
     return n;
