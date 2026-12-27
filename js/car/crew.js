@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { COMPOUNDS, TEAMS } from '../teams.js';
 import { smooth } from './surface.js';
-import { group, box, ball, rod, Batch, DARK, STEEL, TI } from './kit.js';
+import { group, box, ball, DARK, STEEL, TI } from './kit.js';
 import { changePhase, service, nextCompound } from './service.js';
 
 const up = new THREE.Vector3(0,1,0), tool = new THREE.Object3D(), color = new THREE.Color();
@@ -17,7 +17,10 @@ function rig(parent) {
   const pools=[];
   function bucket(geo,n,roughness=0.73,metalness=0.07) {
     const m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({roughness,metalness}),n);
-    m.frustumCulled=false; m.castShadow=true; m.receiveShadow=true;
+    // Incluye los dos gatos y los extremos de las mangueras del pórtico.
+    m.boundingSphere=new THREE.Sphere(V(0,1.3,0),6.2);
+    m.castShadow=true; m.receiveShadow=true;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.count=0; pools.push(m); root.add(m);
     return m;
   }
@@ -28,6 +31,10 @@ function rig(parent) {
   const shaft=bucket(new THREE.CylinderGeometry(1,1,1,16),88,0.33,0.61);
   const rubber=bucket(new THREE.CylinderGeometry(0.36,0.36,1,40).rotateZ(Math.PI/2),8,0.81);
   const band=bucket(new THREE.TorusGeometry(0.303,0.013,5,44).rotateY(Math.PI/2),16,0.61);
+  const hose=bucket(new THREE.CylinderGeometry(1,1,1,6),44,0.64);
+  const hold=new THREE.Mesh(box(0.189,0.236,0.035,0.008),new THREE.MeshBasicMaterial({color:0xff1010}));
+  hold.material.color.multiplyScalar(3);
+  root.add(hold);
   function put(pool,p,x,y,z,c,yaw=0) {
     tool.position.copy(p);
     tool.scale.set(x,y,z);
@@ -96,11 +103,18 @@ function rig(parent) {
     }
   }
 
-  function animate(car,position,yaw,departing) {
+  let lastCar, lastP, lastOffset, lastSet;
+  function animate(car,position,yaw,departing,offset,sim,d,outgoing) {
     root.visible=true;
     root.position.fromArray(position); root.rotation.y=yaw;
-    for(const m of pools)m.count=0;
     const {team}=car, {p,lift}=departing?{p:1,lift:0}:service(car);
+    // El piloto solo recibe el verde al soltarlo la simulación, incluso si espera tráfico.
+    hold.visible=!departing;
+    hold.position.set(-25.75-d,3.5,offset+3.112);
+    const incoming=nextCompound(car,sim);
+    if(lastCar===car && lastP===p && lastOffset===offset && lastSet===incoming+outgoing)return;
+    lastCar=car;lastP=p;lastOffset=offset;lastSet=incoming+outgoing;
+    for(const m of pools)m.count=0;
     const action=smooth(0,0.12,p)*(1-smooth(0.79,0.99,p));
     for(let i=0;i<4;i++){
       const s=i%2?-1:1, z=i<2?1.8:-1.8, x=i<2?0.8:0.78;
@@ -113,7 +127,7 @@ function rig(parent) {
         if(old?p<0.12:p>0.79)hands.x+=s*(1-action)*0.54;
         const base=V(s*(1.46+outward*0.512+0.186*(1-action)),0,z+sign*(0.66+0.722*outward));
         pose(team,base,hands,0.94,0.76,0.21,0.077);
-        if(old?t>0.26:t<0.59)wheel(center,width,old?car.tyre.c:nextCompound(car));
+        if(old?t>0.26:t<0.59)wheel(center,width,old?outgoing:incoming);
       }
       const gun=smooth(0,0.09,t)*(1-smooth(0.19,0.31,t))+smooth(0.56,0.67,t)*(1-smooth(0.77,0.91,t));
       const tip=V(s*(0.969+0.962*(1-gun)),0.36+lift+0.24*(1-gun),z);
@@ -121,6 +135,17 @@ function rig(parent) {
       link(shaft,tip,grip,0.046,STEEL);
       put(hard,grip,0.265,0.149,0.132,0x343b43);
       put(hard,V(grip.x,grip.y-0.081,z),0.072,0.157,0.095,team.c2);
+      // Manguera flexible desde el racor del brazo hasta la base de la pistola.
+      const start=V((s>0?-26.35:-29.95)-d,2.17,offset+(i<2?3.1:-3.1));
+      const end=V(grip.x,grip.y-0.155,z);
+      const bend=V(s*2.7,1.15,z+(i<2?0.34:-0.34));
+      const path=new THREE.CubicBezierCurve3(start,V(start.x,1.67,start.z),bend,end);
+      let prev=start;
+      for(let j=1;j<=9;j++){
+        const point=path.getPoint(j/9);
+        link(hose,prev,point,0.013,j<9?0xebac0b:black);
+        prev=point;
+      }
       pose(team,V(s*(1.983+(1-gun)*0.327),0,z),grip,0.97,1,0.071,0.039);
     }
     for(const s of [-1,1]){
@@ -143,46 +168,30 @@ function rig(parent) {
 }
 
 export function pitLane(scene,T) {
-  const rigs=[], position=[0,0,0];
+  const rigs=[], position=[0,0,0], removed=new WeakMap(), occupied=new Map();
   return sim=>{
     let n=0;
+    occupied.clear();
     if(sim.session?.id==='RACE')for(const car of sim.cars){
       if(!car.inPit||car.out||car.retired)continue;
       const box=T.pit.boxes[TEAMS.indexOf(car.team)];
       const stop=car.pitPhase==='stop';
       const departing=car.pitPhase==='out' && Math.abs(T.rel(box.s,car.s))<22;
       if(!stop && !departing && !(car.pitPhase==='in'&&T.ahead(car.s,box.s)<90))continue;
+      // Dos compañeros pueden estar en el pit lane, solo uno ocupa el puesto.
+      const current=occupied.get(box);
+      if(!current||stop||(!current.stop&&!departing&&T.ahead(car.s,box.s)<T.ahead(current.car.s,box.s)))
+        occupied.set(box,{car,stop,departing});
+    }
+    for(const [box,{car,stop,departing}] of occupied){
+      if(stop)removed.set(car,car.tyre.c);
       const s=stop?car.s:box.s-0.67;
-      T.pos(s,stop?car.d:box.d,position);
+      const d=stop?car.d:box.d;
+      T.pos(s,d,position);
       const crew=rigs[n]??=rig(scene);
-      crew.animate(car,position,Math.atan2(T.lerp(T.tx,s),T.lerp(T.tz,s)),departing);
+      crew.animate(car,position,Math.atan2(T.lerp(T.tx,s),T.lerp(T.tz,s)),departing,T.rel(s,box.s),sim,d,departing?removed.get(car)??car.tyre.c:car.tyre.c);
       n++;
     }
     for(;n<rigs.length;n++)rigs[n].root.visible=false;
   };
-}
-
-// Dos lotes para los once garajes. El tejido principal toma el color de la escudería por instancia.
-export function garageUniform() {
-  const suit=new Batch(), gear=new Batch();
-  suit.add(rod([0,0.86,0],[0,1.37,0],0.169,9,0.195),0xffffff);
-  suit.add(ball(0.18,0.125,0.149,10,6).translate(0,0.856,0),0xffffff);
-  gear.add(rod([0,0.9,0],[0,0.958,0],0.187,10),black);
-  gear.add(rod([0,1.34,0],[0,1.465,0],0.105),black);
-  gear.add(ball(0.125,0.145,0.132).translate(0,1.573,0.019),0xbc845e);
-  gear.add(ball(0.141,0.087,0.154).translate(0,1.65,0),black);
-  suit.add(box(0.215,0.018,0.182).translate(0,1.65,0.12),0xffffff);
-  gear.add(box(0.325,0.197,0.029).rotateX(-0.43).translate(0,1.126,0.389),DARK);
-  gear.add(box(0.298,0.171,0.018).rotateX(-0.43).translate(0,1.136,0.41),lens);
-  for(const s of [-1,1]){
-    gear.add(rod([s*0.106,1.566,0],[s*0.153,1.566,0],0.077),black);
-    gear.add(rod([s*0.107,1.338,-0.039],[s*0.246,1.328,0],0.089),black);
-    suit.add(rod([s*0.2,1.334,0],[s*0.237,1.041,0.062],0.085,8,0.07),0xffffff);
-    suit.add(rod([s*0.237,1.041,0.062],[s*0.167,1.094,0.358],0.073,8,0.052),0xffffff);
-    gear.add(ball(0.058,0.066,0.063,8,5).translate(s*0.16,1.1,0.379),black);
-    suit.add(rod([s*0.086,0.85,0],[s*0.127,0.435,0.063],0.098,8,0.087),0xffffff);
-    suit.add(rod([s*0.127,0.448,0.063],[s*0.156,0.1,s*0.089],0.087,8,0.069),0xffffff);
-    gear.add(box(0.162,0.136,0.3).translate(s*0.156,0.066,0.049+s*0.089),black);
-  }
-  return [suit.bake(),gear.bake()];
 }

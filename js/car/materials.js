@@ -31,11 +31,11 @@ export function microstructure() {
 }
 
 // Una sola definición de pintura para el visor, la portada y los lotes de carrera.
-export function paint(d, signals, close, array = null) {
-  const params = { map: array ? null : livery(d), side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
+export function paint(d, signals, close, array = null, map = null) {
+  const params = { map: array ? null : (map ?? livery(d)), side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
   const m = close ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.84, clearcoatRoughness: 0.16 }) :
     new THREE.MeshStandardMaterial(params);
-  if (!array) m.userData.carPaint = { close, signals };
+  if (!array && !map) m.userData.carPaint = { close, signals };
   m.customProgramCacheKey = () => 'monoplaza-' + close + '-' + !!array;
   m.onBeforeCompile = shader => {
     if (array) shader.uniforms.tArr = { value: array };

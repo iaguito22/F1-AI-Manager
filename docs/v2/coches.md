@@ -23,12 +23,58 @@ Referencia en `073fc73` a 1600 × 900, calidad alta, 22 coches, RTX 3050 portát
 node tools/shot.mjs track=gp start=RACE t=20 cam=chase,heli,track,cockpit,tcam,rear,nose out=shots/base perf=1 hud=0
 ```
 
-| Cámara | Antes, FPS | p95, ms |
-| --- | ---: | ---: |
-| Exterior | 203,7 | 7,0 |
-| Dron | 183,2 | 8,6 |
-| Pista | 230,0 | 5,5 |
-| Cockpit | 225,8 | 5,9 |
-| T-Cam | 234,7 | 6,1 |
-| Trasera | 220,8 | 5,8 |
-| Morro | 163,7 | 8,8 |
+| Cámara | Antes, FPS | Antes p95, ms | V2, FPS | V2 p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Exterior | 203,7 | 7,0 | 151,5 | 10,2 |
+| Dron | 183,2 | 8,6 | 96,2 | 15,6 |
+| Pista | 230,0 | 5,5 | 99,4 | 20,3 |
+| Cockpit | 225,8 | 5,9 | 129,4 | 9,7 |
+| T-Cam | 234,7 | 6,1 | 115,0 | 13,1 |
+| Trasera | 220,8 | 5,8 | 93,4 | 19,3 |
+| Morro | 163,7 | 8,8 | 134,7 | 10,3 |
+
+La segunda tanda usa a554cb4 y guarda las capturas en shots/after. Las siete medias superan 60 FPS. En pista y trasera el percentil 95 supera los 16,7 ms por fotograma. La escena completa, el tráfico y los efectos cambian entre tandas.
+
+## Entrega integrada
+
+- Las once fichas de `js/car/designs.js` cambian morro, pontones, caída del ala y pilones. Cada pareja comparte las mallas del chasis y el atlas de librea. El shader desplaza las UV de los dorsales y del carenado de la cámara por piloto. Hay tres niveles por tamaño en pantalla con histéresis.
+- La pintura usa el entorno IBL de la escena, con laca, barniz, tejido de carbono y suciedad por vuelta, desgaste y salida de pista. La trama y el polvo fino se omiten en los niveles de menor coste. El alerón delantero flexiona con la velocidad. Los daños inclinan los conjuntos, ocultan el ala delantera o el flap trasero y desalinean la suspensión derecha.
+- El orden de lectura de las ruedas es DI, DD, TI y TD. La carga aplana la huella, la suspensión desplaza los bujes y los brazos, el bloqueo afecta al giro y la frenada calienta los discos. El dibujo de agua y los flancos cambian por compuesto.
+- El volante muestra marcha, régimen, velocidad, vuelta, ERS, DRS y entrada a boxes. Los espejos comparten una cámara trasera a 28 Hz (14 en baja) con cielo, calzada, barreras y rivales hasta 125 m. El escenario reflejado es simplificado y los coches usan su forma lejana sin daños individuales.
+- La parada usa catorce operarios, dos gatos, cuatro pistolas y sus mangueras. Los cambios se escalonan por rueda. En una parada lenta se alarga el apriete. El semáforo espera la salida efectiva. El compuesto de repuesto se anticipa con el plan y el tiempo. La IA todavía puede cambiar el plan al salir.
+- El GT de seguridad se selecciona con SC o `node tools/carshot.mjs sc=1 view=hero,side,quarter`. Usa las señales de `sim.sc`, con luces alternas, frenada y dirección. El edificio y los muebles son los integrados por Luz. Se conserva el podio de esa rama.
+
+### Integración y pruebas
+
+`js/main.js` conecta el estado del coche, los espejos y CarPool con cada fotograma. `js/world.js` invoca la animación de boxes. La cámara elevada de parada está en `js/show/rig.js`. `js/replay.js` guarda también tiempo de parada, duración, stint, giro y desgaste por rueda. `js/safetycar.js` conserva la API de Física y delega la geometría en `js/car/safety.js`. Las texturas de los coches se separaron de `js/textures.js`.
+
+`node tools/carcheck.mjs` comprueba la portada, atributos finitos, índices válidos, daños, suspensión y tres niveles en 22 coches. La parada controlada de 2,5 s pasa por 4, 4, 2, 0, 2, 4 y 4 ruedas montadas, con 83 mm de elevación máxima. La geometría única de los 22 coches ocupa 23 MiB de atributos e índices frente a 34,67 MiB al integrar CarPool v3. La cifra excluye texturas y buffers de instancias.
+
+### Parrilla congelada
+
+`node tools/shot.mjs track=gp t=0 cam=heli,chase,cockpit perf=1 hud=0 'eval=(__app.setSpeed(0),__sim.cars.length)'`
+
+| Cámara | Antes de los nuevos chasis, 39d66f4 | Con los nuevos chasis y V2 integrada | p95 final |
+| --- | ---: | ---: | ---: |
+| Dron | 119,3 FPS | 96,5 FPS | 16,6 ms |
+| Exterior | 110,0 FPS | 86,0 FPS | 18,1 ms |
+| Cockpit | 142,4 FPS | 141,8 FPS | 12,5 ms |
+
+Los números incluyen los cambios de escena y cámara entre revisiones. El turno exclusivo bloquea otras capturas, aunque la carga del equipo sigue variando. Otra tanda intermedia dio 13,4 / 15,9 / 60,2 FPS. No se puede atribuir toda la diferencia al coche.
+
+### Revisión visual local
+
+- Estudio y portada en `shots/closed/tan-7-hero.png` y `shots/lastpit/inicio.png`.
+- Retrovisores con dos rivales colocados a ambos lados en `shots/reflections/cockpit.png`.
+- Cuatro ruedas retiradas en `shots/lastpit/parada-0.4.png`. La prueba `node --test tools/car-replay.test.mjs` verifica la interpolación del reloj de parada y la restauración de los datos en directo.
+- GT colocado a nueve metros en `shots/escort/gp-RACE-tcam.png` y lluvia en calidad baja en `shots/wetlast/gp-RACE-chase.png`.
+
+## Segunda pasada de cámaras y ruedas con referencias de 2026
+
+La [vuelta de Leclerc en el sprint de China](https://www.formula1.com/en/video/2026-chinese-gp-sprint-ride-onboard-with-charles-leclerc-as-he-sets-the-fastest-lap-in-the-sprint.1859615442586700600) sirvió para ajustar cuánto ocupan el casco, los espejos y el halo en la T-Cam. El encuadre es fijo a 49° verticales y tiene 52 mm de desplazamiento lateral. La cámara del piloto usa 71° para conservar ambos espejos en recta a 16:9. En apoyo lateral puede recortarse el extremo de uno de ellos. El estudio y la realización leen las mismas monturas en `CAM_MOUNTS`.
+
+La [foto del volante de Cadillac](https://www.jornada.com.mx/noticia/2026/09/28/deportes/checo-perez-paseara-su-monoplaza-cadilac-por-paseo-de-la-reforma-previo-al-gp) orientó el diseño de los mandos. El volante usa una capa de serigrafía compartida, rodillos de pulgar y tres selectores. El display individual sigue recibiendo telemetría. Las manos se construyen por secciones de muñeca, dorso y nudillos, con pulgares, puños y costuras independientes.
+
+El [primer plano de la rueda de Ferrari](https://it.motorsport.com/f1/news/f1-ferrari-i-nuovi-cerchi-posteriori-bbs-japan-utili-a-controllare-lusura-delle-gomme-/10830726/) guio el cambio del perfil del flanco, la garganta de la llanta y el cierre. La textura del neumático incluye marcas de molde, testigos y variación de rugosidad. Los surcos de lluvia siguen siendo texturizados. Se mantienen los puntos de contacto, la batalla y los compuestos de la simulación.
+
+Durante esta revisión, en carrera en GP a 1600 × 900 con el comando anterior limitado a cockpit y tcam, se midieron 152,2 y 133,1 FPS respectivamente, con percentiles 95 de 11,2 y 11,6 ms. Esta tanda precede al último ajuste de los pontones y los filetes del morro. Los resultados dependen del tráfico, la parte del circuito y la carga del equipo.

@@ -27,7 +27,7 @@ try {
   await page.waitForFunction(() => window.carview, null, { timeout: 30000 });
   for (const id of drivers) for (const angle of view.split(',')) {
     const stats = await page.evaluate(opts => window.carview.configure(opts), { ...options, d: id, view: angle, hud });
-    const file = path.join(out, DRIVERS[id].team + '-' + id + '-' + angle + '.png');
+    const file = path.join(out, (+options.sc ? 'sc' : DRIVERS[id].team + '-' + id) + '-' + angle + '.png');
     await page.screenshot({ path: file });
     console.log(path.resolve(file), stats);
   }

@@ -12,13 +12,29 @@ export function tread(kind, worn) {
     let seed=3813;
     const rnd=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
     for(let y=0;y<256;y++) {
-      const shade=38+rnd()*7+Math.sin(y*0.25)*2;
+      const shoulder=Math.abs(y-128)/128;
+      const shade=42+rnd()*8+Math.sin(y*.18)*2-12*shoulder**3+5*Math.cos(y*.071);
       for(let x=0;x<1024;x++) {
-        const n=(x+y*1024)*4, v=shade+(rnd()-0.5)*(worn?31:14);
+        const n=(x+y*1024)*4, v=shade+(rnd()-0.5)*(worn?46:23)
+          +3*Math.sin(x*.021+Math.sin(y*.04))+2*Math.sin(x*.13+y*.37)+2*Math.cos(x*.033-y*.52);
         img.data.set([v,v+1,v+3,255],n);
       }
     }
     g.putImageData(img,0,0);
+    // Estrías de molde, testigos de profundidad y grano arrastrado.
+    for(let i=0;i<1650;i++){
+      const x=rnd()*1024,y=15+rnd()*226;
+      g.fillStyle=rnd()<.42?'#0c090844':'#b8b1a52a';
+      g.fillRect(x,y,1+rnd()**4*30,.25+rnd());
+    }
+    for(const y of [32,37,219,224]){
+      g.fillStyle='#13141688';g.fillRect(0,y,1024,1.3);
+      g.fillStyle='#acaba949';g.fillRect(0,y+1.3,1024,.75);
+    }
+    for(let x=14;x<1024;x+=128)for(const y of [68,188]){
+      g.fillStyle='#99958e';g.beginPath();g.ellipse(x,y+1,1.7,2.4,0,0,7);g.fill();
+      g.fillStyle='#080809';g.beginPath();g.ellipse(x,y,1.7,2.4,0,0,7);g.fill();
+    }
     if(kind!=='dry') {
       g.lineWidth=kind==='W'?7:4;
       for(let i=-1;i<34;i++) for(const s of [-1,1]) {
@@ -42,45 +58,39 @@ export function tyreSide(color, blur = false) {
     const c = canvas(512, 512), g = c.getContext('2d');
     g.fillStyle = '#202126'; g.fillRect(0, 0, 512, 512);
 
-    // Anillo exterior de caucho
-    g.strokeStyle = '#1d1f24'; g.lineWidth = 8;
-    g.beginPath(); g.arc(256, 256, 245, 0, Math.PI * 2); g.stroke();
-
-    // Banda de compuesto principal (vibrante)
-    g.strokeStyle = color; g.lineWidth = 9;
-    g.beginPath(); g.arc(256, 256, 229, 0, Math.PI * 2); g.stroke();
-
-    // Filetes de acento interior y exterior de la banda
-    g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(256, 256, 233, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(256, 256, 211, 0, Math.PI * 2); g.stroke();
-
-    // Anillo interior de unión con la llanta
-    g.strokeStyle = '#22252b'; g.lineWidth = 6;
-    g.beginPath(); g.arc(256, 256, 175, 0, Math.PI * 2); g.stroke();
-
-    if (blur) {
-      // (girando: la banda se emborrona con su propio color; con blanco encima el rojo se volvía rosa)
-      g.globalAlpha = 0.55; g.strokeStyle = color; g.lineWidth = 18;
-      g.beginPath(); g.arc(256, 256, 222, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
-    } else {
-      g.fillStyle = color; g.font = 'italic 900 29px "Titillium Web", Arial, sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const a0 of [0, Math.PI]) {
-        const txt = 'GRIPTEC';
-        for (let k = 0; k < txt.length; k++) {
-          g.save(); g.translate(256, 256);
-          g.rotate(a0 + (k - 3) * 0.113);
-          g.fillText(txt[k], 0, -200);
-          g.restore();
+    const ring=(r,w,ink)=>{
+      g.lineWidth=w;g.strokeStyle=ink;g.beginPath();g.arc(256,256,r,0,Math.PI*2);g.stroke();
+    };
+    for(let i=166;i<243;i++)ring(i,1.2,'rgba(138,138,140,'+(.055+.043*Math.sin(i*2.6))+')');
+    ring(172,4,'#101114');ring(176,1,'#595954');ring(226,2,'#121315');ring(228,1,'#55565a');
+    ring(235,2,'#16171a');
+    if(blur){
+      g.globalAlpha=.33;ring(202,23,color);g.globalAlpha=.52;ring(212,3,color);
+    }else{
+      g.translate(256,256);g.textAlign='center';g.textBaseline='middle';
+      for(let j=0;j<90;j++){
+        g.rotate(Math.PI/45);
+        g.fillStyle='#101114';g.fillRect(0,-239,1,j%3?9:14);
+        g.fillStyle='#646461';g.fillRect(1,-239,.7,9);
+      }
+      const arc=(str,a,r,size,step,ink)=>{
+        g.font='italic 900 '+size+'px Arial';g.fillStyle=ink;
+        for(let i=0;i<str.length;i++){
+          g.save();g.rotate(a+(i-(str.length-1)/2)*step);g.fillText(str[i],0,-r);g.restore();
+        }
+      };
+      for(const a of [0,Math.PI]){
+        arc('GRIPTEC',a,202,34,.125,color);
+        arc('R  ZERO',a+1.58,202,30,.124,color);
+        arc('RACING ONLY   •   18    RADIAL',a,181,7,.032,'#82807b');
+        arc('R / 26',a+.8,204,15,.058,'#ddd7c4');
+        for(let k=0;k<6;k++){
+          g.save();g.rotate(a+2.17+k*.054);g.fillStyle=color;
+          g.fillRect(-5,-212+10*(k%2),10,10);g.restore();
         }
       }
-      // Marcas de código de barras / RFID en el flanco
-      g.fillStyle = 'rgba(255,255,255,0.6)';
-      for (let i = 0; i < 6; i++) {
-        g.fillRect(250 + (i % 2 ? 3 : 0), 65 + i * 4, 12, 2);
-        g.fillRect(250 + (i % 2 ? 3 : 0), 435 + i * 4, 12, 2);
-      }
+      g.fillStyle='#d5ccad';g.fillRect(-198,-18,11,36);
+      for(let i=-16;i<=16;i+=3){g.fillStyle='#191919';g.fillRect(-197,i,9,i%2?1:2);}
     }
     return tex(c);
   });
@@ -93,41 +103,15 @@ export function wheelCover(teamColor) {
     g.fillStyle = '#16171a'; g.beginPath(); g.arc(256, 256, 256, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#222429'; g.beginPath(); g.arc(256, 256, 230, 0, Math.PI * 2); g.fill();
 
-    // Aletas / radios aerodinámicos de la llanta (10 álabes de flujo)
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      g.save();
-      g.translate(256, 256);
-      g.rotate(a);
-      g.fillStyle = i % 2 === 0 ? '#2d3038' : '#1b1c20';
-      g.beginPath();
-      g.moveTo(60, -10); g.lineTo(220, -22); g.lineTo(218, 12); g.lineTo(60, 6);
-      g.closePath(); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; g.stroke();
-      g.restore();
+    for(let r=60;r<180;r++){
+      g.strokeStyle=r%3?'#1e2025':'#303238';
+      g.beginPath();g.arc(256,256,r,0,Math.PI*2);g.stroke();
     }
-
-    // Anillo aerodinámico con color de equipo
-    g.strokeStyle = teamColor; g.lineWidth = 14;
-    g.beginPath(); g.arc(256, 256, 185, 0.2, 2.3); g.stroke();
-    g.beginPath(); g.arc(256, 256, 185, 3.3, 5.4); g.stroke();
-
-    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(256, 256, 194, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.arc(256, 256, 176, 0, Math.PI * 2); g.stroke();
-
-    // Centro / tuerca de bloqueo central de titanio anodizado
-    g.fillStyle = '#0f1012'; g.beginPath(); g.arc(256, 256, 56, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#8e96a0'; g.beginPath(); g.arc(256, 256, 42, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#b0b8c2'; g.beginPath(); g.arc(256, 256, 32, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1c1e22'; g.beginPath(); g.arc(256, 256, 18, 0, Math.PI * 2); g.fill();
-
-    // 5 pines de bloqueo de rueda
-    g.fillStyle = '#111316';
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      g.beginPath(); g.arc(256 + Math.cos(a) * 110, 256 + Math.sin(a) * 110, 12, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 2; g.stroke();
+    g.translate(256,256);
+    for(let i=0;i<36;i++){
+      g.rotate(Math.PI/18);g.fillStyle=i%3?teamColor:'#dfdbcc';
+      g.fillRect(-4,-91,10,16);
+      g.fillStyle='#0a0b10';g.fillRect(-3,-169,6,16);
     }
     return tex(c);
   });

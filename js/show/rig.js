@@ -156,7 +156,7 @@ export class CameraRig {
     // tres sitios para la misma parada, por turnos: delante, detrás y a ras de suelo con teleobjetivo
     if (this.snap) this.boxView = ((this.boxView ?? -1) + 1) % 3;
     const w = [[8.2, 3.2, 3.5, 38], [-8.4, 3.3, 3.1, 38], [13.5, 2.6, 1.3, 25]][this.boxView || 0];
-    if (pit) this.point(box.s + (high ? -5.3 : w[0]), T.pit.d + (high ? 1 : w[1]), high ? 8.6 : w[2], cam.position);   // (por encima de los mecánicos)
+    if (pit) this.point(box.s + (high ? -1.65 : w[0]), high ? box.d - 0.4 : T.pit.d + w[1], high ? 12.8 : w[2], cam.position);   // (por encima de los mecánicos)
     else this.point(box.s + side * (isBoard(d.type) ? 7 : .8), isBoard(d.type) ? -43 : -30.5, isBoard(d.type) ? 3.6 : 2.6, cam.position);
     cam.lookAt(this.centre);
     return pit ? (high ? 42 : w[3]) : isBoard(d.type) ? 62 : 50;
@@ -284,7 +284,7 @@ export class CameraRig {
     cam.lookAt(this.look);
     cam.rotateZ((driver ? -.018 : -.0024) * this.lat + x * .49);
     this.distance = rear ? 12 : 22 + 15 * v;
-    return driver ? 73 : rear ? 48 : nose ? 66 + 5.5 * v : 64 + v * 3.3;
+    return rear ? 48 : nose ? 66 + 5.5 * v : m.fov;
   }
 
   // Vista de seguridad de una cámara solicitada sin línea de visión. Nunca se muestra

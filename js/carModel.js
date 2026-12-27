@@ -76,7 +76,7 @@ export function buildCar(team,drv,quality='high') {
       pilot.head.rotation.set(0.095*(car.brake??0),clamp(steer*1.38,-0.49,0.49),clamp(steer*0.46,-0.13,0.13));
       pilot.column.visible=n===0;
       if(!n)pilot.turn(car,clamp(-steer*3,-2.3,2.3),time,studio,camera==='cockpit'||studio||(opts.distance??99)<8);
-      updateWheels(this,car,opts,n,progress,pit?nextCompound(car):null);
+      updateWheels(this,car,opts,n,progress,pit?nextCompound(car,opts.sim):null);
     }
   };
   V.update({v:0,tyre:{c:'M'}},{time:0,dt:0,steer:0,lod:0});
@@ -89,7 +89,7 @@ export function createCarPool(scene, visuals, layer = 1) {
   const S = getSharedMats();
   const plainKey = (m) => {
     if (m.isMeshStandardMaterial && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && m.emissive.getHex() === 0 && !m.transparent) {
-      return `P|${Math.round(m.roughness * 20)}|${Math.round(m.metalness * 20)}|${m.side}|${Math.round(m.envMapIntensity * 10)}`;
+      return `P|${+m.vertexColors}|${Math.round(m.roughness * 20)}|${Math.round(m.metalness * 20)}|${m.side}|${Math.round(m.envMapIntensity * 10)}`;
     }
     return null;
   };
@@ -160,6 +160,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           pg.texIdx.set(tx.uuid, layerIdx);
           pg.texList.push(tx);
         }
+        V.paintLayer = layerIdx;
         const key = `${m.geometry.uuid}|CP_${pk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
         let b = buckets.get(key);
         if (!b) buckets.set(key, b = { geo: m.geometry, mat: m.material, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored: false, arrKey: null, paintKey: pk, entries: [] });
@@ -313,7 +314,7 @@ export function createCarPool(scene, visuals, layer = 1) {
     const treadMats = new Map();
     for (const kind of ['dry', 'I', 'W']) {
       const map = tread(kind, false);
-      const tm = new THREE.MeshStandardMaterial({ map, roughness: kind === 'dry' ? 0.75 : 0.48 });
+      const tm = new THREE.MeshStandardMaterial({ map, roughness: kind === 'dry' ? 0.58 : 0.39 });
       tm.customProgramCacheKey = () => 'car-tread-inst';
       tm.onBeforeCompile = (sh) => {
         sh.uniforms.worn = { value: wornTex };
@@ -329,6 +330,9 @@ export function createCarPool(scene, visuals, layer = 1) {
           #include <map_fragment>
           vec3 wear = texture2D(worn,vMapUv).rgb;
           diffuseColor.rgb = mix(diffuseColor.rgb,wear,vContact.z) + vContact.w*vec3(0.058,0.035,0.012);
+        `).replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor = clamp(roughnessFactor + (diffuseColor.g - 0.032)*3.2 + vContact.z*0.1,0.27,0.91);
         `);
       };
       treadMats.set(map.uuid, tm);
@@ -404,6 +408,7 @@ export function createCarPool(scene, visuals, layer = 1) {
   }
 
   return {
+    liveries: sharedPaintArr,
     update() {
       for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
       for (let p = 0; p < staticPools.length; p++) {
@@ -495,8 +500,8 @@ export function createCarPool(scene, visuals, layer = 1) {
 }
 
 export const CAM_MOUNTS = {
-  cockpit: { pos: [0, 0.81, 0.117], look: [0, 0.25, 6] },
-  tcam: { pos: [0, 1.365, -0.39], look: [0, 0.09, 8] },
+  cockpit: { pos: [0.012, 0.836, 0.112], look: [0, -0.035, 6], fov: 71 },
+  tcam: { pos: [0.052, 1.182, -0.398], look: [0.052, -1.02, 8], fov: 49 },
   nose: { pos: [0.0, 0.50, 2.65], look: [0, 0.40, 10] },
   rear: { pos: [0.0, 1.245, -0.68], look: [0, 0.60, -8] },
 };

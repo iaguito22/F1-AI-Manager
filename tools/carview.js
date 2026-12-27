@@ -2,6 +2,7 @@
 // ?d=3&view=side · ?v=4,2,4&t=0,0.4,0&fov=40 · ?mount=cockpit&hud=0
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildSafety } from '../js/car/safety.js';
 import { buildCar, CAM_MOUNTS } from '../js/carModel.js';
 import { DRIVERS, TEAMS, teamById } from '../js/teams.js';
 import { carContactShadow } from '../js/textures.js';
@@ -105,6 +106,7 @@ function pick(parent, value) {
 let current = 0, car, preset, pending = 0, last = 0, elapsed = 0;
 const cars = new Map();
 function setDriver(i) {
+  $('driver').disabled=false;
   current = (i + DRIVERS.length) % DRIVERS.length;
   const d = DRIVERS[current], team = teamById[d.team];
   if (car) scene.remove(car.root);
@@ -116,13 +118,25 @@ function setDriver(i) {
   pick('teams', team.id);
   schedule();
 }
+function setSafety() {
+  if (car) scene.remove(car.root);
+  if (!cars.has('sc')) cars.set('sc',buildSafety());
+  car=cars.get('sc');
+  scene.add(car.root);
+  $('name').textContent='Dirección de carrera';
+  $('driver').textContent='Coche de seguridad';
+  $('driver').disabled=true;
+  pick('teams','sc');
+  schedule();
+}
+$('safety').onclick=setSafety;
 function setView(id, v, t, fov) {
   preset = Object.hasOwn(views, id) ? id : 'hero';
   const m = CAM_MOUNTS[preset];
   const [, eye, target, f] = views[preset];
   cam.position.set(...(v || m?.pos || eye));
   controls.target.set(...(t || m?.look || target));
-  cam.fov = +(fov || f || (preset === 'rear' ? 55 : preset === 'cockpit' ? 74 : 68));
+  cam.fov = +(fov || m?.fov || f || (preset === 'rear' ? 55 : preset === 'cockpit' ? 74 : 68));
   if (!m && !v && !fov && cam.aspect < 1.65) cam.fov = 360 / Math.PI * Math.atan(1.65 / cam.aspect * Math.tan(cam.fov * Math.PI / 360));
   cam.updateProjectionMatrix();
   controls.update();
@@ -154,7 +168,8 @@ function render(now = performance.now()) {
     rpm: speed ? 7600 + (speed % 41) * 112 : 4400, throttle: speed ? 1 - brake : 0, brake,
     drs, ers: 0.68, lap: 5, tyre: { c: compound, wear }, parts: { fw: damage, rw: damage, susp: damage },
   };
-  car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
+  if(car===cars.get('sc'))car.update(speed/3.6,dt,steer,speed?elapsed:0.06,true,brake>0.15);
+  else car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
   renderer.render(scene, cam);
   const info = renderer.info.render;
   $('stats').textContent = `${info.triangles.toLocaleString('es-ES')} triángulos · ${info.calls} llamadas`;
@@ -168,7 +183,8 @@ function configure(opts) {
     if (input.type === 'checkbox') input.checked = v === true || +v > 0;
     else input.value = v;
   }
-  if ('d' in opts || !car) setDriver(+opts.d || 0);
+  if (+opts.sc) setSafety();
+  else if ('d' in opts || !car) setDriver(+opts.d || 0);
   if ('hud' in opts) document.body.classList.toggle('clean', !+opts.hud);
   if ('view' in opts || 'mount' in opts || 'v' in opts || !preset) {
     const vec = v => v == null ? null : String(v).split(',').map(Number);

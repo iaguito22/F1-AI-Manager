@@ -27,8 +27,28 @@ export function getSharedMats() {
   });
 }
 
+// Perfil axial de la garganta, labio mecanizado, tornillería y cierre central.
+function rimFace(steps=56){
+  const b=new Batch();
+  const turn=(profile,color,n=steps)=>b.add(new THREE.LatheGeometry(
+    profile.map(p=>new THREE.Vector2(...p)),n).rotateX(Math.PI/2),color);
+  turn([[0.229,-0.014],[0.231,0.002],[0.227,0.005],[0.22,0.003],[0.215,-0.012],
+    [0.202,-0.014],[0.192,-0.005],[0.181,0.001],[0.163,0.004],[0.153,0.001],
+    [0.149,-0.007],[0.148,-0.048],[0.136,-0.064]],0x434751);
+  turn([[0.226,0.005],[0.224,0.005]],0xaba49b);
+  turn([[0.064,-0.064],[0.059,-0.05],[0.053,-0.041],[0.042,-0.045],[0.039,-0.026]],0x383942,32);
+  turn([[0.039,-0.036],[0.039,-0.006],[0.033,-0.002],[0.03,-0.009]],0xd95128,12);
+  turn([[0.03,-0.024],[0.03,0.002],[0.024,0.006],[0.017,0.006],[0.017,-0.03]],0xadb3bf,12);
+  turn([[0.017,-0.002],[0.0001,-0.002]],0xc5de24,16);
+  if(steps>20)for(let i=0;i<10;i++){
+    const a=i*Math.PI/5,x=0.201*Math.cos(a),y=0.201*Math.sin(a);
+    b.add(rod([x,y,-0.014],[x,y,-0.008],0.005,6),STEEL);
+  }
+  return b.bake();
+}
+
 function tyreGeo(w,steps) {
-  const ring=[[0.229,-w+0.013],[0.299,-w],[0.323,-w+0.003],[0.351,-w+0.021],[0.36,-w+0.041]];
+  const ring=[[0.229,-w+0.013],[0.299,-w],[0.323,-w+0.003],[0.336,-w+0.007],[0.346,-w+0.014],[0.354,-w+0.024],[0.358,-w+0.036],[0.36,-w+0.052],[0.361,-w*0.32]];
   const profile=ring.concat(ring.slice().reverse().map(([r,x])=>[r,-x]));
   const geo=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),steps);
   geo.rotateZ(Math.PI/2);
@@ -56,7 +76,10 @@ function contactMaterial() {
       #include <map_fragment>
       vec3 wear = texture2D(worn,vMapUv).rgb;
       diffuseColor.rgb = mix(diffuseColor.rgb,wear,contact.z) + contact.w*vec3(0.058,0.035,0.012);
-    `);
+    `).replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (diffuseColor.g - 0.032)*3.2 + contact.z*0.1,0.27,0.91);
+      `);
   };
   return {m,state};
 }
@@ -76,10 +99,10 @@ function suspension(s,front,x,z) {
   return b.bake();
 }
 
-function hub(w,s,front) {
+function hub(w,s) {
   const b=new Batch(), k=-s*w;
   b.add(rod([k+s*0.096,0,0],[k+s*0.051,0,0],0.217,24),DARK);
-  b.add(rod([k-s*0.046,0,0],[s*w,0,0],0.043,16),STEEL,'metal');
+  b.add(rod([k-s*0.046,0,0],[s*(w-0.048),0,0],0.038,16),STEEL,'metal');
   b.add(box(0.05,0.31,0.064,0.018).translate(k,0,0));
   b.add(box(0.047,0.163,0.072,0.012).rotateX(0.36).translate(k+s*0.017,0.047,-0.133),TI,'metal');
   // Conducto convergente con labio y tabique central delante del disco.
@@ -88,9 +111,13 @@ function hub(w,s,front) {
   b.add(skin([section(0.173,0.096,0.159),section(0.124,0.118,0.16),section(0,0.08,0.213)],16,7,{wrapU:true}));
   b.add(skin([section(0.171,0.091,0.15),section(0.151,0,0)],16,2,{wrapU:true}),0x08090a,'void');
   b.add(rod([k-s*0.039,-0.02,0.171],[k-s*0.039,0.108,0.171],0.004));
-  if(front) {
-    b.add(arm([k-s*0.011,0.083,0],[k-s*0.011,0.371,0.04],0.008,0.056));
-    b.add(surface(16,2,(u,v)=>[k+s*(v*0.046-0.025),0.38*Math.cos(u-0.56),0.38*Math.sin(u-0.56)]),CF,'gloss');
+  // Carenado interior del disco y toma de refrigeración.
+  b.add(rod([k-s*0.012,0,0],[k-s*0.022,0,0],0.185,36,0.162),CF,'gloss');
+  b.add(rod([k-s*0.022,0,0],[k-s*0.029,0,0],0.098,24,0.083),DARK);
+  for(let i=0;i<5;i++){
+    const a=2*Math.PI*i/5;
+    const y=0.11*Math.sin(a),z=0.11*Math.cos(a);
+    b.add(rod([k-s*0.02,y,z],[k-s*0.025,y,z],0.006,6),STEEL,'metal');
   }
   return b.bake();
 }
@@ -116,26 +143,36 @@ export function makeWheels(hi,lo,d,paint) {
     const midBand=mesh(spin,shared('mid'+w,()=>tyreGeo(w,28)),rubber);
     const side=sign=>{
       const g=shared('side',()=>{
-        const geo=new THREE.RingGeometry(0.228,0.327,56,1),p=geo.attributes.position;
-        for(let i=0;i<p.count;i++)geo.attributes.uv.setXY(i,0.5+p.getX(i)/0.70,0.5+p.getY(i)/0.70);
+        const geo=new THREE.RingGeometry(0.228,0.329,64,6),p=geo.attributes.position;
+        for(let i=0;i<p.count;i++){
+          geo.attributes.uv.setXY(i,0.5+p.getX(i)/0.70,0.5+p.getY(i)/0.70);
+          const t=(Math.hypot(p.getX(i),p.getY(i))-0.228)/0.101;
+          p.setZ(i,0.008*Math.sin(t*Math.PI)-0.003*t);
+        }
+        geo.computeVertexNormals();
         return geo;
       });
       const obj=mesh(spin,g,S.tyre.M,false);
       obj.position.x=sign*(w+0.001);obj.rotation.y=sign*Math.PI/2;return obj;
     };
     const tyre=side(s), tyreIn=side(-s);
+    const lip=mesh(spin,shared('rimFace',rimFace),shared('alloy',()=>new THREE.MeshStandardMaterial({
+      vertexColors:true,metalness:0.64,roughness:0.35,side:THREE.DoubleSide
+    })),false);
+    lip.position.x=s*w;lip.rotation.y=s*Math.PI/2;
+    const midLip=mesh(spin,shared('rimFar',()=>rimFace(20)),lip.material,false);
+    midLip.position.copy(lip.position);midLip.rotation.copy(lip.rotation);
     const cov=mesh(spin,shared('cap',()=>new THREE.CircleGeometry(0.232,40)),cover,false);
-    cov.position.x=s*(w-0.017);cov.rotation.y=s*Math.PI/2;
-    mesh(spin,shared('nut',()=>rod([-0.015,0,0],[0.015,0,0],0.032,12)),rim,false).position.x=s*(w-0.006);
+    cov.position.x=s*(w-0.063);cov.rotation.y=s*Math.PI/2;
     mesh(spin,shared('barrel'+w,()=>rod([-w,0,0],[w,0,0],0.232,40,0.232,true)),rim,false);
     const discMat=new THREE.MeshStandardMaterial({color:0x504542,metalness:0.61,roughness:0.53,emissive:0xff3605,emissiveIntensity:0});
     discMat.userData.carDisc=true;
     const disc=mesh(steer,shared('disc',()=>rod([-0.014,0,0],[0.014,0,0],0.172,32)),discMat,false);
     disc.position.x=-s*(w-0.027);
-    const duct=mesh(steer,shared('duct'+w+s,()=>hub(w,s,front)),paint,false);
+    const duct=mesh(steer,shared('duct'+w+s,()=>hub(w,s)),paint,false);
     const arms=mesh(hi,shared('arms'+w+s,()=>suspension(s,front,x-w,z)),paint,false);
     arms.matrixAutoUpdate=false;
-    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,midBand,state,duct,arms,disc,heat:0});
+    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,midBand,lip,midLip,state,duct,arms,disc,heat:0});
   }
   return {wheels,loWheels};
 }
@@ -164,7 +201,8 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     w.arms.matrix.elements[1]=gradient*w.s;
     w.arms.matrix.elements[13]=-0.13*gradient;
     w.arms.matrixWorldNeedsUpdate=true;
-    w.midBand.visible=level===1;
+    w.midLip.visible=w.midBand.visible=level===1;
+    w.lip.visible=level===0;
     w.tyreIn.visible=w.band.visible=w.duct.visible=w.disc.visible=level===0;
     const brake=car.brake??0, target=brake*Math.min(1,car.v/38)*(i<2?1:0.75);
     w.heat=studio?brake:w.heat+(target-w.heat)*(1-Math.exp(-dt*(target>w.heat?3.5:0.45)));
@@ -174,6 +212,6 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     w.band.material.map=tread(wet?compound:'dry',false);
     const wear=fresh?0:clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
     w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,fresh?0:clamp(data?.dirt??0));
-    w.band.material.roughness=(wet?0.45:0.73)+0.12*wear-0.09*clamp(((data?.temp??90)-85)/50);
+    w.band.material.roughness=(wet?0.39:0.58)+0.12*wear-0.09*clamp(((data?.temp??90)-85)/50);
   }
 }
