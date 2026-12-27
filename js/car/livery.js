@@ -272,7 +272,7 @@ function cover(g, d, right) {
   poly(g, '#090c114a', 0, 203, 852, 180, 896, 256, 0, 256);
   for (let i = 0; i < 6; i++) line(g, '#ffffff1d', 2, 124 + i * 10, 14, 260 + i * 46, 115);
   const textInk = ['lib', 'tan', 'stl'].includes(d.id) ? '#ffffff' : ['ste', 'eme', 'nov', 'kin', 'ble', 'ros'].includes(d.id) ? '#121620' : ink;
-  g.save(); g.translate(259, 97); g.rotate(0.18); if (right) g.scale(-1, 1);
+  g.save(); g.translate(259, 86); g.rotate(0.18); if (right) g.scale(-1, 1);
   word(g, d.name, textInk, 0, 0, 233, 34, 0.09, '#0f142034');
   g.restore();
   line(g, '#090a1590', 2, 131, 0, 103, 48, 109, 127, 124, 166);

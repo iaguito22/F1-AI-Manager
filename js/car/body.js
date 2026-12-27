@@ -1,0 +1,143 @@
+import { skin, surface, mix, smooth } from './surface.js';
+import { panel } from './livery.js';
+import { Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
+
+// Secciones transversales abiertas por el habitáculo. El interior queda por debajo de las manos.
+function monocoque(b, d, slot, level) {
+  const shape = [
+    [d.reach,0.008,0.19,0.2], [d.reach-0.012,d.tip*0.82,0.165,0.224],
+    [d.reach-0.058,d.tip,0.14,0.25], [2.67,d.tip+0.009,0.137,0.303],
+    [2.32,0.141,0.175,0.397], [1.8,0.177,0.185,d.bridge], [1.32,0.218,0.125,0.6],
+    [0.89,0.267,0.087,0.643], [0.705,0.29,0.075,0.653], [0.59,0.305,0.07,0.642,0.202],
+    [0.37,0.312,0.066,0.632,0.236], [0.07,0.32,0.066,0.645,0.231],
+    [-0.172,0.326,0.07,0.692,0.21], [-0.289,0.301,0.073,0.73], [-0.46,0.26,0.075,0.65],
+    [-0.79,0.202,0.085,0.45], [-1.22,0.148,0.093,0.3],
+  ];
+  const rows = shape.map(([z,w,y,t,gap=0]) => {
+    const h=t-y;
+    const half = [[gap,t],[mix(gap,w,0.65),t-0.005],[w*0.97,t-h*0.06],[w,t-h*0.22],
+      [w*0.995,y+h*0.28],[w*0.82,y],[w*0.45,y],[0,y]];
+    return [...half.map(([x,y])=>[-x,y,z]).reverse(),...half.map(([x,y])=>[x,y,z])];
+  });
+  // Las dos mitades comparten el eje hasta el inicio del hueco.
+  for (const sign of [-1,1]) {
+    const net = rows.map(r => sign > 0 ? r.slice(8) : r.slice(0,8).reverse());
+    b.add(skin(net,[14,8,5][level],[46,24,16][level], {flip:sign<0,
+      uv:([x,y,z],u)=> panel('nose'+slot,(d.reach-z)/(d.reach-0.48),0.5+sign*u*0.54)
+    }),0xffffff,'paint',true, (x,y)=>0.44+0.56*smooth(0.09,0.35,y));
+    b.add(skin(net.map(r=>[r[0],[r[0][0]*0.89,0.31,r[0][2]]]).slice(8,15),1,12),DARK,'rubber');
+  }
+  b.add(box(0.49,0.08,0.89).translate(0,0.325,0.16),BLACK,'void');
+  b.add(box(0.43,0.26,0.046).translate(0,0.491,0.63),DARK);
+  if (!level) {
+    for (const [z,y,h] of [[1.1,0.622,0.131],[1.53,0.554,0.086],[2.14,0.431,0.044]]) {
+      b.add(rod([0,y-0.035,z],[0,y+0.012,z],0.017,12,0.009),CF);
+      b.add(rod([0,y,z],[0,y+h,z],0.004,8,0.002),STEEL,'metal');
+    }
+    b.add(rod([0,0.475,2.14],[0,0.475,2.26],0.004),STEEL,'chrome');
+  }
+}
+
+// La primera sección vuelve hacia dentro para formar una boca con labio y radiador retranqueado.
+function pod(b,d,s,l) {
+  const rows = [
+    [0.827,0.736,0.574-d.aperture,0.574,0,1],[0.794,0.766,0.558-d.aperture,0.59,0,1],
+    [0.681,0.803,0.34,0.61,0.01,0.51],[0.37,0.825,0.271,0.632,0.04,0],
+    [0.09,0.831,0.193,0.622,d.trough,0],[-0.27,0.812,0.142,0.583,d.trough,0],
+    [-0.62,0.735,0.108,0.468,d.trough*0.85,0],[-0.93,d.tail,0.091,0.309,0.041,0],
+    [-1.29,d.tail*0.72,0.091,0.19,0.016,0],[-1.53,0.327,0.106,0.166,0,0],[-1.76,0.19,0.131,0.152,0,0]
+  ].map(([z,w,bottom,top,q,lip])=>{
+    const inner=mix(0.12,0.254,lip);
+    return [[0,0.95],[0.16,1.04],[0.43,1],[0.7,1],[0.91,1.02],[0.995,0.961],
+      [1,0.83],[0.991,0.56],[0.915,0.23],[0.77,0.02],[0.54,-0.01],[0.15,0],[0,0.09],[0,0.5]]
+      .map(([u,v],i)=>[s*mix(inner,w,u),mix(bottom,top,v)-q*(i===2?1:i===3||i===1?0.34:0),
+        z-0.128*u+d.lip*lip*(0.5-v)]);
+  });
+  const lip=rows[0], shrink=(k,z)=>lip.map(([x,y,a])=>[mix(0.48*s,x,k),mix(0.574-d.aperture/2,y,k),a-z]);
+  const wrapU=true, flip=s<0, n=[36,20,12][l];
+  b.add(skin(rows,n,[30,16,10][l],{wrapU,flip,uv:([x,y,z],u)=>panel(s>0?'podL':'podR',s>0?(0.95-z)/2.78:1-(0.95-z)/2.78,u*1.08)}),
+    0xffffff,'paint',true,(x,y)=>0.46+0.54*smooth(0.11,0.33,y));
+  b.add(skin([shrink(0.86,0.026),shrink(0.92,-0.015),lip],n,l?2:6,{wrapU,flip}),d.a,'paint');
+  b.add(skin([shrink(0,0.16),shrink(0.82,0.132),shrink(0.86,0.026)],n,l?2:4,{wrapU,flip}),BLACK,'void');
+  if (!l) for (let j=0;j<12;j++) {
+    const x=0.335+j*0.027;
+    b.add(rod([s*x,0.565-d.aperture,0.718-0.24*(x-0.25)],[s*x,0.56,0.718-0.24*(x-0.25)],0.0028,5),0x383e45,'metal');
+  }
+}
+
+function engine(b,d,slot,l) {
+  for (const s of [1,-1]) {
+    const rows=[[-0.196,0.312,0.72,0.078],[-0.28,0.343,0.944,0.075],[-0.457,0.354,1.001,0.071],
+      [-0.737,0.331,0.969,0.075],[-1.026,0.294,0.861,0.084],[-1.32,0.226,0.694,0.096],
+      [-1.65,0.168,0.54,0.134],[-2.03,0.123,0.47,0.185],[-2.254,0.09,0.417,0.21]]
+      .map(([z,w,t,b])=>[[0,1],[0.23,1],[0.33,0.923],[0.41,0.762],[0.68,0.673],[0.98,0.61],[1,0.46],[0.86,0.23],[0.81,0],[0,0]]
+        .map(([x,y])=>[s*x*w,mix(b,t,y),z]));
+    b.add(skin(rows,[22,10,6][l],[29,14,9][l],{flip:s<0,uv:([x,y,z])=>panel(s>0?'engineL':'engineR',s>0?-z/2.3:1+z/2.3,(1.04-y)/0.82)}),0xffffff,'paint',true);
+    if (!l) for(let j=0;j<8;j++){
+      const z=-0.58-0.051*j, y=0.659-j*0.012;
+      const path=[[s*(0.145-j*0.002),y+0.041,z],[s*(0.191-j*0.004),y+0.005,z-0.01],[s*(0.28-j*0.004),y-0.03,z-0.046]];
+      b.add(tube(path,0.012,6,6),DARK,'rubber');
+    }
+  }
+  const fin=plate([[0.52,0.89],[0.56,0.996],[1.78,0.803],[1.91,0.763],[1.82,0.527],[1.74,0.47],[1.02,0.695]],0.016,l?0:0.003).rotateY(Math.PI/2);
+  b.add(remap(fin,(x,y,z)=>panel('tail'+slot,0.5+Math.sign(x)*(-z-1.581)/0.49,(0.816-y)/0.205)),0xffffff,'paint',true);
+  b.add(rod([0,0.99,-0.555],[0,0.798,-1.785],0.008,6),d.c,'paint');
+  const mouth = [[0,1.014],[0.128,1.005],[0.133,0.941],[0.063,0.811],[0,0.803],[-0.063,0.811],[-0.133,0.941],[-0.128,1.005]];
+  const ring=(k,z)=>mouth.map(([x,y])=>[k*x,mix(0.932,y,k),z-(y-0.92)*0.18]);
+  b.add(skin([ring(0.79,-0.235),ring(0.88,-0.167),ring(1,-0.177),ring(1.09,-0.35),ring(0.86,-0.66)],l?12:32,l?5:12,{wrapU:true}),d.a,'paint');
+  b.add(skin([ring(0,-0.238),ring(0.79,-0.235)],l?12:32,1,{wrapU:true}),BLACK,'void');
+  b.add(rod([0,0.82,-0.19],[0,1.006,-0.218],0.008),CF);
+  b.add(box(0.047,0.083,0.109).translate(0,1.017,-0.33),CF);
+  b.add(box(0.254,0.049,0.103,l?0:0.018).translate(0,1.064,-0.33),slot?0xffde14:CF,'satin');
+  b.add(rod([0.081,1.064,-0.28],[0.081,1.064,-0.27],0.017),BLACK,'glass');
+  b.add(box(0.162,0.197,0.422,l?0:0.025).translate(0,0.313,-2.262),CF);
+  b.add(rod([0,0.429,-2.12],[0,0.46,-2.449],0.061,l?10:28,0.055,true),TI,'metal');
+  b.add(rod([0,0.448,-2.362],[0,0.45,-2.38],0.056,16),BLACK,'void');
+  b.add(box(0.096,0.143,0.036).translate(0,0.303,-2.476),DARK);
+}
+
+function floor(b,d,s,l) {
+  // Doble túnel Venturi con salida abocinada. Los tabiques acompañan la rampa.
+  const stations=[[1.26,0.43,0.19],[1.013,0.845,0.193],[0.81,0.893,0.165],[0.23,0.87,0.08],[-0.62,0.875,0.062],
+    [-1.22,0.855,0.077],[-1.442,0.622,0.104],[-1.58,0.531,0.114],[-1.96,0.528,0.186],[-2.44,0.526,0.322]];
+  b.add(skin(stations.map(([z,w,h])=>[[0,0.061],[0.14,0.061],[0.19,h],[w*0.87,h],[w-0.02,0.067],[w,0.064],[w,0.09],[w*0.88,h+0.039],[0.17,h+0.035],[0,z < -2 ? 0.299 : 0.092]]
+    .map(([x,y])=>[s*x,y,z])),[24,12,8][l],[34,16,9][l],{flip:s>0}),CF,'gloss',false,(x,y,z)=>0.21+0.65*smooth(0.4,0.9,Math.abs(x)+Math.abs(z)*0.23));
+  for (let j=0;j<3;j++) {
+    const x=0.22+j*0.146;
+    b.add(plate([[-1.26,0.066],[-1.225,0.211],[-0.98,0.234],[-0.43,0.09],[-0.46,0.065]],0.009).rotateY(Math.PI/2-s*0.18).translate(s*x,0,0));
+    b.add(plate([[1.72,0.066],[1.72,0.123],[2.44,0.323],[2.44,0.166],[2.31,0.095]],0.009).rotateY(Math.PI/2).translate(s*(0.133+j*0.181),0,0));
+  }
+  const edge=[[s*0.793,0.194,0.974],[s*0.885,0.151,0.77],[s*0.894,0.073,0.345],[s*0.881,0.079,-0.616],[s*0.905,0.119,-1.232],[s*0.696,0.09,-1.42]];
+  b.add(skin(edge.map(([x,y,z])=>[[x-s*0.055,y-0.021,z],[x,y,z],[x+s*0.014,y+0.036,z]]),l?2:6,l?8:28),CF,'gloss');
+  if (!l) {
+    b.add(tube(edge,0.006,28,5),d.b,'satin');
+    for(let i=0;i<5;i++) b.add(arm([s*0.832,0.096,0.24-i*0.123],[s*0.891,0.113,0.196-i*0.123],0.006,0.04));
+  }
+}
+
+function surround(b,d,l) {
+  const rail=[[0.267,0.64,-0.23],[0.302,0.848,-0.055],[0.294,0.92,0.164],[0.223,0.951,0.384],[0,0.963,0.513],
+    [-0.223,0.951,0.384],[-0.294,0.92,0.164],[-0.302,0.848,-0.055],[-0.267,0.64,-0.23]];
+  b.add(tube(rail,0.025,l?20:52,l?6:14),CF,'gloss');
+  b.add(tube(rail.map(([x,y,z])=>[x,y+0.023,z]),0.006,l?20:52,5),d.b,'paint');
+  b.add(arm([0,0.631,0.746],[0,0.961,0.503],0.0145,0.041,l?6:16),CF,'gloss');
+  for(const s of [-1,1]){
+    b.add(tube([[s*0.22,0.628,0.322],[s*0.224,0.68,0.12],[s*0.198,0.705,-0.114],[s*0.11,0.72,-0.196],[0,0.72,-0.21]],0.05,l?7:22,l?5:12),DARK,'rubber');
+    b.add(arm([s*0.224,0.584,0.638],[s*0.49,0.696,0.671],0.011,0.029));
+    b.add(rod([s*0.542,0.524,0.62],[s*0.516,0.682,0.653],0.01),d.b,'paint');
+    b.add(box(0.171,0.063,0.077,l?0:0.024).translate(s*0.487,0.702,0.662),d.a,'paint');
+    b.add(box(0.148,0.044,0.008,l?0:0.003).translate(s*0.487,0.702,0.622),0xb9c7d2,'chrome');
+    if (!l) b.add(arm([s*0.375,0.665,0.657],[s*0.593,0.668,0.654],0.005,0.041),CF,'gloss');
+  }
+}
+
+export function bodywork(d,slot,l) {
+  const b = new Batch();
+  monocoque(b,d,slot,l);
+  engine(b,d,slot,l);
+  surround(b,d,l);
+  for(const s of [-1,1]) { pod(b,d,s,l); floor(b,d,s,l); }
+  b.add(box(0.286,0.016,3.55).translate(0,0.053,-0.465),0x705238,'bare');
+  if(!l) for(const z of [1,0,-1.3,-1.98]) b.add(rod([0,0.04,z],[0,0.06,z],0.069,16),TI,'metal');
+  return b.bake();
+}
