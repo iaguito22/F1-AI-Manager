@@ -12,7 +12,7 @@ export function edgeMap(nat, fit) {
   for (const p of fit.samples) {
     const u = (p.x - c[0] + half) / cell, w = (p.z - c[1] + half) / cell, q = Math.ceil((RAD + Math.max(p.BL + p.fl, p.BR + p.fr)) / cell);
     for (let j = Math.max(0, Math.floor(w - q)); j <= Math.min(n - 1, w + q); j++) for (let i = Math.max(0, Math.floor(u - q)); i <= Math.min(n - 1, u + q); i++) {
-      const dx = c[0] - half + i * cell - p.x, dz = c[1] - half + j * cell - p.z, d = Math.hypot(dx, dz), e = d - (dx * p.lx + dz * p.lz >= 0 ? p.BL + p.fl : p.BR + p.fr), k = j * n + i; if (e < E[k]) E[k] = e;
+      const dx = c[0] - half + i * cell - p.x, dz = c[1] - half + j * cell - p.z, d = Math.sqrt(dx * dx + dz * dz), e = d - (dx * p.lx + dz * p.lz >= 0 ? p.BL + p.fl : p.BR + p.fr), k = j * n + i; if (e < E[k]) E[k] = e;
     }
   }
   return E;
@@ -23,7 +23,7 @@ export function densityMap(nat, g, edge) {
   if (CL) for (const [cx, cz, r, r2] of nat.clears) for (let j = Math.max(0, Math.floor((cz - r2 - c[1] + half) / cell)); j <= Math.min(n - 1, (cz + r2 - c[1] + half) / cell); j++) for (let i = Math.max(0, Math.floor((cx - r2 - c[0] + half) / cell)); i <= Math.min(n - 1, (cx + r2 - c[0] + half) / cell); i++) CL[j * n + i] *= sstep(r, r2, Math.hypot(c[0] - half + i * cell - cx, c[1] - half + j * cell - cz));
   for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
     const k = j * n + i, y = h[k], x = c[0] - half + i * cell, z = c[1] - half + j * cell; if (ice[k] > 20 || (P.water && y < P.water.lake + 1.5)) continue; const e = near ? edge[k] : 90; if (e < 4) continue;
-    const gx = (h[k + 1] - h[k - 1]) / (2 * cell), gz = (h[k + n] - h[k - n]) / (2 * cell), sl = Math.hypot(gx, gz); if (sl > F.steep) continue;
+    const gx = (h[k + 1] - h[k - 1]) / (2 * cell), gz = (h[k + n] - h[k - n]) / (2 * cell), sl = Math.sqrt(gx * gx + gz * gz); if (sl > F.steep) continue;
     const big = fbm(x / 520, z / 520, 4, 11), mid = noise2(x / 90, z / 90, 5), tl = F.treeline + noise2(x / 300, z / 300, 9) * 70 + gz * 0;
     let d = sstep(F.clear[0], F.clear[1], big + 0.28 * mid + F.slope * sstep(0.12, 0.45, sl) + (F.bias ? F.bias(x, z, y, e) : 0)); if (F.hedge) d = Math.max(d, F.hedge(x, z)); d *= 1 - sstep(tl - 90, tl + 40, y); d *= 1 - 0.85 * sstep(60, 160, talus[k]); if (F.hollow) d = Math.max(d, 0.55 * sstep(90, 170, flow[k]) * (1 - sstep(tl - 90, tl, y)));
     d *= sstep(4, F.edge ?? 16, e); if (CL) d *= CL[k]; if (nat.openAt) d *= nat.openAt(x, z); D[k] = d < 0.06 ? 0 : d;
@@ -53,14 +53,14 @@ export function buildForest(nat, ctx, renderer) {
   const M = px.length, X = Float32Array.from(px), Yy = Float32Array.from(py), Z = Float32Array.from(pz), S = Float32Array.from(ps), Ro = Float32Array.from(pr), K = Uint8Array.from(pk), Se = Float32Array.from(pe), Sh = new Float32Array(M), C = new Float32Array(M), Sn = new Float32Array(M);
   for (let k = 0; k < M; k++) { Yy[k] -= 0.12; C[k] = Math.cos(Ro[k]); Sn[k] = Math.sin(Ro[k]); Sh[k] = clamp((nat.shadeY(X[k], Z[k]) - Yy[k]) / S[k], -8, 60); }
   // --- impostores por bloques
-  const { tFA, tFN } = nat.leaf, uLod = { value: new THREE.Vector3(hi ? 105 : 60, hi ? 128 : 76, 1) }, B = bakeImpostors(renderer, kinds.map((k) => k.g0), tFA, tFN, hi), im = impostorMaterial(B, world.sunDir, uLod), group = new THREE.Group(); group.name = 'bosque'; scene.add(group);
+  const { tFA, tFN } = nat.leaf, uLod = { value: new THREE.Vector3(hi ? 105 : 60, hi ? 128 : 76, 1) }, B = bakeImpostors(renderer, kinds.map((k) => k.g1), tFA, tFN, hi), im = impostorMaterial(B, world.sunDir, uLod), group = new THREE.Group(); group.name = 'bosque'; scene.add(group);
   const CH = 640, blocks = new Map(); for (let k = 0; k < M; k++) { const b = Math.floor((X[k] - c[0]) / CH) * 1000 + Math.floor((Z[k] - c[1]) / CH); let l = blocks.get(b); if (!l) blocks.set(b, l = []); l.push(k); }
   const where = new Int32Array(M), wb = new Array(M), quad = new THREE.PlaneGeometry(1, 1), imps = [];
   for (const l of blocks.values()) {
     const gg = new THREE.InstancedBufferGeometry(); gg.index = quad.index; gg.setAttribute('position', quad.attributes.position); gg.setAttribute('normal', quad.attributes.normal); gg.setAttribute('uv', quad.attributes.uv); const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), bb = new THREE.Box3(), v = new THREE.Vector3();
     l.forEach((k, q) => { a.set([X[k], Yy[k], Z[k], S[k]], q * 4); b.set([K[k], Ro[k], Sh[k], Se[k]], q * 4); where[k] = q; wb[k] = gg; bb.expandByPoint(v.set(X[k], Yy[k], Z[k])); bb.expandByPoint(v.set(X[k], Yy[k] + 30, Z[k])); });
     gg.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); gg.setAttribute('aQ', new THREE.InstancedBufferAttribute(b, 4)); gg.instanceCount = l.length; gg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); gg.boundingSphere.radius += 12; gg.boundingBox = bb;
-    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = true; m.castShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = sc.right > 160 ? l.length : 0; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
+    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = false; m.castShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = sc.right > 160 ? l.length : 0; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
   }
   // --- modelos cercanos
   const mat = floraMaterial(tFA, tFN); nat.mats.flora = mat; const CAP = [hi ? 90 : 8, hi ? 900 : 260];

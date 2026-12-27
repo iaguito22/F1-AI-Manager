@@ -156,20 +156,22 @@ export function floraMaterial(tA, tN, { cover = 0, zoom = null } = {}) {
 export const IMP = { AZ: 8, EL: [0, 0.42, 0.95], W: 128, H: 192 };
 export function bakeImpostors(renderer, geos, tA, tN, hi = true) {
   const { AZ, EL } = IMP, W = hi ? IMP.W : 64, H = hi ? IMP.H : 96, cols = AZ * EL.length, rows = geos.length;
-  const rt = () => { const t = new THREE.WebGLRenderTarget(cols * W, rows * H, { samples: 4, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 }); t.texture.colorSpace = THREE.NoColorSpace; return t; };
+  const rt = () => { const t = new THREE.WebGLRenderTarget(cols * W, rows * H, { samples: 2, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 }); t.texture.colorSpace = THREE.NoColorSpace; return t; };
   const col = rt(), nor = rt(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400), sc = new THREE.Scene(), dims = [];
   const mat = (mode) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { tFA: { value: tA }, tFN: { value: tN } }, vertexShader: 'attribute vec4 aT; varying vec2 vU; varying vec4 vT; varying vec3 vN; void main(){ vU = uv; vT = aT; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `precision highp sampler2DArray; uniform sampler2DArray tFA, tFN; varying vec2 vU; varying vec4 vT; varying vec3 vN; void main(){ vec3 l = vec3(vU, floor(vT.x + 0.5)); vec3 n = texture(tFN, l).xyz; if (vT.w > 0.5 && n.z * 1.35 < 0.45) discard; ${mode ? 'gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, vT.w * 0.5 + 0.5);' : 'gl_FragColor = vec4(sqrt(texture(tFA, l).rgb * (0.35 + 0.65 * vT.y)), 1.0);'} }` });
   const ma = mat(0), mn = mat(1), keep = renderer.getRenderTarget(), cc = new THREE.Color(), ca = renderer.getClearAlpha(), auto = renderer.autoClear, sh = renderer.shadowMap.enabled; renderer.getClearColor(cc); renderer.shadowMap.enabled = false; renderer.autoClear = false;
   for (const [t, m] of [[col, ma], [nor, mn]]) {
-    renderer.setRenderTarget(t); renderer.setClearColor(m === ma ? 0x000000 : 0x808080, 0); renderer.clear();
+    t.scissorTest = false; t.viewport.set(0, 0, cols * W, rows * H); renderer.setRenderTarget(t); renderer.setClearColor(m === ma ? 0x000000 : 0x808080, 0); renderer.clear();
+    renderer.state.setScissorTest(true);
     geos.forEach((g, row) => {
       const { H: h, R } = g.userData, hw = R * 1.02, hh = Math.max(h / 2, (h / 2) * Math.cos(EL[2]) + R * Math.sin(EL[2])) * 1.01; dims[row] = [hw, hh, h / 2]; const me = new THREE.Mesh(g, m); me.frustumCulled = false; sc.add(me);
       for (let e = 0; e < EL.length; e++) for (let a = 0; a < AZ; a++) {
         const az = (a / AZ) * 6.283185, el = EL[e], D = 150; cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.near = 1; cam.far = 300; cam.position.set(Math.cos(az) * Math.cos(el) * D, h / 2 + Math.sin(el) * D, Math.sin(az) * Math.cos(el) * D); cam.up.set(0, 1, 0); cam.lookAt(0, h / 2, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-        t.viewport.set((e * AZ + a) * W, row * H, W, H); t.scissor.copy(t.viewport); t.scissorTest = true; renderer.setRenderTarget(t); renderer.render(sc, cam);
+        t.viewport.set((e * AZ + a) * W, row * H, W, H); t.scissor.copy(t.viewport); renderer.state.viewport(t.viewport); renderer.state.scissor(t.scissor); renderer.render(sc, cam);
       } sc.remove(me);
     });
+    renderer.state.setScissorTest(false);
   }
   renderer.setRenderTarget(keep); renderer.setClearColor(cc, ca); renderer.autoClear = auto; renderer.shadowMap.enabled = sh; ma.dispose(); mn.dispose();
   return { col: col.texture, nor: nor.texture, dims, rows, cols };
@@ -190,8 +192,9 @@ export function impostorMaterial(B, sunDir, uLod) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS(false)).replace('#include <beginnormal_vertex>', 'impo(); vec3 objectNormal = iD;').replace('#include <begin_vertex>', 'vec3 transformed = iC;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tIC, tIN; varying vec2 vA; varying vec2 vB; varying float vMix; varying float vFade; varying float vSh; varying float vYaw; varying float vSeed; varying float vHt; vec4 gIN; ${DITHER}`)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT)
-      .replace('#include <map_fragment>', `{ if (vFade < 1.0 && ign(gl_FragCoord.xy) < 1.0 - vFade) discard; vec4 c = mix(texture2D(tIC, vA), texture2D(tIC, vB), vMix); vec2 dx = dFdx(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}), dy = dFdy(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-        if (c.a * (1.0 + 0.16 * lod) < 0.5) discard; gIN = mix(texture2D(tIN, vA), texture2D(tIN, vB), vMix); vec3 a = c.rgb / max(c.a, 0.01); a *= a; float s = fract(vSeed * 7.31), s2 = fract(vSeed * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), s2 * 0.75); { float s3 = fract(vSeed * 11.93); a = mix(a, dot(a, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.98, 0.62), s3 * s3 * 0.3); }
+      .replace('#include <map_fragment>', `{ if (vFade < 1.0 && ign(gl_FragCoord.xy) < 1.0 - vFade) discard; vec2 dx = dFdx(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}), dy = dFdy(vA) * vec2(${(B.cols * 128).toFixed(1)}, ${(B.rows * 192).toFixed(1)}); float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
+        vec4 c = vMix < 0.01 ? texture2D(tIC, vA) : vMix > 0.99 ? texture2D(tIC, vB) : mix(texture2D(tIC, vA), texture2D(tIC, vB), vMix);
+        if (c.a * (1.0 + 0.16 * lod) < 0.5) discard; gIN = vMix < 0.01 ? texture2D(tIN, vA) : vMix > 0.99 ? texture2D(tIN, vB) : mix(texture2D(tIN, vA), texture2D(tIN, vB), vMix); vec3 a = c.rgb / max(c.a, 0.01); a *= a; float s = fract(vSeed * 7.31), s2 = fract(vSeed * 3.17); a *= (0.8 + 0.42 * s) * mix(vec3(1.0), vec3(1.16, 1.02, 0.72), s2 * 0.75); { float s3 = fract(vSeed * 11.93); a = mix(a, dot(a, vec3(0.3, 0.6, 0.1)) * vec3(1.25, 0.98, 0.62), s3 * s3 * 0.3); }
         diffuseColor.rgb = a; gLeaf = 1.0; gTrans = a * vec3(1.15, 1.2, 0.55) * 0.8; gSunK = smoothstep(-1.2, 1.2, vSh); }`)
       .replace('#include <normal_fragment_maps>', '{ vec3 n = gIN.xyz * 2.0 - 1.0; float c = cos(-vYaw), s = sin(-vYaw); n = vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z); normal = normalize((viewMatrix * vec4(n, 0.0)).xyz); }')
       .replace('#include <aomap_fragment>', '{ float ao = mix(0.32, 1.12, smoothstep(0.0, 0.85, vHt)); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= 0.55 + 0.45 * ao; }');

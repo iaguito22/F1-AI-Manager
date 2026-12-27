@@ -21,8 +21,8 @@ export function reliefSampler(R) {
   const { near: a, far: b, c } = R;
   return (x, z) => {
     const dx = x - c[0], dz = z - c[1], m = a.half - Math.max(Math.abs(dx), Math.abs(dz));
-    if (m <= 5) return bicubic(b.h, b.n, (dx + b.half) / b.cell, (dz + b.half) / b.cell);
+    if (m <= 5) return bilinear(b.h, b.n, (dx + b.half) / b.cell, (dz + b.half) / b.cell);
     const hn = bicubic(a.h, a.n, (dx + a.half) / a.cell, (dz + a.half) / a.cell); if (m >= 250) return hn;
-    const t = (m - 5) / 245, e = t * t * (3 - 2 * t); return hn * e + bicubic(b.h, b.n, (dx + b.half) / b.cell, (dz + b.half) / b.cell) * (1 - e);
+    const t = (m - 5) / 245, e = t * t * (3 - 2 * t); return hn * e + bilinear(b.h, b.n, (dx + b.half) / b.cell, (dz + b.half) / b.cell) * (1 - e);
   };
 }

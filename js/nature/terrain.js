@@ -75,7 +75,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const d = st * 1.6, sk = W * W; for (let k = 0; k < W; k++) { put(sk + k, k, 0, d); put(sk + W + k, k, Q, d); put(sk + 2 * W + k, 0, k, d); put(sk + 3 * W + k, Q, k, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('trk', new THREE.BufferAttribute(trk, 4, true)); g.setIndex(idx[0]);
     const cy = (lo + hiY) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + size / 2, cy, tz + size / 2), Math.hypot(size / 2, size / 2, (hiY - lo) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, lo, tz), new THREE.Vector3(tx + size, hiY, tz + size));
-    const m = new THREE.Mesh(g, matNear); m.receiveShadow = true; m.castShadow = size <= 320 && (hiY - lo) > 12; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
+    const m = new THREE.Mesh(g, matNear); m.receiveShadow = true; m.castShadow = false; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
     const h2 = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h2[j * W + i] = hh[(j + 1) * E + i + 1];
     const t = { m, x: tx, z: tz, size, st, h: h2, lod: 0, cx: tx + size / 2, cz: tz + size / 2, cy }; tiles.push(t);
     for (let a = 0; a < size / 160; a++) for (let b = 0; b < size / 160; b++) look.set(((tx - x0) / 160 + a) * 4096 + (tz - z0) / 160 + b, t);
@@ -106,10 +106,35 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
 // Mapas de control de la rejilla de cerca (1024²): R suelo de bosque, G tierra/pisado, B humedad, A oclusión · y máscara de sol
 // D: densidad de árboles; can: altura de copas (echan sombra larga). ray: altura a la que empieza el sol en cada punto
 export function reliefMaps(g, sunDir, D = null, can = 0) {
-  const { n, cell, h } = g, N = n * n, top = D ? h.map((v, k) => v + can * Math.min(1, D[k] * 1.3) * (D[k] > 0.25 ? 1 : 0)) : h, ao = new Float32Array(N), sun = new Float32Array(N).fill(1);
+  const { n, cell, h } = g, N = n * n, ao = new Float32Array(N), sun = new Float32Array(N).fill(1);
+  let top = h;
+  if (D) {
+    top = new Float32Array(N);
+    for (let k = 0; k < N; k++) { const d = D[k]; top[k] = d > 0.25 ? h[k] + can * (d * 1.3 < 1 ? d * 1.3 : 1) : h[k]; }
+  }
   // oclusión: cuánto sobresale el entorno a dos escalas (media por cajas)
-  const box = (src, r) => { const a = new Float32Array(N), b = new Float32Array(N); for (let j = 0; j < n; j++) { let s = 0; for (let i = -r; i <= r; i++) s += src[j * n + clamp(i, 0, n - 1)]; for (let i = 0; i < n; i++) { a[j * n + i] = s / (2 * r + 1); s += src[j * n + Math.min(n - 1, i + r + 1)] - src[j * n + Math.max(0, i - r)]; } } for (let i = 0; i < n; i++) { let s = 0; for (let j = -r; j <= r; j++) s += a[clamp(j, 0, n - 1) * n + i]; for (let j = 0; j < n; j++) { b[j * n + i] = s / (2 * r + 1); s += a[Math.min(n - 1, j + r + 1) * n + i] - a[Math.max(0, j - r) * n + i]; } } return b; };
-  const b1 = box(h, 3), b2 = box(h, 12); for (let k = 0; k < N; k++) ao[k] = clamp(1 - Math.max(0, b1[k] - h[k]) / (cell * 1.1) - Math.max(0, b2[k] - h[k]) / (cell * 5), 0.25, 1);
+  const a = new Float32Array(N);
+  const box = (src, r, out) => {
+    const inv = 1 / (2 * r + 1), nm1 = n - 1;
+    for (let j = 0; j < n; j++) {
+      const row = j * n; let s = 0;
+      for (let i = -r; i <= r; i++) s += src[row + (i < 0 ? 0 : i > nm1 ? nm1 : i)];
+      for (let i = 0; i < n; i++) { a[row + i] = s * inv; s += src[row + (i + r + 1 < n ? i + r + 1 : nm1)] - src[row + (i - r > 0 ? i - r : 0)]; }
+    }
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let j = -r; j <= r; j++) s += a[(j < 0 ? 0 : j > nm1 ? nm1 : j) * n + i];
+      for (let j = 0; j < n; j++) { out[j * n + i] = s * inv; s += a[(j + r + 1 < n ? j + r + 1 : nm1) * n + i] - a[(j - r > 0 ? j - r : 0) * n + i]; }
+    }
+    return out;
+  };
+  const b1 = box(h, 3, new Float32Array(N)), b2 = box(h, 12, new Float32Array(N));
+  const ic1 = 1 / (cell * 1.1), ic2 = 1 / (cell * 5);
+  for (let k = 0; k < N; k++) {
+    const hk = h[k], d1 = b1[k] - hk, d2 = b2[k] - hk;
+    const v = 1 - (d1 > 0 ? d1 * ic1 : 0) - (d2 > 0 ? d2 * ic2 : 0);
+    ao[k] = v < 0.25 ? 0.25 : v > 1 ? 1 : v;
+  }
   // sol: barrido en la dirección de la luz guardando la altura del rayo que roza lo ya visto
   const az = Math.atan2(sunDir.z, sunDir.x), tan = sunDir.y / Math.hypot(sunDir.x, sunDir.z), cx = Math.cos(az), cz = Math.sin(az), ray = new Float32Array(N), majX = Math.abs(cx) > Math.abs(cz);
   const sx = Math.sign(cx) || 1, sz = Math.sign(cz) || 1, step = cell / Math.max(Math.abs(cx), Math.abs(cz)), k2 = majX ? cz / Math.abs(cx) : cx / Math.abs(cz);
