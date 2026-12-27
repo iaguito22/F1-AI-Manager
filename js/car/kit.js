@@ -14,7 +14,7 @@ export const finish = {
   void: [0.99, 0, 0, 0], bare: [0.62, 0.08, 0.03, 0],
 };
 export const CF = 0x262930, DARK = 0x111217, BLACK = 0x08090c, STEEL = 0x919ca5, TI = 0xc3ac84;
-const whiteUV = [2016 / 2048, 32 / 1024];
+const whiteUV = [2000 / 2048, 16 / 1024];
 
 export class Batch {
   constructor() {

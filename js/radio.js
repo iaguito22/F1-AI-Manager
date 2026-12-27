@@ -57,15 +57,19 @@ export class Radio {
       }
       return;
     }
+    if (e.type === 'scEnding' && race) {
+      for (const m of this.app.manager?.cars || [f]) if (m && !m.retired && !m.finished && !m.inPit) this.say(m, [['e', m === e.car ? 'El coche de seguridad entra. Mandas tú: tira cuando quieras.' : 'El coche de seguridad entra. Calienta gomas y atento al relanzamiento.']], 2);
+    }
     if (e.type === 'vscEnding' && race) {
       for (const m of this.app.manager?.cars || [f]) if (m && !m.retired && !m.finished && !m.inPit) this.say(m, [['e', 'VSC terminando. Prepárate, sin adelantar hasta la verde.']], 2);
     }
     if (e.type === 'flag' && race) {
       for (const m of this.app.manager?.cars || [f]) {
         if (!m || m.retired || m.finished) continue;
-        if (e.flag === 'VSC' && this.mgr(m)) continue;
+        if (e.flag !== 'GREEN' && this.mgr(m)) continue;
+        if (e.flag === 'SC') { this.say(m, [['e', m.pitReq ? `Coche de seguridad. Box, box: ponemos ${T(this.nextTyre(m))}.` : 'Coche de seguridad. Alcanza la fila y no adelantes.']], 3); continue; }
         if (e.flag === 'VSC') this.say(m, [['e', this.inWindow(m) || m.tyre.wear > 0.45 ? `VSC, VSC. Box, box: parada barata. Ponemos ${T(this.nextTyre(m))}.` : 'VSC. Nos quedamos fuera, respeta el delta.']], 3);
-        else if (e.flag === 'GREEN' && this.once(m, 'green', 20)) this.say(m, [['e', 'Verde, verde. Fuera VSC.']], 2);
+        else if (e.flag === 'GREEN' && this.once(m, 'green', 20)) this.say(m, [['e', e.restart ? 'Verde, verde. ¡Vamos!' : 'Verde, verde. Fuera VSC.']], 2);
       }
       return;
     }
@@ -92,6 +96,8 @@ export class Radio {
     }
     const eng = c.drv.first;
     switch (e.type) {
+      case 'puncture':
+        this.say(c, [['d', 'Pinchazo, tengo una rueda en el suelo.'], ['e', this.mgr(c) ? 'Recibido. Tráelo despacio.' : 'Recibido. Tráelo despacio y a boxes.']], 3); break;
       case 'debris':
         if (e.broken && this.once(c, 'dmg' + e.part, 60)) {
           const what = e.part === 'fw' ? 'el alerón delantero' : e.part === 'rw' ? 'el alerón trasero' : 'la suspensión';
@@ -230,6 +236,7 @@ export class Radio {
 
   // pitido de radio (dos tonos cortos con algo de ruido)
   beep(g = 1) {
+    if (this.app.audio?.radioCue) return this.app.audio.radioCue(g);
     try {
       const ctx = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
       const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = 0.06 * g; out.connect(ctx.destination);
