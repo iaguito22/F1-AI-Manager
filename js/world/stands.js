@@ -42,6 +42,7 @@ export function standMaterials(id, night) {
       else { gC *= gF > 0.5 && gF < 0.56 ? vec3( 1.5, 1.25, 0.3 ) : vec3( gF < 0.5 ? 0.7 : 1.05 ); }
       diffuseColor.rgb *= gC;`).replace('#include <normal_fragment_maps>', '');
   };
+  tier.customProgramCacheKey = () => 'stand-tier';
   return { tier,
     con: surface('hormigon_panel', { color: 0xa9a49a, side: THREE.DoubleSide }),
     steel: new THREE.MeshStandardMaterial({ color: night ? 0x9a9ea3 : 0xc3c7ca, roughness: 0.45, metalness: 0.35 }),

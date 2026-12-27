@@ -64,7 +64,7 @@ export function roundBox(sx, sy, sz, r, n = 3) {
 }
 
 /** Reparte copias en grupos de `cell` metros de circuito, para que lo que no se ve no se dibuje. items: { s, p:[x,y,z], yaw, scale?, color? } */
-export function chunked(scene, T, geo, mat, items, { cell = 220, cast = true, receive = true, tag } = {}) {
+export function chunked(scene, T, geo, mat, items, { cell = 550, cast = true, receive = true, tag } = {}) {
   const by = new Map(); for (const it of items) { const k = Math.floor(T.wrap(it.s) / cell); let l = by.get(k); if (!l) by.set(k, l = []); l.push(it); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), out = [];
   for (const l of by.values()) {
@@ -113,31 +113,30 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
   const mats = { board: [boardMaterial(3, dust), boardMaterial(8, dust)], fence: fenceMaterial(), post: new THREE.MeshStandardMaterial({ color: 0x7d8286, metalness: 0.75, roughness: 0.42 }),
     concrete: surface('hormigon', { color: 0x9b968c, rough: 1.5, side: THREE.DoubleSide }), block: blockMaterial(dust) };
   const PG = postGeo(), BG = roundBox(0.92, 1.12, 1.5, 0.1), pal = BLOCKS[id] || BLOCKS.gp, yawAt = (s) => { const i = T.idx(s); return Math.atan2(T.tx[i], T.tz[i]); };
+  const fenceAll = { 1: [], '-1': [] }, allPosts = [], allBlocks = [];
   const run = (list, side, soft) => {   // list: [s0, s1, d0, d1, soft]
-    const B = mats.board[side > 0 ? 0 : 1], P = [], U = [], I = [], TP = [], TI = []; let n = 0, tn = 0; const posts = [], blocks = [];
+    const B = mats.board[side > 0 ? 0 : 1], P = [], U = [], I = [], TP = [], TI = []; let n = 0, tn = 0;
     const quad = (a, b, c, d, uv) => { P.push(...a, ...b, ...c, ...d); U.push(...uv); I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; };
     for (const [s0, s1, d0, d1, so] of list) {
       const g0 = pos(s0, d0, -0.3), g1 = pos(s1, d1, -0.3), t0 = pos(s0, d0, 1.2), t1 = pos(s1, d1, 1.2), o0 = pos(s0, d0 + side * 0.4, -0.3), o1 = pos(s1, d1 + side * 0.4, -0.3), h0 = pos(s0, d0 + side * 0.4, 1.2), h1 = pos(s1, d1 + side * 0.4, 1.2), u0 = s0 / 48, u1 = s1 / 48;
       if (side > 0) { quad(g0, g1, t1, t0, [u0, 0, u1, 0, u1, 1, u0, 1]); quad(o1, o0, h0, h1, [-u1, 0, -u0, 0, -u0, 1, -u1, 1]); } else { quad(g1, g0, t0, t1, [-u1, 0, -u0, 0, -u0, 1, -u1, 1]); quad(o0, o1, h1, h0, [u0, 0, u1, 0, u1, 1, u0, 1]); }
       TP.push(...t0, ...t1, ...h1, ...h0); TI.push(tn, tn + 1, tn + 2, tn, tn + 2, tn + 3); tn += 4;
       addWall(g0[0], g0[2], g0[1], g1[0], g1[2], g1[1], 4.5);
-      if (Math.round(s0 / STEP) % 2 === 0) posts.push({ s: s0, p: pos(s0, d0 + side * 0.3, 0), yaw: yawAt(s0) + (side > 0 ? -Math.PI / 2 : Math.PI / 2) });
+      if (Math.round(s0 / STEP) % 2 === 0) allPosts.push({ s: s0, p: pos(s0, d0 + side * 0.3, 0), yaw: yawAt(s0) + (side > 0 ? -Math.PI / 2 : Math.PI / 2) });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
     const w = new THREE.Mesh(g, B); w.castShadow = w.receiveShadow = true; w.matrixAutoUpdate = false; scene.add(w);
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(TP, 3)); tg.setIndex(TI); tg.computeVertexNormals(); const tm = new THREE.Mesh(tg, mats.concrete); tm.receiveShadow = true; scene.add(tm);
-    const f = new THREE.Mesh(fenceStrip(pos, list, side), mats.fence); f.receiveShadow = true; f.renderOrder = 3; scene.add(f);
-    chunked(scene, T, PG, mats.post, posts, { tag: { noOcclude: true } });
+    for (const it of list) fenceAll[side].push(it);
     // bloques: hilera de piezas de 1,5 m pegadas al muro
     // (separadas por la distancia real, no por la del eje: en curva el muro es más largo o más corto)
     let k = 0, carry = 0, prev = null;
     for (const [s0, s1, d0, d1, so] of list) {
       if (!so) { prev = null; continue; }
       const a = pos(s0, d0 - side * 0.5, 0.54), b = pos(s1, d1 - side * 0.5, 0.54), L = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]); if (!prev) carry = 0.75;
-      for (; carry < L; carry += 1.5) { const f = carry / L; blocks.push({ s: s0 + (s1 - s0) * f, p: a.map((v, n) => v + (b[n] - v) * f), yaw, color: pal[k++ % pal.length] }); }
+      for (; carry < L; carry += 1.5) { const f = carry / L; allBlocks.push({ s: s0 + (s1 - s0) * f, p: a.map((v, n) => v + (b[n] - v) * f), yaw, color: pal[k++ % pal.length] }); }
       carry -= L; prev = s1;
     }
-    if (blocks.length) chunked(scene, T, BG, mats.block, blocks, { tag: { noOcclude: true } });
   };
   for (const side of [1, -1]) {
     const B = side > 0 ? BL : BR, tp = side > 0 ? typeL : typeR; let list = [];
@@ -146,7 +145,13 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
       if (!skip) list.push([i * STEP, (i + 1) * STEP, side * B[i], side * B[i1], tp[i] >= 1]);
       if (list.length && (i === M - 1 || i % 150 === 149)) { run(list, side); list = []; }   // en tramos de 300 m
     }
+    if (fenceAll[side].length) {
+      const f = new THREE.Mesh(fenceStrip(pos, fenceAll[side], side), mats.fence);
+      f.receiveShadow = true; f.renderOrder = 3; f.matrixAutoUpdate = false; scene.add(f);
+    }
   }
+  if (allPosts.length) chunked(scene, T, PG, mats.post, allPosts, { cell: 650, tag: { noOcclude: true } });
+  if (allBlocks.length) chunked(scene, T, BG, mats.block, allBlocks, { cell: 650, tag: { noOcclude: true } });
   /** Muro bajo con valla encima (el del pit): s0, largo, d y hacia qué lado queda la pista. */
   mats.pitFence = (s0, len, d, side) => { const l = []; for (let q = 0; q < len; q += STEP) l.push([s0 + q, s0 + Math.min(len, q + STEP), d, d]); const f = new THREE.Mesh(fenceStrip(pos, l, side), mats.fence); f.renderOrder = 3; scene.add(f); chunked(scene, T, PG, mats.post, l.filter((_, k) => k % 2 === 0).map(([s]) => ({ s, p: pos(s, d + side * 0.3, 0), yaw: yawAt(s) + (side > 0 ? -Math.PI / 2 : Math.PI / 2) })), { tag: { noOcclude: true } }); };
   return mats;

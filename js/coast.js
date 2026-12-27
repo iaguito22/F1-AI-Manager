@@ -21,19 +21,26 @@ export function coastTerrain(T) {
     for (let s = q0; s <= q1 + 0.1; s += 15) { T.pos(s, T.hwAt(s) + off, P); LAND.push([P[0], P[2]]); }
   }
   const n = LAND.length;
-  const edges = LAND.map((p, i) => [p, LAND[(i + 1) % n]]);
-  const inside = (x, z) => {
-    let c = false;
-    for (const [a, b] of edges) if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
-    return c;
-  };
+  const eAx = new Float64Array(n), eAz = new Float64Array(n), eBx = new Float64Array(n), eBz = new Float64Array(n);
+  const eEx = new Float64Array(n), eEz = new Float64Array(n), eInv = new Float64Array(n), eSlope = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = LAND[i], b = LAND[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1];
+    eAx[i] = a[0]; eAz[i] = a[1]; eBx[i] = b[0]; eBz[i] = b[1];
+    eEx[i] = ex; eEz[i] = ez; eInv[i] = 1 / (ex * ex + ez * ez); eSlope[i] = ez !== 0 ? ex / ez : 0;
+  }
+  // un solo pase sobre aristas planas (inside + distancia mínima al cuadrado)
   const rawSD = (x, z) => {
-    let m = 1e18;
-    for (const [a, b] of edges) {
-      const ex = b[0] - a[0], ez = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez)));
-      const dx = x - a[0] - ex * t, dz = z - a[1] - ez * t; m = Math.min(m, dx * dx + dz * dz);
+    let m = 1e18, c = false;
+    for (let i = 0; i < n; i++) {
+      const ax = eAx[i], az = eAz[i], bz = eBz[i];
+      if ((az > z) !== (bz > z) && x < eSlope[i] * (z - az) + ax) c = !c;
+      const ex = eEx[i], ez = eEz[i];
+      let t = ((x - ax) * ex + (z - az) * ez) * eInv[i];
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const dx = x - ax - ex * t, dz = z - az - ez * t, d2 = dx * dx + dz * dz;
+      if (d2 < m) m = d2;
     }
-    return (inside(x, z) ? 1 : -1) * Math.sqrt(m);
+    return (c ? 1 : -1) * Math.sqrt(m);
   };
   // distancia a la pista (rejilla gruesa propia: T.nearest solo mira cerca)
   const tdist = (x, z) => { const q = T.nearest(x, z, 4); if (q.i >= 0) return q.d; let b = 1e18; for (let i = 0; i < T.N; i += 16) b = Math.min(b, (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2); return Math.sqrt(b); };
@@ -364,22 +371,25 @@ function roofTileTex() {
   for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,40,20' : '255,255,255'},${0.05 + r() * 0.08})`; g.fillRect(r() * 256, r() * 256, 2 + r() * 4, 1 + r() * 2); }
   const t = ctex(c); t.repeat.set(1, 3); return t;
 }
+let _stoneTex = null, _pavingTex = null;
 function stoneTex() {
+  if (_stoneTex) return _stoneTex;
   const [c, g] = canvas(256, 256), r = rnd(17);
   g.fillStyle = '#b8a888'; g.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 21) for (let x = (y / 21) % 2 ? 0 : -20; x < 256; x += 40 + Math.floor(r() * 12)) { const k = 0.82 + r() * 0.3; g.fillStyle = `rgb(${205 * k | 0},${190 * k | 0},${160 * k | 0})`; g.fillRect(x + 1.5, y + 1.5, 38 + r() * 8, 18); }
   for (let i = 0; i < 6000; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '60,50,40' : '255,250,240'},${r() * 0.08})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
-  return ctex(c);
+  return (_stoneTex = ctex(c));
 }
 // losas de piedra clara (muelle, paseos y plazas)
 function pavingTex() {
+  if (_pavingTex) return _pavingTex;
   const [c, g] = canvas(256, 256), r = rnd(31);
   g.fillStyle = '#cfc6b4'; g.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 32) for (let x = (y / 32) % 2 ? 0 : -32; x < 256; x += 64) {
     const k = 0.9 + r() * 0.18; g.fillStyle = `rgb(${207 * k | 0},${198 * k | 0},${180 * k | 0})`; g.fillRect(x + 1, y + 1, 62, 30);
   }
   for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
-  return ctex(c);
+  return (_pavingTex = ctex(c));
 }
 // sillería del muro del muelle (con la franja de algas y humedad abajo)
 function quayWallTex() {
@@ -503,8 +513,8 @@ export function buildCoast(ctx) {
   const parts = [buildSea(ctx)];
   // ---- suelo: en lo empinado, caliza en estratos proyectada en triplanar (sin estirarse en los cortados); el resto, igual
   {
-    const m = world.mat.terrain, rt = rockTex();
-    m.onBeforeCompile = (sh) => {
+    const m = world.mat.terrain, rt = rockTex(), base = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { base.call(m, sh, r);   // (surface() pone ahí su uniform uSurf)
       sh.uniforms.uRock = { value: rt };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -528,7 +538,7 @@ export function buildCoast(ctx) {
   const at = (s, d) => { T.pos(s, d, P); return [P[0], P[1], P[2]]; };
   const yawAt = (s) => Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
   const sd = world.coastSD;
-  const occFree = (x, z, rad) => ctx.occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad);
+  const occFree = ctx.occFree || ((x, z, rad) => ctx.occ.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rad));
   // ¿cabe algo de radio rad en tierra, lejos de la pista, muros y gradas?
   const onLand = (x, z, rad, margin = 4) => sd(x, z) > rad + margin;
   const fits = (x, z, rad, trackM = 6) => {
@@ -547,12 +557,16 @@ export function buildCoast(ctx) {
   // una franja de terreno a medida (12 m) y, donde la ladera sube, muro de contención de piedra
   {
     const geo = world.terrainGeo, p = geo.attributes.position, ix = geo.index.array, keep = [];
-    // fuera los triángulos con algún vértice o el centro dentro de los muros (los que solo asomaban también se colaban)
-    const vIn = new Uint8Array(p.count); for (let i = 0; i < p.count; i++) vIn[i] = world.coastCorridor(p.getX(i), p.getZ(i), 0.6) ? 1 : 0;
+    // fuera los triángulos con algún vértice o el centro dentro de los muros (descarte rápido por bbox de la pista)
+    const bb = world.bb, bx0 = bb.x0 - 110, bx1 = bb.x1 + 110, bz0 = bb.z0 - 110, bz1 = bb.z1 + 110;
+    const vIn = new Uint8Array(p.count);
+    for (let i = 0; i < p.count; i++) { const vx = p.getX(i), vz = p.getZ(i); if (vx >= bx0 && vx <= bx1 && vz >= bz0 && vz <= bz1 && world.coastCorridor(vx, vz, 0.6)) vIn[i] = 1; }
     for (let k = 0; k < ix.length; k += 3) {
       const a = ix[k], b = ix[k + 1], c = ix[k + 2];
       if (vIn[a] || vIn[b] || vIn[c]) continue;
-      if (!world.coastCorridor((p.getX(a) + p.getX(b) + p.getX(c)) / 3, (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3, 0.3)) keep.push(a, b, c);
+      const mx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3, mz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+      if (mx >= bx0 && mx <= bx1 && mz >= bz0 && mz <= bz1 && world.coastCorridor(mx, mz, 0.3)) continue;
+      keep.push(a, b, c);
     }
     geo.setIndex(keep);
     const gcol = geo.attributes.color, gr = world.terrainGrid, cs = (gr.x1 - gr.x0) / gr.nx;
@@ -1133,7 +1147,7 @@ export function buildCoast(ctx) {
     for (const [x, z] of mills) {
       const yaw = Math.atan2(-x, -400 - z);                                     // de cara al viento del mar (norte)
       const hub = new THREE.Group(); hub.position.set(x + Math.sin(yaw) * 3.6, G(x, z) + 9.6, z + Math.cos(yaw) * 3.6); hub.rotation.y = yaw;
-      const rot = new THREE.Group(); hub.add(rot);
+      const rot = new THREE.Group(); rot.userData.dynamic = true; hub.add(rot);
       for (let k = 0; k < 8; k++) {
         const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 4;
         const sp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 9, 0.12), spokeM); sp.position.y = 4.5; arm.add(sp);
@@ -1474,17 +1488,17 @@ export function buildCoast(ctx) {
     })();
     const leafM = tintMat({ roughness: 0.92, flatShading: true });
     const trunkM = tintMat({ roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
-    chunked(scene, pineG, leafM, pines, { cell: 260, shadow: true });
-    chunked(scene, aleppoG, leafM, aleppo, { cell: 260, shadow: true });
-    chunked(scene, oliveG, leafM, olives, { cell: 260, shadow: true });
-    chunked(scene, cypG, leafM, cypress.map((c) => ({ ...c, yaw: hash(c.z) * 6, sx: c.s, sy: c.s * (0.9 + hash(c.x) * 0.4), sz: c.s, c: 0xffffff })), { cell: 260, shadow: true });
-    chunked(scene, oakG, leafM, oaks, { cell: 260, shadow: true });
-    chunked(scene, citrusG(lin(0xf2c230)), leafM, citrus.filter((c) => !c.fruit), { cell: 260, shadow: true });
-    chunked(scene, citrusG(lin(0xf08a1c)), leafM, citrus.filter((c) => c.fruit), { cell: 260, shadow: true });
-    chunked(scene, shrubG, leafM, shrubs, { cell: 260 });
-    chunked(scene, agaveG, leafM, agaves, { cell: 260 });
-    chunked(scene, palmG, trunkM, palms, { cell: 260, shadow: true });
-    chunked(scene, boxAt(1, 1, 1, 0, 0.5, 0), new THREE.MeshStandardMaterial({ map: stoneTex(), roughness: 0.95 }), fieldWalls, { cell: 260 });
+    chunked(scene, pineG, leafM, pines, { cell: 500, shadow: true });
+    chunked(scene, aleppoG, leafM, aleppo, { cell: 500, shadow: true });
+    chunked(scene, oliveG, leafM, olives, { cell: 500, shadow: true });
+    chunked(scene, cypG, leafM, cypress.map((c) => ({ ...c, yaw: hash(c.z) * 6, sx: c.s, sy: c.s * (0.9 + hash(c.x) * 0.4), sz: c.s, c: 0xffffff })), { cell: 500, shadow: true });
+    chunked(scene, oakG, leafM, oaks, { cell: 500, shadow: true });
+    chunked(scene, citrusG(lin(0xf2c230)), leafM, citrus.filter((c) => !c.fruit), { cell: 500, shadow: true });
+    chunked(scene, citrusG(lin(0xf08a1c)), leafM, citrus.filter((c) => c.fruit), { cell: 500, shadow: true });
+    chunked(scene, shrubG, leafM, shrubs, { cell: 500 });
+    chunked(scene, agaveG, leafM, agaves, { cell: 500 });
+    chunked(scene, palmG, trunkM, palms, { cell: 500, shadow: true });
+    chunked(scene, boxAt(1, 1, 1, 0, 0.5, 0), new THREE.MeshStandardMaterial({ map: stoneTex(), roughness: 0.95 }), fieldWalls, { cell: 500 });
   }
 
   // ============================================================== 11) público en las laderas de las curvas, bajo sombrillas
@@ -1512,7 +1526,7 @@ export function buildCoast(ctx) {
     // gente en las azoteas del pueblo que dan a la pista
     for (const f of houseRoofs) if (r() < 0.18) { const q2 = world.nearest(f.x, f.z, 3); if (q2.i >= 0 && q2.d < 120) for (let k = 0; k < 2 + Math.floor(r() * 4); k++) person(f.x + (r() - 0.5) * f.sx * 0.6, f.z + (r() - 0.5) * f.sz * 0.6, Math.atan2(T.x[q2.i] - f.x, T.z[q2.i] - f.z), f.y + 0.4); }
     const umb = merged([{ g: new THREE.ConeGeometry(1.5, 0.45, 10, 1, true).translate(0, 2.3, 0) }, { g: cylAt(0.03, 0.03, 2.3, 0, 1.15, 0, 4), c: lin(0xdddddd), tint: 0 }]);
-    chunked(scene, umb, tintMat({ roughness: 0.7, side: THREE.DoubleSide }), umbrellas, { cell: 300 });
+    chunked(scene, umb, tintMat({ roughness: 0.7, side: THREE.DoubleSide }), umbrellas, { cell: 600 });
   }
 
   // ============================================================== 12) rocas: escolleras y la orilla de los acantilados
@@ -1527,7 +1541,7 @@ export function buildCoast(ctx) {
     const rg = new THREE.IcosahedronGeometry(1, 1), p = rg.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 0.75 + 0.5 * hash(p.getX(i) * 3.1 + p.getY(i) * 7.3 + p.getZ(i) * 1.7); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k); }
     rg.computeVertexNormals();
-    chunked(scene, rg, new THREE.MeshStandardMaterial({ color: 0xb3a892, roughness: 0.95, flatShading: true }), rocks, { cell: 300 });
+    chunked(scene, rg, new THREE.MeshStandardMaterial({ color: 0xb3a892, roughness: 0.95, flatShading: true }), rocks, { cell: 600 });
   }
 
   // ============================================================== 13) en el mar: veleros navegando, lanchas con estela, un ferry, motos de agua
@@ -1537,7 +1551,7 @@ export function buildCoast(ctx) {
     const wakeM = new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, opacity: 0.75, side: THREE.DoubleSide });
     const sailWhite = new THREE.MeshStandardMaterial({ color: 0xfbfbf8, roughness: 0.8, side: THREE.DoubleSide });
     const mk = (kind, path, speed, scale = 1, wake = 0) => {
-      const g = new THREE.Group();
+      const g = new THREE.Group(); g.userData.dynamic = true;
       const hull = new THREE.Mesh(BG[kind === 'yacht' ? 'motor' : kind === 'sail' ? 'sail' : 'fish'], boatMat); hull.castShadow = true; g.add(hull);
       if (kind === 'sail') { const sl = new THREE.Mesh(BG.sails, sailWhite); g.add(sl); }
       if (wake) { const w = new THREE.Mesh(new THREE.PlaneGeometry(wake * 0.35, wake), wakeM); w.rotation.x = Math.PI / 2; w.position.set(0, 0.06 / scale, -wake / 2 - 6); g.add(w); }
@@ -1552,7 +1566,7 @@ export function buildCoast(ctx) {
     mk('fish', [1600, 200, 300, 260], 4, 1.2, 25); mk('fish', [-1200, 1200, 260, 200], 4, 1.2, 25);
     mk('yacht', [80, 1110, 70, 35], 13, 0.22, 18); mk('yacht', [-700, -240, 80, 30], 12, 0.22, 18);   // motos de agua
     // ferry lejano: va y vuelve por el horizonte del sur
-    const ferry = new THREE.Group();
+    const ferry = new THREE.Group(); ferry.userData.dynamic = true;
     const fm = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })); m.position.set(x, y, z); ferry.add(m); };
     fm(22, 8, 110, 0, 1, 0, 0x1d3f72); fm(21, 12, 80, 0, 11, -8, 0xf4f4f4); fm(21.2, 1.4, 78, 0, 9, -8, 0x1f2a33); fm(21.2, 1.4, 78, 0, 13, -8, 0x1f2a33); fm(5, 7, 8, 0, 20, -20, 0xd32f2f);
     scene.add(ferry); movers.push({ g: ferry, path: [400, 3300, 4200, 160], w: 7 / 2180, ph: 1, heel: 0, bob: 0 });
@@ -1610,30 +1624,30 @@ export function buildCoast(ctx) {
   scene.add(walls[0].mesh(facM[0]), walls[1].mesh(facM[1]));
   {
     const slab = new THREE.BoxGeometry(1, 1, 1); slab.translate(0, 0.5, 0);
-    chunked(scene, slab, new THREE.MeshStandardMaterial({ roughness: 0.9 }), flatRoofs.concat(extras), { cell: 200, shadow: true });
+    chunked(scene, slab, new THREE.MeshStandardMaterial({ roughness: 0.9 }), flatRoofs.concat(extras), { cell: 450, shadow: true });
     // azotea: losa con pretil alrededor (antes una losa lisa: de lejos las casas parecían cajas)
     const parapet = merged([{ g: boxAt(1, 0.4, 1, 0, 0.2, 0) }, { g: boxAt(1, 0.55, 0.04, 0, 0.67, 0.48) }, { g: boxAt(1, 0.55, 0.04, 0, 0.67, -0.48) }, { g: boxAt(0.04, 0.55, 1, 0.48, 0.67, 0) }, { g: boxAt(0.04, 0.55, 1, -0.48, 0.67, 0) },
       { g: boxAt(1.01, 0.08, 1.01, 0, 0.98, 0), c: [0.93, 0.92, 0.9] }]);
-    chunked(scene, parapet, tintMat({ roughness: 0.9 }), houseRoofs, { cell: 200, shadow: true });
+    chunked(scene, parapet, tintMat({ roughness: 0.9 }), houseRoofs, { cell: 450, shadow: true });
     // tejados de teja árabe: a cuatro aguas (pirámide recortada) y a dos aguas (prisma con los hastiales del color de la casa)
     const tileT = roofTileTex();
     const hip = new THREE.CylinderGeometry(0.18, 0.7071, 1, 4, 1); hip.rotateY(Math.PI / 4); hip.translate(0, 0.5, 0);
     { const uv = hip.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i)); }
     const roofM = new THREE.MeshStandardMaterial({ map: tileT, roughness: 0.75, flatShading: true });
-    chunked(scene, hip, roofM, hipRoofs, { cell: 200, shadow: true });
+    chunked(scene, hip, roofM, hipRoofs, { cell: 450, shadow: true });
     const rg = new THREE.BufferGeometry();
     // (cada faldón con sus vértices: u a lo largo de la cumbrera, v de alero a cumbrera)
     rg.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, -0.5, 0, 0.5, 0, 1, 0.5, -0.5, 0, -0.5, 0, 1, 0.5, 0, 1, -0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, 0, 1, -0.5, 0.5, 0, 0.5, 0, 1, -0.5, 0, 1, 0.5], 3));
     rg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 2, 1, 0, 0, 2, 1, 0, 1, 2, 0, 0, 0, 0, 1, 2, 0, 0, 1, 2, 1], 2)); rg.computeVertexNormals();
-    chunked(scene, rg, new THREE.MeshStandardMaterial({ map: tileT, roughness: 0.75, flatShading: true, side: THREE.DoubleSide }), gableRoofs, { cell: 200, shadow: true });
+    chunked(scene, rg, new THREE.MeshStandardMaterial({ map: tileT, roughness: 0.75, flatShading: true, side: THREE.DoubleSide }), gableRoofs, { cell: 450, shadow: true });
     const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0, 1, -0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, 0.5, 0, 1, 0.5], 3)); ge.computeVertexNormals();
-    chunked(scene, ge, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), gableEnds, { cell: 200 });
+    chunked(scene, ge, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), gableEnds, { cell: 450 });
     // balcones (losa, barandilla de hierro), chimeneas con su sombrerete
     const IRON = lin(0x24282c);
     chunked(scene, merged([{ g: boxAt(1, 0.14, 0.9, 0, 0, 0) }, { g: boxAt(1, 0.05, 0.05, 0, 0.95, 0.42), c: IRON, tint: 0 }, ...[-0.5, -0.25, 0, 0.25, 0.5].map((a) => ({ g: boxAt(0.03, 0.9, 0.03, a * 0.98, 0.5, 0.42), c: IRON, tint: 0 })),
-      { g: boxAt(0.04, 0.05, 0.9, 0.49, 0.95, 0), c: IRON, tint: 0 }, { g: boxAt(0.04, 0.05, 0.9, -0.49, 0.95, 0), c: IRON, tint: 0 }]), tintMat({ roughness: 0.8 }), balconies, { cell: 200 });
-    chunked(scene, merged([{ g: boxAt(0.7, 1.7, 0.7, 0, 0.85, 0) }, { g: boxAt(0.95, 0.12, 0.95, 0, 1.76, 0), c: lin(0x8a7a6a), tint: 0 }, { g: boxAt(0.3, 0.3, 0.3, 0, 1.97, 0), c: lin(0xb5562f), tint: 0 }]), tintMat({ roughness: 0.85 }), chimneys, { cell: 200 });
-    chunked(scene, merged([{ g: boxAt(1, 0.06, 1.6, 0, 0, 0.8).rotateX(0.32) }, { g: boxAt(1, 0.32, 0.03, 0, -0.42, 1.5), c: lin(0xf5f2ea), tint: 0 }]), tintMat({ roughness: 0.8, side: THREE.DoubleSide }), awnings, { cell: 200 });
+      { g: boxAt(0.04, 0.05, 0.9, 0.49, 0.95, 0), c: IRON, tint: 0 }, { g: boxAt(0.04, 0.05, 0.9, -0.49, 0.95, 0), c: IRON, tint: 0 }]), tintMat({ roughness: 0.8 }), balconies, { cell: 450 });
+    chunked(scene, merged([{ g: boxAt(0.7, 1.7, 0.7, 0, 0.85, 0) }, { g: boxAt(0.95, 0.12, 0.95, 0, 1.76, 0), c: lin(0x8a7a6a), tint: 0 }, { g: boxAt(0.3, 0.3, 0.3, 0, 1.97, 0), c: lin(0xb5562f), tint: 0 }]), tintMat({ roughness: 0.85 }), chimneys, { cell: 450 });
+    chunked(scene, merged([{ g: boxAt(1, 0.06, 1.6, 0, 0, 0.8).rotateX(0.32) }, { g: boxAt(1, 0.32, 0.03, 0, -0.42, 1.5), c: lin(0xf5f2ea), tint: 0 }]), tintMat({ roughness: 0.8, side: THREE.DoubleSide }), awnings, { cell: 450 });
     inst(scene, cylAt(0.6, 0.6, 1.3, 0, 0.65, 0, 8), new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.7 }), tanks);
     inst(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), bougain.map((b) => ({ ...b, sx: b.s, sy: b.s * 0.8, sz: b.s })));
   }

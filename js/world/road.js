@@ -17,7 +17,7 @@ export const ROAD = {
 
 const PARS = `
 varying vec4 vR, vQ;
-uniform sampler2D tDet, tDetN; uniform vec3 uTone, uMean, uDust, uColA, uColB; uniform float uAge, uSize; float ssrWet = 0.0; vec3 ssrNrm = vec3( 0.0, 1.0, 0.0 );
+uniform sampler2D tDet, tDetN; uniform vec3 uTone, uMean, uDust, uColA, uColB; uniform float uAge, uSize; uniform vec4 uR0, uR1; float ssrWet = 0.0; vec3 ssrNrm = vec3( 0.0, 1.0, 0.0 );
 float rLine( float x, float w ) { float a = fwidth( x ) * 0.75 + 1e-5; return ( 1.0 - smoothstep( w - a, w + a, abs( x ) ) ) * min( 1.0, w / a ); }
 vec3 det( vec2 u ) { return texture2D( tDet, u ).rgb / uMean; }
 // ondas de las gotas en el agua: anillos que se abren en celdas al azar
@@ -47,15 +47,15 @@ const ASPHALT = `
   // goma: banda ancha de la trazada, las dos huellas y vetas a lo largo
   float along_ = sfNoise( vec2( rLo * 5.0, rS * 0.04 ) ) * 0.5 + sfNoise( vec2( rLo * 13.0, rS * 0.11 + 4.0 ) ) * 0.5;
   float w = 2.1 + 1.2 * rBr, band = exp( - rLo * rLo / ( w * w ) ), tr = abs( abs( rLo ) - 0.78 ), foot = exp( - tr * tr / 0.09 );
-  float rub = clamp( ( band * ( 0.5 + 0.3 * rK + 0.3 * rBr ) + foot * 0.32 ) * ( 0.5 + 0.8 * along_ ), 0.0, 0.82 ) * RUBBER;
+  float rub = clamp( ( band * ( 0.5 + 0.3 * rK + 0.3 * rBr ) + foot * 0.32 ) * ( 0.5 + 0.8 * along_ ), 0.0, 0.82 ) * uR0.x;
   // frenadas: rayas de neumático que nacen y mueren
   float sk = 0.0; for ( int k = 0; k < 2; k ++ ) { float cl = k == 0 ? 37.0 : 53.0, wd = 0.86; vec2 g = vec2( rS / cl + float( k ) * 0.37, ( rD + rS * ( k == 0 ? 0.0035 : -0.002 ) ) / wd + 40.0 ); ivec2 c = ivec2( floor( g ) ); float h = sfHash( c + 71 * ( k + 1 ) );
-    if ( h < ( rBr * 0.55 + rK * 0.16 + 0.015 ) * exp( - rLo * rLo * 0.035 ) * RUBBER ) { vec2 f = fract( g ); float x = abs( f.y - 0.3 - 0.4 * sfHash( c + 5 ) ) * wd, a = smoothstep( 0.0, 0.25, f.x ) * ( 1.0 - smoothstep( 0.55, 0.98, f.x ) ); sk = max( sk, a * ( 1.0 - smoothstep( 0.1, 0.16, x ) ) * ( 0.65 + 0.35 * sfNoise( vec2( x * 60.0, rS * 0.6 ) ) ) ); } }
+    if ( h < ( rBr * 0.55 + rK * 0.16 + 0.015 ) * exp( - rLo * rLo * 0.035 ) * uR0.x ) { vec2 f = fract( g ); float x = abs( f.y - 0.3 - 0.4 * sfHash( c + 5 ) ) * wd, a = smoothstep( 0.0, 0.25, f.x ) * ( 1.0 - smoothstep( 0.55, 0.98, f.x ) ); sk = max( sk, a * ( 1.0 - smoothstep( 0.1, 0.16, x ) ) * ( 0.65 + 0.35 * sfNoise( vec2( x * 60.0, rS * 0.6 ) ) ) ); } }
   rub = max( rub, sk * 0.72 );
   rAlb = mix( rAlb, vec3( 0.021, 0.021, 0.023 ) * ( 0.6 + 0.4 * a.r ), rub ); rRough = mix( rRough, 0.62, rub ); rBump = 1.0 - 0.45 * rub;
   // fuera de la trazada: bolitas de goma, polvo y suciedad que entra desde el borde
   float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK ), mb = smoothstep( 0.86, 0.94, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist + 0.0 ); rAlb *= 1.0 - 0.55 * mb;
-  float dirt = smoothstep( 1.3, -0.4, rE + 1.6 * ( rN2 - 0.5 ) + 0.9 * ( rN3 - 0.5 ) ) * DIRT + 0.1 * off * rN2; rAlb = mix( rAlb, uDust * ( 0.7 + 0.5 * a.g ), dirt * 0.42 );
+  float dirt = smoothstep( 1.3, -0.4, rE + 1.6 * ( rN2 - 0.5 ) + 0.9 * ( rN3 - 0.5 ) ) * uR0.y + 0.1 * off * rN2; rAlb = mix( rAlb, uDust * ( 0.7 + 0.5 * a.g ), dirt * 0.42 );
   rRough *= 0.84 + 0.3 * rN.b;
 }
 `;
@@ -97,12 +97,12 @@ const GRAVEL = `
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca
 const WET = `
-float rLw = mix( uAtm[4].x, uAtm[4].y, exp( - rLo * rLo / 7.5 ) * LINEDRY ), rPud = 0.0;
+float rLw = mix( uAtm[4].x, uAtm[4].y, exp( - rLo * rLo / 7.5 ) * uR0.z ), rPud = 0.0;
 if ( rLw > 0.001 ) {
   float low = rN1 * 0.5 + sfNoise( rP * 0.085 + 77.0 ) * 0.35 + rN2 * 0.18 + 0.16 * smoothstep( 3.5, 0.3, rE ) + 0.05 * exp( - pow( abs( rLo ) - 0.8, 2.0 ) * 5.0 );
-  float th = mix( 1.05, 0.6, smoothstep( 0.1, 1.0, rLw ) ); rPud = smoothstep( th, th + 0.07, low ) * PUDDLE;
+  float th = mix( 1.05, 0.6, smoothstep( 0.1, 1.0, rLw ) ); rPud = smoothstep( th, th + 0.07, low ) * uR0.w;
   float film = smoothstep( 0.0, 0.5, rLw + 0.25 * ( rN2 - 0.5 ) * step( rLw, 0.95 ) );
-  rAlb *= 1.0 - ( 0.5 * film + 0.12 * rPud ) * ABSORB; rRough = mix( rRough, mix( 0.36, 0.17, rLw ) + 0.12 * ( 1.0 - SMOOTHW ), film ); rRough = mix( rRough, 0.03, rPud );
+  rAlb *= 1.0 - ( 0.5 * film + 0.12 * rPud ) * uR1.x; rRough = mix( rRough, mix( 0.36, 0.17, rLw ) + 0.12 * ( 1.0 - uR1.y ), film ); rRough = mix( rRough, 0.03, rPud );
   rBump = mix( rBump, rBump * 0.45, film ) * ( 1.0 - 0.97 * rPud ); rG *= 1.0 - 0.9 * rPud;
   if ( uAtm[4].z > 0.02 && rDist < 45.0 ) { vec2 g = rings( rP, uAtm[4].w ) * uAtm[4].z * ( 1.0 - smoothstep( 25.0, 45.0, rDist ) ); rG += g * mix( 0.05, 0.2, rPud ) * film; }
   // primeras gotas: manchas oscuras sueltas hasta que se juntan
@@ -112,15 +112,17 @@ if ( rLw > 0.001 ) {
   ssrWet = max( film * 0.9, rPud );
 }
 `;
+// track/pit/verge comparten exactamente el mismo cuerpo ASPHALT (los parámetros van por uniform uR0/uR1, sin hinchar el CFG de FXC)
+const ASPHALT_RAGGED = `if ( uR1.z > 0.5 && vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n` + ASPHALT;
 const KINDS = {
-  track: { tex: 'asfalto', body: ASPHALT, d: { RUBBER: '1.0', DIRT: '1.0', LINEDRY: '1.0', PUDDLE: '1.0', ABSORB: '1.0', SMOOTHW: '1.0' }, ssr: true },
-  verge: { tex: 'asfalto', body: ASPHALT, d: { RUBBER: '0.35', DIRT: '0.22', LINEDRY: '0.0', PUDDLE: '1.0', ABSORB: '1.0', SMOOTHW: '0.8' }, ssr: true, ragged: true },
-  painted: { tex: 'asfalto', body: ASPHALT + PAINTED, d: { RUBBER: '0.25', DIRT: '0.3', LINEDRY: '0.0', PUDDLE: '1.0', ABSORB: '0.8', SMOOTHW: '0.9' }, ssr: true },
-  pit: { tex: 'asfalto', body: ASPHALT, d: { RUBBER: '0.7', DIRT: '0.0', LINEDRY: '0.6', PUDDLE: '0.8', ABSORB: '1.0', SMOOTHW: '1.0' }, ssr: true },
-  line: { tex: 'asfalto', body: PAINT, d: { LINEDRY: '1.0', PUDDLE: '0.7', ABSORB: '0.35', SMOOTHW: '1.0' }, ssr: true },
-  kerb: { tex: 'hormigon', body: KERB, d: { LINEDRY: '0.0', PUDDLE: '0.0', ABSORB: '0.4', SMOOTHW: '1.0' }, ssr: true },
-  grass: { tex: 'cesped', body: GRASS, d: { LINEDRY: '0.0', PUDDLE: '0.0', ABSORB: '0.95', SMOOTHW: '0.0' } },
-  gravel: { tex: 'grava', body: GRAVEL, d: { LINEDRY: '0.0', PUDDLE: '0.0', ABSORB: '1.05', SMOOTHW: '0.0' } },
+  track:   { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [1.0,  1.0,  1.0, 1.0], r1: [1.0,  1.0, 0, 0] },
+  verge:   { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [0.35, 0.22, 0.0, 1.0], r1: [1.0,  0.8, 1, 0] },
+  painted: { tex: 'asfalto',  body: ASPHALT + PAINTED, grp: 'painted', ssr: true, r0: [0.25, 0.3,  0.0, 1.0], r1: [0.8,  0.9, 0, 0] },
+  pit:     { tex: 'asfalto',  body: ASPHALT_RAGGED, grp: 'asph',    ssr: true,  r0: [0.7,  0.0,  0.6, 0.8], r1: [1.0,  1.0, 0, 0] },
+  line:    { tex: 'asfalto',  body: PAINT,          grp: 'line',    ssr: true,  r0: [0.0,  0.0,  1.0, 0.7], r1: [0.35, 1.0, 0, 0] },
+  kerb:    { tex: 'hormigon', body: KERB,           grp: 'kerb',    ssr: true,  r0: [0.0,  0.0,  0.0, 0.0], r1: [0.4,  1.0, 0, 0] },
+  grass:   { tex: 'cesped',   body: GRASS,          grp: 'grass',   ssr: false, r0: [0.0,  0.0,  0.0, 0.0], r1: [0.95, 0.0, 0, 0] },
+  gravel:  { tex: 'grava',    body: GRAVEL,         grp: 'gravel',  ssr: false, r0: [0.0,  0.0,  0.0, 0.0], r1: [1.05, 0.0, 0, 0] },
 };
 
 const cache = new Map();
@@ -131,20 +133,21 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...(offset ? { polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -offset } : {}), ...rest });
   const col = (c, d) => { const x = new THREE.Color(c ?? d); return new THREE.Vector3(x.r, x.g, x.b); }, v = (x) => new THREE.Vector3(...x);
   const U = { tDet: { value: t.map }, tDetN: { value: t.nr }, uTone: { value: v(kind === 'grass' ? R.grass : R.tone) }, uMean: { value: v(SURF[name].mean) }, uDust: { value: v(R.dust) }, uAge: { value: R.age }, uSize: { value: SURF[name].size },
-    uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) } };
-  m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...K.d, ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
+    uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
+    uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
+  m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, SSR);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + PARS)
-      .replace('#include <map_fragment>', SHADE + (K.ragged ? 'if ( vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n' : '') + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
+      .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
         vec3 px = dFdx( vFogW ), py = dFdy( vFogW ); vec2 qx = vec2( dFdx( rS ), dFdx( rD ) ), qy = vec2( dFdy( rS ), dFdy( rD ) ); float dt = qx.x * qy.y - qy.x * qx.y; dt = dt < 0.0 ? min( dt, -1e-12 ) : max( dt, 1e-12 );
         vec3 dS = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), dD = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );   // hacia dónde crecen s y d
         ssrNrm = normalize( nW + 0.035 * vec3( h.x, 0.0, h.y ) - ( dS * rG.x + dD * rG.y ) * 0.35 ); nW = normalize( nW + vec3( h.x, 0.0, h.y ) - dS * rG.x - dD * rG.y ); normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }`);
   };
-  m.customProgramCacheKey = () => 'road-' + kind + (K.ssr && Q.ssr ? Q.ssr : '');
+  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '');
   cache.set(key, m); return m;
 }
 

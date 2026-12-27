@@ -420,11 +420,16 @@ export function buildNight(ctx) {
 export function fitTerrain(ctx, extra = null, cone = 0) {
   const { T, world, scene } = ctx;
   const nearest = world.nearest || T.nearest;
-  const tCell = 40, tGrid = new Map();
+  const tCell = 40, tGrid = new Map(), _P = [0, 0, 0];
   for (let i = 0; i < T.N; i += 2) {
+    const s = i * T.ds, hw = T.hw[i];
+    T.pos(s, hw + 1.8, _P); const pLx = _P[0], pLy = _P[1], pLz = _P[2];
+    T.pos(s, -hw - 1.8, _P); const pRx = _P[0], pRy = _P[1], pRz = _P[2];
+    const ey = Math.min(pLy, pRy, T.y[i]);
+    const bMax = Math.max(world.barrier(s, 1), world.barrier(s, -1));
     const k = Math.floor(T.x[i] / tCell) * 100003 + Math.floor(T.z[i] / tCell);
-    if (!tGrid.has(k)) tGrid.set(k, []);
-    tGrid.get(k).push(i);
+    let lst = tGrid.get(k); if (!lst) tGrid.set(k, (lst = []));
+    lst.push({ x: T.x[i], z: T.z[i], y: T.y[i], hw, pLx, pLy, pLz, pRx, pRy, pRz, ey, bMax });
   }
 
   const robustGroundY = (x, z) => {
@@ -439,22 +444,21 @@ export function fitTerrain(ctx, extra = null, cone = 0) {
       for (let b = -3; b <= 3; b++) {
         const lst = tGrid.get((cx + a) * 100003 + cz + b);
         if (!lst) continue;
-        for (const i of lst) {
-          const dx = T.x[i] - x, dz = T.z[i] - z;
-          if (dx * dx + dz * dz < 130 * 130) {
-            const s = i * T.ds;
-            const pL = T.pos(s, T.hw[i] + 1.8);
-            const pR = T.pos(s, -T.hw[i] - 1.8);
-            const ey = Math.min(pL[1], pR[1], T.y[i]);
-            minTy = Math.min(minTy, ey);
+        for (let m = 0; m < lst.length; m++) {
+          const e = lst[m], dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz;
+          if (d2 < 16900) {
+            if (e.ey < minTy) minTy = e.ey;
             if (cone) {   // techo: ningún punto de pista (eje o bordes) puede quedar enterrado; el suelo base es la pista más cercana
-              const dist = Math.sqrt(dx * dx + dz * dz);
-              capY = Math.min(capY, T.y[i] + cone * Math.max(0, dist - T.hw[i]),
-                pL[1] + cone * Math.hypot(pL[0] - x, pL[2] - z), pR[1] + cone * Math.hypot(pR[0] - x, pR[2] - z));
-              if (dist < nearD) { nearD = dist; nearY = ey; }
+              const dist = Math.sqrt(d2);
+              const c0 = e.y + cone * Math.max(0, dist - e.hw);
+              const c1 = e.pLy + cone * Math.hypot(e.pLx - x, e.pLz - z);
+              const c2 = e.pRy + cone * Math.hypot(e.pRx - x, e.pRz - z);
+              if (c0 < capY) capY = c0;
+              if (c1 < capY) capY = c1;
+              if (c2 < capY) capY = c2;
+              if (dist < nearD) { nearD = dist; nearY = e.ey; }
             }
-            const barrierDist = Math.max(world.barrier(s, 1), world.barrier(s, -1));
-            maxB = Math.max(maxB, barrierDist);
+            if (e.bMax > maxB) maxB = e.bMax;
           }
         }
       }
@@ -495,6 +499,7 @@ export function fitTerrain(ctx, extra = null, cone = 0) {
     }
     posAttr.needsUpdate = true;
     terrainMesh.geometry.computeVertexNormals();
+    if (world.meshY) { ctx.G = world.meshY; return world.meshY; }
   }
   return robustGroundY;
 }

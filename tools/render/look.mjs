@@ -22,7 +22,8 @@ for (const track of (a.track || 'gp').split(',')) {
     if (a.hud !== '1') await p.addStyleTag({ content: '#hud,.modal,#mgr{display:none!important}' });
     let n = 0;
     for (const vw of (a.views || 'chase').split(';')) {
-      const [v, opt] = vw.split('@'), num = v.split(',').map(Number), fixed = num.length > 1;
+      let [v, opt] = vw.split('@'); if (v[0] === '#') v = await p.evaluate(([k, i, b, q]) => { const w = __world, a = k === 'marshal' ? [w.marshal[i].s, 12] : w.spots[k][i % w.spots[k].length], n = +(b || 16), d = a[1]; return [a[0] - n, Math.sign(d) * Math.max(0, Math.abs(d) - (+q || 14)), 2.2, a[0], d, a[2] ?? 2, 45].join(); }, v.slice(1).split('.'));   // «#tv.0.16.10»: mueble, número, metros antes, metros hacia la pista
+      const num = v.split(',').map(Number), fixed = num.length > 1;
       await p.evaluate(({ v, num, fixed, opt }) => {
         const f = /focus=(\d+)/.exec(opt || ''); __dir.focus = f ? __sim.raceOrder?.[+f[1]] || __sim.cars[+f[1]] : __sim.raceOrder?.[0] || __sim.cars[0];
         if (!fixed) { __dir.update = __dir._upd; __dir.type = v; __dir.first = true; return; }

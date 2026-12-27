@@ -6,9 +6,13 @@ import { PROFILES, RAIN_SKY } from './profiles.js';
 
 const BASE = new URL('../../assets/sky/', import.meta.url).href;
 const loader = new THREE.TextureLoader();
-async function loadSky(name) {
-  const [info, tex] = await Promise.all([fetch(BASE + name + '.json').then((r) => r.json()), loader.loadAsync(BASE + name + '.webp')]);
+async function loadSkyTex(name) {
+  const tex = await loader.loadAsync(BASE + name + '.webp');
   tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+async function loadSky(name) {
+  const [info, tex] = await Promise.all([fetch(BASE + name + '.json').then((r) => r.json()), loadSkyTex(name)]);
   return { info, tex };
 }
 const v3 = (a, k = 1) => new THREE.Vector3(a[0] * k, a[1] * k, a[2] * k);
@@ -55,7 +59,11 @@ void main() {
 }`;
 
 export async function createSky(id, renderer, scene, Q) {
-  const P = PROFILES[id] || PROFILES.gp, [A, B] = await Promise.all([loadSky(P.sky), loadSky(RAIN_SKY)]);
+  const P = PROFILES[id] || PROFILES.gp;
+  // carga el cielo de lluvia en segundo plano mientras se construye el circuito (en seco no se muestrea en el frame 0)
+  const rainTexP = loadSkyTex(RAIN_SKY);
+  const [A, rainInfo] = await Promise.all([loadSky(P.sky), fetch(BASE + RAIN_SKY + '.json').then((r) => r.json())]);
+  const B = { info: rainInfo, tex: A.tex };
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - P.el), THREE.MathUtils.degToRad(P.az));
   const azOf = (s) => Math.atan2(s[2], s[0]), azW = Math.atan2(sunDir.z, sunDir.x);
   // la luz que da la foto, a escala: sol (perpendicular) y cielo (sobre el suelo)
@@ -81,6 +89,7 @@ export async function createSky(id, renderer, scene, Q) {
   if (P.fog) { fogA[0].fromArray(P.fog[0]); fogA[1].fromArray(P.fog[1]); }
   const fogB = P.night ? v3([0.06, 0.055, 0.052]) : v3(B.info.horSide, rainK * 1.15).multiply(tint);
   const S = { profile: P, dome, sunDir, sunE, cloud: -1, envCloud: -9, envT: 0, fogA, fogB };
+  S.rainReady = rainTexP.then((tex) => { B.tex = U.uB.value = envMat.uniforms.uB.value = tex; if (S.cloud > 0.001) S.buildEnv(); });
   if (!P.night) { for (const f of fogA) f.multiplyScalar(1.32); fogB.multiplyScalar(1.32); }
   const f0 = new THREE.Vector3(), f1 = new THREE.Vector3();
   S.buildEnv = () => {

@@ -1,9 +1,11 @@
 // Montaje del render: motor, sol con cascadas, cielo + entorno y posprocesado. API corta y ejemplos en docs/v2/luz.md.
 import * as THREE from 'three';
-import { ATM, SSR } from './chunks.js';
+import { ATM, SSR, SHOT } from './chunks.js';
 import { QUALITY } from './quality.js';
 import { Sun, CAR_LAYER } from './light.js';
+import { PROFILES } from './profiles.js';
 import { createSky } from './sky.js';
+export function sunDirOf(id) { const P = PROFILES[id] || PROFILES.gp; return new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - P.el), THREE.MathUtils.degToRad(P.az)); }
 import { Post } from './post.js';
 import { updateFloods } from './floods.js';
 import { setAnisotropy, surfacesReady } from './materials.js';
@@ -53,11 +55,29 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       camera.updateMatrixWorld(); blobs.update(); updateFloods(camera); sun.update(camera, focus);
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
       SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && ATM[16] > 0 ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
+      SHOT.uShot.value = post.hasPrev ? 1 : 0; SHOT.tShot.value = post.hasPrev ? post.col.texture : null;
       if (!R._skip) { renderer.setRenderTarget(post.hdr); renderer.clear(); renderer.render(scene, camera); } pv.copy(camera.matrixWorldInverse); pp.copy(camera.projectionMatrix);
       post.run(camera, dt, R.cars, cut);
     },
-    // compila todo contra el destino de verdad (si no, el primer fotograma lo compila otra vez)
-    async warm() { await surfacesReady(); R.resize(); renderer.setRenderTarget(post.hdr); renderer.compile(scene, camera); R.render(1 / 60, null); },
+    // compila todo en paralelo (compileAsync / KHR_parallel_shader_compile) contra el destino de verdad
+    async warm() {
+      const wp = {}, t0 = performance.now(); let t = t0;
+      const m = (k) => { const n = performance.now(); wp[k] = +(n - t).toFixed(0); t = n; };
+      await Promise.all([surfacesReady(), sky.rainReady]); m('surfacesReady');
+      R.resize(); m('resize');
+      const seen = new Set(), POOL_MASK = (1 << 31) >>> 0;
+      scene.traverse((o) => {
+        if (o.layers.mask === POOL_MASK) return;
+        for (const mt of [].concat(o.material || [])) for (const k in mt) { const tx = mt[k]; if (tx?.isTexture && !seen.has(tx)) { seen.add(tx); renderer.initTexture(tx); } }
+      }); m('initTex');
+      renderer.setRenderTarget(post.hdr);
+      if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+      else renderer.compile(scene, camera); m('compile');
+      R.render(1 / 60, null); m('firstRender');
+      wp.programs = renderer.info.programs?.length;
+      wp.textures = seen.size;
+      window.__warmProf = wp;
+    },
   };
   R.setWeather(0, {});
   return R;
