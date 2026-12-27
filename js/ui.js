@@ -809,8 +809,9 @@ export class UI {
     }).join('') || `<li class="learn-feed-empty">Aún no hay registros de aprendizaje en ${wetC ? 'mojado' : 'seco'}.</li>`;
 
     const noWet = wetC && !sim.cars.some((c) => c.brain.wet && c.brain.wet.laps > 0);
-    // curva a curva: tu piloto (el enfocado) frente a su compañero y al mejor paso visto en la sesión
-    const mate = sim.cars.find((c) => c !== f && c.team.id === f.team.id), kb = kbOf(f), okb = mate && kbOf(mate), zb = wetC ? sim.zoneBestW : sim.zoneBest;
+    // curva a curva: tu piloto (o el que se pinche en la tabla) frente a su compañero y al mejor paso de la sesión
+    const Mg = this.app.manager, cf = this.learnPick || (Mg && !Mg.cars.includes(f) ? Mg.car : f), cfn = esc(cf.drv.last);
+    const mate = sim.cars.find((c) => c !== cf && c.team.id === cf.team.id), kb = kbOf(cf), okb = mate && kbOf(mate), zb = wetC ? sim.zoneBestW : sim.zoneBest;
     const zones = [];
     for (let z = 0; kb?.zoneN && z < kb.zoneN.length; z++) {
       if (!kb.zoneN[z]) continue;
@@ -818,7 +819,7 @@ export class UI {
     }
     const dz = (d) => (d == null ? '<span class="muted">—</span>' : `<b class="${d > 0.02 ? 'bad' : d < -0.02 ? 'good' : ''}">${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2).replace('.', ',')}</b>`);
     const worst = zones.filter((z) => z.best != null).sort((a, b) => b.best - a.best)[0];
-    const cornerBox = `<div class="learn-box wide"><div class="learn-box-head"><h3 class="learn-box-title">Curva a curva · ${fn}</h3><span class="learn-box-sub">Segundos frente a ${mate ? mate.code : 'su compañero'} y al mejor paso de la sesión (+ es perder)</span></div>
+    const cornerBox = `<div class="learn-box wide"><div class="learn-box-head"><h3 class="learn-box-title">Curva a curva · ${cfn}</h3><span class="learn-box-sub">Segundos frente a ${mate ? mate.code : 'su compañero'} y al mejor paso de la sesión (+ es perder)</span></div>
       ${zones.length ? `<div class="corners">${zones.map((z) => `<div class="cz ${z.best != null && z === worst && z.best > 0.02 ? 'worst' : ''}" title="${z.who ? `Mejor paso: ${z.who}` : ''}"><small>${esc(z.name)}</small><span>${dz(z.mate)}</span><span>${dz(z.best)}</span></div>`).join('')}</div>
       <p class="learn-lead">${worst && worst.best > 0.02 ? `Donde más se le escapa: <b>${esc(worst.name)}</b>, ${worst.best.toFixed(2).replace('.', ',')} s por detrás de ${worst.who}.` : 'No hay ninguna curva en la que se le escape tiempo de forma clara.'} Arriba de cada casilla, frente a ${mate ? mate.code : '—'}; abajo, frente al mejor.</p>` : '<p class="learn-lead">Aún no ha pasado limpio por ninguna curva en esta condición.</p>'}</div>`;
 
@@ -895,7 +896,7 @@ export class UI {
     const sheet = m.querySelector('.sheet');
     if (sheet) sheet.classList.add('learnSheet');
 
-    m.querySelector('#mClose').onclick = () => this.closeModal();
+    m.querySelector('#mClose').onclick = () => { this.learnPick = null; this.closeModal(); };
     m.querySelector('#lCond').onclick = (e) => {
       const c = e.target.closest('button')?.dataset.c;
       if (c && c !== this.learnCond) {
@@ -913,7 +914,7 @@ export class UI {
       if (tr && tr.dataset.i != null) {
         const targetCar = sim.cars[+tr.dataset.i];
         if (targetCar) {
-          this.dir.setFocus(targetCar);
+          this.dir.setFocus(targetCar); this.learnPick = targetCar;
           const currentScroll = sheet ? sheet.scrollTop : 0;
           this.showLearning(fromResults);
           const newSheet = document.querySelector('.sheet');
