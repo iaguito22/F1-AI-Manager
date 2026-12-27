@@ -50,14 +50,14 @@ export class Post {
     }
     // luz volumétrica: cuánto aire iluminado por el sol hay hasta cada punto, mirando las cascadas 1 y 2
     if (Q.vol) this.mVol = mk({ ...this.U, tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; ${DEPTH} ${IGN}
-      void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0; vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
-        for ( int i = 0; i < VOL_N; i ++ ) { float f = ( float( i ) + j ) / float( VOL_N ), t1 = L * pow( ( float( i ) + 1.0 ) / float( VOL_N ), 1.4 ), t = L * pow( f, 1.4 ); vec3 p = o + d * t; float vis = 1.0;
+      void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0, invN = 1.0 / float( VOL_N ); vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
+        for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); vec3 p = o + d * t; float vis = 1.0;
           vec3 c = ( uM1 * vec4( p, 1.0 ) ).xyz; vec2 e = abs( c.xy - 0.5 );
           if ( max( e.x, e.y ) < 0.48 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS1, c ); else { c = ( uM2 * vec4( p, 1.0 ) ).xyz; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
           s += vis * ( t1 - pt ) * exp( - max( 0.0, p.y - uHz.x ) * uHz.y ); pt = t1; }
         gl_FragColor = vec4( s / 170.0, z, 0.0, 1.0 ); }`, { VOL_N: Q.vol });
     // aplica la oclusión (solo a la luz indirecta: alfa = parte directa) y limita los brillos sueltos
-    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()) }, `uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
+    this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()) }, `uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
       vec3 airGlow( vec3 v, float len ) { vec3 o = uCW[ 3 ].xyz; float s = 0.0;
         for ( int i = 0; i < 8; i ++ ) { float I = uFlP[ i ].w; if ( I <= 0.0 ) continue; vec3 q = uFlP[ i ].xyz - o; float b = dot( q, v ), h2 = max( 0.0, dot( q, q ) - b * b ), h = sqrt( h2 + 0.9 );
           float a = ( atan( ( len - b ) / h ) + atan( b / h ) ) / h; vec3 n = ( o + v * clamp( b, 0.0, len ) - uFlP[ i ].xyz ); float c = dot( n / ( length( n ) + 1e-3 ), uFlD[ i ].xyz ), f = 0.12 + 0.88 * smoothstep( -0.1, 0.75, c + 0.9 * exp( - h2 * 0.35 ) ); s += I * a * f; }
@@ -71,8 +71,8 @@ export class Post {
         col *= mix( s / w, 1.0, clamp( c.a, 0.0, 1.0 ) * 0.85 );
         #endif
         #ifdef VOL
-        if ( uVol.w > 0.0 ) { vec2 q = vUv / uTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uTx; float s = 0.0, w = 1e-4;
-          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ), a = texture2D( tV, b + o * uTx ).rg; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.r * k; w += k; }
+        if ( uVol.w > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; float s = 0.0, w = 1e-4;
+          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ), a = texture2D( tV, b + o * uVTx ).rg; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.r * k; w += k; }
           float m = dot( normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ), uSunD ), g = 0.72, ph = 0.0796 * ( ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * m, 1.5 ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s / w; }
         #endif
         if ( uAir > 0.0 ) { vec3 q = vpos( vUv, min( z, 900.0 ) ); float L = length( q ); col += airGlow( mat3( uCW ) * ( q / L ), L ) * uAir; }
@@ -170,10 +170,10 @@ export class Post {
     const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { depthBuffer: false, type: H, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
     const N = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.hdr = rt(w, h, { depthBuffer: true, samples: Q.msaa, ...N }); this.hdr.depthTexture = new THREE.DepthTexture(w, h, this.rev ? THREE.FloatType : THREE.UnsignedIntType);
-    const hw = w >> 1, hh = h >> 1;
+    const hw = w >> 1, hh = h >> 1, qw = w >> 2, qh = h >> 2;
     this.z = rt(hw, hh, { type: THREE.FloatType, format: THREE.RedFormat, ...N });
     if (Q.ao) this.ao = [0, 1].map(() => rt(hw, hh, { format: THREE.RGFormat, ...N }));
-    if (Q.vol) this.vol = [0, 1].map(() => rt(hw, hh, { format: THREE.RGFormat, ...N }));
+    if (Q.vol) this.vol = [0, 1].map(() => rt(qw, qh, { format: THREE.RGFormat, ...N }));
     this.col = rt(w, h); if (Q.mb) { this.vel = rt(hw, hh, N); this.mbt = rt(w, h); }
     this.ldr = rt(w, h, { type: THREE.UnsignedByteType });
     this.mips = []; let a = hw, b = hh; for (let i = 0; i < Q.bloom; i++) { this.mips.push([rt(a, b, { type: H }), i < Q.bloom - 1 ? rt(a, b, { type: H }) : null]); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); }
@@ -195,9 +195,10 @@ export class Post {
     }
     this.mRes.uniforms.uCW.value.copy(camera.matrixWorld); const S = this.sun, vk = this.Q.vol && S && this.shaft > 0 && S.lights[2].shadow.map ? this.shaft : 0; this.mRes.uniforms.uVol.value.w = 0;
     if (vk) {
-      const u = this.mVol.uniforms, a = S.lights[1], b = S.lights[2]; u.uCW.value.copy(camera.matrixWorld); u.uM1.value.copy(a.shadow.matrix); u.uM2.value.copy(b.shadow.matrix); u.uHz.value.set(ATM[12], 1 / 30, 0); u.tS1.value = a.shadow.map.depthTexture; u.tS2.value = b.shadow.map.depthTexture;
-      this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlur, { tA: this.vol[0].texture, uD: [tx[0], 0] }), this.vol[1]); this.pass(set(this.mBlur, { tA: this.vol[1].texture, uD: [0, tx[1]] }), this.vol[0]);
-      const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture;
+      const u = this.mVol.uniforms, a = S.lights[1], b = S.lights[2], vtx = [1 / this.vol[0].width, 1 / this.vol[0].height];
+      u.uCW.value.copy(camera.matrixWorld); u.uM1.value.copy(a.shadow.matrix); u.uM2.value.copy(b.shadow.matrix); u.uHz.value.set(ATM[12], 1 / 30, 0); u.tS1.value = a.shadow.map.depthTexture; u.tS2.value = b.shadow.map.depthTexture;
+      this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlur, { tA: this.vol[0].texture, uD: [vtx[0], 0] }), this.vol[1]); this.pass(set(this.mBlur, { tA: this.vol[1].texture, uD: [0, vtx[1]] }), this.vol[0]);
+      const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
     }
     this.pass(set(this.mRes, { tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx, uAir: ATM[20] > 0.5 ? 2.2e-5 + 1.1e-4 * this.rain : 0 }), this.col);
     let col = this.col;

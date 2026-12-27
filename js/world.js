@@ -63,9 +63,9 @@ const pow22 = (x) => (x <= 0 ? 0 : x >= 2 ? Math.pow(x, 2.2) : POW22[(x * 2048 +
 
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
-export function buildWorld(T, scene, renderer, quality = 'high', render = null) {
+export function buildWorld(T, scene, renderer, quality = 'high', render = null, nature = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.T = T; world.scene = scene; world.renderer = renderer; world.render = render; world.sunDir = render.sunDir;
+  world.T = T; world.scene = scene; world.render = render; world.sunDir = render.sunDir; world.renderer = renderer; world.nature = nature;   // (nature: mapas naturales con terreno y hierba propios, js/nature)
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const first = scene.children.length;
@@ -307,7 +307,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     return Math.sqrt(b);
   };
   world.groundY = groundY;
-  {
+  if (!nature) {
     const cs = quality === 'low' ? 16 : 10;
     const x0 = bb.x0 - EXT, x1 = bb.x1 + EXT, z0 = bb.z0 - EXT, z1 = bb.z1 + EXT;
     const nx = Math.ceil((x1 - x0) / cs), nz = Math.ceil((z1 - z0) / cs);

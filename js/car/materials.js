@@ -3,7 +3,7 @@ import { livery } from './livery.js';
 
 // Tres escalas en la misma textura lineal. R: sarga 2:2, G: escamas de laca, B: goma proyectada.
 let detail;
-function microstructure() {
+export function microstructure() {
   if (detail) return detail;
   let seed = 8943;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -34,7 +34,7 @@ export function paint(d, dirt, close) {
   const params = { map: livery(d), side: THREE.DoubleSide, vertexColors: true, roughness: 0.34, metalness: 0.24 };
   const m = close ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.84, clearcoatRoughness: 0.16 }) :
     new THREE.MeshStandardMaterial(params);
-  m.userData.individual = true;
+  m.userData.carPaint = { close, dirt };
   m.customProgramCacheKey = () => 'monoplaza-' + close;
   m.onBeforeCompile = shader => {
     shader.uniforms.uDirt = dirt;

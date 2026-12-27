@@ -89,11 +89,12 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
     world.overheads.push({ s, h0: 5.1, h1: 9, w: Math.max(dL, -dR) + 0.6, len: 1.2 });
     // cinco columnas de luces, colgadas de la cercha y mirando a la parrilla; detrás, el mismo cuadro para el muro
     const lampOff = new THREE.MeshStandardMaterial({ color: 0x2a0506, emissive: 0x000000, roughness: 0.18 }), yw = yaw(s); lampOff.userData.live = true;
+    const lensGeo = new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, 1.1);
     for (let k = 0; k < 5; k++) {
       const d = (k - 2) * 1.25, lamps = []; K.box('matte', s - 0.75, d, 5.92, 0.34, 1.62, 1.02, 0x0b0c0e, { r: 0.06 }); K.box('alu', s - 0.6, d, 6.8, 0.08, 0.3, 0.08, 0x8e9499);
       for (let j = 0; j < 4; j++) {
         const lm = lampOff.clone(), o = new THREE.Group(), y = 6.48 - j * 0.37; lm.userData.live = true;
-        for (const e of [-0.23, 0.23]) { const lens = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 8, 0, Math.PI * 2, 0, 1.1), lm); lens.position.set(...pos(s - 0.985, d + e, y)); lens.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Object3D(); h.rotation.y = yw; h.position.copy(lens.position); lens.position.set(0, 0, 0); h.add(lens); o.add(h); K.cyl('matte', s - 0.95, d + e, y + 0.02, 0.17, 0.12, 0x0b0c0e, { rz: Math.PI / 2, n: 14 }); }
+        for (const e of [-0.23, 0.23]) { const lens = new THREE.Mesh(lensGeo, lm); lens.position.set(...pos(s - 0.985, d + e, y)); lens.rotation.set(-Math.PI / 2, 0, 0); const h = new THREE.Object3D(); h.rotation.y = yw; h.position.copy(lens.position); lens.position.set(0, 0, 0); h.add(lens); o.add(h); K.cyl('matte', s - 0.95, d + e, y + 0.02, 0.17, 0.12, 0x0b0c0e, { rz: Math.PI / 2, n: 14 }); }
         o.traverse((m) => { m.userData.noOcclude = true; }); scene.add(o); lamps.push(lm);
       }
       world.lights.push(lamps);
