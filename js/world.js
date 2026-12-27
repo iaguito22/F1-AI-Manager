@@ -11,6 +11,7 @@ import { setFloods } from './render/floods.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
 import { buildStand, standMaterials } from './world/stands.js';
+import { buildPit } from './world/pit.js';
 
 const HW = HALF_W;
 
@@ -335,77 +336,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     const m = new THREE.Mesh(geo, mat.terrain); m.receiveShadow = true; scene.add(m);
   }
 
-  // ---------- interior de los garajes: luces de techo, pórtico con pantallas, bancos de trabajo, carros de herramientas,
-  // estanterías con neumáticos en mantas, franjas del equipo en el suelo, panel con el nombre al fondo y mecánicos.
-  // Todo instanciado por tipo de pieza (una llamada de dibujo para los 11 garajes)
-  function garageDetail() {
-    const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    const parts = [];   // { geo, mat, list: [[bs, u, w, y, sx, sy, sz, color|null, rotY]] }
-    const part = (geo, mat) => { const p = { geo, mat, list: [] }; parts.push(p); return p; };
-    const unit = new THREE.BoxGeometry(1, 1, 1);
-    const light = part(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.6 }));
-    const steel = part(unit, new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.45, metalness: 0.6 }));
-    const teamBox = part(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.25 }));
-    const screen = part(unit, new THREE.MeshStandardMaterial({ color: 0x06080c, emissive: 0x3a7bd5, emissiveIntensity: 0.55, roughness: 0.3 }));
-    const top = part(unit, new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.35, metalness: 0.5 }));
-    const stripe = part(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
-    const tyreG = new THREE.CylinderGeometry(0.36, 0.36, 0.34, 18);
-    const blanket = part(tyreG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
-    const bodyG = new THREE.CapsuleGeometry(0.27, 0.9, 4, 8); bodyG.translate(0, 0.72, 0);
-    const suit = part(bodyG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }));
-    const headG = new THREE.SphereGeometry(0.15, 10, 8); headG.translate(0, 1.52, 0);
-    const head = part(headG, new THREE.MeshStandardMaterial({ color: 0xc89878, roughness: 0.8 }));
-    const tint = (hex, k) => col.set(hex).multiplyScalar(k).getHex();
-    TEAMS.forEach((team, k) => {
-      const bs = pit.boxes[k].s, c1 = team.c1, c2 = team.c2;
-      // (u: a lo largo de la pista, desde el centro del garaje; w: profundidad desde la fachada -34 hacia el fondo -44)
-      for (const u of [-5, 0, 5]) light.list.push([bs, u, 5, 4.72, 0.35, 0.08, 8.5]);
-      // pórtico colgado con dos pantallas de telemetría mirando al coche
-      steel.list.push([bs, 0, 2.2, 3.9, 12, 0.12, 0.12]);
-      for (const u of [-3, 3]) screen.list.push([bs, u, 2.2, 3.45, 1.5, 0.85, 0.08]);
-      // bancos de trabajo al fondo (color del equipo) con encimera, y carros de herramientas a los lados
-      for (const u of [-5.2, 5.2]) { teamBox.list.push([bs, u, 9.2, 0.5, 4.2, 1.0, 1.1, c1]); top.list.push([bs, u, 9.2, 1.04, 4.3, 0.06, 1.2]); }
-      for (const u of [-7.2, 7.2]) for (const w of [3.5, 6.2]) { teamBox.list.push([bs, u, w, 0.55, 0.8, 1.1, 1.3, c2 === '#FFFFFF' ? tint(c1, 0.8) : c2]); top.list.push([bs, u, w, 1.13, 0.85, 0.05, 1.35]); }
-      // estantería con neumáticos en mantas (color del equipo)
-      steel.list.push([bs, 0, 9.6, 1.6, 3.4, 0.06, 0.7]); steel.list.push([bs, 0, 9.6, 0.02, 3.4, 0.06, 0.7]);
-      for (let st = 0; st < 4; st++) for (let h = 0; h < 3; h++) blanket.list.push([bs, -1.2 + st * 0.8, 9.6, 0.25 + h * 0.36 + (h > 1 ? 0.25 : 0), 1, 1, 1, h === 2 ? tint(c1, 0.9) : 0x161618]);
-      // franjas del equipo en el suelo: el contorno de cada puesto
-      for (const u0 of [-4.5, 4.5]) {
-        for (const du of [-1.4, 1.4]) stripe.list.push([bs, u0 + du, 5.8, 0.045, 0.12, 0.02, 7.2, c1]);
-        stripe.list.push([bs, u0, 9.4 - 0.05, 0.045, 2.9, 0.02, 0.12, c1]);
-      }
-      // paredes laterales: zócalo oscuro y franja del equipo
-      for (const u of [-7.94, 7.94]) { steel.list.push([bs, u, 5, 0.45, 0.04, 0.9, 10]); stripe.list.push([bs, u, 5, 1.6, 0.05, 0.35, 10, c1]); stripe.list.push([bs, u, 5, 1.85, 0.05, 0.08, 10, c2]); }
-      // mecánicos esperando (dos por puesto)
-      for (const [u, w, r] of [[-6.4, 1.8, 0.4], [-2.4, 6.5, -1.2], [2.6, 7.2, 2.2], [6.3, 2.4, -0.6]]) { suit.list.push([bs, u, w, 0, 1, 1, 1, c1, r]); head.list.push([bs, u, w, 0, 1, 1, 1, null, r]); }
-      // panel con el nombre del equipo al fondo
-      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
-      const grd = g.createLinearGradient(0, 0, 512, 0); grd.addColorStop(0, c1); grd.addColorStop(1, '#101114');
-      g.fillStyle = grd; g.fillRect(0, 0, 512, 128); g.fillStyle = c2; g.fillRect(0, 118, 512, 10);
-      g.fillStyle = '#fff'; g.font = '900 72px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText(team.name.toUpperCase(), 256, 86, 480);
-      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshStandardMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.35, roughness: 0.6 }));
-      const i = T.idx(bs), yaw = Math.atan2(T.tx[i], T.tz[i]);
-      panel.position.set(...pos(bs, -43.93, 3.3)); panel.rotation.y = yaw + Math.PI / 2; scene.add(panel);
-    });
-    for (const p of parts) {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, p.list.length);
-      p.list.forEach(([bs, u, w, y, sx, sy, sz, c, r = 0], n) => {
-        const P3 = pos(bs + u, -34 - w, y);
-        const i = T.idx(bs + u), yaw = Math.atan2(T.tx[i], T.tz[i]);
-        qq.setFromAxisAngle(up, yaw + Math.PI / 2 + r);   // x local: a lo largo de la pista; z: hacia el fondo
-        m4.compose(vv.set(P3[0], T.y[T.idx(bs)] + y + (p.geo === unit ? 0 : 0.02), P3[2]), qq, ss.set(sx, sy, sz));
-        im.setMatrixAt(n, m4);
-        if (c != null) im.setColorAt(n, col.set(c)); else if (im.instanceColor || p.list.some((x) => x[7] != null)) im.setColorAt(n, col.set(0xffffff));
-      });
-      im.castShadow = p.geo !== unit || p.mat !== light.mat; im.receiveShadow = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.userData.noOcclude = true; scene.add(im);
-    }
-  }
-
   // ---------- pit lane, muro, garajes
-  const teamBoxes = [];
   {
     const A = T.wrap(pit.entryA - 20), len = T.ahead(A, T.wrap(pit.exitB + 30));
     // asfalto del pit: en las rampas solo el carril (con su arcén); entre medias, hasta los garajes
@@ -464,208 +395,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     along(wA, wLen, pit.wallD - 0.4, pit.wallD + 0.4, 1.2, mat.concrete, 1, 8);
     BAR.pitFence(wA, wLen, pit.wallD, -1);
     for (let q = 0; q < wLen; q += 2) { const a = pos(wA + q, pit.wallD, -0.2), b = pos(wA + q + 2, pit.wallD, -0.2); addWall(a[0], a[2], a[1], b[0], b[2], b[1], 4.8); }
-    // edificio de boxes: tres plantas como los de ahora (Yas Marina, Lusail, Madring): garajes abajo, oficinas y hospitality
-    // de los equipos en la primera con balcón, Paddock Club en la segunda con terraza volada sobre el pit lane y vidrio
-    // inclinado, cubierta en voladizo con terraza; aletas blancas que marcan los módulos, persianas en los garajes que no
-    // son de equipo, podio volado en el centro, núcleos de escalera de vidrio en los extremos y torre de control aparte
-    const bA = T.wrap(pit.boxes[0].s - 40), bLen = T.ahead(bA, T.wrap(pit.boxes[pit.boxes.length - 1].s + 40)), bB = bA + bLen;
-    // posiciones de los garajes sin dar la vuelta (la recta de meta cruza s = 0: los primeros quedan al final de la vuelta)
-    const BX = pit.boxes.map((b) => bA + T.ahead(bA, b.s));
-    const sP = (BX[(BX.length >> 1) - 1] + BX[BX.length >> 1]) / 2;      // podio: entre los dos garajes del centro
-    const DS = THREE.DoubleSide;
-    const white = new THREE.MeshStandardMaterial({ color: 0xe3e6e9, roughness: 0.55, side: DS });
-    const under = new THREE.MeshStandardMaterial({ color: 0xa9afb6, roughness: 0.8, side: DS });
-    const deckM = new THREE.MeshStandardMaterial({ map: TX.roofTex(), color: 0xc9c4ba, roughness: 0.85, side: DS });
-    const glassM = new THREE.MeshStandardMaterial({ map: TX.curtainWall(), emissiveMap: TX.curtainWall(true), emissive: 0xffffff, emissiveIntensity: night ? 1.1 : sunset ? 0.45 : 0.12, metalness: 0.3, roughness: 0.12, side: DS });
-    const railM = new THREE.MeshStandardMaterial({ color: 0xbcd6e4, transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false, side: DS });
-    const shutM = new THREE.MeshStandardMaterial({ map: TX.shutter(), roughness: 0.6, metalness: 0.3, side: DS });
-    const yawS = (s) => Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
-    // pared (o vidrio inclinado) a lo largo de s, de (d0, h0) abajo a (d1, h1) arriba; la textura se repite cada uL metros
-    const wall = (s0, len, d0, h0, d1, h1, m, uL = 12, cast = false) => {
-      const r = new Ribbon(), n = Math.max(1, Math.ceil(len / STEP)), rows = [];
-      for (let k = 0; k <= n; k++) { const s = s0 + (len * k) / n; rows.push([[...pos(s, d0, h0), s / uL, 0], [...pos(s, d1, h1), s / uL, 1]]); }
-      r.strip(rows); const m3 = new THREE.Mesh(r.geo(), m); m3.receiveShadow = true; m3.castShadow = cast; scene.add(m3); return m3;
-    };
-    // cara transversal (en los extremos): rectángulo de d0..d1 y h0..h1 en la estación s
-    const ends = new Ribbon(), endsG = new Ribbon();
-    const cap = (r, s, d0, d1, h0, h1) => r.quad(pos(s, d0, h0), pos(s, d1, h0), pos(s, d1, h1), pos(s, d0, h1), [[0, 0], [Math.abs(d1 - d0) / 12, 0], [Math.abs(d1 - d0) / 12, 1], [0, 1]]);
-    // forjado volado: canto delante y detrás, suelo arriba, techo abajo y cantos de los extremos
-    const slab = (dF, dB, y0, y1, top) => {
-      along(bA, bLen, dF, dB, y1, top, 8, 8).castShadow = true;
-      along(bA, bLen, dF, dB, y0, under, 8, 8).castShadow = true;
-      wall(bA, bLen, dF, y0, dF, y1, white); wall(bA, bLen, dB, y0, dB, y1, white);
-      for (const s of [bA, bB]) cap(ends, s, dF, dB, y0, y1);
-    };
-    slab(-31.5, -52.6, 6.2, 6.8, deckM);        // balcón de la primera planta
-    slab(-29.5, -52.6, 10.6, 11.2, deckM);      // terraza del Paddock Club
-    slab(-27.5, -53.2, 15.4, 16.2, new THREE.MeshStandardMaterial({ map: TX.roofTex(), roughness: 0.8, side: DS }));  // cubierta
-    // planta baja: dintel corrido sobre las puertas y fachada trasera
-    wall(bA, bLen, -33.9, 4.55, -33.9, 6.2, white);
-    wall(bA, bLen, -52, 0, -52, 6.2, white, 12, true);
-    // primera planta (vertical, retranqueada) y segunda (vidrio inclinado hacia fuera); detrás, otra vez vidrio
-    wall(bA, bLen, -35, 6.8, -35, 10.6, glassM);
-    wall(bA, bLen, -36.8, 11.2, -35.2, 15.4, glassM);
-    wall(bA, bLen, -52.3, 6.8, -52.3, 10.6, glassM, 12, true); wall(bA, bLen, -52.3, 11.2, -52.3, 15.4, glassM, 12, true);
-    // barandillas de vidrio con pasamanos (balcón, terraza y cubierta)
-    for (const [d, h] of [[-31.6, 6.8], [-29.6, 11.2], [-27.6, 16.2]]) {
-      wall(bA, bLen, d, h, d, h + 1.08, railM).userData.noOcclude = true;
-      wall(bA, bLen, d, h + 1.06, d, h + 1.12, white);
-    }
-    // extremos: muro ciego hasta la cubierta con una franja de vidrio, y barandillas de lado en los balcones
-    for (const [s, o] of [[bA, -0.06], [bB, 0.06]]) {
-      cap(ends, s, -33.9, -52.6, 0, 15.4);
-      cap(endsG, s + o, -40, -46, 0.6, 15);
-      cap(ends, s + o * 0.5, -31.5, -35, 6.8, 7.9); cap(ends, s + o * 0.5, -29.5, -36.8, 11.2, 12.3);
-    }
-    { const m3 = new THREE.Mesh(ends.geo(), white); m3.castShadow = m3.receiveShadow = true; scene.add(m3); }
-    scene.add(new THREE.Mesh(endsG.geo(), glassM));
-    // piezas sueltas instanciadas: [s, d, y (centro), largo a lo largo de la pista, alto, fondo, color]
-    const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    const blocks = (geo, m, list, occl = false) => {
-      const im = new THREE.InstancedMesh(geo, m, list.length);
-      list.forEach(([s, d, y, sx, sy, sz, c, ry = 0], n) => {
-        const P3 = pos(s, d, y); qq.setFromAxisAngle(up, yawS(s) + Math.PI / 2 + ry);
-        im.setMatrixAt(n, m4.compose(vv.set(...P3), qq, ss.set(sx, sy, sz)));
-        if (c != null) im.setColorAt(n, col.set(c));
-      });
-      im.castShadow = im.receiveShadow = true; im.userData.noOcclude = !occl; scene.add(im); return im;
-    };
-    const unit = new THREE.BoxGeometry(1, 1, 1);
-    // tramos de planta baja sin garaje de equipo: módulos con persiana (y una entrada acristalada por tramo) entre pilares
-    const spans = [];
-    { let a = bA; for (const b of BX) { spans.push([a, b - 8]); a = b + 8; } spans.push([a, bB]); }
-    const shut = new Ribbon(), door = new Ribbon(), piers = [], fins = [];
-    for (const [a, b] of spans) {
-      const L = b - a; if (L < 2) continue;
-      const nb = Math.max(1, Math.round(L / 8.5)), w = L / nb;
-      for (let k = 0; k < nb; k++) {
-        const s0 = a + k * w, s1 = s0 + w, r = k === (nb >> 1) && nb > 1 ? door : shut;
-        r.quad(pos(s0, -34.25, 0), pos(s1, -34.25, 0), pos(s1, -34.25, 4.6), pos(s0, -34.25, 4.6));
-        if (k) piers.push([s0, -33.95, 2.3, 0.9, 4.6, 0.7]);
-      }
-      for (let k = 1; k < Math.round(L / 13); k++) fins.push(a + (L * k) / Math.round(L / 13));
-    }
-    for (const b of BX) { piers.push([b - 8.45, -33.95, 2.3, 0.9, 4.6, 0.7], [b + 8.45, -33.95, 2.3, 0.9, 4.6, 0.7]); fins.push(b - 8.45, b + 8.45); }
-    scene.add(new THREE.Mesh(shut.geo(), shutM));
-    scene.add(new THREE.Mesh(door.geo(), glassM));
-    blocks(unit, white, piers);
-    // entradas de cada equipo por detrás (desde el paddock): puerta de vidrio con marco de su color
-    blocks(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), TEAMS.map((t, k) => [BX[k], -52.1, 1.75, 5.2, 3.5, 0.2, t.c1]));
-    blocks(unit, glassM, BX.map((b) => [b, -52.25, 1.45, 4.2, 2.9, 0.12]));
-    // aletas que bajan de la cubierta y separan los módulos de cada equipo
-    blocks(unit, white, fins.filter((s) => Math.abs(s - sP) > 9).map((s) => [s, -31.4, 11.2, 0.45, 10, 7.6]));
-    // franja del color del equipo en el canto del balcón, delante de su garaje
-    blocks(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 }), TEAMS.map((t, k) => [BX[k], -31.42, 6.32, 16, 0.18, 0.12, t.c1]));
-    // núcleos de escalera de vidrio en los extremos y máquinas en la cubierta
-    blocks(unit, glassM, [[bA - 5, -43, 8.8, 8, 17.6, 9], [bB + 5, -43, 8.8, 8, 17.6, 9]], true);
-    blocks(unit, white, [[bA - 5, -43, 17.75, 8.6, 0.3, 9.6], [bB + 5, -43, 17.75, 8.6, 0.3, 9.6]]);
-    const plant = [];
-    for (let s = bA + 18; s < bB - 10; s += 34) plant.push([s, -47, 17.3, 7, 2.2, 6, 0x9aa1a8], [s + 9, -49, 16.9, 3, 1.4, 3, 0xb0b5bb]);
-    blocks(unit, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.3 }), plant);
-    // gente en el balcón, en la terraza y en la cubierta (el Paddock Club lleno)
-    {
-      let seed = 17; const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, people = [];
-      const PAL = [0x1d2733, 0xf1f1ee, 0x2f4d7a, 0x8a2b2b, 0xd9c7a5, 0x3d5a40, 0x111111, 0xc2c7cc, 0xe0a24a];
-      const fill = (dA, dB, h, every) => {
-        for (let s = bA + 2; s < bB - 2; s += every * (0.4 + r() * 1.2)) {
-          if (fins.some((f) => Math.abs(f - s) < 0.8 && Math.abs(f - sP) > 9)) continue;
-          if (r() < 0.25) { const d = dA + r() * (dB - dA); people.push([s, d, h, r()], [s + 0.6, d - 0.2 + r() * 0.4, h, r()]); s += 1; continue; }
-          people.push([s, dA + r() * (dB - dA), h, r()]);
-        }
-      };
-      fill(-32.2, -34.4, 6.8, 6); fill(-30.2, -32.8, 11.2, 2.4); fill(-28.3, -31.5, 16.2, 4);
-      const bodyG = new THREE.CapsuleGeometry(0.25, 0.85, 3, 8); bodyG.translate(0, 0.68, 0);
-      const headG = new THREE.SphereGeometry(0.13, 8, 6); headG.translate(0, 1.45, 0);
-      blocks(bodyG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), people.map(([s, d, h, c]) => [s, d, h, 1, 0.9 + c * 0.2, 1, PAL[Math.floor(c * PAL.length)], c * 6]));
-      blocks(headG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), people.map(([s, d, h, c]) => [s, d, h + (0.9 + c * 0.2 - 1) * 1.45, 1, 1, 1, [0xc89878, 0x8d5a3b, 0xe2b896, 0x5a3825][Math.floor(c * 97) % 4]]));
-    }
-    // podio volado sobre el pit lane en el centro del edificio, con el telón detrás
-    {
-      blocks(unit, white, [[sP, -28.75, 6.5, 15, 0.6, 5.5]], true);
-      blocks(unit, new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.5 }), [[sP, -28.6, 7.175, 2.6, 0.75, 1.8], [sP - 2.7, -28.6, 7.05, 2.6, 0.5, 1.8], [sP + 2.7, -28.6, 6.975, 2.6, 0.35, 1.8]]);
-      wall(sP - 7.5, 15, -26.05, 6.8, -26.05, 7.9, railM).userData.noOcclude = true;
-      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const g = cv.getContext('2d');
-      const grd = g.createLinearGradient(0, 0, 1024, 0); grd.addColorStop(0, '#0d0f14'); grd.addColorStop(0.5, '#1c2230'); grd.addColorStop(1, '#0d0f14');
-      g.fillStyle = grd; g.fillRect(0, 0, 1024, 256); g.fillStyle = '#e10600'; g.fillRect(0, 226, 1024, 10);
-      g.fillStyle = '#fff'; g.font = '900 96px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText('F1 AI MANAGER', 512, 162);
-      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-      const bd = new THREE.Mesh(new THREE.PlaneGeometry(15, 3.75), new THREE.MeshStandardMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.25, roughness: 0.6 }));
-      bd.position.set(...pos(sP, -31.4, 9.1)); bd.rotation.y = yawS(sP) + Math.PI / 2; scene.add(bd);
-    }
-    // suelo de todo el edificio
-    along(bA, bLen, -52, -34, 0.02, new THREE.MeshStandardMaterial({ color: 0x8d9299, roughness: 0.8 }), 10, 10);
-    // garajes con color de equipo
-    TEAMS.forEach((team, k) => {
-      const bs = pit.boxes[k].s;
-      const inner = new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.7 });
-      const dark = new THREE.MeshStandardMaterial({ color: 0x202226, roughness: 0.9 });
-      along(bs - 9, 18, -33.9, -33.9, (s, e) => (e ? 4.8 : 0.02), dark, 1, 18); // hueco (fondo oscuro)
-      along(bs - 8, 16, -44, -44, (s, e) => (e ? 0 : 4.8), inner, 1, 16);
-      along(bs - 8, 16, -44, -34, 0.03, new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.5, metalness: 0.2 }), 10, 16);
-      // paredes laterales, techo y fondo del edificio tras el garaje
-      // (perpendiculares a la fachada: antes estaban giradas 90° y quedaban como un muro blanco en medio del garaje)
-      const wallIn = new THREE.MeshStandardMaterial({ color: 0xb9bfc7, roughness: 0.75, side: THREE.DoubleSide });
-      for (const e of [-8, 8]) {
-        const w = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.8), wallIn);
-        const p = pos(bs + e, -39, 2.4); w.position.set(...p); w.rotation.y = Math.atan2(T.tx[T.idx(bs + e)], T.tz[T.idx(bs + e)]); scene.add(w);
-      }
-      along(bs - 8, 16, -44, -34, 4.8, new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.12 }), 10, 16);
-      // marcas del box en el suelo
-      const boxMat = new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 });
-      along(bs - 4, 8, pit.d - 5, pit.d - 2, 0.015, boxMat, 1, 8);
-      // cartel con el nombre
-      // (en el dintel, encima de la puerta)
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 80; const g = c.getContext('2d');
-      g.fillStyle = team.c1; g.fillRect(0, 0, 1024, 80); g.fillStyle = team.c2; g.fillRect(0, 70, 1024, 10);
-      g.fillStyle = '#fff'; g.font = '900 54px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText(team.name.toUpperCase(), 512, 56, 980);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      along(bs - 6, 12, -33.8, -33.8, (s, e) => (e ? 5.95 : 4.95), new THREE.MeshBasicMaterial({ map: t }), 1, 12);
-      // puesto en el muro del pit
-      // puesto del muro: plataforma con pantallas y tejadillo del color del equipo
-      const stand = new THREE.Group();
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 1.6), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6 })); deck.position.y = 0.45; stand.add(deck);
-      const scr = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 0.12), new THREE.MeshStandardMaterial({ color: 0x0b0d12, emissive: 0x2a6fdb, emissiveIntensity: 0.35 })); scr.position.set(0, 1.35, 0.35); stand.add(scr);
-      const roofS = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.12, 2.0), new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.5 })); roofS.position.set(0, 2.5, 0.1); stand.add(roofS);
-      for (const x of [-2.2, 2.2]) { const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.08), mat.post); pole.position.set(x, 1.7, -0.6); stand.add(pole); }
-      const sp = pos(bs, pit.wallD - 1.3, 0); stand.position.set(...sp); stand.rotation.y = Math.atan2(T.tx[T.idx(bs)], T.tz[T.idx(bs)]) + Math.PI / 2;
-      stand.traverse((o) => { o.castShadow = true; }); scene.add(stand);
-      teamBoxes.push({ s: bs, team });
-    });
-    garageDetail();
-    // torre de control: núcleo blanco con franjas de vidrio y sala de dirección de carrera con el vidrio inclinado hacia fuera
-    {
-      const ts = T.wrap(pit.boxes[pit.boxes.length - 1].s + 70), tp = pos(ts, -44, 0), grp = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.BoxGeometry(9, 26, 9), white); core.position.y = 13; grp.add(core);
-      for (const ry of [0, Math.PI / 2]) { const st = new THREE.Mesh(new THREE.BoxGeometry(9.3, 24, 2.6), glassM); st.position.y = 13; st.rotation.y = ry; grp.add(st); }
-      const tg = TX.curtainWall().clone(); tg.repeat.set(4, 1); tg.needsUpdate = true;
-      const room = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 8.2, 5.6, 4, 1, true), new THREE.MeshStandardMaterial({ map: tg, emissiveMap: TX.curtainWall(true), emissive: 0xffffff, emissiveIntensity: glassM.emissiveIntensity, metalness: 0.3, roughness: 0.12, side: DS }));
-      room.position.y = 29.4; room.rotation.y = Math.PI / 4; grp.add(room);
-      const fl = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.4, 0.8, 4), white); fl.position.y = 26.4; fl.rotation.y = Math.PI / 4; grp.add(fl);
-      const rf = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11, 0.9, 4), white); rf.position.y = 32.6; rf.rotation.y = Math.PI / 4; grp.add(rf);
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 9, 6), mat.post); mast.position.set(2, 37.5, 2); grp.add(mast);
-      grp.traverse((o) => { o.castShadow = o.receiveShadow = true; });
-      grp.position.set(...tp); grp.rotation.y = yawS(ts); scene.add(grp);
-    }
-  }
-
-  // ---------- equipos de mecánicos (se muestran en las paradas)
-  {
-    const bodyG = new THREE.CapsuleGeometry(0.28, 0.9, 4, 8); bodyG.translate(0, 0.75, 0);
-    const headG = new THREE.SphereGeometry(0.17, 10, 8); headG.translate(0, 1.55, 0);
-    TEAMS.forEach((team, k) => {
-      const grp = new THREE.Group();
-      const suit = new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.7 });
-      const hel = new THREE.MeshStandardMaterial({ color: team.c2, roughness: 0.4 });
-      const spots = [[1.3, 1.8], [-1.3, 1.8], [1.3, -1.8], [-1.3, -1.8], [1.9, 1.8], [-1.9, 1.8], [1.9, -1.8], [-1.9, -1.8], [0, 3.6], [0, -3.4], [1.2, 0.2], [-1.2, 0.2], [2.4, 0.6], [-2.4, -0.6]];
-      const men = [];
-      for (const [x, z] of spots) {
-        const m = new THREE.Group();
-        const b = new THREE.Mesh(bodyG, suit); b.castShadow = true; m.add(b); m.add(new THREE.Mesh(headG, hel));
-        m.userData.base = [x, z]; grp.add(m); men.push(m);
-      }
-      grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
-      world.crews.push({ grp, men, s: T.pit.boxes[k].s });
-    });
+    // edificio, garajes, muros de equipo, podio y torre
+    world.crews = buildPit({ T, scene, world, pos, quality, night, sunset }).crews;
   }
 
   // ---------- pórtico de salida con semáforo
@@ -965,7 +696,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
           const p = pos(crew.s + z, T.pit.d - 3.5 + x * (busy ? 0.85 : 1.6), 0);
           m.position.set(p[0], p[1] + (busy ? -0.35 + Math.abs(Math.sin(tt * 6 + k)) * 0.05 : 0), p[2]);
           m.rotation.y = Math.atan2(T.tx[T.idx(crew.s)], T.tz[T.idx(crew.s)]) + (x > 0 ? -Math.PI / 2 : Math.PI / 2);
-        });
+        }); crew.flush();
       }
     }
     // pantallas: clasificación en directo
