@@ -1,4 +1,4 @@
-import { skin, surface, mix, smooth } from './surface.js';
+import { skin, surface, spline, mix, smooth } from './surface.js';
 import { panel } from './livery.js';
 import { Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
 
@@ -100,8 +100,25 @@ function floor(b,d,s,l) {
   // Doble túnel Venturi con salida abocinada. Los tabiques acompañan la rampa.
   const stations=[[1.26,0.43,0.19],[1.013,0.845,0.193],[0.81,0.893,0.165],[0.23,0.87,0.08],[-0.62,0.875,0.062],
     [-1.22,0.855,0.077],[-1.442,0.622,0.104],[-1.58,0.531,0.114],[-1.96,0.528,0.186],[-2.44,0.526,0.322]];
-  b.add(skin(stations.map(([z,w,h])=>[[0,0.061],[0.14,0.061],[0.19,h],[w*0.87,h],[w-0.02,0.067],[w,0.064],[w,0.09],[w*0.88,h+0.039],[0.17,h+0.035],[0,z < -2 ? 0.299 : 0.092]]
-    .map(([x,y])=>[s*x,y,z])),[24,12,8][l],[34,16,9][l],{flip:s>0}),CF,'gloss',false,(x,y,z)=>0.21+0.65*smooth(0.4,0.9,Math.abs(x)+Math.abs(z)*0.23));
+  const sections=stations.map(([z,w,h])=>[[0,0.061],[0.14,0.061],[0.19,h],[w*0.87,h],[w-0.02,0.067],[w,0.064],[w,0.09],[w*0.88,h+0.039],[0.17,h+0.035],[0,z < -2 ? 0.299 : 0.092]]
+    .map(([x,y])=>[s*x,y,z]));
+  const steps=[28,14,8][l];
+  b.add(skin(sections,steps,[34,16,9][l],{flip:s>0}),CF,[0.52,0.17,0.08,1],false,
+    (x,y,z)=>0.21+0.65*smooth(0.4,0.9,Math.abs(x)+Math.abs(z)*0.23));
+  // Unir extradós e intradós en el borde del difusor y la boca de entrada.
+  // El túnel entre la cara inferior y el asfalto se mantiene abierto.
+  for(const row of [sections[0],sections.at(-1)]) {
+    b.add(surface(steps/2,1,(u,v)=>spline(row,v?1-u*0.5:u*0.5)),0x171a20,'carbon');
+  }
+  if(!l){
+    const lip=Array.from({length:15},(_,i)=>spline(sections.at(-1),i/28));
+    b.add(tube(lip,0.005,20,6),0x383c46,'carbon');
+    b.add(rod([s*0.082,0.307,-2.16],[s*0.108,0.289,-2.394],0.014,8),TI,'metal');
+    for(const z of [-1.52,-2.08]) {
+      b.add(box(0.102,0.074,0.09,0.017).translate(s*0.089,z< -2?0.406:0.427,z),DARK,'carbon');
+      b.add(rod([s*0.104,0.414,z],[s*0.149,0.414,z],0.021,10),STEEL,'metal');
+    }
+  }
   for (let j=0;j<3;j++) {
     const x=0.22+j*0.146;
     b.add(plate([[-1.26,0.066],[-1.225,0.211],[-0.98,0.234],[-0.43,0.09],[-0.46,0.065]],0.009).rotateY(Math.PI/2-s*0.18).translate(s*x,0,0));
