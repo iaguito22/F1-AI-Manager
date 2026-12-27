@@ -4,7 +4,7 @@ import { RIVERS, PARK, fieldEdge } from './layout.js';
 import { noise2 } from './noise.js';
 export const PLANS = {
   mount: {
-    viaducts: [[1868, 2002], [4712, 4884]], cut: 0.6, fill: 0.5, water: { lake: -226 }, river: RIVERS.mount,
+    viaducts: [[1822, 2030], [4712, 4884]], cut: 0.6, fill: 0.5, water: { lake: -226 }, river: RIVERS.mount,
     layers: [
       { tex: 'grass', scale: 2.6, tint: [0.92, 1.02, 0.72], rough: 0.95 }, { tex: 'meadow', scale: 3.4, tint: [0.62, 0.62, 0.42], rough: 0.96 },
       { tex: 'needles', scale: 2.4, tint: [0.52, 0.5, 0.42], rough: 0.97 }, { tex: 'path', scale: 2.6, tint: [0.62, 0.58, 0.52], rough: 0.95 },

@@ -7,7 +7,17 @@ export function parseRelief(buf) {
     const flow = new Uint8Array(buf, o, N), talus = new Uint8Array(buf, o + N, N), ice = new Uint8Array(buf, o + 2 * N, N); o += 3 * N;
     grids.push({ ...g, half: (g.n - 1) * g.cell / 2, h, flow, talus, ice });
   }
+  limar(grids[0]);
   return { id: head.id, c: head.c, near: grids[0], far: grids[1] };
+}
+// agujas y pozos sueltos que deja la erosión en los bordes de los cañones: nadie sobresale más de 1.5 m del tercero más alto
+// de su corro (radio 2 y 3); crestas y cornisas no se tocan, porque siempre tienen vecinos a su altura
+const RING = [2, 3].map((r) => { const l = []; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r) l.push([i, j]); return l; });
+function limar(g) {
+  const { n, h } = g, o = new Float32Array(h);
+  for (const ring of RING) { const off = ring.map(([i, j]) => j * n + i); o.set(h);
+    for (let j = 3; j < n - 3; j++) for (let i = 3; i < n - 3; i++) { const k = j * n + i, v = o[k], q = o[k + 3] + o[k - 3] + o[k + 3 * n] + o[k - 3 * n] - 4 * v; if (q < 8 && q > -8) continue;
+      const s = q < 0 ? 1 : -1; let a = -1e9, b = -1e9, c = -1e9; for (const d of off) { const w = o[k + d] * s; if (w > a) { c = b; b = a; a = w; } else if (w > b) { c = b; b = w; } else if (w > c) c = w; } if (v * s > c + 1.5) h[k] = (c + 1.5) * s; } }
 }
 const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 export function bicubic(H, n, u, w) {

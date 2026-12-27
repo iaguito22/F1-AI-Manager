@@ -44,7 +44,7 @@ export function fitTrack(T, relief, plan) {
     const B = left ? near.BL : near.BR, flat = left ? near.fl : near.fr, dd = Math.max(al, d - 2), e = dd - B, base = (left ? near.yl : near.yr) - 0.06;
     info.e = e; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
     let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
-    if (near.v > 0) { const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
+    if (near.v > 0) { if (bed) h = Math.min(h, bed(x, z)); const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
     if (bed && e > flat + 1.5) { const b = bed(x, z); if (b < h) h = lerp(h, b, sstep(1.5, 5, e - flat)); }
     if (e < 0) return base - 0.55 * sstep(0, 1.3, -e);
     if (e < flat) return base - 0.28 * sstep(0.5, 3, e);

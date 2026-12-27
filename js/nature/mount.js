@@ -8,7 +8,7 @@ import { birds, cableway, crowd } from './life.js';
 import { at, beside, wearLine, clearing, fanHill, fence, bales, cows, TEAM_FLAGS, camper, tent } from './places.js';
 
 const STREET = [[190, 215], [270, 262], [380, 300], [520, 296], [660, 322], [800, 362], [905, 352]], SQ = [520, 296], CH = [470, 372], ST = [762, 424], TOP = [2205, 1590];
-const FANS = [{ s: 1290, side: -1, off: 14, r: 30, n: 300 }, { s: 2075, side: 1, off: 16, r: 38, n: 420 }, { s: 3130, side: -1, off: 16, r: 34, n: 320 }, { s: 3720, side: 1, off: 15, r: 32, n: 300 }, { s: 4330, side: -1, off: 16, r: 32, n: 300 }, { s: 5120, side: 1, off: 18, r: 34, n: 340 }];
+const FANS = [{ s: 1290, side: -1, off: 14, r: 30, n: 300 }, { s: 2150, side: 1, off: 16, r: 38, n: 420 }, { s: 3130, side: -1, off: 16, r: 34, n: 320 }, { s: 3720, side: 1, off: 15, r: 32, n: 300 }, { s: 4330, side: -1, off: 16, r: 32, n: 300 }, { s: 5120, side: 1, off: 18, r: 34, n: 340 }];
 const HUTS = [[1010, 470, 0.4], [150, 700, 2], [-40, 650, 1], [330, 830, 0.3], [1650, 520, -1.2]];
 
 export function design(nat, ctx) {
