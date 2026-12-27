@@ -179,7 +179,7 @@ export class CameraRig {
     const cross = clamp((launch - 3) / 7);
     // por delante del pelotón y mirando atrás: se les ve venir a todos. Si algo tapa, por detrás; y si no, más arriba.
     if (this.snap) this.packWay = -1;
-    const spot = (k) => { const back = k % 2, up = k > 1 ? 12 : 0; this.goal.copy(this.target).addScaledVector(f, back ? -50 + cross * 14 : 58 - cross * 10).addScaledVector(side, (back ? 9 : -10) + 12 * cross); this.goal.y += (back ? 19 : 14) + up + 3 * cross; };
+    const spot = (k) => { const back = k % 2, up = k > 1 ? 12 : 0; this.goal.copy(back ? this.target : this.centre).addScaledVector(f, back ? -50 + cross * 14 : 40 - cross * 4).addScaledVector(side, (back ? 9 : -10) + 12 * cross); this.goal.y += (back ? 19 : 14) + up + 3 * cross; };
     if (this.packWay < 0 || (this.check -= this.dt) < 0) {
       this.check = .2; const was = this.packWay; this.packWay = -1;
       for (const k of [was, 0, 1, 2, 3]) if (k >= 0) { spot(k); if (!this.d.world.losBlocked(this.goal, this.centre)) { this.packWay = k; break; } }
@@ -187,7 +187,7 @@ export class CameraRig {
     }
     this.clearSafety(); spot(this.packWay);
     cam.position.lerp(this.goal, this.snap ? 1 : ease(8, this.step));
-    this.look.copy(this.target).addScaledVector(f, this.packWay % 2 ? 8 : 4);
+    this.look.copy(this.target); if (this.packWay % 2) this.look.addScaledVector(f, 8); else this.look.lerp(this.centre, .66);
     cam.lookAt(this.look);
     return (this.packWay % 2 ? 40 : 34) + 4 * cross;
   }

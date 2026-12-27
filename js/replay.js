@@ -89,7 +89,7 @@ export class Replay {
     if (this.app.skipping) return;
     const t = sim.t, up = (p) => (p === 1 ? 5 : p <= 3 ? 4 : p <= 6 ? 3 : p <= 10 ? 2 : 1), mine = (c) => (this.app.manager?.cars?.includes(c) ? 3 : 0);
     let m = null;
-    if (e.type === 'start') m = { kind: 'start', car: sim.raceOrder?.[0], key: t + 3.5, t0: t - 1.5, t1: t + 11, v: 7, text: 'La salida' };
+    if (e.type === 'start') m = { kind: 'start', car: sim.raceOrder?.[0], mid: sim.raceOrder?.[6], key: t + 3.5, t0: t - 1.5, t1: t + 11, v: 7, text: 'La salida' };
     else if (e.type === 'overtake' && race && e.how !== 'cede') {
       const key = this.crossing(e.car, e.other, t), corner = typeof e.corner === 'string' ? e.corner : '';
       const side = this.sideBySide(e.car, e.other, key);
@@ -134,7 +134,7 @@ export class Replay {
         break;
       case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
       case 'crash': L = [S('track', -3.4, 2.4, 1, 0.55), S('heli', -1.6, 2.4, 0.6, 0.28), S('tcam', -2.4, 1, 0.8, 0.4)]; break;
-      case 'start': L = [S('heli', -5, 1.6, 1, 1), S('tcam', -2.4, 4.5, 1, 1), S('track', 3, 7.5, 1, 0.8)]; break;
+      case 'start': L = [S('heli', -3.6, 1.6, 1, 1), S('tcam', -1.2, 3.6, 1, 1, m.mid || m.car), S('track', 3, 7.5, 1, 0.8)]; break;
       case 'finish': L = [S('track', -5, 1.2, 1, 0.45), S('heli', -1.5, 3, 0.8, 0.5)]; break;
       default: L = [S('track', -8, -3, 1, 1), S('heli', -4, 3, 0.7, 0.45)];
     }

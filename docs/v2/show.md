@@ -1,11 +1,50 @@
 # Espectáculo
 
-## Integración
+Realización, cámaras, repeticiones, modo foto y efectos. El sonido no es de este hilo.
 
-- El realizador utiliza una sola cámara y el render del juego. `track` y `heli` conservan sus identificadores. Interesa que Luz pueda leer `camera.focus` (distancia al motivo en metros) y `camera.userData.cut` (entero que cambia en un corte) para el enfoque y para invalidar el historial de movimiento.
-- El botón de repetición y los atajos de Juego siguen siendo válidos. Las comparativas usan la telemetría de los coches, sin renderizar la escena dos veces.
-- La simulación confirma los adelantamientos después de afianzarse. Para llegar a tiempo hay que leer distancias relativas, intención de ataque, frenada y ritmo; para repetirlos hay que buscar el cruce en el historial.
-- Sin descargas ni muestras externas. Las referencias siguientes han servido para el diseño.
+## Señales para el sonido
+
+`import { SHOW } from './show/signals.js'`. `SHOW.on((tipo, datos) => …)` devuelve la función para darse de baja. Los datos no se modifican. Las posiciones están en metros del mundo.
+
+| Señal | Datos | Cuándo |
+|---|---|---|
+| `hit` | `car, other, wall, soft, k (0..1), x, y, z` | Golpe entre coches, o contra el muro (`wall`); `soft` si es barrera blanda |
+| `debris` | `car, k, broken` | Se rompe o se suelta una pieza |
+| `sparks` | `car, k, x, y, z` | El fondo empieza a rascar (ráfagas de 0,1 a 0,5 s) |
+| `smoke` | `car, k, x, y, z` | Bloqueo o derrape con humo (como mucho una cada 1,2 s por coche) |
+| `cut` | `type, car, replay` | Cambio de plano, en directo o en repetición |
+| `story` | historia: `kind, a, b, v…` | La realización cambia de historia |
+| `replay` | `on, reel` | Empieza o acaba una repetición o el resumen |
+| `wipe` | `label` | Cortinilla (el cambio ocurre a los 0,4 s) |
+| `photo` / `shutter` | `on` / nada | Se abre o se cierra el modo foto / se guarda una foto |
+
+Estado continuo en `SHOW.now`, puesto al día en cada fotograma: `rate` (ritmo: 1 en directo, 0,3 a 1 en cámara lenta), `replay`, `photo`, `spray` (0 a 1, cuánta agua levantada envuelve la cámara), `cam` (tipo de plano), `focus` (coche) y `cut` (contador de cortes). Bloqueo, patinaje, deriva, piano, hierba y grava por rueda se leen mejor en `car.w[]`, o ya resumidos con `tyreSignals(T, car)` de `js/show/tyres.js`.
+
+## Cómo está montado
+
+| Archivo | Qué hace |
+|---|---|
+| `js/director.js` | Elige coche y plano. Las sesiones de vueltas siguen por vuelta lanzada; la carrera, por historias |
+| `js/show/stories.js` | Historias de carrera: duelo, caza, remontada, avería, parada, vuelta a pista, apuesta de gomas, incidente, salida, líder y meta. Prevé la siguiente frenada fuerte y pone la cámara antes |
+| `js/show/rig.js` | Operador: inercia, zoom, encuadre de la pareja, vibración a bordo, líneas de visión |
+| `js/replay.js` | Graba 90 s a 40 Hz, elige momentos, monta los ángulos y pone la cámara lenta. No escribe en la simulación: los campos se cambian solo mientras se dibuja |
+| `js/show/photo.js`, `dof.js` | Modo foto (F), profundidad de campo y calima |
+| `js/fx.js` | Reparte lo que hace cada coche entre los sistemas de abajo; daños, piezas, barreras y grava |
+| `js/show/soft.js` | Humo, polvo y agua a media resolución, iluminados por sol, cielo y luces traseras |
+| `js/show/bits.js`, `marks.js`, `marbles.js` | Chispas, piedras y hojas; huellas y vapor de alerón; virutas de goma |
+| `js/show/ghost.js`, `graphics.js` | Fantasma de la mejor vuelta en libres y clasificación; rótulo de la historia |
+
+Todos los efectos usan reservas fijas en anillo: la partícula se escribe al nacer y la tarjeta calcula su movimiento. `app.roll(grabación, desde, hasta)` vuelve a pasar unos segundos sin dibujarlos para que una repetición o una foto empiece ya con su humo y su agua.
+
+`urban` no tiene ninguna cámara puesta a mano: todas salen del trazado.
+
+## Cambios en archivos de otros
+
+- `js/render/post.js` (Luz): dos llamadas tras la oclusión (`soft.draw`, `dof.draw`), la profundidad a media resolución se calcula también si hay partículas, y la caja de coche del desenfoque llega a 3,9 m (el alerón delantero salía barrido).
+- `js/render/index.js` (Luz): un corte del realizador (`camera.userData.cut`) también invalida el fotograma anterior.
+- `js/weather.js` (Luz): apagado el spray antiguo.
+- `js/main.js`: detalle del coche y reserva de coches después de mover la cámara; repetición sin tocar la simulación; modo foto, rótulo y fantasma.
+- `js/ui.js` e `index.html` (Juego): botón y tecla de foto, repetición también en multijugador, barra inferior en una fila entre 1100 y 1760 px, estilos nuevos.
 
 ## Referencias
 
@@ -19,6 +58,9 @@
 node tools/show.mjs track=gp t=24 cam=track,heli,tcam,auto out=shots/show/prueba
 node tools/show.mjs track=gp t=30 cam=chase,track,heli,tcam perf=1 out=shots/show/prueba
 node tools/show.mjs track=gp laps=10 race=1 every=4 out=shots/show/carrera
+node tools/racestats.mjs shots/show/carrera/gp-dry-417-auto.json
+node tools/show.mjs t=60 cam=replay@overtake,replay@overtake out=shots/show/rep
+node tools/photo.mjs track=night wx=wet t=50
 ```
 
 El ensayo de FPS pide las dos plazas de GPU. Las hojas se generan en el navegador de pruebas a partir del lienzo real del juego. El JSON asocia cada fotograma con el piloto, encuadre, visibilidad, cámara, cortes y sucesos. Las puntuaciones geométricas sirven para localizar defectos y se contrastan con las imágenes.
