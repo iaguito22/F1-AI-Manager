@@ -271,52 +271,57 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = geo.attributes.position, uv = geo.attributes.uv;
     const col = new Float32Array(p.count * 3);
+    const LUSH = [0.385, 0.45, 0.25];
+    const FIELDS = [[0.42, 0.56, 0.22], [0.66, 0.6, 0.3], [0.36, 0.48, 0.18], [0.52, 0.42, 0.28], [0.5, 0.6, 0.26], [0.72, 0.66, 0.36], [0.3, 0.44, 0.17]];
+    const URB_PARK = [0.36, 0.48, 0.24], URB_CONC = [0.55, 0.55, 0.53], SAND_C = [0.78, 0.62, 0.42];
+    const AUT_G = [0.36, 0.42, 0.2], AUT_L1 = [0.5, 0.3, 0.14], AUT_L2 = [0.58, 0.42, 0.18], AUT_M = [0.46, 0.48, 0.24];
+    const ALP = [0.25, 0.36, 0.18], ROCK = [0.46, 0.41, 0.36], HROCK = [0.54, 0.49, 0.44];
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      const y = groundY(x, z);
+      let y, dT;
+      if (CT) { y = CT.G(x, z); dT = nearest(x, z, 5).d; }
+      else {
+        const nr = nearest(x, z, 6);
+        const ty = nr.i >= 0 ? T.y[nr.i] : 6;
+        const t = Math.min(1, Math.max(0, (nr.d - 60) / 360));
+        const e = t * t * (3 - 2 * t);
+        y = (ty - 0.45) * (1 - e) + (hills(x, z) * e + 2 * e);
+        dT = nr.d;
+      }
       p.setY(i, y); uv.setXY(i, x / 40, z / 40);
       // cerca: césped; lejos: mosaico de campos de cultivo
-      const dT = nearest(x, z, 5).d;
-      const lush = [0.385, 0.45, 0.25];
       const fx = Math.floor((x + 40 * Math.sin(z / 230)) / 150), fz = Math.floor((z + 40 * Math.sin(x / 260)) / 110);
-      const h = hash(fx * 17.3 + fz * 31.7);
-      const FIELDS = [[0.42, 0.56, 0.22], [0.66, 0.6, 0.3], [0.36, 0.48, 0.18], [0.52, 0.42, 0.28], [0.5, 0.6, 0.26], [0.72, 0.66, 0.36], [0.3, 0.44, 0.17]];
-      const f = FIELDS[Math.floor(h * FIELDS.length)];
-      const w = Math.min(1, Math.max(0, (dT - 380) / 300));
-      const edge = (Math.abs(((x + 40 * Math.sin(z / 230)) / 150) % 1) < 0.03 || Math.abs(((z + 40 * Math.sin(x / 260)) / 110) % 1) < 0.04) ? 0.82 : 1;
       const jit = 0.92 + 0.12 * hash(Math.floor(x / 23) * 3.1 + Math.floor(z / 23) * 7.7);
       if (urban) {
         // ciudad: aceras y plazas grises con parches; lejos, tejados y parques
         const park = hash(Math.floor(x / 180) * 5.3 + Math.floor(z / 180) * 9.1) < 0.12 && dT > 200;
-        const base = park ? [0.36, 0.48, 0.24] : [0.55, 0.55, 0.53];
+        const base = park ? URB_PARK : URB_CONC;
         for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(base[k] * jit, 2.2) * 1.45;
       } else if (night) {
         // arena; iluminada cerca de la pista, a oscuras lejos (los focos no llegan)
         const lit = 0.18 + 0.82 * Math.exp(-Math.max(0, dT - 30) / 220);
-        const sandC = [0.78, 0.62, 0.42];
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(sandC[k] * jit * (0.9 + 0.1 * Math.sin(x * 0.05)), 2.2) * 1.45 * lit;
+        const sMul = jit * (0.9 + 0.1 * Math.sin(x * 0.05));
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(SAND_C[k] * sMul, 2.2) * 1.45 * lit;
       } else if (autumn) {
         // otoño: hierba apagada junto a la pista; bajo el bosque, hojarasca rojiza y ocre a manchas; algún prado
-        const grassC = [0.36, 0.42, 0.2], litter = [0.5, 0.3, 0.14], litter2 = [0.58, 0.42, 0.18], meadow = [0.46, 0.48, 0.24];
         const n1 = hash(Math.floor(x / 31) * 7.3 + Math.floor(z / 29) * 3.9), n2 = 0.5 + 0.5 * Math.sin(x * 0.021 + z * 0.017) * Math.sin(x * 0.007 - z * 0.012);
         const wf = Math.min(1, Math.max(0, (dT - 45) / 70));
-        const fl = n2 > 0.55 ? litter2 : litter, open = hash(fx * 3.1 + fz * 5.7) < 0.14 ? meadow : fl;
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((grassC[k] * (1 - wf) + open[k] * wf) * jit * (0.9 + 0.2 * n1), 2.2) * 1.4;
+        const fl = n2 > 0.55 ? AUT_L2 : AUT_L1, open = hash(fx * 3.1 + fz * 5.7) < 0.14 ? AUT_M : fl;
+        const m1 = jit * (0.9 + 0.2 * n1);
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((AUT_G[k] * (1 - wf) + open[k] * wf) * m1, 2.2) * 1.4;
       } else if (sunset) {
         // montaña al atardecer: verde alpino en cotas bajas, transición a roca parda y canchales
-        const alpine = [0.25, 0.36, 0.18];
-        const rock = [0.46, 0.41, 0.36];
-        const highRock = [0.54, 0.49, 0.44];
         const alt = Math.min(1, Math.max(0, (y - 18) / 55));
-        const rCol = alt > 0.65 ? highRock : rock;
-        const base = [
-          alpine[0] * (1 - alt) + rCol[0] * alt,
-          alpine[1] * (1 - alt) + rCol[1] * alt,
-          alpine[2] * (1 - alt) + rCol[2] * alt,
-        ];
-        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow(base[k] * jit, 2.2) * 1.35;
-      } else
-      for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((lush[k] * (1 - w) + f[k] * w * (w > 0.5 ? edge : 1)) * jit * (y > 60 ? 0.9 : 1), 2.2) * 1.45;
+        const rCol = alt > 0.65 ? HROCK : ROCK;
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((ALP[k] * (1 - alt) + rCol[k] * alt) * jit, 2.2) * 1.35;
+      } else {
+        const h = hash(fx * 17.3 + fz * 31.7);
+        const f = FIELDS[Math.floor(h * FIELDS.length)];
+        const w = Math.min(1, Math.max(0, (dT - 380) / 300));
+        const edge = (Math.abs(((x + 40 * Math.sin(z / 230)) / 150) % 1) < 0.03 || Math.abs(((z + 40 * Math.sin(x / 260)) / 110) % 1) < 0.04) ? 0.82 : 1;
+        const ym = jit * (y > 60 ? 0.9 : 1), wEdge = w * (w > 0.5 ? edge : 1);
+        for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.pow((LUSH[k] * (1 - w) + f[k] * wEdge) * ym, 2.2) * 1.45;
+      }
     }
     if (CT) CT.paint(geo, nx, nz, col);
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -593,6 +598,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
     // suelo de todo el edificio
     along(bA, bLen, -52, -34, 0.02, new THREE.MeshStandardMaterial({ color: 0x8d9299, roughness: 0.8 }), 10, 10);
+    const garCeilMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.12 });
+    const pitScrMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, emissive: 0x2a6fdb, emissiveIntensity: 0.35 });
     // garajes con color de equipo
     TEAMS.forEach((team, k) => {
       const bs = pit.boxes[k].s;
@@ -608,7 +615,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const w = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.8), wallIn);
         const p = pos(bs + e, -39, 2.4); w.position.set(...p); w.rotation.y = Math.atan2(T.tx[T.idx(bs + e)], T.tz[T.idx(bs + e)]); scene.add(w);
       }
-      along(bs - 8, 16, -44, -34, 4.8, new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.12 }), 10, 16);
+      along(bs - 8, 16, -44, -34, 4.8, garCeilMat, 10, 16);
       // marcas del box en el suelo
       const boxMat = new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 });
       along(bs - 4, 8, pit.d - 5, pit.d - 2, 0.015, boxMat, 1, 8);
@@ -623,7 +630,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       // puesto del muro: plataforma con pantallas y tejadillo del color del equipo
       const stand = new THREE.Group();
       const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 1.6), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6 })); deck.position.y = 0.45; stand.add(deck);
-      const scr = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 0.12), new THREE.MeshStandardMaterial({ color: 0x0b0d12, emissive: 0x2a6fdb, emissiveIntensity: 0.35 })); scr.position.set(0, 1.35, 0.35); stand.add(scr);
+      const scr = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 0.12), pitScrMat); scr.position.set(0, 1.35, 0.35); stand.add(scr);
       const roofS = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.12, 2.0), new THREE.MeshStandardMaterial({ color: team.c1, roughness: 0.5 })); roofS.position.set(0, 2.5, 0.1); stand.add(roofS);
       for (const x of [-2.2, 2.2]) { const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.08), mat.post); pole.position.set(x, 1.7, -0.6); stand.add(pole); }
       const sp = pos(bs, pit.wallD - 1.3, 0); stand.position.set(...sp); stand.rotation.y = Math.atan2(T.tx[T.idx(bs)], T.tz[T.idx(bs)]) + Math.PI / 2;
@@ -723,9 +730,11 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     grandstand(T.wrap(cT(1).sIn - 60), 140, -Math.sign(cT(1).dir) || 1, 12, false, 6);
   }
 
-  // ---------- pantallas gigantes
+  // ---------- pantallas gigantes (comparten 1 sola textura dinámica en vez de 3 copias de 1024×512)
+  const sharedScr = TX.screenTex('F1 AI MANAGER');
+  const sharedScrMat = new THREE.MeshBasicMaterial({ map: sharedScr.tex, toneMapped: false });
+  world.screens.push(sharedScr);
   const screen = (s, side, w = 16) => {
-    const scr = TX.screenTex('F1 AI MANAGER');
     // si cae junto a una grada de ese lado, detrás de ella y por encima de su tejado (antes se metía dentro)
     let off = world.barrier(s, side) + 26, legH = 9;
     for (const st of stands) if (st.side === side && between(T, s, T.wrap(st.s0 - w), T.wrap(st.s0 + st.len + w))) {
@@ -736,12 +745,12 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     (world.screenSpots ||= []).push({ x: p[0], z: p[2], r: w / 2 + 2 });
     const yaw = Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
     const g = new THREE.Group(); g.position.set(p[0], p[1], p[2]); g.rotation.y = yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + 0.5 * side;
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: scr.tex, toneMapped: false }));
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), sharedScrMat);
     panel.position.y = legH + w / 4; g.add(panel);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, w / 2 + 0.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x15171a }));
     frame.position.set(0, legH + w / 4, -0.3); g.add(frame);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.8, legH + 1, 0.8), new THREE.MeshStandardMaterial({ color: 0x3a3d42 })); leg.position.y = (legH - 1) / 2; g.add(leg);
-    scene.add(g); world.screens.push(scr);
+    scene.add(g);
   };
   screen(T.wrap(-150), 1); screen(T.wrap(cT(0).apex), -Math.sign(cT(0).dir) || 1); screen(T.wrap(cT(7).sIn - 60), -Math.sign(cT(7).dir) || 1);
 
@@ -764,9 +773,18 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     }
   }
 
-  // ---------- carteles de distancia y DRS
+  // ---------- carteles de distancia y DRS (materiales cacheados para que bakeStatic los fusione)
   {
-    const boardTex = (txt, bg = '#ffffff', fg = '#111111') => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = '900 64px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText(txt, 64, 86); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const boardCache = new Map();
+    const boardMat = (txt, bg = '#ffffff', fg = '#111111', basic = false) => {
+      const k = `${txt}|${bg}|${fg}|${basic ? 1 : 0}`;
+      if (boardCache.has(k)) return boardCache.get(k);
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = bg; g.fillRect(0, 0, 128, 128); g.fillStyle = fg; g.font = '900 64px "Titillium Web", Arial'; g.textAlign = 'center'; g.fillText(txt, 64, 86);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = basic ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshStandardMaterial({ map: t });
+      boardCache.set(k, m); return m;
+    };
     // solo la primera curva de cada grupo (en una chicane, la segunda y la tercera no llevan carteles propios: caían
     // encima de los de la primera) y nunca en el lado de boxes, donde quedaban sobre el muro del pit lane
     const cs = T.corners, heavy = cs.filter((c, n) => c.radius < 60 && T.ahead(cs[(n - 1 + cs.length) % cs.length].sOut, c.sIn) > 200);
@@ -776,14 +794,14 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
         const s = T.wrap(c.sIn - dist + 40);
         let side = -(Math.sign(c.dir) || 1); if (side < 0 && pitSide(s)) side = 1;
         const p = pos(s, side * Math.min(T.hwAt(s) + 4, world.barrier(s, side) - 1), 0);
-        const b = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ map: boardTex(String(dist)) }));
+        const b = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), boardMat(String(dist)));
         b.position.set(p[0], p[1] + 1.4, p[2]); b.rotation.y = Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]) + Math.PI; scene.add(b);
         const pole = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.8, 0.08), mat.post); pole.position.set(p[0], p[1] + 0.4, p[2]); scene.add(pole);
       }
     }
     for (const z of T.drs) {
       const p = pos(z.a, HW + 3, 0);
-      const b = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: boardTex('DRS', '#111111', '#ffffff') }));
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), boardMat('DRS', '#111111', '#ffffff', true));
       b.position.set(p[0], p[1] + 2, p[2]); b.rotation.y = Math.atan2(T.tx[T.idx(z.a)], T.tz[T.idx(z.a)]) + Math.PI; scene.add(b);
       strip(T.wrap(z.detect), 0.4, (s) => -T.hwAt(s), (s) => T.hwAt(s), 0.013, 1);
     }
@@ -858,9 +876,9 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       const w = box.max.x - box.min.x, d = box.max.z - box.min.z, h = box.max.y - box.min.y;
       if (w > 14 || d > 14 || w <= 0 || d <= 0) return;
       const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+      const nr = nearest(cx, cz, 4); if (nr.i < 0 || nr.d > 130) return;   // lejos de la pista: no hace falta
       const gy = world.groundY(cx, cz);
       if (!(h >= 2.5 || box.min.y - gy > 2.2) || box.max.y < gy + 1) return;
-      const nr = nearest(cx, cz, 4); if (nr.i < 0 || nr.d > 130) return;   // lejos de la pista: no hace falta
       world.addOccluder(cx, cz, w / 2, d / 2, 0, box.min.y, box.max.y); n++;
     };
     root.updateMatrixWorld(true);
@@ -940,9 +958,12 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       if (count >= 20) world._carShadowsAttached = true;
     }
     if (world.ferris) world.ferris.rotation.z += dt * 0.03;
-    // semáforo
+    // semáforo (solo actualiza materiales cuando cambia el número de luces encendidas)
     const lit = sim.session?.id === 'RACE' && sim.session.phase === 'lights' ? sim.lights : 0;
-    world.lights.forEach((lamps, k) => lamps.forEach((m, j) => { const on = k < lit && j >= 2; m.emissive.setHex(on ? 0xff0000 : 0x000000); m.emissiveIntensity = on ? 4 : 0; }));
+    if (lit !== world._lastLit) {
+      world._lastLit = lit;
+      world.lights.forEach((lamps, k) => lamps.forEach((m, j) => { const on = k < lit && j >= 2; m.emissive.setHex(on ? 0xff0000 : 0x000000); m.emissiveIntensity = on ? 4 : 0; }));
+    }
     // paneles de comisarios
     const flag = sim.flag;
     for (const m of world.marshal) {
@@ -989,8 +1010,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
       }
     }
   };
-  // (las decoraciones de otros módulos no entran: cada una puede llamar a bakeStatic con lo suyo)
-  const own = scene.children.slice(first); world.bake = () => bakeStatic(scene, own);
+  // incluye también el decorado estático añadido antes de world.bake() (respeta userData.dynamic)
+  world.bake = () => bakeStatic(scene, scene.children.slice(first));
   world.stands = stands; world.along = along; world.pos = pos; world.bb = bb; world.mat = mat;
   return world;
 }
