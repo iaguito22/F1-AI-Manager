@@ -194,7 +194,14 @@ export class EngineAudio {
     comp.knee.value = 6;
     comp.attack.value = .002;
     comp.release.value = .11;
-    comp.connect(ctx.destination);
+    // Varias ruedas, un choque y piezas rotas pueden coincidir durante el ataque
+    // del compresor. Dejar la mezcla lineal hasta .68 y redondear solo esos picos.
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const x = i / 1024 - 1;
+      return Math.abs(x) <= .68 ? x : Math.sign(x) * (.68 + .27 * Math.tanh((Math.abs(x) - .68) / .27));
+    });
+    comp.connect(limiter).connect(ctx.destination);
     this.master = gain(ctx, comp);
     this.scene = gain(ctx, this.master);
     this.track = gain(ctx, this.scene, 1);
@@ -282,7 +289,8 @@ export class EngineAudio {
 
   tone(bus, type = 'sine') {
     const ctx = this.ctx, osc = ctx.createOscillator(), g = gain(ctx, bus);
-    osc.type = type;
+    if (typeof type === 'string') osc.type = type;
+    else osc.setPeriodicWave(type);
     osc.connect(g);
     osc.start();
     return { level: g.gain, freq: osc.frequency };
@@ -299,13 +307,17 @@ export class EngineAudio {
     this.radio = filter(ctx, filter(ctx, this.master, 'lowpass', 3100), 'highpass', 390);
     this.static = this.band(this.radio, 1670, 1.4);
     this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.scene, hz, 2.4, this.low), hz, next: 0 }));
+    // Un impulso por vuelta de una rueda con un plano. Los armónicos se
+    // siguen oyendo cuando la frecuencia de rotación cae por debajo de 20 Hz.
+    const harmonics = Float32Array.from({ length: 16 }, (_, i) => i ? Math.exp(-i * .17) : 0);
+    const flat = ctx.createPeriodicWave(harmonics, new Float32Array(harmonics.length));
     this.tyres = [-1, 1].map(side => {
       const p = stereo(ctx, this.car);
       if (p.pan) p.pan.value = side * .56;
       return {
         skid: this.band(p, 1050, 12), lock: this.band(p, 1850, 25),
         grit: this.band(p, 930, .9, this.low), kerb: this.tone(p, 'triangle'),
-        spray: this.band(p, 4200, .8),
+        spray: this.band(p, 4200, .8), flat: this.tone(p, flat), bus: p,
       };
     });
     this.walls = [1, -1].map(side => {
@@ -427,8 +439,11 @@ export class EngineAudio {
     layer('recta', 11200, Math.sqrt(high) * (.16 + .42 * gas) * (onboard ? .85 : 1.1));
     set(this.turbo.freq, (2350 + rpm * .21) * doppler, t, .12);
     set(this.turbo.level, .085 * gas, t);
+    const assist = c.ersMode === 'boost' && (c.ers ?? 1) > 0;
+    const charge = c.ersMode === 'charge' && (c.ers ?? 0) < 1;
+    const recovery = Math.max(brake, charge ? .52 * (1 - .5 * gas) : 0);
     set(this.ers.freq, (790 + speed * 23) * doppler, t);
-    set(this.ers.level, ramp(speed, 6, 18) * (.003 * gas + .017 * brake), t);
+    set(this.ers.level, c.inPit ? 0 : ramp(speed, 6, 18) * ((assist ? .011 : .003) * gas + .017 * recovery), t);
   }
 
   play(name, t, level, pan = 0, rate = 1, duration, offset = 0, bus = this.scene) {
@@ -539,6 +554,11 @@ export class EngineAudio {
       const a = space(e.car, root, camera);
       if (!mine && a.dist > 85) continue;
       const level = mine ? 1 : .6 / (1 + a.dist / 18);
+      if (e.type === 'puncture' && mine) {
+        const side = this.tyres[e.wheel & 1].bus;
+        this.hit(side, t, .59, .25, 167, 47);
+        this.hit(side, t, .75, .88, 4100, 670, true);
+      }
       if (e.type === 'overtake' && (!e.how || e.how === 'pista') && (mine || !onboard)) this.reaction(t, 'pass', onboard);
       if (e.type === 'contact' && t >= this.nextCrash) {
         this.nextCrash = t + .12;
@@ -569,10 +589,15 @@ export class EngineAudio {
       const water = clamp(c.inPit ? wet : (c.w?.[side]?.water ?? wet));
       set(b.spray.level, Math.sqrt(water) * ramp(v, 0, 76) * .165, t, .075);
       set(b.spray.freq, 2700 + v * 20 + water * 580, t, .11);
-      let skid = 0, lock = 0, kerb = 0, grit = 0;
+      let skid = 0, lock = 0, kerb = 0, grit = 0, flat = 0, omega = 0;
       for (let j = side; j < 4; j += 2) {
         const w = c.w?.[j], load = clamp((w?.load ?? 2100) / 2100);
         const slip = Math.abs(w?.slip ?? 0), angle = Math.abs(w?.ang ?? c.beta ?? 0);
+        const damage = w?.puncture ? 1 : clamp((w?.flat ?? 0) * 2.4) * load;
+        if (damage > flat) {
+          flat = damage;
+          omega = Math.abs(w?.omega ?? v / .36);
+        }
         const ratio = Math.hypot(slip / .105, angle / (j < 2 ? .077 : .083));
         const surface = w?.surf ?? (Math.abs(c.d || 0) > 10.6 && !c.inPit ? 1 : -1);
         const scrub = ramp(ratio, .78, 1.65) * load;
@@ -596,6 +621,8 @@ export class EngineAudio {
       set(b.grit.rate, .5 + v * .014, t);
       set(b.kerb.freq, clamp(v / .52, 25, 210) * doppler, t);
       set(b.kerb.level, speed * kerb * .19, t, .009);
+      set(b.flat.freq, clamp(omega / (2 * Math.PI), 1, 63) * doppler, t);
+      set(b.flat.level, flat * .31 * ramp(omega, 6, 38), t);
     }
     const stones = this.layers.grava;
     if (stones) {
