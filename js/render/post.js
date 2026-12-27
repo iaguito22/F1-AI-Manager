@@ -94,7 +94,7 @@ export class Post {
       const mats = () => ({ value: Array.from({ length: MAXC }, () => new THREE.Matrix4()) });
       this.mVel = mk({ ...this.U, tZ: T(), uInv: T(new THREE.Matrix4()), uPrev: T(new THREE.Matrix4()), uCI: mats(), uCP: mats(), uN: T(0), uK: T(1), uHero: T(1) }, `uniform highp sampler2D tZ; uniform mat4 uInv, uPrev, uCI[ ${MAXC} ], uCP[ ${MAXC} ]; uniform int uN; uniform float uK, uHero; ${DEPTH}
         void main() { float z = texture2D( tZ, vUv ).r; vec4 w = uInv * vec4( vpos( vUv, z ), 1.0 ), pw = w; float hk = 1.0;
-          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.4 ) { pw = uCP[ i ] * vec4( l, 1.0 ); if ( i == 0 ) hk = uHero; break; } }
+          for ( int i = 0; i < ${MAXC}; i ++ ) { if ( i >= uN ) break; vec3 l = ( uCI[ i ] * w ).xyz; if ( abs( l.x ) < 1.15 && l.y > 0.03 && l.y < 1.35 && abs( l.z ) < 3.9 ) { pw = uCP[ i ] * vec4( l, 1.0 ); if ( i == 0 ) hk = uHero; break; } }
           vec3 a = vpos( vUv, z ), q = mix( a, ( uPrev * pw ).xyz, uK ); q.z = min( q.z, -0.25 ); vec2 v = vUv - ( q.xy * uProj.xy / - q.z * 0.5 + 0.5 ); v *= hk; float m = length( v ); v *= min( 1.0, 0.045 / max( m, 1e-5 ) );
           gl_FragColor = vec4( v, z, 1.0 ); }`);
       this.mMB = mk({ tC: T(), tV: T(), uPx: V2() }, `uniform sampler2D tC; uniform highp sampler2D tV; uniform vec2 uPx; ${IGN}
@@ -203,7 +203,7 @@ export class Post {
     this.U.uProj.value.set(P[0], P[5], P[10], P[14]);   // (n = (P22·z + P32) / -z  ->  -z = P32 / (n + P22))
     const set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; if (u.value?.isVector2) u.value.set(o[k][0], o[k][1]); else u.value = o[k]; } return m; };
     const tx = [1 / this.z.width, 1 / this.z.height], D = this.hdr.depthTexture;
-    if (this.Q.ao || this.Q.mb || this.Q.ssr) this.pass(set(this.mZ, { tD: D }), this.z);
+    if (this.Q.ao || this.Q.mb || this.Q.ssr || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
     if (this.Q.ao) {
       this.pass(set(this.mAO, { tZ: this.z.texture, uTx: tx }), this.ao[0]);
       this.pass(set(this.mBlur, { tA: this.ao[0].texture, uD: [tx[0], 0] }), this.ao[1]); this.pass(set(this.mBlur, { tA: this.ao[1].texture, uD: [0, tx[1]] }), this.ao[0]);
@@ -217,6 +217,8 @@ export class Post {
       const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uMc.value.set(c.r, c.g, c.b).multiplyScalar(I * 0.2); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
     }
     this.pass(set(this.mRes, { uHot: [this.Q.ao ? Math.max(0, -ATM[20]) : 0, this.time], tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx, uAir: ATM[20] > 0.5 ? 2.2e-5 + 1.1e-4 * this.rain : 0 }), this.col);
+    this.soft?.draw(this, camera);   // humo, polvo y agua levantada, a media resolución (js/show/soft.js)
+    this.dof?.draw(this, camera);    // enfoque de la cámara (js/show/dof.js)
     let col = this.col;
     if (this.Q.mb) {
       const vp = camera.matrixWorldInverse, u = this.mVel.uniforms, near = [];

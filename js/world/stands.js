@@ -92,5 +92,5 @@ export function buildStand({ T, scene, pos, barrier, mats, quality }, { s0, len,
   if (!roof) { ppl.forEach((o) => { o.out = 1; }); addUmbrellas(scene, ppl.filter((_, i) => (i * 7919) % 23 < 5), { seed }); }
   const part = 5200; for (let i = 0; i < ppl.length; i += part) addCrowd(scene, ppl.slice(i, i + part), { seed: seed + i }); addFlags(scene, fl);
   const eave = roof ? Array.from({ length: n + 1 }, (_, i) => { const p = pt(S(i), -4.24, rh + 0.86); return [p[0], p[1], p[2], pt(S(i), -4.24, 0)[1]]; }) : null;   // por aquí chorrea el agua (rain.js)
-  return { eave, s0, len, side, depth: depth + 1, h: rh + 1.5 - (roof ? 0 : 5.5), people: ppl.length };
+  return { eave, s0, len, side, depth: depth + 1, h: rh + 1.5 - (roof ? 0 : 5.5), roof: roof ? rh : 0, people: ppl.length };
 }

@@ -56,7 +56,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       R.resize(); renderer.info.reset();
       ATM[21] = R.tunnel; scene.environmentIntensity = R.tunnel * (1 + storm.flash * (P.night ? 1.1 : 0.9));
       // corte de plano: sin desenfoque ni exposición arrastrada
-      const cut = R.wasCut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93; prev.copy(camera.position); prevQ.copy(camera.quaternion);
+      const cut = R.wasCut = camera.position.distanceTo(prev) > 25 || Math.abs(camera.quaternion.dot(prevQ)) < 0.93 || camera.userData.cut !== R._cut; R._cut = camera.userData.cut; prev.copy(camera.position); prevQ.copy(camera.quaternion);
       camera.updateMatrixWorld(); for (const f of R.onBefore) f(camera, focus, cut); blobs.update(); updateFloods(camera); sun.update(camera, focus);
       // reflejos de pantalla: con la imagen y la profundidad del fotograma anterior
       SSR.uSsrOn.value = Q.ssr && !cut && post.hasPrev && (ATM[16] > 0 || ATM[20] < -0.01) ? 1 : 0; if (SSR.uSsrOn.value) { SSR.tSsrC.value = post.col.texture; SSR.tSsrB.value = post.mips[Math.min(2, post.mips.length - 1)][0].texture; SSR.tSsrZ.value = post.z.texture; SSR.uSsrV.value.copy(pv); const e = pp.elements; SSR.uSsrP.value.set(e[0], e[5], 0, 0); }
