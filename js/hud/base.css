@@ -1,7 +1,5 @@
 /* Base común de portada, carrera y ventanas: letra, colores, botones y escala. */
 @font-face { font-family: Archivo; src: url(../../vendor/fonts/archivo-latin-standard-normal.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-/* (solo para los rótulos pintados en las texturas del circuito, no se usa en la interfaz) */
-@font-face { font-family: Barlow; src: url(../../vendor/fonts/barlow-condensed-latin-800-italic.woff2) format('woff2'); font-weight: 800; font-style: italic; font-display: swap; }
 :root {
   color-scheme: dark;
   --font: Archivo, "Segoe UI", Roboto, Arial, sans-serif; --title: var(--font);
@@ -41,7 +39,7 @@ body.noKeys kbd:not(.keySheet kbd), body.portrait kbd:not(.keySheet kbd) { displ
 .btn:disabled { opacity: .45; }
 .seg { display: flex; gap: 1px; background: var(--line); border-radius: var(--r-md); overflow: hidden; }
 .seg button { flex: 1; min-width: 0; border: 0; border-radius: 0; background: #242628; color: var(--soft-ink); font: 550 13px/1.2 var(--font); padding: 8px 10px; white-space: nowrap; }
-.seg button:hover:not(:disabled) { background: #303336; color: var(--ink); }
+.seg button:hover:not(:disabled, .on) { background: #303336; color: var(--ink); }
 .seg button.on { background: var(--ink); color: #131415; font-weight: 650; }
 .bar { display: inline-block; width: 4px; height: 14px; border-radius: 1px; flex: none; }
 .good { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--yellow); } .muted { color: var(--muted); }
