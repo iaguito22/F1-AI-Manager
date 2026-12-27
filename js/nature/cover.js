@@ -14,22 +14,23 @@ class Scatter {
   constructor(group, size, R, types, gen) { this.size = size; this.R = R; this.types = types; this.gen = gen; this.cells = new Map(); this.tick = 0; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(); this.last = '';
     for (const t of types) { t.m = new THREE.InstancedMesh(t.geo, t.mat, t.cap); t.geo.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(t.cap * 4), 4)); t.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); t.geo.attributes.aI.setUsage(THREE.DynamicDrawUsage); t.m.frustumCulled = false; t.m.castShadow = !!t.cast; t.m.receiveShadow = true; t.m.customDepthMaterial = t.mat.userData.depth; t.m.userData.noOcclude = true; t.m.matrixAutoUpdate = false; t.m.count = 0; if (t.cast) t.m.onBeforeShadow = (_r, o, _c, s) => { o.count = s.right > 160 ? 0 : t.n; }; if (t.cast) t.m.onAfterShadow = (_r, o) => { o.count = t.n; }; group.add(t.m); } }
   cell(i, j) {
-    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made > 3) return null; this.made++;
+    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made && performance.now() > this.hasta) return null; this.made++;
     const L = this.types.map(() => []); let lo = 1e9, hi = -1e9; const S = this.size, r = rng((i * 73856093) ^ (j * 19349663));
     this.gen(i * S, j * S, S, r, (t, x, y, z, s, yaw, sh, tilt = 0, sy = 1) => { const c2 = Math.cos(yaw) * s, s2 = Math.sin(yaw) * s, l = L[t]; l.push([c2, 0, -s2, 0, tilt * s * 0.5, s * sy, tilt * s * 0.3, 0, s2, 0, c2, 0, x, y, z, 1, 0, sh, 1, r()]); lo = Math.min(lo, y); hi = Math.max(hi, y); });
     c = { t: this.tick, y: (lo + hi) / 2, h: hi > lo ? (hi - lo) / 2 : 0, any: hi >= lo, m: L.map((l) => { const a = new Float32Array(l.length * 16); l.forEach((q, n) => { for (let e = 0; e < 16; e++) a[n * 16 + e] = q[e]; }); return a; }), a: L.map((l) => { const a = new Float32Array(l.length * 4); l.forEach((q, n) => { for (let e = 0; e < 4; e++) a[n * 4 + e] = q[16 + e]; }); return a; }) };
     this.cells.set(k, c); if (this.cells.size > 1400) for (const [q, v] of this.cells) if (v.t < this.tick - 600) this.cells.delete(q); return c;
   }
   update(cam, zoom) {
-    this.tick++; this.made = 0; const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
-    const step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * 12)},${Math.round(e[6] * 12)},${Math.round(e[10] * 12)},${zoom.toFixed(1)}`;
+    this.tick++; this.made = 0; const cut = cam.userData.cut !== this.cut; this.cut = cam.userData.cut; this.hasta = performance.now() + (cut ? 14 : 1.5);   // siembra por tiempo: en un corte de plano, casi todo lo que se ve de una vez
+    const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
+    const giro = 12 * clamp(zoom, 1, 12), step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * giro)},${Math.round(e[6] * giro)},${Math.round(e[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
     if (key === this.last && !this.more) return; this.last = key;
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const t of this.types) t.n = 0;
     const i0 = Math.floor((p.x - R) / S), i1 = Math.floor((p.x + R) / S), j0 = Math.floor((p.z - R) / S), j1 = Math.floor((p.z + R) / S), list = [];
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const x = (i + 0.5) * S, z = (j + 0.5) * S, d = Math.hypot(x - p.x, z - p.z); if (d > R + S * 0.7) continue; this.sph.center.set(x, this.yAt(x, z), z); this.sph.radius = S * 0.75 + 5; if (Math.hypot(d, this.sph.center.y - p.y) > R + S || !this.fr.intersectsSphere(this.sph)) continue; list.push([d, i, j]); }
-    list.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of list) { const c = this.cell(i, j); if (!c || !c.any) continue; this.types.forEach((t, k) => { const n = Math.min(c.a[k].length / 4, t.cap - t.n); if (n <= 0) return; t.m.instanceMatrix.array.set(n * 16 === c.m[k].length ? c.m[k] : c.m[k].subarray(0, n * 16), t.n * 16); t.geo.attributes.aI.array.set(n * 4 === c.a[k].length ? c.a[k] : c.a[k].subarray(0, n * 4), t.n * 4); t.n += n; }); }
-    this.more = this.made > 3;
+    list.sort((a, b) => a[0] - b[0]); let falta = false;
+    for (const [, i, j] of list) { const c = this.cell(i, j); if (!c) falta = true; if (!c || !c.any) continue; this.types.forEach((t, k) => { const n = Math.min(c.a[k].length / 4, t.cap - t.n); if (n <= 0) return; t.m.instanceMatrix.array.set(n * 16 === c.m[k].length ? c.m[k] : c.m[k].subarray(0, n * 16), t.n * 16); t.geo.attributes.aI.array.set(n * 4 === c.a[k].length ? c.a[k] : c.a[k].subarray(0, n * 4), t.n * 4); t.n += n; }); }
+    this.more = falta;
     for (const t of this.types) { t.m.count = t.n; t.m.visible = t.n > 0; if (!t.n) continue; const a = t.m.instanceMatrix, b = t.geo.attributes.aI; a.clearUpdateRanges(); a.addUpdateRange(0, t.n * 16); a.needsUpdate = true; b.clearUpdateRanges(); b.addUpdateRange(0, t.n * 4); b.needsUpdate = true; }
   }
 }

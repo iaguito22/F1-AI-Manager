@@ -2,7 +2,7 @@
 // impostor). Los dos primeros se eligen árbol a árbol según lo grande que se ve en pantalla (las cámaras de TV usan teleobjetivo).
 import * as THREE from 'three';
 import { clamp, sstep, noise2, fbm, rng, hash1 } from './noise.js';
-import { floraMaterial, impostorMaterial, bakeImpostors, conifer, broadleaf, deadTree } from './flora.js';
+import { floraMaterial, impostorMaterial, bakeImpostors, conifer, broadleaf, deadTree, entra, sale } from './flora.js';
 
 const SHADE = 9;   // capa de los árboles que solo dan sombra (cascadas fina y media)
 
@@ -55,7 +55,7 @@ export function buildForest(nat, ctx, renderer) {
   const M = px.length, X = Float32Array.from(px), Yy = Float32Array.from(py), Z = Float32Array.from(pz), S = Float32Array.from(ps), Ro = Float32Array.from(pr), K = Uint8Array.from(pk), Se = Float32Array.from(pe), Sh = new Float32Array(M), C = new Float32Array(M), Sn = new Float32Array(M);
   for (let k = 0; k < M; k++) { Yy[k] -= 0.12; C[k] = Math.cos(Ro[k]); Sn[k] = Math.sin(Ro[k]); Sh[k] = clamp((nat.shadeY(X[k], Z[k]) - Yy[k]) / S[k], -8, 60); }
   // --- impostores por bloques
-  const { tFA, tFN } = nat.leaf, uLod = { value: new THREE.Vector3(hi ? 105 : 60, hi ? 128 : 76, 1) }, B = bakeImpostors(renderer, kinds.map((k) => k.g1), tFA, tFN, hi), im = impostorMaterial(B, world.sunDir, uLod), group = new THREE.Group(); group.name = 'bosque'; scene.add(group);
+  const { tFA, tFN } = nat.leaf, uLod = { value: new THREE.Vector3(hi ? 90 : 50, hi ? 128 : 76, 1) }, B = bakeImpostors(renderer, kinds.map((k) => k.g1), tFA, tFN, hi), im = impostorMaterial(B, world.sunDir, uLod), group = new THREE.Group(); group.name = 'bosque'; scene.add(group);
   const CH = 640, blocks = new Map(); for (let k = 0; k < M; k++) { const b = Math.floor((X[k] - c[0]) / CH) * 1000 + Math.floor((Z[k] - c[1]) / CH); let l = blocks.get(b); if (!l) blocks.set(b, l = []); l.push(k); }
   const where = new Int32Array(M), wb = new Array(M), quad = new THREE.PlaneGeometry(1, 1), imps = [];
   for (const l of blocks.values()) {
@@ -68,7 +68,8 @@ export function buildForest(nat, ctx, renderer) {
   const mat = floraMaterial(tFA, tFN); nat.mats.flora = mat; const CAP = [hi ? 90 : 8, hi ? 900 : 260];
   const sets = kinds.map((kd) => [kd.g0, kd.g1].map((geo, L) => { const m = new THREE.InstancedMesh(geo.clone(), mat, CAP[L]); m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(CAP[L] * 4), 4)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.geometry.attributes.aI.setUsage(THREE.DynamicDrawUsage); m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = true; m.count = 0; m.userData.vis = 0; m.matrixAutoUpdate = false; group.add(m); return m; }));
   const CC = 48, cells = new Map(); for (let k = 0; k < M; k++) { const q = Math.floor(X[k] / CC) * 100003 + Math.floor(Z[k] / CC); let l = cells.get(q); if (!l) cells.set(q, l = { cx: (Math.floor(X[k] / CC) + 0.5) * CC, cz: (Math.floor(Z[k] / CC) + 0.5) * CC, y0: 1e9, y1: -1e9, l: [] }); l.l.push(k); l.y0 = Math.min(l.y0, Yy[k]); l.y1 = Math.max(l.y1, Yy[k] + 28); }
-  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 34 : 0, D0b = hi ? 41 : 0.1;
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 26 : -2, D0b = hi ? 46 : -1;
+  const ancha = kinds.map((kd) => clamp(kd.R / 4, 1, 1.5));   // las copas grandes cambian más lejos y más despacio: ocupan media pantalla
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
   // --- sombras de las cascadas fina y media: los árboles que tapan el sol en ellas, los mire o no la cámara y sin cambio de detalle
   // (de la lejana se ocupan los impostores). Se rehacen solo cuando las cascadas se mueven unos metros.
@@ -95,7 +96,8 @@ export function buildForest(nat, ctx, renderer) {
     shade();
     uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
     const ce = cam.matrixWorldInverse.elements;
-    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * 24)},${Math.round(ce[6] * 24)},${Math.round(ce[10] * 24)},${zoom.toFixed(1)}`;
+    const giro = 24 * clamp(zoom, 1, 12);   // con teleobjetivo, un giro de nada ya mete árboles nuevos por el borde
+    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * giro)},${Math.round(ce[6] * giro)},${Math.round(ce[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
     if (key === lastKey) return; lastKey = key;
     fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0;
     const q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC);
@@ -103,8 +105,8 @@ export function buildForest(nat, ctx, renderer) {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; if (!fr.intersectsSphere(sph)) return;
       for (const k of l.l) {
         if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R1) continue;
-        sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; if (!fr.intersectsSphere(sph)) continue; const s = sets[K[k]], de = d / zoom, f1 = clamp(2 - 8 * ((de - uLod.value.x) / (uLod.value.y - uLod.value.x) - 0.75 * Se[k]), 0, 1); if (!f1) continue;   // (cada árbol cambia a su distancia, en un tramo corto; el impostor ya está entero cuando el modelo empieza a irse: la trama nunca deja ver el cielo)
-        const g0 = (de - D0) / (D0b - D0) - 0.75 * Se[k]; if (g0 < 0.25) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, clamp(2 - 8 * g0, 0.01, 1)); if (g0 < 0) continue; const m1 = s[1]; if (m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, clamp(1 - 8 * g0, 0.01, 0.99) - 1); continue; } }
+        sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; if (!fr.intersectsSphere(sph)) continue; const s = sets[K[k]], de = d / zoom, f1 = sale((de - uLod.value.x) / (uLod.value.y - uLod.value.x), Se[k]); if (!f1) continue;   // (cada árbol cambia a su distancia, en 20 m: ver RELEVO en flora.js)
+        const g0 = (de / ancha[K[k]] - D0) / (D0b - D0), h0 = sale(g0, Se[k]), h1 = entra(g0, Se[k]); if (h0 > 0) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, h0); const m1 = s[1]; if (h1 > 0 && m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, -h1); continue; } }
         const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
       }
     };
