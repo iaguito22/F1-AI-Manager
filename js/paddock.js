@@ -20,13 +20,15 @@ const WX = [['random', 'Al azar'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['we
 const LAPS = [6, 10, 15, 20, 30], PRACTICE = [15, 30, 60];
 const sessions = ['FP', 'FP2', 'Q1', 'Q2', 'Q3', 'RACE'];
 const MODES = {
-  season: ['Temporada', 'Dirige un equipo durante varios grandes premios'],
-  quick: ['Carrera rápida', 'Directo a la parrilla'],
-  weekend: ['Fin de semana', 'Libres, clasificación y carrera'],
-  challenges: ['Retos', 'Situaciones de carrera ya empezadas'],
-  watch: ['Ver una carrera', 'Sin equipo, solo como espectador'],
-  mp: ['Multijugador', 'En casa o por internet, un equipo por persona'],
+  season: ['Temporada', 'Dirige un equipo durante varios grandes premios', 'M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4q0 5 4 5m9-5h3q0 5-4 5'],
+  quick: ['Carrera rápida', 'Directo a la parrilla', 'M3 21V4m0 1 4-2 5 2 5-2 4 2v10l-4-2-5 2-5-2-4 2M8 4v9m8-9v9M4 10l3-1 5 1 5-1 4 1'],
+  weekend: ['Fin de semana', 'Libres, clasificación y carrera', 'M3 18h18M4 14V8h4v6m2 0V4h4v10m2 0v-4h4v4'],
+  challenges: ['Retos', 'Situaciones de carrera ya empezadas', 'm12 3 2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.600 19.4l1.300-6-4.500-4.100 6-.700Z'],
+  watch: ['Ver una carrera', 'Sin equipo, solo como espectador', 'M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M10 9l5 3-5 3Z'],
+  mp: ['Multijugador', 'En casa o por internet, un equipo por persona', 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 20v-2q0-5 7-5t7 5v2m0-16q5 3 0 6m2 3q4 1 4 6'],
 };
+const icon = d => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${d}" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const arrow = icon('M4 12h16m-7-7 7 7-7 7');
 const settings = () => { try { return JSON.parse(localStorage.getItem(SETTINGS)) || {}; } catch { return {}; } };
 function save(data) {
   try { localStorage.setItem(SETTINGS, JSON.stringify({ ...settings(), ...data })); } catch { /* En modo privado se puede jugar igualmente. */ }
@@ -175,7 +177,7 @@ export async function startScreen(params) {
     paint('home', `<div class="homeWrap">${emblem}
       <nav class="modes" aria-label="Modos de juego">
         ${r ? `<div class="row cont"><button data-resume><b>Seguir donde lo dejaste</b><small>${r.where}${r.team ? `, con ${teamById[r.team].short}` : ''}</small></button></div>` : ''}
-        ${order.map((id) => `<div class="row ${newbie && id === 'quick' ? 'cont' : ''}"><button data-mode="${id}"><b>${MODES[id][0]}</b><small>${text[id] || MODES[id][1]}</small></button>${id === 'quick' && again ? `<button class="again" data-again title="${CIRCUITS[last.track].name}, ${last.raceLaps} vueltas, con ${teamById[last.team].short}">Repetir la última</button>` : ''}</div>`).join('')}</nav>
+        ${order.map((id) => `<div class="row ${newbie && id === 'quick' ? 'cont' : ''}"><button data-mode="${id}">${icon(MODES[id][2])}<span><b>${MODES[id][0]}</b><small>${text[id] || MODES[id][1]}</small></span>${arrow}</button>${id === 'quick' && again ? `<button class="again" data-again title="${CIRCUITS[last.track].name}, ${last.raceLaps} vueltas, con ${teamById[last.team].short}">Repetir la última</button>` : ''}</div>`).join('')}</nav>
       <div class="homeTools"><button data-keys>Teclas</button><button data-prefs>Ajustes</button></div>
       <div class="carSelector"><button data-spin="-1" aria-label="Equipo anterior">‹</button><div class="carLabel" aria-live="polite">${carLabel()}</div>
         <button data-spin="1" aria-label="Equipo siguiente">›</button></div>

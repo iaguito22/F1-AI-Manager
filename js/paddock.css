@@ -13,6 +13,15 @@
 .modes .row { display: flex; align-items: stretch; border-top: 1px solid var(--line); } .modes .row:last-child { border-bottom: 1px solid var(--line); }
 .modes button { border: 0; background: none; color: var(--ink); text-align: left; padding: 11px 12px; }
 .modes [data-mode], .modes [data-resume] { flex: 1; min-width: 0; } .modes button:hover { background: var(--fill2); }
+.modes [data-mode] { display: flex; align-items: center; gap: 13px; }
+.modes [data-mode] > svg { flex: none; width: 25px; height: 25px; pointer-events: none; }
+.modes [data-mode] > svg:last-child { margin-left: auto; width: 17px; height: 17px; opacity: .55; }
+.modes [data-mode]:is(:hover, :focus-visible) > svg:last-child { opacity: 1; }
+.modes .row:has(.again) [data-mode] > svg:last-child { display: none; }
+@media (max-width: 520px) {
+  .modes [data-mode] { gap: 10px; }
+  .modes [data-mode] > svg:last-child { display: none; }
+}
 .modes b { display: block; font-size: 18px; font-weight: 700; line-height: 1.2; } .modes small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.35; color: var(--soft-ink); }
 .modes .again { flex: none; font: 600 13px var(--font); color: var(--soft-ink); padding: 0 14px; border-left: 1px solid var(--line); } .modes .again:hover { color: #fff; }
 .modes .cont { border: 0; margin-bottom: 14px; background: var(--acc); border-radius: var(--r-md); overflow: hidden; } .modes .cont button { color: var(--on-acc); padding: 14px; } .modes .cont button:hover { background: rgba(255,255,255,.18); } .modes .cont small { color: inherit; } .modes .cont .again { color: inherit; border-color: color-mix(in srgb, var(--on-acc) 25%, transparent); }
