@@ -5,7 +5,7 @@ import { buildTrack, HALF_W, CIRCUITS } from './track.js';
 import { Sim, DT } from './sim.js';
 import { buildWorld } from './world.js';
 import { buildScenery } from './scenery.js';
-import { buildCar } from './carModel.js';
+import { buildCar, createCarPool } from './carModel.js';
 import { Director } from './director.js';
 import { UI, NEXT } from './ui.js';
 import * as TX from './textures.js';
@@ -61,6 +61,7 @@ async function main(choice) {
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
   const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root, v.lo); return v; });
+  const carPool = createCarPool(scene, visuals);
   const fx = buildFx(scene, T, sim, visuals, world);
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
@@ -244,6 +245,7 @@ async function main(choice) {
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
+    carPool.update();
     director.update(dt);
     weatherFx.update(dt, sim, director.type, visuals);
     fx.update(dt);

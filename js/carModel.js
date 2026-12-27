@@ -604,6 +604,163 @@ export function buildCar(team, drv) {
   return car;
 }
 
+// Pool GPU instanciado para los 22 monoplazas: agrupa todas las piezas con geometría y material compartidos
+// (o materiales lisos del mismo roughness/metalness mediante instanceColor) en ~25 InstancedMesh en vez de ~700 mallas.
+export function createCarPool(scene, visuals, layer = 1) {
+  const S = getSharedMats();
+  const plainKey = (m) => {
+    if (m.isMeshStandardMaterial && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && m.emissive.getHex() === 0 && !m.transparent) {
+      return `P|${Math.round(m.roughness * 20)}|${Math.round(m.metalness * 20)}|${m.side}|${Math.round(m.envMapIntensity * 10)}`;
+    }
+    return null;
+  };
+  const plainMats = new Map();
+  const buckets = new Map();   // key -> { geo, mat, castShadow, receiveShadow, colored, entries: [] }
+  const dynTyreEntries = [];   // flancos (side/sideIn) que cambian de compuesto/velocidad dinámicamente
+  const dynLoWheelEntries = []; // ruedas lo que cambian de compuesto
+
+  const isVisChain = (m, root) => {
+    for (let o = m; o && o !== root; o = o.parent) if (!o.visible) return false;
+    return root.visible;
+  };
+
+  for (let ci = 0; ci < visuals.length; ci++) {
+    const V = visuals[ci], root = V.root;
+    const tyreSet = new Set(V.wheels.flatMap((w) => [w.tyre, w.tyreIn]));
+    const loWheelSet = new Set(V.loWheels);
+    root.traverse((m) => {
+      if (!m.isMesh || Array.isArray(m.material) || m === V.rain) return;
+      if (tyreSet.has(m)) {
+        dynTyreEntries.push({ m, root, geo: m.geometry });
+        m.layers.set(31);
+        return;
+      }
+      if (loWheelSet.has(m)) {
+        dynLoWheelEntries.push({ m, root, geo: m.geometry });
+        m.layers.set(31);
+        return;
+      }
+      const pk = plainKey(m.material);
+      let mat = m.material, colored = false, mk = m.material.uuid;
+      if (pk) {
+        colored = true;
+        mk = pk;
+        mat = plainMats.get(pk);
+        if (!mat) {
+          mat = m.material.clone();
+          mat.color.setHex(0xffffff);
+          plainMats.set(pk, mat);
+        }
+      }
+      const key = `${m.geometry.uuid}|${mk}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, b = { geo: m.geometry, mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, colored, entries: [] });
+      b.entries.push({ m, root, color: colored ? m.material.color.clone() : null });
+    });
+  }
+
+  const staticPools = [];
+  for (const b of buckets.values()) {
+    if (b.entries.length < 2) continue;   // único (p.ej. librea/casco/número): se queda como malla normal
+    const im = new THREE.InstancedMesh(b.geo, b.mat, b.entries.length);
+    im.castShadow = b.castShadow;
+    im.receiveShadow = b.receiveShadow;
+    im.frustumCulled = false;
+    im.layers.set(layer);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (b.colored) {
+      for (let i = 0; i < b.entries.length; i++) im.setColorAt(i, b.entries[i].color);
+      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    }
+    im.count = 0;
+    im.visible = false;
+    im.userData.dynamic = true;
+    scene.add(im);
+    for (const e of b.entries) e.m.layers.set(31);   // oculta la malla original al render sin tocar .visible
+    staticPools.push({ im, colored: b.colored, entries: b.entries });
+  }
+
+  // Pools dinámicos por compuesto para los 176 flancos de rueda (side + sideIn) y las 22 ruedas lo
+  const tyrePools = new Map();
+  if (dynTyreEntries.length) {
+    const geo = dynTyreEntries[0].geo;
+    for (const c of 'SMHIW') {
+      for (const mat of [S.tyre[c], S.tyreFast[c]]) {
+        const im = new THREE.InstancedMesh(geo, mat, dynTyreEntries.length);
+        im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+        im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.count = 0; im.visible = false; im.userData.dynamic = true;
+        scene.add(im);
+        tyrePools.set(mat, { im, n: 0 });
+      }
+    }
+  }
+  const loWheelPools = new Map();
+  if (dynLoWheelEntries.length) {
+    const geo = dynLoWheelEntries[0].geo;
+    for (const c of 'SMHIW') {
+      const mat = S.lowTyre[c];
+      const im = new THREE.InstancedMesh(geo, mat, dynLoWheelEntries.length);
+      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+      im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.count = 0; im.visible = false; im.userData.dynamic = true;
+      scene.add(im);
+      loWheelPools.set(mat, { im, n: 0 });
+    }
+  }
+
+  return {
+    update() {
+      for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
+      for (let p = 0; p < staticPools.length; p++) {
+        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored;
+        let n = 0;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          if (!isVisChain(e.m, e.root)) continue;
+          im.setMatrixAt(n, e.m.matrixWorld);
+          if (colored) im.setColorAt(n, e.color);
+          n++;
+        }
+        im.count = n;
+        im.visible = n > 0;
+        if (n > 0) {
+          im.instanceMatrix.needsUpdate = true;
+          if (colored) im.instanceColor.needsUpdate = true;
+        }
+      }
+      if (dynTyreEntries.length) {
+        for (const tp of tyrePools.values()) tp.n = 0;
+        for (let i = 0; i < dynTyreEntries.length; i++) {
+          const e = dynTyreEntries[i];
+          if (!isVisChain(e.m, e.root)) continue;
+          const tp = tyrePools.get(e.m.material);
+          if (tp) tp.im.setMatrixAt(tp.n++, e.m.matrixWorld);
+        }
+        for (const tp of tyrePools.values()) {
+          tp.im.count = tp.n;
+          tp.im.visible = tp.n > 0;
+          if (tp.n > 0) tp.im.instanceMatrix.needsUpdate = true;
+        }
+      }
+      if (dynLoWheelEntries.length) {
+        for (const lp of loWheelPools.values()) lp.n = 0;
+        for (let i = 0; i < dynLoWheelEntries.length; i++) {
+          const e = dynLoWheelEntries[i];
+          if (!isVisChain(e.m, e.root)) continue;
+          const lp = loWheelPools.get(e.m.material);
+          if (lp) lp.im.setMatrixAt(lp.n++, e.m.matrixWorld);
+        }
+        for (const lp of loWheelPools.values()) {
+          lp.im.count = lp.n;
+          lp.im.visible = lp.n > 0;
+          if (lp.n > 0) lp.im.instanceMatrix.needsUpdate = true;
+        }
+      }
+    },
+  };
+}
+
 // Cámara on-board: posiciones locales
 // botones del volante (x, y, color) y sus materiales (comunes a todos los coches)
 const WHEEL_BTN = [[-0.07, 0.02, 0], [-0.07, -0.004, 2], [-0.07, -0.028, 3], [0.07, 0.02, 1], [0.07, -0.004, 3], [0.07, -0.028, 0], [-0.03, -0.034, 2], [0.03, -0.034, 1]];

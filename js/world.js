@@ -940,22 +940,35 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null) 
     return false;
   };
 
+  const carShadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, 32);
+  carShadowInst.castShadow = false; carShadowInst.receiveShadow = false;
+  carShadowInst.renderOrder = 2; carShadowInst.frustumCulled = false;
+  carShadowInst.count = 0; carShadowInst.visible = false;
+  carShadowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  carShadowInst.userData.dynamic = true;
+  scene.add(carShadowInst);
+  let carRoots = null;
+
   world.update = (dt, sim, focus, camPos) => {
-    // sombra de contacto en cada coche
-    if (!world._carShadowsAttached && scene.children.length > 0) {
-      let count = 0;
+    // sombra de contacto instanciada (1 draw call para los 22 coches en vez de 22 mallas transparentes)
+    if (!carRoots && scene.children.length > 0) {
+      const found = [];
       for (const obj of scene.children) {
-        if (obj.isGroup && !obj.userData.hasContactShadow && obj.children.length === 1 && obj.children[0]?.children?.[0]?.children?.length === 2) {
-          obj.userData.hasContactShadow = true;
-          const sMesh = new THREE.Mesh(shadowGeo, shadowMat);
-          sMesh.castShadow = false;
-          sMesh.receiveShadow = false;
-          sMesh.renderOrder = 2;
-          obj.add(sMesh);
-          count++;
-        }
+        if (obj.isGroup && obj.children.length === 1 && obj.children[0]?.children?.[0]?.children?.length === 2) found.push(obj);
       }
-      if (count >= 20) world._carShadowsAttached = true;
+      if (found.length >= 20) carRoots = found;
+    }
+    if (carRoots) {
+      let n = 0;
+      for (let i = 0; i < carRoots.length; i++) {
+        const r = carRoots[i];
+        if (!r.visible) continue;
+        r.updateMatrix();
+        carShadowInst.setMatrixAt(n++, r.matrix);
+      }
+      carShadowInst.count = n;
+      carShadowInst.visible = n > 0;
+      if (n > 0) carShadowInst.instanceMatrix.needsUpdate = true;
     }
     if (world.ferris) world.ferris.rotation.z += dt * 0.03;
     // semáforo (solo actualiza materiales cuando cambia el número de luces encendidas)

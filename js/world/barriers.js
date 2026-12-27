@@ -64,7 +64,7 @@ export function roundBox(sx, sy, sz, r, n = 3) {
 }
 
 /** Reparte copias en grupos de `cell` metros de circuito, para que lo que no se ve no se dibuje. items: { s, p:[x,y,z], yaw, scale?, color? } */
-export function chunked(scene, T, geo, mat, items, { cell = 220, cast = true, receive = true, tag } = {}) {
+export function chunked(scene, T, geo, mat, items, { cell = 550, cast = true, receive = true, tag } = {}) {
   const by = new Map(); for (const it of items) { const k = Math.floor(T.wrap(it.s) / cell); let l = by.get(k); if (!l) by.set(k, l = []); l.push(it); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color(), out = [];
   for (const l of by.values()) {
@@ -113,6 +113,7 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
   const mats = { board: [boardMaterial(3, dust), boardMaterial(8, dust)], fence: fenceMaterial(), post: new THREE.MeshStandardMaterial({ color: 0x7d8286, metalness: 0.75, roughness: 0.42 }),
     concrete: surface('hormigon', { color: 0x9b968c, rough: 1.5, side: THREE.DoubleSide }), block: blockMaterial(dust) };
   const PG = postGeo(), BG = roundBox(0.92, 1.12, 1.5, 0.1), pal = BLOCKS[id] || BLOCKS.gp, yawAt = (s) => { const i = T.idx(s); return Math.atan2(T.tx[i], T.tz[i]); };
+  const fenceAll = { 1: [], '-1': [] };
   const run = (list, side, soft) => {   // list: [s0, s1, d0, d1, soft]
     const B = mats.board[side > 0 ? 0 : 1], P = [], U = [], I = [], TP = [], TI = []; let n = 0, tn = 0; const posts = [], blocks = [];
     const quad = (a, b, c, d, uv) => { P.push(...a, ...b, ...c, ...d); U.push(...uv); I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; };
@@ -126,7 +127,7 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
     const w = new THREE.Mesh(g, B); w.castShadow = w.receiveShadow = true; w.matrixAutoUpdate = false; scene.add(w);
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(TP, 3)); tg.setIndex(TI); tg.computeVertexNormals(); const tm = new THREE.Mesh(tg, mats.concrete); tm.receiveShadow = true; scene.add(tm);
-    const f = new THREE.Mesh(fenceStrip(pos, list, side), mats.fence); f.receiveShadow = true; f.renderOrder = 3; scene.add(f);
+    for (const it of list) fenceAll[side].push(it);
     chunked(scene, T, PG, mats.post, posts, { tag: { noOcclude: true } });
     // bloques: hilera de piezas de 1,5 m pegadas al muro
     // (separadas por la distancia real, no por la del eje: en curva el muro es más largo o más corto)
@@ -145,6 +146,10 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
       const i1 = (i + 1) % M, skip = tp[i] === 3 || tp[i1] === 3 || (T.inTunnel(i * STEP) && T.inTunnel((i + 1) * STEP));   // (el túnel tiene sus propias paredes)
       if (!skip) list.push([i * STEP, (i + 1) * STEP, side * B[i], side * B[i1], tp[i] >= 1]);
       if (list.length && (i === M - 1 || i % 150 === 149)) { run(list, side); list = []; }   // en tramos de 300 m
+    }
+    if (fenceAll[side].length) {
+      const f = new THREE.Mesh(fenceStrip(pos, fenceAll[side], side), mats.fence);
+      f.receiveShadow = true; f.renderOrder = 3; f.matrixAutoUpdate = false; scene.add(f);
     }
   }
   /** Muro bajo con valla encima (el del pit): s0, largo, d y hacia qué lado queda la pista. */
