@@ -10,7 +10,7 @@ export class Outcomes {
   // una tarjeta respondida con algo que cambia la carrera
   call(car, label, opts = {}) {
     if (!this.M.race() || this.M.onGrid()) return;
-    this.calls.push({ car, label, lap: car.lap, pos: car.pos, rival: opts.rival || null, ahead: opts.rival ? this.sim.raceOrder.indexOf(opts.rival) < this.sim.raceOrder.indexOf(car) : false });
+    this.calls.push({ car, label, lap: Math.min(this.sim.raceLaps, car.lap + 1), from: car.lap, pos: car.pos, rival: opts.rival || null, ahead: opts.rival ? this.sim.raceOrder.indexOf(opts.rival) < this.sim.raceOrder.indexOf(car) : false });
   }
 
   onEvent(e) {
@@ -28,7 +28,7 @@ export class Outcomes {
     }
     if (e.type === 'pitdone' && mine) {
       const s = this.snap.get(c);
-      if (s) this.stops.push({ car: c, lap: c.lap, vsc: sim.flag === 'VSC', ...s, comp: e.c });
+      if (s) this.stops.push({ car: c, lap: c.mgr?.stopsLog?.at(-1)?.lap ?? c.lap + 1, vsc: sim.flag === 'VSC', ...s, comp: e.c });
       return;
     }
     if (e.type === 'lap' && mine) this.check(c, false);
@@ -51,7 +51,7 @@ export class Outcomes {
       this.add({ car: c, lap: s.lap, delta, text: `Parada en la vuelta ${s.lap}${s.vsc ? ' (con VSC)' : ''}: ${what}.` });
     }
     for (const d of [...this.calls]) {
-      if (d.car !== c || (!end && c.lap < d.lap + 3)) continue;
+      if (d.car !== c || (!end && c.lap < d.from + 3)) continue;
       this.calls.splice(this.calls.indexOf(d), 1);
       const delta = d.pos - c.pos;
       let text = `«${d.label}» en la vuelta ${d.lap}: `;

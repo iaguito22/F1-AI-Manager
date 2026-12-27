@@ -8,6 +8,7 @@ const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const nm = (c) => COMPOUNDS[c].name.toLowerCase();
 const pct = (w) => Math.round(Math.max(0, 1 - w) * 100);
+const closing = (r) => (r > 2 ? 'se ha echado encima en una vuelta' : `recortando ${nf(r)} s por vuelta`);
 const DMG = { fw: 'alerón delantero', rw: 'alerón trasero', susp: 'suspensión' };
 
 export class Calls {
@@ -98,7 +99,9 @@ export class Calls {
   // lo que se mira al acabar cada vuelta de carrera: como mucho una tarjeta por coche
   lap(c) {
     const M = this.M, sim = this.sim, m = c.mgr, left = sim.raceLaps - c.lap, { ah, bh } = M.around(c), W = sim.wx;
-    const gA = ah ? sim.gapTo(c, ah) : null, gB = bh && !bh.retired ? sim.gapTo(bh, c) : null, pA = c.mgA, pB = c.mgB; c.mgA = gA; c.mgB = gB;
+    const gA = ah ? sim.gapTo(c, ah) : null, gB = bh && !bh.retired ? sim.gapTo(bh, c) : null;
+    // el recorte solo se mide contra el mismo coche de la vuelta anterior (tras un adelantamiento o una parada es otro)
+    const pA = c.mgAcar === ah ? c.mgA : null, pB = c.mgBcar === bh ? c.mgB : null; c.mgA = gA; c.mgB = gB; c.mgAcar = ah; c.mgBcar = bh;
     const sts = c.strategy.stints, st = sts[c.stint], slick = !COMPOUNDS[c.tyre.c].wet;
     const toStop = c.stint < sts.length - 1 ? st.to - c.lap : null, R = rejoin(sim, c);
     const salida = R ? (R.traffic ? `sale P${R.pos} en tráfico` : `sale P${R.pos}`) : '';
@@ -110,7 +113,7 @@ export class Calls {
         { urgent: true, ttl: 22, tone: 'pit', valid: () => !c.inPit && !m.stopNow });
     }
     // ventana de parada: con aire por delante, se puede elegir cuándo
-    if (toStop != null && toStop >= 2 && toStop <= 3 && left > 2 && !m.stopNow && this.once(c, 'win' + c.stint)) {
+    if (toStop != null && toStop >= 2 && toStop <= 3 && c.lap >= 2 && left > 2 && !m.stopNow && this.once(c, 'win' + c.stint)) {
       const under = ah && !ah.inPit && gA != null && gA < 2.8 && ah.stops <= c.stops && R && R.pos - c.pos < 9;
       const acts = [this.stop(c, null, under ? 'Undercut ya' : 'Parar ya', salida), { l: 'Alargar 2', s: 'vueltas más fuera', op: ['stint', c.i, 2], reply: 'Alargamos la tanda.', kind: 'calm' }, { l: 'Como el plan', s: `vuelta ${st.to}`, reply: `Copiado. Box en la vuelta ${st.to}.` }];
       return this.card(c, 'win' + c.stint, 'Ventana abierta', `${under ? `${ah.code} está a ${nf(gA)} s: si paras antes puedes pasarle en boxes (undercut). ` : ''}${R ? `Entrando ya, ${salida}${R.ahead ? `, con ${R.ahead.car.code} a ${nf(R.ahead.gap)} s` : ''}.` : ''} Goma al ${pct(c.tyre.wear)} %.`, acts, { ttl: 20, tone: 'pit', rival: under ? ah : null, valid: () => !c.inPit && !m.stopNow });
@@ -148,13 +151,13 @@ export class Calls {
     // ataque: tiene al de delante a tiro
     if (gA != null && pA != null && gA < 1.6 && gA > 0.3 && pA - gA > 0.1 && left > 1 && ah.team !== c.team && !ah.inPit && this.once(c, 'att' + ah.code)) {
       const ask = c.drv.agg >= 0.84 && m.pace !== 'push' && (m.trust ?? 0.7) >= 0.4;
-      return this.card(c, 'att', ask ? 'Pide atacar' : 'A tiro', `${ah.code} a ${nf(gA)} s y recortando ${nf(pA - gA)} por vuelta. Batería al ${Math.round(c.ers * 100)} %.`,
+      return this.card(c, 'att', ask ? 'Pide atacar' : 'A tiro', `${ah.code} a ${nf(gA)} s y ${closing(pA - gA)}. Batería al ${Math.round(c.ers * 100)} %.`,
         [{ ...this.set(c, 'ers', 'boost', 'Motor a ataque', `${Math.round(c.ers * 100)} % batería`, 'Modo ataque: a por él.') }, this.set(c, 'fight', 'hard', 'Atacar en la frenada', 'más riesgo de toque', 'Ve a por él en la frenada.'), ask ? { l: 'Todavía no', s: 'paciencia', op: ['trust', c.i, -0.03], reply: 'Aguanta, aún no.' } : { l: 'Paciencia', s: 'cuida la goma' }],
         { tone: 'attack', rival: ah, ttl: 15, voice: ask ? [['d', pick([`Voy más rápido que ${ah.code}. ¿Voy a por él?`, 'Déjame atacar ahora.'])]] : null });
     }
     // defensa
     if (gB != null && pB != null && gB < 1.6 && pB - gB > 0.1 && left > 1 && bh.team !== c.team && this.once(c, 'def' + bh.code)) {
-      return this.card(c, 'def', 'Te atacan', `${bh.code} a ${nf(gB)} s y recortando ${nf(pB - gB)} por vuelta.`,
+      return this.card(c, 'def', 'Te atacan', `${bh.code} a ${nf(gB)} s y ${closing(pB - gB)}.`,
         [this.set(c, 'fight', 'hard', 'Cerrar la puerta', 'agresivo', 'Cierra la puerta, no le dejes nada.'), this.set(c, 'ers', 'boost', 'Motor a ataque', `${Math.round(c.ers * 100)} % batería`, 'Modo ataque en el motor.'), this.set(c, 'fight', 'calm', 'Dejarle ir', 'sin arriesgar', 'No merece la pena: déjale.')],
         { tone: 'defend', rival: bh, ttl: 15 });
     }
