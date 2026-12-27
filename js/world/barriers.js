@@ -150,8 +150,8 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
       f.receiveShadow = true; f.renderOrder = 3; f.matrixAutoUpdate = false; scene.add(f);
     }
   }
-  if (allPosts.length) chunked(scene, T, PG, mats.post, allPosts, { cell: 650, tag: { noOcclude: true } });
-  if (allBlocks.length) chunked(scene, T, BG, mats.block, allBlocks, { cell: 650, tag: { noOcclude: true } });
+  if (allPosts.length) chunked(scene, T, PG, mats.post, allPosts, { cell: 400, tag: { noOcclude: true } });
+  if (allBlocks.length) chunked(scene, T, BG, mats.block, allBlocks, { cell: 240, tag: { noOcclude: true } });
   /** Muro bajo con valla encima (el del pit): s0, largo, d y hacia qué lado queda la pista. */
   mats.pitFence = (s0, len, d, side) => { const l = []; for (let q = 0; q < len; q += STEP) l.push([s0 + q, s0 + Math.min(len, q + STEP), d, d]); const f = new THREE.Mesh(fenceStrip(pos, l, side), mats.fence); f.renderOrder = 3; scene.add(f); chunked(scene, T, PG, mats.post, l.filter((_, k) => k % 2 === 0).map(([s]) => ({ s, p: pos(s, d + side * 0.3, 0), yaw: yawAt(s) + (side > 0 ? -Math.PI / 2 : Math.PI / 2) })), { tag: { noOcclude: true } }); };
   return mats;

@@ -43,5 +43,28 @@ export function farLand(scene, world, L, { col = [[0.12, 0.13, 0.055], [0.20, 0.
   }
   const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); G.setIndex(ix); G.computeVertexNormals();
   if (G.attributes.normal.getY(NA * 5) < 0) { for (let k = 0; k < ix.length; k += 3) [ix[k], ix[k + 1]] = [ix[k + 1], ix[k]]; G.setIndex(ix); G.computeVertexNormals(); }
-  const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.frustumCulled = false; m.raycast = () => {}; m.userData.noOcclude = true; scene.add(m); return m;
+  const m = new THREE.Mesh(G, farMat()); m.frustumCulled = false; m.raycast = () => {}; m.userData.noOcclude = true; scene.add(m); return m;
+}
+
+// monte visto de lejos: pinar en manchas con copas, matorral seco, bancales y roca donde la pendiente aprieta
+function farMat() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP, vWN;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWP, vWN; vec2 fG;
+      float fh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
+      // copas redondas repartidas en una rejilla: altura en x, derivada en yz
+      vec3 copas(vec2 p){ vec2 c = floor(p); vec3 b = vec3(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 k = c + vec2(i, j), o = k + vec2(fh(k), fh(k + 17.3)) * 0.8 + 0.1, d = p - o; float r = 0.55 + 0.35 * fh(k + 5.1), h = 1.0 - dot(d, d) / (r * r); if (h > b.x) b = vec3(h, d / r); } return b; }`)
+      .replace('#include <color_fragment>', `{ vec2 q = vWP.xz; float D = length(cameraPosition - vWP), sl = 1.0 - normalize(vWN).y, px = fwidth(q.x) + fwidth(q.y);
+        float w = fn(q * 0.0021) * 0.5 + fn(q * 0.0067 + 4.0) * 0.32 + fn(q * 0.021) * 0.18, bosque = smoothstep(0.47, 0.53, w + 0.08 * sl), det = 1.0 - smoothstep(3.0, 14.0, px);
+        vec3 k = copas(q / 9.0), pino = vec3(0.036, 0.056, 0.024) * (0.55 + 0.75 * mix(0.55, k.x, det)) * (0.8 + 0.5 * fn(q * 0.013)); 
+        float mata = smoothstep(0.5, 0.72, fn(q * 0.11) * 0.6 + fn(q * 0.037) * 0.4); vec3 seco = mix(vec3(0.23, 0.185, 0.095), vec3(0.15, 0.145, 0.07), fn(q * 0.009)); seco = mix(seco, vec3(0.07, 0.085, 0.035), mata * 0.75);
+        float ba = smoothstep(0.62, 0.68, fn(q * 0.0031 + 30.0)) * (1.0 - smoothstep(0.1, 0.22, sl)), yb = fract(vWP.y / 7.0); seco = mix(seco, mix(vec3(0.15, 0.16, 0.06), vec3(0.24, 0.19, 0.11), step(0.5, fh(floor(vec2(vWP.y / 7.0, q.x * 0.008))))) * (0.72 + 0.4 * smoothstep(0.0, 0.16, yb)), ba);
+        float ro = smoothstep(0.2, 0.34, sl + (fn(q * 0.03) - 0.5) * 0.16); vec3 roca = vec3(0.25, 0.22, 0.18) * (0.65 + 0.6 * fn(vec2(q.x * 0.05 + q.y * 0.05, vWP.y * 0.16)));
+        diffuseColor.rgb = mix(mix(seco, pino, bosque), roca, ro * (1.0 - 0.6 * bosque)); fG = bosque * det * (1.0 - ro) * k.yz * step(0.0, k.x); }`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(fG.x, 0.0, fG.y, 0.0)).xyz * 0.8);');
+  };
+  return m;
 }

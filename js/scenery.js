@@ -236,6 +236,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
 
   // -------------------------------------------------------------- torres de TV
   out.addCameraTowers = (cams) => {
+    out.city?.cams?.(cams);
     const leg = new THREE.CylinderGeometry(0.06, 0.06, 1, 4); leg.translate(0, 0.5, 0);
     const legM = new THREE.MeshStandardMaterial({ color: 0xb0b6bc, metalness: 0.7, roughness: 0.4 });
     const plat = new THREE.BoxGeometry(2.2, 0.15, 2.2);

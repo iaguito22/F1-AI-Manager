@@ -10,6 +10,7 @@ import { SEA, QUAY, PROM, ISLA, CASTILLO } from './alba.js';
 import { addCrowd } from '../world/crowd.js';
 import { rng, noise2 } from './plan.js';
 import { viaducto } from './aereo.js';
+import { surface } from '../render/materials.js';
 import * as LM from './landmarks.js';
 
 const PUENTE = -1165, NORIA = [848, -28], CONCHA = [-862, -26], TORRE = [912, 1217];
@@ -18,13 +19,14 @@ export function dressAlba(ctx, C) {
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const big = low ? 0.6 : 1, S = new Scatter(near, id, { cell: 40, near: 130 * big }), TH = new Scatter(near, id, { cell: 44, near: 105 * big }), TL = new Scatter(far, id, { cell: 130, near: low ? 420 : 1000 }), PE = new Scatter(near, id, { cell: 40, near: 150 * big }), V = new Scatter(far, id, { cell: 90, near: 1500 }), CARS = new Scatter(near, id, { cell: 60, near: 210 * big });
   const tree = (k, x, y, z, s = 1) => { const a = r() * 6.28, sy = s * (0.9 + 0.25 * r()); TH.add(k, x, y - 0.05, z, a, s, 0, 0, 0, sy); TL.add(k + '_', x, y - 0.05, z, a, s, 0, 0, 0, sy); };
-  const POSE = { pie: [], anda: [], anima: [], apoya: [], sienta: [] }; PEOPLE.forEach(([p], k) => POSE[p].push('p' + k));
+  const gente = [], POSE = { pie: [], anda: [], anima: [], apoya: [], sienta: [] }; PEOPLE.forEach(([p], k) => POSE[p].push('p' + k));
   // de pie: el público recortado de world/crowd.js en grupos de 110 m, con una sombra propia; sentados y tumbados, de bulto
   const GE = new Map(), man = (pose, x, y, z, yaw) => { if (pose === 'sienta') { PE.add(pick(POSE.sienta), x, y, z, yaw, 0.94 + r() * 0.12, pick(PP)); return; } const k = Math.floor(x / 110) * 1009 + Math.floor(z / 110); let l = GE.get(k); if (!l) GE.set(k, l = []); l.push({ p: [x, y, z], yaw }); };
   const stat = cityMaterial('static'), put = (g, x = 0, y = 0, z = 0, yaw = 0, o = {}) => [].concat(g).map((G) => {
-    if (!G.a.length) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4);
+    if (!G.done && !G.a.length) for (let k = 0; k < G.v; k++) G.a.push(0, 1, 0, 0.4);
     const m = new THREE.Mesh(G.build(), stat); m.position.set(x, y, z); m.rotation.y = yaw; if (o.s) m.scale.setScalar(o.s); m.castShadow = !o.noShadow; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.updateMatrix(); m.matrixAutoUpdate = !!o.turn; scene.add(m); return m;
   });
+  const Hi = new Geo().pal(0, 1);                       // césped de jardines, parques y boxes: una malla con la hierba de la biblioteca
   const top = (x, z) => L.top(x, z), libre = (x, z) => !occ.at(x, z) && !trk.at(x, z);
 
   // ------------------------------------------------------------ monumentos
@@ -99,6 +101,24 @@ export function dressAlba(ctx, C) {
     if (n % 12 === 11 && !bahia) { const p = P(5.4); V.add('lampOld', ...p, yaw + 1.57, 1.1); } if (n % 24 === 17) { const p = P(5.5); S.add('planter', ...p); S.add('flores', p[0], p[1] + 0.55, p[2], r() * 6, 1); } if (n % 24 === 2) S.add('bench', ...P(5.6), yaw);
     if (n % 46 === 20) V.add('flagpole', ...P(5.2), 0.6, 0.9, pick(PP));
   }
+  // entrada y salida de boxes: césped entre el carril y el muro, y detrás una acera con setos, plátanos y furgones de los equipos
+  {
+    const G = new Geo().pal(0, 1), faro = [], LL = T.L, a0 = T.pit.entryA + 3, b0 = LL + T.pit.exitB - 12, bx0 = T.pit.boxes[0].s - 84, bx1 = LL + T.pit.boxes[10].s + 104, losa = M('#c4bcae', { l: 'pavers', r: 0.85 }), canto = M('#d2cbbd', { l: 'granite', r: 0.7 });
+    const V = (s, d, h) => { const p = T.pos(T.wrap(s), -d); return [p[0], p[1] + h, p[2]]; }, wall = (s) => world.barrier(T.wrap(s), -1), hondo = (s) => { let d = wall(s) + 1.2; while (d < wall(s) + 13) { const p = V(s, d + 2.5, 0); if (occ.at(p[0], p[2]) === 2) break; d += 1; } return d; };
+    for (const [a, b] of [[a0, bx0], [bx1, b0]]) for (let s = a, n = 0; s < b - 4; s += 4, n++) {
+      const e = s + 4, li = (q) => Math.max(-T.pit.laneD(T.wrap(q)) + T.pit.halfW + 2.2, T.hw[T.idx(T.wrap(q))] + 4), l0 = li(s), l1 = li(e), w0 = wall(s), w1 = wall(e), h0 = hondo(s), h1 = hondo(e), st = (d0, d1, d2, d3, y0, y1, m) => (m ? G.use(m) : Hi).quad(V(s, d1, y1), V(e, d3, y1), V(e, d2, y0), V(s, d0, y0));
+      if (w0 - l0 > 1.5 && w1 - l1 > 1.5 && Math.abs(w0 - w1) < 2) { st(l0, l0 + 0.35, l1, l1 + 0.35, 0, 0.13, canto); st(l0 + 0.35, w0 - 0.4, l1 + 0.35, w1 - 0.4, 0.13, 0.13, null); }
+      st(w0 + 0.45, h0, w1 + 0.45, h1, 0.1, 0.1, losa); if (Math.abs(w0 - w1) > 2) continue; const y = Math.atan2(T.tx[T.idx(T.wrap(s))], T.tz[T.idx(T.wrap(s))]);
+      if (h0 - w0 > 3) { S.add('seto', ...V(s + 1, w0 + 1.5, 0.1), r() * 6, 0.9); S.add('seto', ...V(s + 3, w0 + 1.5, 0.1), r() * 6, 0.9); if (n % 3 === 1) tree(pick(['platano', 'tilo', 'jacaranda']), ...V(s, w0 + 3.6, 0.12), 0.72 + r() * 0.2); if (n % 6 === 4) faro.push([s, w0 + 3.2]); }
+      if (h0 - w0 > 9 && n % 2 && r() < 0.8) CARS.add(r() < 0.6 ? 'furgon' : 'suv', ...V(s, w0 + 8.6, 0.12), y + Math.PI / 2, 1.05, pick(CP)); if (r() < 0.6 && h0 - w0 > 5) man(r() < 0.6 ? 'anda' : 'pie', ...V(s + r() * 3, w0 + 5 + r() * 2, 0.12), r() * 6);
+    }
+    for (let e0 = T.pit.entryA + 4, q = e0 - 150; q < e0; q += 4) {
+      const W0 = world.barrier(T.wrap(q), -1), W1 = world.barrier(T.wrap(q + 4), -1); if (Math.abs(W0 - W1) > 3) continue; let d1 = 7.4; for (; d1 < 34; d1++) { const p = V(q + 2, W0 + d1 + 2, 0); if (occ.at(p[0], p[2]) === 2) break; } if (d1 < 11) continue;
+      G.use(losa).quad(V(q, W0 + d1, 0.07), V(q + 4, W1 + d1, 0.07), V(q + 4, W1 + 7, 0.06), V(q, W0 + 7, 0.06)); const n = Math.round((e0 - q) / 4);
+      for (let d = 10; d < d1 - 1; d += 7) { if (n % 2) tree(d > 16 ? 'platano' : pick(['jacaranda', 'tilo']), ...V(q, W0 + d + (n % 4), 0.1), 0.8 + r() * 0.25); if (r() < 0.75) man(r() < 0.6 ? 'anda' : 'pie', ...V(q + r() * 4, W0 + d + r() * 5, 0.08), r() * 6); if (n % 4 === 2) S.add('bench', ...V(q, W0 + d + 1.5, 0.08), r() < 0.5 ? 0 : 1.57); if (n % 5 === 0) { S.add('cafe', ...V(q, W0 + d, 0.08), r() * 6, 1, pick(CP)); S.add('parasol', ...V(q, W0 + d, 0.08), 0, 1, pick(CP)); } }
+    }
+    for (const [s, d] of faro) S.add('lampOld', ...V(s, d, 0.1), 0, 1.15); put(G, 0, 0, 0, 0, { noShadow: true });
+  }
   // gente en los balcones y galerías abiertas de primera fila
   const depth = { p_balc: 0.34, p_balcopen: 0.34, t_balc: 0.6, m_loggia: -0.45, m_loggiaaw: -0.45, v_balc: 0.34 };
   for (const l of C.lots) { if (l.dist > 95) continue; const R = l.res; for (const f of R.faces) { const mx = (f.ax + f.bx) / 2, mz = (f.az + f.bz) / 2; if (world.trackDist(mx + f.nx * 6, mz + f.nz * 6) > l.dist) continue; for (let b = 0; b < f.nb; b++) for (let k = 1; k < R.floors; k++) { const d = depth[MODS[moduleAt(f.st, b, k, R.floors, f.s2)]?.name]; if (d == null || r() > (k < 4 ? 0.5 : 0.25)) continue; const t = (b + 0.5) / f.nb; for (let q = 0; q < (r() < 0.45 ? 2 : 1); q++) { const o = (q ? 0.42 : -0.3) + (r() - 0.5) * 0.3; man(r() < 0.55 ? 'apoya' : r() < 0.5 ? 'anima' : 'pie', f.ax + (f.bx - f.ax) * t + f.nz * o + f.nx * d, R.y + R.hG + (k - 1) * R.fl + 0.1, f.az + (f.bz - f.az) * t - f.nx * o + f.nz * d, f.yaw + (r() - 0.5) * 0.7); } } } }
@@ -115,13 +135,14 @@ export function dressAlba(ctx, C) {
     }
   }
   // parques: césped, arboleda, paseos y fuente; patios con árboles; jardines en los solares entre barrios
-  const Gp = new Geo().pal(0, 1), quadOn = (P, y) => Gp.quad(...P.map(([x, z]) => [x, top(x, z) + y, z]));
+  const Gp = new Geo().pal(0, 1), quadOn = (P, y) => Hi.quad(...P.map(([x, z]) => [x, top(x, z) + y, z]));
   for (const p of C.parks) {
-    const { Q, W: w, H: h } = p, rc = (a, b, c, d) => [Q(a, d), Q(c, d), Q(c, b), Q(a, b)]; Gp.use(M('#5d7a35', { l: 'gravel', r: 1 })); for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = rc(Math.min(a * 2.2, a * (w - 3)), Math.min(b * 2.2, b * (h - 3)), Math.max(a * 2.2, a * (w - 3)), Math.max(b * 2.2, b * (h - 3))); quadOn(q, 0.2); }
+    const { Q, W: w, H: h } = p, rc = (a, b, c, d) => [Q(a, d), Q(c, d), Q(c, b), Q(a, b)]; for (const a of [-1, 1]) for (const b of [-1, 1]) { const q = rc(Math.min(a * 2.2, a * (w - 3)), Math.min(b * 2.2, b * (h - 3)), Math.max(a * 2.2, a * (w - 3)), Math.max(b * 2.2, b * (h - 3))); quadOn(q, 0.2); }
     for (let k = 0; k < w * h / 26; k++) { const [x, z] = Q((r() * 2 - 1) * (w - 4), (r() * 2 - 1) * (h - 4)); tree(pick(['platano', 'tilo', 'jacaranda', 'pino', 'alamo', 'olivo']), x, top(x, z) + 0.15, z, 0.8 + r() * 0.45); } if (p.dist < 420) { for (let k = 0; k < 14; k++) { const [x, z] = Q((r() * 2 - 1) * (w - 4), (r() - 0.5) * 3); man(r() < 0.6 ? 'anda' : 'pie', x, top(x, z) + 0.16, z, r() * 6.28); } const [x, z] = Q(0, 0); put(LM.fountain(), x, top(x, z) + 0.15, z, 0, { s: 0.45, noShadow: true }); }
   }
   for (const c of C.courts) { if (c.dist > 650) continue; for (let k = 0; k < 6; k++) { const [x, z] = c.Q((r() * 2 - 1) * (c.W - 3), (r() * 2 - 1) * Math.max(1, c.H - 3)); if (!libre(x, z)) continue; tree(pick(['tilo', 'olivo', 'platano', 'jacaranda']), x, top(x, z) + 0.15, z, 0.7 + r() * 0.35); } }
   if (Gp.v) put(Gp, 0, 0, 0, 0, { noShadow: true });
+  if (Hi.v) { const m = new THREE.Mesh(Hi.build(), surface('hierba', { color: 0x4f6a2c, macro: 0.2 })); m.receiveShadow = true; m.userData.dynamic = m.userData.noOcclude = true; m.raycast = () => {}; scene.add(m); }
   const bb = world.bb;
   for (let x = bb.x0 - 500; x < bb.x1 + 100; x += low ? 12 : 8.5) for (let z = -60; z < bb.z1 + 500; z += low ? 12 : 8.5) { const X = x + r() * 6, Z = z + r() * 6; if (r() < 0.3 || !C.hueco(X, Z) || world.trackDist(X, Z) > 560) continue; tree(pick(['platano', 'tilo', 'pino', 'jacaranda', 'olivo', 'palma']), X, L.G(X, Z), Z, 0.75 + r() * 0.5); }
   { const [cx, cz] = [700, 560]; for (let k = 0; k < 90; k++) { const a = r() * 6.28, q = 14 + r() * 44, x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q; if (occ.at(x, z) !== 4) continue; tree(pick(['jacaranda', 'pino', 'palmera', 'tilo', 'cipres']), x, L.G(x, z), z, 0.9 + r() * 0.5); } put(LM.fountain(), cx, top(cx, cz) + 0.1, cz); }
@@ -144,7 +165,10 @@ export function dressAlba(ctx, C) {
   for (let k = 0; k < 54; k++) { const c = k % 3; movers.add('gull', movers.path(loop([560, 1290, -900][c] + r() * 60, [-90, 560 + r() * 500, -140][c] + r() * 50, 40 + r() * 70, 30 + r() * 50, 24, 16 + r() * 26), true), (r() < 0.5 ? 1 : -1) * (7 + r() * 4), r() * 300, 0, { flap: 6 + r() * 5, bank: 0.3, s: 1.5 }); }
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.16, 0, 0, 0.16, 0, 0, 0.24, 1.4, 0, 0.1, 1.78, 0, -0.1, 1.78, 0, -0.24, 1.4, 0, 0, 0, -0.14, 0, 0, 0.14, 0, 1.4, 0.17, 0, 1.78, 0.1, 0, 1.78, -0.1, 0, 1.4, -0.17], 3)); g.setIndex([0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4, 6, 7, 8, 6, 8, 11, 11, 8, 9, 11, 9, 10]);
     const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), t = new THREE.Matrix4(); let n = 3;
-    for (const l of GE.values()) { addCrowd(scene, l, { seed: n++, fans: 0.35 }).userData.dynamic = true; if (low) continue; const q = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, k) => { t.makeRotationY(e.yaw).setPosition(...e.p); q.setMatrixAt(k, t); }); q.castShadow = true; q.layers.set(2); q.userData.dynamic = q.userData.noOcclude = true; q.raycast = () => {}; q.matrixAutoUpdate = false; q.computeBoundingSphere(); scene.add(q); } }   // capa 2: solo la ven las cámaras de sombra
+    for (const l of GE.values()) { const gm = addCrowd(scene, l, { seed: n++, fans: 0.35 }); gm.userData.dynamic = true; gente.push(gm); if (low) continue; const q = new THREE.InstancedMesh(g, m, l.length); l.forEach((e, k) => { t.makeRotationY(e.yaw).setPosition(...e.p); q.setMatrixAt(k, t); }); q.castShadow = true; q.layers.set(7); q.userData.dynamic = q.userData.noOcclude = true; q.raycast = () => {}; q.matrixAutoUpdate = false; q.computeBoundingSphere(); scene.add(q); } }   // capa 7: solo la ve la cascada media
+  const ver = (cam) => { const z = Math.min(1, Math.tan(cam.fov * Math.PI / 360) / 0.577); for (const m of gente) { const b = m.geometry.boundingSphere; m.visible = (b.center.distanceTo(cam.position) - b.radius) * z < 420; } };
   for (const s of [S, TH, PE, V, CARS]) s.finish(); TL.finish(10); movers.finish();
-  return { near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); turn(dt); } };
+  // quita árboles, farolas y banderas que estorban a una cámara de TV
+  const cams = (list) => { const quita = new Set([...Object.keys(id)].filter((n) => /^(platano|tilo|jacaranda|pino|alamo|olivo|palma|palmera|cipres|lampOld|flagpole|parasol|kiosk)/.test(n)).map((n) => id[n])); for (const D of [near, far]) for (const c of D.chunks) { const cs = list.filter((q) => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < c.r + 10); if (cs.length) for (const [t, a] of c.items) if (quita.has(t)) for (let k = 0; k < a.length; k += 20) if (cs.some((q) => Math.hypot(q.pos.x - a[k + 12], q.pos.z - a[k + 14]) < 9.5)) for (let j = 0; j < 12; j++) a[k + j] = 0; } };
+  return { cams, near, far, movers, update(dt, cam) { const sun = world.render.sun; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); turn(dt); ver(cam); } };
 }

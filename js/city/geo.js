@@ -131,8 +131,9 @@ export class Geo {
     const k = this.v, m0 = this.mt; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { this.mt = { ...m0, l: s > 0 ? 255 : 0, m: t > 0 ? 255 : 0, r: tile, sk: (m0.sk & 7) + 8 * KIND.leaf }; this.vert(c[0] + u[0] * s * a / 2 + v[0] * t * b / 2, c[1] + u[1] * s * a / 2 + v[1] * t * b / 2, c[2] + u[2] * s * a / 2 + v[2] * t * b / 2, ...N); }
     this.mt = m0; this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); return this;
   }
+  // al construir se sueltan las listas: una ciudad entera en números sueltos de JS ocupa más de medio giga
   build() {
-    const g = new THREE.BufferGeometry(), n8 = new Int8Array(this.v * 4);
+    if (this.done) return this.done; const g = this.done = new THREE.BufferGeometry(), n8 = new Int8Array(this.v * 4);
     for (let k = 0; k < this.v; k++) for (let j = 0; j < 3; j++) n8[k * 4 + j] = Math.round(this.n[k * 3 + j] * 127);
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(n8, 4, true));
@@ -140,7 +141,7 @@ export class Geo {
     g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(this.m), 4));
     if (this.a.length) g.setAttribute('aInst', new THREE.BufferAttribute(new Float32Array(this.a), 4));
     g.setIndex(this.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.i), 1) : new THREE.BufferAttribute(new Uint16Array(this.i), 1));
-    return g;
+    this.tri = this.i.length / 3; this.p = this.n = this.c = this.m = this.a = this.i = null; return g;
   }
 }
 

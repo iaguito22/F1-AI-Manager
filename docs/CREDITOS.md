@@ -15,6 +15,10 @@
 
 Los cielos se convierten con `tools/render/bakeSky.py`.
 
+## Ciudad
+
+`assets/city/surf_a.webp` y `surf_b.webp` son una tira con estos materiales de Poly Haven (CC0, `https://polyhaven.com/a/<nombre>`), preparada con `tools/ciudad/texturas.py`: `white_plaster_02`, `painted_plaster_wall`, `stone_tile_wall`, `brick_wall_006`, `concrete_wall_006`, `clay_roof_tiles_02`, `gravel_concrete`, `bitumen`, `concrete_pavers_02`, `square_cobblestone`, `granite_tile_03`, `corrugated_iron`, `marble_cliff_03`, `rock_face_03`, `aerial_beach_01`, `rustic_stone_wall_02`, `weathered_planks`, `rough`. El azulejo y la calçada son propios, dibujados por el mismo script. Los modelos de la ciudad son todos de código propio.
+
 ## Interfaz
 
 - [Figtree](https://github.com/erikdkennedy/figtree), de The Figtree Project Authors. [SIL Open Font License 1.1](../vendor/fonts/Figtree-OFL.txt). Versión latina variable normal de [Fontsource](https://www.npmjs.com/package/@fontsource-variable/figtree/v/6.0.0).
