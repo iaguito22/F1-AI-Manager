@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
-import { coastTerrain } from './coast.js';
 import { albaTerrain } from './city/alba.js';
 import { noorTerrain } from './city/noor.js';
 import { surface, surf, SURF } from './render/materials.js';
@@ -93,7 +92,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     kerb: roadMaterial('kerb', T.id, render.Q, { a: 0xb3201c, b: 0xd6d4cc, offset: 2 }),
     kerbY: roadMaterial('kerb', T.id, render.Q, urban ? { a: 0x1f4fa0, b: 0xd6d4cc, offset: 2 } : { a: 0xd9a800, b: 0x23221f, offset: 2 }),
     verge: roadMaterial('verge', T.id, render.Q, { offset: 1 }),
-    paint: roadMaterial('painted', T.id, render.Q, night ? { a: 0x1c5a86, b: 0xc9b27c } : { a: 0x2a549a, b: 0xa8322e }),
+    paint: roadMaterial('painted', T.id, render.Q, night ? { a: 0x1c5a86, b: 0xcfa070 } : { a: 0x2a549a, b: 0xa8322e }),
     grass: roadMaterial('grass', T.id, render.Q),
     gravel: roadMaterial('gravel', T.id, render.Q),
     post: new THREE.MeshStandardMaterial({ color: 0x8a9096, metalness: 0.7, roughness: 0.4 }),
@@ -257,12 +256,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
       + Math.max(0, r - 1250) * 0.11 * (0.7 + 0.3 * Math.sin(Math.atan2(z - ccz, x - ccx) * 5));
   };
   world.hills = hills;
-  // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
-  const CT = coast ? coastTerrain(T) : null;
-  if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
   const PT = world.alba = urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
   const groundY = (x, z) => {
-    if (CT) return CT.G(x, z);
     if (PT) return PT.G(x, z);
     const n = nearest(x, z, 6);
     const ty = n.i >= 0 ? T.y[n.i] : 6;
@@ -325,7 +320,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
       let y, dT;
-      if (CT || PT) { y = (CT || PT).G(x, z); dT = nearest(x, z, 5).d; }
+      if (PT) { y = PT.G(x, z); dT = nearest(x, z, 5).d; }
       else {
         const nr = nearest(x, z, 6);
         const ty = nr.i >= 0 ? T.y[nr.i] : 6;
@@ -368,7 +363,6 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
         for (let k = 0; k < 3; k++) col[i * 3 + k] = pow22((LUSH[k] * (1 - w) + f[k] * wEdge) * ym) * 1.45;
       }
     }
-    if (CT) CT.paint(geo, nx, nz, col);
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     world.terrainGeo = geo; world.terrainGrid = { x0, z0, x1, z1, nx, nz };
     // altura exacta de la malla tal como se dibuja (triángulos de cs m): con la función analítica, en las laderas
@@ -615,7 +609,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
       }
       for (const o of world.overheads) if (Math.abs(T.rel(o.s, s)) < o.len + 1.3 && Math.abs(d) < o.w && h > o.h0 && h < o.h1) return true; // puente y pórtico
       if (nr.d > 60 && y < world.groundY(x, z) + 0.5) return true;    // colinas
-      if (world.solidAt && world.solidAt(x, y, z, nr, d, h)) return true;   // túnel y colina encima (coast.js)
+      if (world.solidAt && world.solidAt(x, y, z, nr, d, h)) return true;   // túnel y colina encima (city/tunelMar.js)
       if (nr.d <= 60 && h < 0.15) return true;                         // cresta de la propia pista o terraplén
     }
     return false;

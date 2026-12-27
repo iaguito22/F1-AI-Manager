@@ -22,7 +22,7 @@ Dueño: hilo «Mapas naturales». La forma de la pista es la de `v2`; todo lo de
 | `fitTerrain.js` | el `fitTerrain(ctx, extra, cone)` que vivía en `decor.js`, por si otro mapa lo necesita (hoy nadie lo llama) |
 | `mount.js`, `forest.js`, `gp.js` | los lugares de cada circuito: `design` (claros y caminos, antes de plantar) y `decorate` |
 
-`js/decor.js` ya no existe (era el decorado V1) y `js/forest.js` se queda solo con las piezas que usa `coast.js`.
+`js/decor.js` ya no existe (era el decorado V1) y `js/forest.js` tampoco (solo lo usaba el antiguo `coast.js`).
 
 Ojo con `bakeStatic`: mis grupos llevan `userData.dynamic = true`. Si se hornean, el terreno pierde los niveles de detalle y las normales de 4 componentes salen mal.
 

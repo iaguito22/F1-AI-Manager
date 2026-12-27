@@ -1,6 +1,7 @@
 // Diseño del relieve de cada circuito (lo que luego talla la erosión)
 import { clamp, sstep, lerp, fbm, ridged, noise2, polyDist, curve } from '../../js/nature/noise.js';
 import { RIVERS, PARK } from '../../js/nature/layout.js';
+import { serena, playa, MAR, PUEBLO, PICO, TEMPLO, FARO, CABO, ISLAS } from '../../js/city/serena.js';
 
 const NZ = { noise2, fbm, ridged, sstep };
 export const DESIGNS = {
@@ -139,6 +140,50 @@ export const DESIGNS = {
         log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 4, K: 0.05, m: 0.42, fixed, mask: K, talus: 0.7 }); E.smooth(h, n, 0.6, 2);
         for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), keep[k]); h[k] = lerp(h[k], h0[k], w); if (keep[k] < 0.01) h[k] = Math.max(h[k], PARK.level + 2.2); }
         const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+    };
+  },
+  // Punta Serena: lengua de caliza con acantilados, colina del pueblo sobre el puerto, cabos, cala y montes por el oeste
+  coast(T, c, track) {
+    const C = serena(T), G = (d, s) => Math.exp(-(d * d) / (2 * s * s));
+    const macro = (x, z, s) => {
+      if (s > 0) { const e = sstep(-1000, -2700, x), rd = ridged(x / 1500 + 2, z / 1500, 5, 7); return 34 + e * (260 + 620 * rd) * sstep(0, 1500, s) * (0.75 + 0.5 * (0.5 + 0.5 * fbm(x / 2600, z / 2600, 3, 15))) + 210 * G(Math.hypot((x + 2050) / 1.2, z - 160), 420) * sstep(0, 420, s) + 90 * G(Math.hypot(x + 1560, z - 60), 210); }
+      let h = MAR - Math.min(41, 6 + -s * 0.05);
+      for (const [a, b, R, H, k] of ISLAS) { const an = Math.atan2(z - b, x - a), d = Math.hypot((x - a) / k, z - b) / (R * (1 + 0.34 * fbm(Math.cos(an) * 1.4 + a, Math.sin(an) * 1.4 + b, 3, 21))); if (d < 1.3) h = Math.max(h, d < 1 ? MAR + H * (0.24 * sstep(1, 0.93, d) + 0.76 * Math.pow(1 - d, 0.8)) * (0.6 + 0.75 * ridged(x / 760, z / 760, 5, 23)) : MAR - (d - 1) * 130); }
+      // costa de enfrente, al otro lado del golfo
+      const g = z - 7600 + 1300 * fbm(x / 3800, 3.1, 4, 25) + 0.12 * x; if (g > -700) h = Math.max(h, g < 0 ? MAR + g * 0.05 : MAR + sstep(0, 260, g) * 50 + sstep(0, 2600, g) * (330 + 760 * ridged(x / 2300, z / 2300, 5, 27)));
+      return h;
+    };
+    return {
+      far: { n: 540, cell: 44, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = X(i), z = Z(j), k = j * n + i, s = C.sd(x, z); h[k] = macro(x, z, s); if (h[k] > 20) h[k] += 26 * fbm(x / 420, z / 420, 4, 31) * sstep(20, 90, h[k]); if (h[k] <= MAR + 0.5) fixed[k] = 1; K[k] = 0.7 + 0.7 * (0.5 + 0.5 * fbm(x / 900, z / 900, 3, 40)); }
+        log('lejos: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 22, K: 0.7, m: 0.42, fixed, mask: K, talus: 0.95 }); E.thermal(h, n, cell, 0.85, 4, fixed, t); const A = E.fluvial(h, n, cell, { it: 2, K: 0.1, m: 0.42, fixed, mask: K, talus: 1.0 });
+        for (let k = 0; k < N; k++) if (fixed[k]) h[k] = h0[k]; E.strata(h, n, cell, X, Z, { P: [120], rough: 60, scale: 420, s0: 0.5, s1: 0.85 }, NZ); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+      near: { n: 1024, cell: 5, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), K = new Float32Array(N), fixed = new Uint8Array(N), dT = new Float32Array(N), S = new Float32Array(N), PL = new Float32Array(N), keep = new Float32Array(N);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const x = X(i), z = Z(j), k = j * n + i, t = track(x, z), s = S[k] = C.sd(x, z), p = PL[k] = playa(x, z); dT[k] = t.d; let y;
+          if (s <= 0) { y = Math.max(C.fondo(x, z, s), C.farallon(x, z)); if (Math.hypot(x - c[0], z - c[1]) > 1700) y = Math.max(y, lerp(-60, up.at(x, z), sstep(1700, 2500, Math.hypot(x - c[0], z - c[1])))); fixed[k] = 1; }
+          else {
+            const dn = t.d + 90 * fbm(x / 300, z / 300, 3, 55) * sstep(40, 180, t.d), F = up.at(x, z), roll = 7 * fbm(x / 230, z / 230, 4, 21) + 1.7 * fbm(x / 52, z / 52, 3, 22);
+            y = lerp(t.y - 1 + roll * sstep(15, 160, t.d), Math.max(F, 30) + roll, sstep(-1000, -1700, x) * sstep(120, 700, dn));
+            // colina del pueblo, cabo sobre el túnel, loma del templo, cabo del faro y lomas del interior
+            const pu = Math.exp(-(((x - PUEBLO[0]) / 165) ** 2) - (((z - PUEBLO[1]) / 185) ** 2)); y = lerp(y, PICO + roll * 0.7, pu * 0.97); keep[k] = pu * 0.8;
+            y += 26 * G(Math.hypot(x - CABO[0], z - CABO[1]), 60) + TEMPLO[2] * Math.pow(G(Math.hypot((x - TEMPLO[0]) * 0.8, z - TEMPLO[1]), 88), 0.8) * sstep(20, 120, t.d) + 9 * G(Math.hypot(x - FARO[0], z - FARO[1]), 70) + 16 * G(Math.hypot(x + 330, (z - 640) * 1.2), 70) * sstep(20, 90, t.d) + 14 * G(Math.hypot(x - 640, z - 190), 90) * sstep(20, 100, t.d);
+            // bancales del olivar: rellanos de 3 m
+            const te = sstep(60, 110, t.d) * sstep(0.3, 0.7, 0.5 + 0.9 * noise2(x / 210, z / 210, 44)) * (x > -400 && x < 640 && z > 60 && z < 780 ? 1 : 0) * (1 - pu), q = y / 3, f = Math.floor(q); y = lerp(y, 3 * (f + sstep(0.55, 0.95, q - f)), te * 0.85);
+            // orilla: cortado de caliza o arena
+            const cl = MAR + 0.4 + Math.max(0, y - MAR - 0.4) * Math.pow(sstep(-1, 13, s), 0.7), w = 44 + 8 * noise2(x / 60, z / 60, 45), be = Math.min(y, MAR - 0.15 + 0.05 * Math.min(s, w) + 0.42 * Math.max(0, s - w)); y = lerp(cl, be, sstep(0.25, 0.75, p)); if (p > 0.1) keep[k] = Math.max(keep[k], sstep(0.1, 0.5, p) * sstep(130, 60, s)); if (s < 12) keep[k] = 1;
+          }
+          h[k] = y; K[k] = (0.3 + 0.7 * sstep(60, 400, t.d)) * (0.7 + 0.6 * (0.5 + 0.5 * fbm(x / 180, z / 180, 3, 41)));
+        }
+        log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 7, K: 0.085, m: 0.42, fixed, mask: K, talus: 1.1 }); E.thermal(h, n, cell, 0.9, 3, fixed, t);
+        for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), keep[k], fixed[k]); h[k] = lerp(h[k], h0[k], w); if (S[k] > 0) h[k] = Math.max(h[k], MAR + Math.min(0.3 + S[k] * 0.03, 3)); }
+        E.strata(h, n, cell, X, Z, { P: [17, 6], rough: 8, scale: 90, s0: 0.62, s1: 1.0, mask: K.map((_, k) => (S[k] > 12 ? sstep(50, 140, dT[k]) * (1 - keep[k]) : 0)) }, NZ);
+        const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })());
+        // la máscara de «hielo» es aquí la arena: playas y fondo claro de las calas
+        const ice = new Float32Array(N); for (let k = 0; k < N; k++) ice[k] = sstep(0.3, 0.6, PL[k]) * sstep(64, 48, S[k]); return { h, area: A, talus: t, ice };
       } },
     };
   },

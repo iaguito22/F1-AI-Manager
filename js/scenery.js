@@ -1,12 +1,12 @@
 // Alrededores comunes: paddock, aparcamientos, torres de cámaras de TV y helicóptero de la tele. El decorado de cada circuito
-// está en js/nature (los tres mapas naturales), js/city (Puerto Alba y la noche) y js/coast.js.
+// está en js/nature (los tres mapas naturales y el relieve de la costa) y js/city (Puerto Alba, Al Noor y Punta Serena).
 import { buildCameraTowers } from './world/furniture.js';
 import * as THREE from 'three';
 import * as TX from './textures.js';
 import { between } from './track.js';
 import { buildUrban } from './city/urban.js';
 import { buildNight } from './city/night.js';
-import { buildCoast } from './coast.js';
+import { buildSerena } from './city/buildSerena.js';
 import { buildPaddock, parkedCars, tvHelicopter } from './nature/paddock.js';
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
@@ -69,23 +69,9 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   const yawAt = (s) => Math.atan2(T.tx[T.idx(s)], T.tz[T.idx(s)]);
   {
     const s0 = T.wrap(T.pit.boxes[0].s - 70), len = T.ahead(s0, T.wrap(T.pit.boxes[T.pit.boxes.length - 1].s + 90));
-    const pav = coast ? new THREE.MeshStandardMaterial({ map: TX.asphalt(), color: 0xa7abb1, roughness: 0.95 }) : world.mat.tarmac;
-    if (coast) {
-      // costa: el suelo no sigue a la pista; el asfalto se pega a la malla del terreno (antes iba a la altura de la pista,
-      // flotando sobre la ladera, y los camiones y motorhomes, apoyados en el suelo, lo atravesaban)
-      pav.polygonOffset = true; pav.polygonOffsetFactor = -2; pav.polygonOffsetUnits = -2;
-      const nS = Math.ceil(len / 6), nD = Math.ceil(98 / 6), vp = [], uv = [], ix = [];
-      for (let a = 0; a <= nS; a++) for (let b = 0; b <= nD; b++) {
-        const s = s0 + (len * a) / nS, d = -150 + (98 * b) / nD; T.pos(T.wrap(s), d, P);
-        vp.push(P[0], world.meshY(P[0], P[2]) + 0.06, P[2]); uv.push(d / 9, s / 9);
-        if (a && b) { const k = a * (nD + 1) + b, k0 = k - nD - 1; ix.push(k0 - 1, k - 1, k0, k0, k - 1, k); }
-      }
-      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); pg.setIndex(ix); pg.computeVertexNormals();
-      if (pg.attributes.normal.getY(0) < 0) { for (let k = 0; k < ix.length; k += 3) [ix[k + 1], ix[k + 2]] = [ix[k + 2], ix[k + 1]]; pg.setIndex(ix); pg.computeVertexNormals(); }
-      const pm = new THREE.Mesh(pg, pav); pm.receiveShadow = true; scene.add(pm);
-    } else world.along(s0, len, -150, -52, -0.05, pav, 9, 9);
+    world.along(s0, len, -150, -52, -0.05, world.mat.tarmac, 9, 9);
     for (let s = 0; s < len; s += 40) { const p = pos(s0 + s, -100); claim(p.x, p.z, 60); }
-    buildPaddock(ctx, { follow: coast });
+    buildPaddock(ctx);
   }
 
   // -------------------------------------------------------------- aparcamientos con coches
@@ -122,7 +108,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
   if (urban) out.city = buildUrban(ctx);
   if (night) out.city = buildNight(ctx);
-  if (coast) out.coast = buildCoast(ctx);
+  if (coast) out.city = buildSerena(ctx);
   parkedCars(scene, parked.map(([x, z, yaw]) => [x, G(x, z) + 0.18, z, yaw]));
 
   // -------------------------------------------------------------- torres de TV
@@ -134,7 +120,6 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     heli.position.set(0, 160, 0); scene.add(heli);
     let a = 0;
     out.update = (dt, focus, camPos) => {
-      if (out.coast) out.coast.update(dt, camPos);
       if (out.city) out.city.update(dt, world.camera, focus);
       a += dt * 0.12;
       if (focus) {

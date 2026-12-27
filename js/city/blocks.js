@@ -183,7 +183,7 @@ export class City {
     if (style.cornice) { band(o0, y - 0.42, off(0.12), y - 0.36, trim); band(off(0.12), y - 0.36, off(0.14), y - 0.18, trim); band(off(0.14), y - 0.18, c0, y - 0.02, trim); band(c0, y - 0.02, c0, y + 0.14, trim); y1 = y + 0.14; }
     if (style.cornice === 2) { const g2 = off(0.16); band(c0, y1, off(0.15), y1, trim); band(g2, y1, g2, y1 + 0.2, trim); }
     if (kind === 'hip' && n === 4) {                    // tejado de teja a cuatro aguas (cumbrera por el lado largo)
-      const e = off(0.5), w = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]), d = Math.hypot(e[2][0] - e[1][0], e[2][1] - e[1][1]), sh = Math.min(w, d) / 2, yr = y1 + sh * 0.52, tile = M('#c9794f', { l: 'tile', r: 0.85 });
+      const e = off(0.5), w = Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]), d = Math.hypot(e[2][0] - e[1][0], e[2][1] - e[1][1]), sh = Math.min(w, d) / 2, yr = y1 + sh * 0.52, tile = M(['#c07c5a', '#b57052', '#c68c6c', '#ab6d50', '#c9835e'][Math.abs(Math.round(e[0][0] * 7 + e[0][1] * 3)) % 5], { l: 'tile', r: 0.85 });
       band(c0, y1, e, y1 + 0.02, M('#8a7a68', { r: 0.9 })); band(e, y1 + 0.02, e, y1 + 0.14, tile); const ey = y1 + 0.14;
       const L = w >= d, P = (k) => e[k % 4], mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], t = sh / Math.max(w, d), s = L ? 0 : 1;
       const m0 = mid(P(s), P(s + 3), 0.5), m1 = mid(P(s + 1), P(s + 2), 0.5), r0 = mid(m0, m1, t), r1 = mid(m0, m1, 1 - t), V = (p, yy) => [p[0], yy, p[1]];

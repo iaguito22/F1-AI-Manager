@@ -27,7 +27,7 @@ void main() { vDir = position; vec4 p = projectionMatrix * vec4( mat3( viewMatri
   #endif
   gl_Position = p; }`;
 const FS = `varying vec3 vDir;
-uniform sampler2D uA, uB; uniform vec4 uPA, uPB; uniform vec3 uTB, uSunC, uGround; uniform float uCloud, uEnv, uNight;
+uniform sampler2D uA, uB; uniform vec4 uPA, uPB; uniform vec3 uTB, uSunC, uGround, uAzul; uniform float uCloud, uEnv, uNight;
 uniform vec4 uAtm[6]; uniform vec4 uBolt; uniform float uBow;
 float sh2( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float sn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sh2( i ), sh2( i + vec2( 1.0, 0.0 ) ), f.x ), mix( sh2( i + vec2( 0.0, 1.0 ) ), sh2( i + 1.0 ), f.x ), f.y ); }
@@ -57,7 +57,7 @@ void main() {
   }
   if ( uBolt.w > 0.0 && uEnv < 0.5 ) {   // relámpago: las nubes se encienden por dentro alrededor de donde cae
     float g = max( 0.0, dot( d, uBolt.xyz ) ), tx = dot( c, vec3( 0.33 ) ); tx = 0.35 + 1.1 * smoothstep( 0.2, 1.4, tx / ( tx + ( uNight > 0.5 ? 0.02 : 0.45 ) ) * 1.6 ); c += uBolt.w * vec3( 0.72, 0.8, 1.0 ) * ( uNight > 0.5 ? 0.55 : 1.5 ) * tx * ( 0.09 + 0.45 * pow( g, 7.0 ) + 0.9 * pow( g, 60.0 ) ); }
-  if ( uEnv < 0.5 && uNight < 0.5 ) c *= 1.32;   // el fondo, un punto más claro que la luz que da: como lo ve una cámara de televisión
+  if ( uEnv < 0.5 && uNight < 0.5 ) c *= 1.32 * mix( uAzul, vec3( 1.0 ), max( uCloud, smoothstep( 0.9, 1.0, cs ) ) );   // el fondo, un punto más claro que la luz que da: como lo ve una cámara de televisión
   float a = 0.5 + 0.5 * dot( normalize( vec3( d.x, 1e-4, d.z ) ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) ); vec3 fogC = mix( uAtm[1].rgb, uAtm[0].rgb, a * a * a );
   float hz = clamp( ( uAtm[0].w / max( 1e-6, uAtm[2].w ) ) / max( d.y, 0.012 ) + 9000.0 * uAtm[1].w * exp( - d.y * 14.0 ), 0.0, 12.0 );   // bruma acumulada mirando al horizonte
   c = mix( fogC * ( 1.0 + uBolt.w * ( uNight > 0.5 ? 1.6 : 0.5 ) ), c, exp( - hz ) );
@@ -84,7 +84,7 @@ export async function createSky(id, renderer, scene, Q) {
   const tint = P.night ? new THREE.Vector3(1.05, 0.95, 0.9) : id === 'mount' ? new THREE.Vector3(0.98, 0.95, 1.04) : new THREE.Vector3(0.88, 0.99, 1.13);
   const U = { uA: { value: A.tex }, uB: { value: B.tex }, uAtm: { value: ATM }, uTB: { value: tint }, uCloud: { value: 0 }, uBolt: BOLT, uBow: { value: 0 }, uEnv: { value: 0 }, uNight: { value: P.night ? 1 : 0 },
     uPA: { value: new THREE.Vector4(azOf(A.info.sun) - azW, A.info.k, A.info.cap, P.k) }, uPB: { value: new THREE.Vector4(1.3, B.info.k, B.info.cap, rainK) },
-    uSunC: { value: sunE.clone().multiplyScalar(P.el < 15 ? 14 : 30) }, uGround: { value: new THREE.Vector3() } };
+    uSunC: { value: sunE.clone().multiplyScalar(P.el < 15 ? 14 : 30) }, uGround: { value: new THREE.Vector3() }, uAzul: { value: v3(P.azul || [1, 1, 1]) } };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.BackSide, depthWrite: false, fog: false });
   const geo = new THREE.SphereGeometry(10, 48, 24), dome = new THREE.Mesh(geo, mat);
   dome.frustumCulled = false; dome.renderOrder = 900; dome.name = 'cielo'; dome.userData.noOcclude = true; dome.matrixAutoUpdate = false; scene.add(dome);

@@ -1,5 +1,5 @@
 // Vuelta de reconocimiento a un circuito: una sola carga y muchas vistas (cámara de TV y a bordo) con hoja de contactos.
-//   node tools/tour.mjs track=urban step=400 out=shots/dev/tour [modes=tv,ob,alto] [from=0 to=6000] [size=1280x720] [q=high] [t=8] [sheet=3]
+//   node tools/tour.mjs track=urban step=400 out=shots/dev/tour [modes=tv,ob,alto | modes=cams: cada cámara de TV mirando a donde pasa el coche] [from=0 to=6000] [size=1280x720] [q=high] [t=8] [sheet=3]
 //   vistas sueltas: "v=nombre:x,y,z>x,y,z>fov;…"  (o en coordenadas de pista: nombre:s/d/h>s/d/h>fov)
 import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { acquireGPU, releaseGPU, serve, launch } from './lib/gpu.mjs';
@@ -20,6 +20,7 @@ try {
     const pt = (x) => (x.includes('/') ? P(...x.split('/').map(Number)) : x.split(',').map(Number));
     if (v) { for (const e of v.split(';').filter(Boolean)) { const [n, r] = e.split(':'), [c, l, f] = r.split('>'); L.push([n, pt(c), pt(l), +(f || 50)]); } return L; }
     const cams = __dir.trackCams || [];
+    if (modes[0] === 'cams') { for (const c of cams) if (c.covSet && c.s >= from && c.s < to) { const g = P(c.cov[Math.floor(c.cov.length * 0.55)] * 10 + 5, 0, 0.8), d = Math.hypot(c.pos.x - g[0], c.pos.z - g[2]); L.push([`c${String(Math.round(c.s)).padStart(4, '0')}-${c.tag}`, [c.pos.x, c.pos.y, c.pos.z], g, Math.max(14, Math.min(48, 1500 / d))]); } return L; }
     for (let s = from; s < Math.min(to, T.L); s += step) for (const m of modes) {
       const n = `s${String(s).padStart(4, '0')}-${m}`;
       if (m === 'ob') L.push([n, P(s, 0, 1.15), P(s + 40, 0, 1.0), 62]);

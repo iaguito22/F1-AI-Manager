@@ -8,7 +8,7 @@ const mk = (o, scene) => { o.frustumCulled = false; o.raycast = () => {}; o.user
 
 // ---------------------------------------------------------------- fuegos: sitios = [[x, y, z]…] desde donde suben
 export class Fuegos {
-  constructor(scene, sitios, { alto = [120, 230], n = 420 } = {}) {
+  constructor(scene, sitios, { alto = [130, 260], n = 640 } = {}) {
     const p = new Float32Array(n * 3), s = new Float32Array(n * 4), r = rnd(9); this.r = r; this.sitios = sitios; this.alto = alto; this.t = 0; this.fin = -1; this.next = 0;
     for (let k = 0; k < n; k++) { const y = 1 - 2 * (k + 0.5) / n, a = k * 2.39996, q = Math.sqrt(1 - y * y); p.set([Math.cos(a) * q, y, Math.sin(a) * q], k * 3); s.set([r(), r(), r(), r()], k * 4); }
     this.g = new THREE.BufferGeometry(); this.g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.g.setAttribute('aS', new THREE.BufferAttribute(s, 4));
@@ -16,12 +16,12 @@ export class Fuegos {
       const u = { uO: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uT: { value: -9 }, uA: { value: new THREE.Color() }, uC: { value: new THREE.Color() }, uK: { value: new THREE.Vector4() }, uH: { value: 900 } };
       const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: `attribute vec4 aS; uniform vec3 uO, uB, uA, uC; uniform float uT, uH; uniform vec4 uK; varying vec3 vC;
-          void main(){ vec3 p; float e = 0.0, tam = 1.6; vec3 c;
-            if (uT < 0.0) { float t = clamp(1.0 + uT / 1.5 - aS.x * 0.13, 0.0, 1.0); p = mix(uB, uO, 1.0 - (1.0 - t) * (1.0 - t)) + (aS.yzw - 0.5) * vec3(1.0, 0.0, 1.0) * aS.x * 3.0; e = step(aS.w, 0.22) * (1.0 - aS.x) * 1.4; c = vec3(1.0, 0.66, 0.3); tam = 1.1; }
+          void main(){ vec3 p; float e = 0.0, tam = 2.3; vec3 c;
+            if (uT < 0.0) { float t = clamp(1.0 + uT / 1.5 - aS.x * 0.13, 0.0, 1.0); p = mix(uB, uO, 1.0 - (1.0 - t) * (1.0 - t)) + (aS.yzw - 0.5) * vec3(1.0, 0.0, 1.0) * aS.x * 3.0; e = step(aS.w, 0.22) * (1.0 - aS.x) * 1.4; c = vec3(1.0, 0.66, 0.3); tam = 1.7; }
             else { float t = uT, cola = uK.y > 0.5 ? aS.x * 0.42 : aS.x * 0.10, tt = max(0.0, t - cola), v = uK.x * (uK.z > 0.5 ? 0.92 + 0.08 * aS.y : 0.45 + 0.55 * pow(aS.y, 0.4)); vec3 dir = position; if (uK.w > 0.5) { dir.y *= 0.12; dir = normalize(dir); }
-              float s = (1.0 - exp(-1.9 * tt)) / 1.9; p = uO + dir * v * s; p.y -= (uK.y > 0.5 ? 9.0 : 5.0) * tt * tt * (1.0 - 0.45 * exp(-tt)); float vida = uK.y > 0.5 ? 3.6 : 2.3; e = pow(max(0.0, 1.0 - t / (vida * (0.7 + 0.3 * aS.z))), 1.5) * (1.0 - cola * 1.6);
+              float s = (1.0 - exp(-1.9 * tt)) / 1.9; p = uO + dir * v * s; p.y -= (uK.y > 0.5 ? 9.0 : 5.0) * tt * tt * (1.0 - 0.45 * exp(-tt)); float vida = uK.y > 0.5 ? 3.8 : 2.7; e = pow(max(0.0, 1.0 - t / (vida * (0.7 + 0.3 * aS.z))), 1.5) * (1.0 - cola * 1.6);
               e *= mix(1.0, step(0.45, fract(aS.w * 17.0 + t * (6.0 + aS.z * 9.0))) * 1.7, smoothstep(0.9, 1.7, t) * step(0.4, aS.w)); c = mix(mix(uA, uC, smoothstep(0.45, 1.25, t + aS.z * 0.3)), vec3(1.0, 0.95, 0.85), exp(-t * 7.0)); }
-            vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float px = tam * uH * projectionMatrix[1][1] / max(1.0, -mv.z); gl_PointSize = clamp(px, 1.6, 26.0); vC = c * e * 15.0 * min(1.0, px * px / 2.6 + 0.35); if (e <= 0.002) gl_Position = vec4(9.0, 9.0, 9.0, 1.0); }`,
+            vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float px = tam * uH * projectionMatrix[1][1] / max(1.0, -mv.z); gl_PointSize = clamp(px, 2.0, 30.0); vC = c * e * 26.0 * min(1.0, px * px / 2.6 + 0.35); if (e <= 0.002) gl_Position = vec4(9.0, 9.0, 9.0, 1.0); }`,
         fragmentShader: `varying vec3 vC; void main(){ ${punto} gl_FragColor = vec4(vC * a, 1.0); }` });
       const o = mk(new THREE.Points(this.g, m), scene); o.visible = false; return { o, u, t: 99, dur: 0 };
     });
@@ -33,7 +33,7 @@ export class Fuegos {
   uno(dy = 0) {
     const s = this.shells.find((q) => q.t > q.dur); if (!s) return; const r = this.r, b = this.sitios[Math.floor(r() * this.sitios.length)], C = [[0xffc25a, 0xff7a2a], [0x7fe0ff, 0x2f7bff], [0xff6fb5, 0x8a4dff], [0x9dffb0, 0x24c77a], [0xfff0d0, 0xffb640], [0xff5a4a, 0xffd27a]][Math.floor(r() * 6)];
     s.u.uB.value.set(b[0] + (r() - 0.5) * 60, b[1], b[2] + (r() - 0.5) * 30); s.u.uO.value.set(b[0] + (r() - 0.5) * 150, b[1] + this.alto[0] + r() * (this.alto[1] - this.alto[0]) + dy, b[2] + (r() - 0.5) * 60); s.u.uA.value.set(C[0]); s.u.uC.value.set(C[1]);
-    const sauce = r() < 0.3; s.u.uK.value.set(sauce ? 62 : 74 + r() * 66, sauce ? 1 : 0, r() < 0.45 ? 1 : 0, r() < 0.16 ? 1 : 0); s.t = -1.5; s.dur = sauce ? 4.2 : 2.6; s.o.visible = true;
+    const sauce = r() < 0.3; s.u.uK.value.set(sauce ? 84 : 105 + r() * 85, sauce ? 1 : 0, r() < 0.45 ? 1 : 0, r() < 0.16 ? 1 : 0); s.t = -1.5; s.dur = sauce ? 4.4 : 3.0; s.o.visible = true;
   }
   update(dt, h = 900) {
     this.t += dt; if (this.t < this.fin) { this.next -= dt; if (this.next <= 0) { const f = this.fin - this.t < 5; this.uno(); if (f || this.r() < 0.35) this.uno(20); this.next = f ? 0.16 : 0.3 + this.r() * 0.65; } }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SURF } from './surfInfo.js';
 import { LAYER } from './geo.js';
+import * as CHUNKS from '../render/chunks.js';
 
 SURF.forEach((s, k) => { LAYER[s.n] = k; });
 const S = 512, NL = SURF.length;
@@ -38,7 +39,7 @@ export function surfaces() {
       uSI: { value: SURF.map((s) => new THREE.Vector4(1 / Math.max(0.02, s.avg[0]), 1 / Math.max(0.02, s.avg[1]), 1 / Math.max(0.02, s.avg[2]), 1 / (SCALE[s.n] || s.m))) },
       uSK: { value: SURF.map((s) => DETAIL[s.n] ?? 1) },
       uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null },
-      uLit: { value: blanco() }, uLitB: { value: new THREE.Vector4(0, 0, 0, 0) },   // mapa de luz de la noche (city/noor.js)
+      uLit: { value: blanco() }, uLitB: { value: new THREE.Vector4(0, 0, 0, 0) }, uLitF: { value: 'NIGHT' in CHUNKS ? 1 : 0 },   // mapa de luz de la noche (city/noor.js)
       uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
     },
   };
@@ -98,8 +99,8 @@ export function leafDepth() {
 // ---------------------------------------------------------------- trozos de GLSL
 // luz de la noche: cuánto llega de los focos (factor del color) y lo que añaden las farolas (irradiancia por el color)
 export const LIT_F = /* glsl */`
-  uniform sampler2D uLit; uniform vec4 uLitB;
-  float litAt(vec3 p, float ny, out vec3 add){ vec4 m = texture2D(uLit, (p.xz - uLitB.xy) * uLitB.zw); m.rgb *= m.rgb * 4.0; float h = max(0.0, p.y - (m.a * 63.75 - 4.0)), f = exp(-h / 7.5) * (0.62 + 0.38 * ny); add = (vec3(1.0, 0.56, 0.23) * m.g + vec3(0.16, 0.62, 1.0) * m.b) * f; return m.r * exp(-h / 90.0); }
+  uniform sampler2D uLit; uniform vec4 uLitB; uniform float uLitF;
+  float litAt(vec3 p, float ny, out vec3 add){ vec4 m = texture2D(uLit, (p.xz - uLitB.xy) * uLitB.zw); m.rgb *= m.rgb * 4.0; float h = max(0.0, p.y - (m.a * 63.75 - 4.0)), f = exp(-h / 7.5) * (0.62 + 0.38 * ny); add = (vec3(1.0, 0.56, 0.23) * m.g + vec3(0.16, 0.62, 1.0) * m.b) * f; return mix(m.r * exp(-h / 90.0), 1.0, uLitF); }
   // tira de LED: 0 fija · 1 ola de color en altura · 2 celosía · 3 luces que corren · 9 foco
   vec3 ledPal(float t){ return max(vec3(0.0), vec3(0.42, 0.34, 0.5) + vec3(0.5, 0.36, 0.5) * cos(6.2832 * (t * vec3(1.0, 1.0, 1.0) + vec3(0.0, 0.42, 0.62)))); }
   vec3 ledAt(int p, vec3 c, vec3 w, vec2 uv, float seed, float T){
