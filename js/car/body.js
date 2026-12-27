@@ -103,9 +103,10 @@ function engine(b,d,l) {
 
 function floor(b,d,s,l) {
   // Doble túnel Venturi con salida abocinada. Los tabiques acompañan la rampa.
+  const keel=z=>0.061+0.176*smooth(-1.62,-2.44,z);
   const stations=[[1.26,0.43,0.19],[1.013,0.845,0.193],[0.81,0.893,0.165],[0.23,0.87,0.08],[-0.62,0.875,0.062],
     [-1.22,0.855,0.077],[-1.442,0.622,0.104],[-1.58,0.531,0.114],[-1.96,0.528,0.186],[-2.44,0.526,0.322]];
-  const sections=stations.map(([z,w,h])=>[[0,0.061],[0.14,0.061],[0.19,h],[w*0.87,h],[w-0.02,0.067],[w,0.064],[w,0.09],[w*0.88,h+0.039],[0.17,h+0.035],[0,z < -2 ? 0.299 : 0.092]]
+  const sections=stations.map(([z,w,h])=>[[0,keel(z)],[0.14,keel(z)],[0.19,h],[w*0.87,h],[w-0.02,0.067],[w,0.064],[w,0.09],[w*0.88,h+0.039],[0.17,h+0.035],[0,z < -2 ? 0.299 : 0.092]]
     .map(([x,y])=>[s*x,y,z]));
   const steps=[28,14,8][l];
   b.add(skin(sections,steps,[34,16,9][l],{flip:s>0}),CF,[0.52,0.17,0.08,1],false,
@@ -137,31 +138,36 @@ function floor(b,d,s,l) {
   }
 }
 
+const HALO=[0.47,0.16,0.16,0.8];
 function surround(b,d,l) {
-  const rail=[[0.267,0.64,-0.23],[0.302,0.848,-0.055],[0.294,0.92,0.164],[0.223,0.951,0.384],[0,0.963,0.513],
+  const rail=[[0.267,0.64,-0.23],[0.302,0.848,-0.055],[0.294,0.92,0.164],[0.223,0.951,0.384],[0.121,0.961,0.474],[0,0.963,0.504],[-0.121,0.961,0.474],
     [-0.223,0.951,0.384],[-0.294,0.92,0.164],[-0.302,0.848,-0.055],[-0.267,0.64,-0.23]];
-  b.add(tube(rail,0.025,l?20:52,l?6:14),CF,'gloss');
+  const hoop=new CatmullRomCurve3(rail.map(v3));
+  // Perfil carenado: cara exterior redondeada y salida afilada hacia el piloto.
+  const fairing=(t,a,grow=0)=>{
+    const p=hoop.getPointAt(t), q=hoop.getTangentAt(t), m=Math.hypot(q.x,q.z)||1;
+    const out=[-q.z/m,q.x/m], c=Math.cos(a), front=smooth(0.55,1,Math.abs(q.x));
+    const r=(c<0?0.024:0.026+0.016*front)*c, h=(0.0215-0.0045*front*Math.max(0,c))*Math.sin(a);
+    const k=1+grow/0.024, up=Math.hypot(q.x,q.z), lean=-q.y;
+    return [p.x-out[0]*r*k+q.x/m*lean*h*k,p.y+up*h*k,p.z-out[1]*r*k+q.z/m*lean*h*k];
+  };
+  b.add(surface(l?8:20,l?20:64,(u,v)=>fairing(v,u*Math.PI*2),{wrapU:true}),CF,HALO);
   // Carenado aerodinámico del aro y visera superior con ranura de aire.
   if(!l){
     const lip=Array.from({length:19},(_,i)=>{
       const x=(i-9)*0.024;
       return [x,0.998-x*x*0.26,0.492-x*x*2.35];
     });
-    b.add(tube(lip,0.009,36,9),CF,'gloss');
+    b.add(tube(lip,0.009,36,9),CF,HALO);
     b.add(tube(lip.map(([x,y,z])=>[x,y+0.003,z-0.007]),0.002,36,6),d.b,'paint');
     for(const i of [1,9,17]){
       const [x,y,z]=lip[i];
       b.add(rod([x,y-0.022,z+0.012],[x,y,z],0.006),DARK);
     }
     for(const s of [-1,1]){
-      const path=rail.slice(0,5).map(([x,y,z])=>[s*x,y,z]);
-      const curve=new CatmullRomCurve3(path.map(v3));
       b.add(surface(26,6,(u,v)=>{
-        const p=curve.getPointAt(0.35+0.36*(s>0?u:1-u));
-        const a=(v-0.5)*1.13, r=0.026;
-        const t=curve.getTangentAt(0.35+0.36*(s>0?u:1-u));
-        return [p.x+s*r*t.z*Math.sin(a),p.y+r*Math.cos(a)+0.001,p.z-s*r*t.x*Math.sin(a)];
-      },{uv:(_,u,v)=>panel('halo',u,1-v)}),0xffffff,'satin',true);
+        return fairing(s>0?0.175+0.18*u:0.645+0.18*u,Math.PI*(0.5+(0.5-v)*0.42),0.0008);
+      },{uv:(_,u,v)=>panel('halo',u,1-v)}),0xffffff,HALO,true);
     }
     const rim=[[-0.215,0.627,0.29],[-0.218,0.64,0.495],[-0.177,0.653,0.601],
       [-0.092,0.665,0.635],[0,0.668,0.644],[0.092,0.665,0.635],[0.177,0.653,0.601],[0.218,0.64,0.495],[0.215,0.627,0.29]];
@@ -177,12 +183,24 @@ function surround(b,d,l) {
   }
   b.add(arm([0,0.631,0.746],[0,0.961,0.503],0.0115,0.041,l?6:16),CF,'gloss');
   for(const s of [-1,1]){
-    b.add(tube([[s*0.22,0.628,0.322],[s*0.224,0.68,0.12],[s*0.198,0.705,-0.114],[s*0.11,0.72,-0.196],[0,0.72,-0.21]],0.05,l?7:22,l?5:12),DARK,'rubber');
-    b.add(ball(0.05,0.051,0.055,l?6:14,l?4:10).translate(s*0.22,0.628,0.322),DARK,'rubber');
-    b.add(ball(0.052,0.07,0.072,l?6:14,l?4:10).translate(s*0.258,0.656,-0.203),d.a,'paint');
+    // Acolchado que nace a ras del borde y gana altura hasta rodear el casco.
+    const pad=[[0.226,0.612,0.44,0.004],[0.227,0.616,0.4,0.013],[0.228,0.63,0.27,0.023],[0.226,0.662,0.12,0.036],
+      [0.205,0.7,-0.09,0.049],[0.12,0.719,-0.19,0.052],[0,0.72,-0.212,0.052]];
+    b.add(surface(l?6:16,l?8:26,(u,v)=>{
+      const [x,y,z,r]=spline(pad,v),a=u*Math.PI*2,q=smooth(0.55,0.95,v),c=Math.cos(a),e=Math.sin(a);
+      const f=r*(Math.abs(c)**3+Math.abs(e)**3)**(-1/3);
+      return [s*(x+f*0.82*c*(1-q)),y+f*e,z+f*c*q];
+    },{wrapU:true,flip:s>0}),0x17191e,'cloth');
+    b.add(ball(0.044,0.066,0.075,l?6:20,l?4:14).translate(s*0.258,0.652,-0.208),CF,HALO);
     b.add(arm([s*0.224,0.584,0.638],[s*0.604,0.739,0.709],0.011,0.029));
-    b.add(rod([s*0.542,0.566,0.564],[s*0.637,0.734,0.707],0.01),d.b,'paint');
-    b.add(box(0.171,0.063,0.077,l?0:0.024).translate(s*0.602,0.755,0.705),d.a,'paint');
+    b.add(arm([s*0.556,0.566,0.62],[s*0.632,0.728,0.708],0.0045,0.017),CF,'gloss');
+    // Carcasa en gota: la boca enmarca el cristal y el frente se cierra contra el aire.
+    const housing=[[0.66,1,1],[0.672,1.03,1.05],[0.7,1,1.02],[0.735,0.83,0.8],[0.757,0.5,0.45],[0.763,0.02,0.02]];
+    b.add(surface(l?12:28,l?4:12,(u,v)=>{
+      const [z,w,h]=spline(housing,v),a=u*Math.PI*2,c=Math.cos(a),e=Math.sin(a);
+      const f=(Math.abs(c)**4+Math.abs(e)**4)**-0.25;
+      return [s*0.602+0.0855*w*f*c,0.755+0.031*h*f*e,z];
+    },{wrapU:true}),d.a,'paint');
     b.add(box(0.153,0.048,0.01,l?0:0.004).translate(s*0.602,0.755,0.665),DARK,'rubber');
     b.add(surface(l?2:10,3,(u,v)=>[s*0.602+(u-0.5)*0.142,0.755+(v-0.5)*0.039,
       0.659+0.005*(u-0.5)**2+0.001*(v-0.5)**2]),0xa3bdd5,'glass');
@@ -196,7 +214,7 @@ export function bodywork(d,l) {
   engine(b,d,l);
   surround(b,d,l);
   for(const s of [-1,1]) { pod(b,d,s,l); floor(b,d,s,l); }
-  b.add(box(0.286,0.016,3.55).translate(0,0.053,-0.465),0x705238,'bare');
-  if(!l) for(const z of [1,0,-1.3,-1.98]) b.add(rod([0,0.04,z],[0,0.06,z],0.069,16),TI,'metal');
+  b.add(box(0.286,0.016,2.98).translate(0,0.053,-0.18),0x705238,'bare');
+  if(!l) for(const z of [1,0,-1.3,-1.58]) b.add(rod([0,0.04,z],[0,0.06,z],0.069,16),TI,'metal');
   return b.bake();
 }

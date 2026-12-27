@@ -336,7 +336,7 @@ export function livery(d) {
       emblem(g, d, 127, 99, 104, d.ink);
     }
     if (id === 'halo') {
-      g.fillStyle = '#1b1f26'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#262930'; g.fillRect(0, 0, w, h);
       word(g, d.partner, '#f4f6fb', 128, 64, 224, 63, 0.06);
     }
     if (id === 'label') {

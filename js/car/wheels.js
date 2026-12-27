@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Batch, arm, rod, box, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
-import { skin, surface, clamp } from './surface.js';
+import { skin, surface, clamp, mix } from './surface.js';
 import { tyreSide, wheelCover, tread } from './rubber.js';
 import { changePhase } from './service.js';
 import { COMPOUNDS } from '../teams.js';
@@ -33,15 +33,26 @@ function rimFace(steps=56){
   const turn=(profile,color,n=steps)=>b.add(new THREE.LatheGeometry(
     profile.map(p=>new THREE.Vector2(...p)),n).rotateX(Math.PI/2),color);
   turn([[0.229,-0.014],[0.231,0.002],[0.227,0.005],[0.22,0.003],[0.215,-0.012],
-    [0.202,-0.014],[0.192,-0.005],[0.181,0.001],[0.163,0.004],[0.153,0.001],
-    [0.149,-0.007],[0.148,-0.048],[0.136,-0.064]],0x434751);
+    [0.204,-0.014],[0.197,-0.006],[0.19,-0.003],[0.186,-0.006],
+    [0.184,-0.014],[0.186,-0.05],[0.188,-0.096]],0x434751);
   turn([[0.226,0.005],[0.224,0.005]],0xaba49b);
   turn([[0.064,-0.064],[0.059,-0.05],[0.053,-0.041],[0.042,-0.045],[0.039,-0.026]],0x383942,32);
   turn([[0.039,-0.036],[0.039,-0.006],[0.033,-0.002],[0.03,-0.009]],0xd95128,12);
   turn([[0.03,-0.024],[0.03,0.002],[0.024,0.006],[0.017,0.006],[0.017,-0.03]],0xadb3bf,12);
   turn([[0.017,-0.002],[0.0001,-0.002]],0xc5de24,16);
+  // Diez radios bifurcados. Nacen hundidos en el buje y salen hasta el labio.
+  const spoke=(from,to,w0,w1,n)=>b.add(surface(8,n,(u,v)=>{
+    const a=u*Math.PI*2,c=Math.cos(a),e=Math.sin(a),f=(Math.abs(c)**4+Math.abs(e)**4)**-.25;
+    const r=mix(from[0],to[0],v),t=mix(from[1],to[1],v)+f*c*mix(w0,w1,v)/r;
+    return [r*Math.cos(t),r*Math.sin(t),mix(from[2],to[2],v**1.5)+f*e*.0065-.002];
+  },{wrapU:true}),0x2c2f36);
+  for(let i=0;i<10;i++){
+    const a=(i+.5)*Math.PI/5;
+    spoke([.045,a,-.045],[.115,a,-.035],.0105,.0088,steps>20?3:1);
+    for(const k of [-1,1])spoke([.104,a+k*.03,-.037],[.189,a+k*.158,-.012],.0062,.0066,steps>20?5:2);
+  }
   if(steps>20)for(let i=0;i<10;i++){
-    const a=i*Math.PI/5,x=0.201*Math.cos(a),y=0.201*Math.sin(a);
+    const a=i*Math.PI/5,x=0.206*Math.cos(a),y=0.206*Math.sin(a);
     b.add(rod([x,y,-0.014],[x,y,-0.008],0.005,6),STEEL);
   }
   return b.bake();
@@ -163,7 +174,7 @@ export function makeWheels(hi,lo,d,paint) {
     const midLip=mesh(spin,shared('rimFar',()=>rimFace(20)),lip.material,false);
     midLip.position.copy(lip.position);midLip.rotation.copy(lip.rotation);
     const cov=mesh(spin,shared('cap',()=>new THREE.CircleGeometry(0.232,40)),cover,false);
-    cov.position.x=s*(w-0.063);cov.rotation.y=s*Math.PI/2;
+    cov.position.x=s*(w-0.095);cov.rotation.y=s*Math.PI/2;
     mesh(spin,shared('barrel'+w,()=>rod([-w,0,0],[w,0,0],0.232,40,0.232,true)),rim,false);
     const discMat=new THREE.MeshStandardMaterial({color:0x504542,metalness:0.61,roughness:0.53,emissive:0xff3605,emissiveIntensity:0});
     discMat.userData.carDisc=true;
