@@ -10,7 +10,7 @@ export class Strategy {
     const slope = {}; for (const c of 'SMH') slope[c] = degSlope(car.brain, c, baseDeg[c] * 20 / laps);
     const pace = { S: 0, M: 0.5, H: 0.9 };
     const life = { S: 0.42, M: 0.72, H: 1.1 }; // fracción de carrera antes del precipicio
-    const pitLoss = 21;
+    const pitLoss = 23;   // (la parada y el tráfico con que se vuelve)
     const cands = [];
     const HARD = { S: 0, M: 1, H: 2 }, warm = { S: 0.4, M: 0.8, H: 1.6 };   // (calentar la goma en la vuelta de salida)
     const add = (stints) => {
@@ -48,7 +48,7 @@ export class Strategy {
       // dentro del tipo, una de las buenas (la vuelta de parada varía)
       const c = list[Math.min(list.length - 1, Math.floor(r() * Math.min(5, list.length)))];
       const nS = (k.match(/S/g) || []).length, nH = (k.match(/H/g) || []).length, stops = c.stints.length - 1;
-      const taste = (nS * 1.5 + (stops - 1) * 2) * agg * 6 + nH * cons * 20 + (stops - 1) * teamB - (c.t - tBest) / 3.5;
+      const taste = (nS * 1.5 + (stops - 1) * 0.8) * agg * 6 + nH * cons * 20 + (stops - 1) * teamB * 0.5 - (c.t - tBest) / 2;
       opts.push({ c, w: Math.exp(taste + gauss(r) * 0.7) });
     }
     let sum = 0; for (const o of opts) sum += o.w;
