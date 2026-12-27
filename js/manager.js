@@ -401,6 +401,7 @@ export class Manager {
 
   // desgaste por vuelta de carrera con esa goma (del rendimiento real del equipo si ya hay vueltas; si no, el medio de la sim)
   wearK(c) {
+    if (COMPOUNDS[c].wet) return siteWear(this.sim.T, c);
     const C = COMPOUNDS[c], ks = [];
     for (const car of this.cars) for (const l of car.mgr.laps) {
       if (l.c !== c || !usable(l) || condOf(l) !== 'dry') continue;
@@ -409,16 +410,17 @@ export class Manager {
     }
     return ks.length >= 3 ? med(ks.slice(-14)) : siteWear(this.sim.T, c);
   }
-  wpl(car, c, wat = 0) { return wearPerLap(c, this.sim.raceLaps, this.wearK(c), wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
+  wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c)) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
   // desgaste al final de cada vuelta: lo real hasta ahora y lo previsto después
   project(car, P) {
     const N = this.sim.raceLaps, st = P.st, out = new Array(N + 1).fill(null), real = new Map();
     if (P.live) for (const l of car.mgr.laps) if (l.s === 'RACE') real.set(l.lap, l.w1);
-    const now = P.live && !this.onGrid() ? car.lap : -1;
+    const now = P.live && !this.onGrid() ? car.lap : -1, rates = this.rates(car, Math.max(0, now));
     st.forEach((s, k) => {
       let w = k === 0 ? (P.live ? car.mgr.plan0Wear ?? 0.05 : 0.05) : 0;
-      const r = this.wpl(car, s.c);
+      const rate = rates[s.c];
       for (let l = s.from + 1; l <= s.to; l++) {
+        const r = rate[l];
         if (l <= now) { w = real.get(l) ?? w + r; out[l] = { w, c: s.c, k, real: true }; continue; }
         if (l === now + 1 && k === car.stint) w = car.tyre.wear;
         w += r; out[l] = { w, c: s.c, k, real: false };
@@ -431,7 +433,7 @@ export class Manager {
   rates(car, from = 0) {
     const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat };
     for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w = waterNext(w, W?.target ?? 0); }
-    for (const c of TYRES) { const dry = this.wpl(car, c); R[c] = wat.map((w) => (w > 0 || COMPOUNDS[c].wet ? this.wpl(car, c, w) : dry)); }
+    for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k)); }
     return R;
   }
   cost(car, st, w0, from, R = this.rates(car, from)) {
