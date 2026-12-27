@@ -6,12 +6,14 @@ import { HALF_W, CAR_HALF, between } from '../track.js';
 import { COMPOUNDS } from '../teams.js';
 import { buildLine, lineGeometry } from '../brain.js';
 import { DT, G, MU, AERO, AEROP, MASS, CD, ROLL, POWER, LEN, SEP, MGR, ellipse, vCorner, gearPower, wetGrip } from './const.js';
-import { loadWheels, coastWheels, roadData, RADIUS, WHEELBASE } from '../physics/wheels.js';
+import { loadWheels, coastWheels, roadData, RADIUS } from '../physics/wheels.js';
 import { drive, spinForces } from '../physics/dynamics.js';
 import { updateTyres } from '../physics/tyres.js';
+import { A, B } from '../physics/wheels.js';
 import { LANES, laneOf, laneGrip, layRubber, cellAt } from '../physics/trackstate.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const WHEELBASE = A + B;
 const ENV = { air: 24, road: 34, water: [0, 0], lane: [1, 1], dirt: [0, 0] };
 // Atajos exactos para consultas calientes sobre la pista (sin tocar track.js)
 const fastWrap = (s, L) => (s >= 0 ? (s < L ? s : s < L + L ? s - L : s % L) : (s >= -L ? s + L : ((s % L) + L) % L));
