@@ -1,5 +1,5 @@
 // Multijugador: copia el estado de una simulación a otra nueva a mitad de sesión y comprueba que siguen idénticas.
-//   node tools/mpsnap.mjs [circuito] [libres|carrera]     (sin mitad: las dos seguidas; por separado se pueden lanzar a la vez)
+//   node tools/mpsnap.mjs [circuito] [libres|carrera] [sc]     (sin mitad: las dos seguidas; por separado se pueden lanzar a la vez)
 import { buildTrack } from '../js/track.js';
 import { Sim } from '../js/sim.js';
 import { Manager } from '../js/manager.js';
@@ -47,7 +47,12 @@ if (half !== 'carrera') {
 }
 if (half !== 'libres') {
   if (!A) begin();
-  A.sim.startSession('RACE'); A.step(200); const sc = process.argv[4] === 'sc';   // (con el coche de seguridad en pista al copiar) A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(sc ? 12000 : 15000); if (sc) { A.sim.callSC(50); A.step(3000); console.log('SC', A.sim.sc?.phase); }
+  A.sim.startSession('RACE'); A.step(200); const sc = process.argv[4] === 'sc';
+  A.app.managers[0].exec({ a: 'start' }); A.app.managers[1].exec({ a: 'start' }); A.step(sc ? 12000 : 15000);
+  // sc: se copia con el coche de seguridad en pista
+  if (sc) { A.sim.callSC(50); A.step(3000); console.log('SC', A.sim.sc?.phase); }
+  // (si la carrera no ha arrancado, la comparación no prueba nada)
+  const top = Math.max(...A.sim.cars.map((c) => c.dist)); console.log(`líder a ${Math.round(top)} m`); if (top < 3000 || (sc && A.sim.flag !== 'SC')) { fails++; console.log('LA CARRERA NO HA ARRANCADO (o no hay SC)'); }
   B = copy('carrera, a mitad');
   check('al copiar', A, B);
   both((X) => X.app.managers[1].exec({ a: 'stop', i: b0.i })); both((X) => X.step(30000)); check('final carrera', A, B);
