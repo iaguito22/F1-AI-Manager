@@ -8,12 +8,14 @@ import { birds, cableway, crowd } from './life.js';
 import { at, beside, wearLine, clearing, fanHill, fence, bales, cows, TEAM_FLAGS, camper, tent } from './places.js';
 
 const STREET = [[190, 215], [270, 262], [380, 300], [520, 296], [660, 322], [800, 362], [905, 352]], SQ = [520, 296], CH = [470, 372], ST = [762, 424], TOP = [2205, 1590];
-const FANS = [{ s: 1290, side: -1, off: 14, r: 30, n: 170 }, { s: 2075, side: 1, off: 16, r: 38, n: 240 }, { s: 3130, side: -1, off: 16, r: 34, n: 190 }, { s: 3720, side: 1, off: 15, r: 32, n: 170 }, { s: 4330, side: -1, off: 16, r: 32, n: 170 }, { s: 5120, side: 1, off: 18, r: 34, n: 200 }];
+const FANS = [{ s: 1290, side: -1, off: 14, r: 30, n: 300 }, { s: 2075, side: 1, off: 16, r: 38, n: 420 }, { s: 3130, side: -1, off: 16, r: 34, n: 320 }, { s: 3720, side: 1, off: 15, r: 32, n: 300 }, { s: 4330, side: -1, off: 16, r: 32, n: 300 }, { s: 5120, side: 1, off: 18, r: 34, n: 340 }];
 const HUTS = [[1010, 470, 0.4], [150, 700, 2], [-40, 650, 1], [330, 830, 0.3], [1650, 520, -1.2]];
 
 export function design(nat, ctx) {
   for (const [x, z, r, r2] of [[520, 310, 210, 300], [300, 270, 120, 190], [780, 370, 140, 200], [CH[0], CH[1], 60, 90], [ST[0], ST[1], 40, 60], [TOP[0], TOP[1], 40, 70], [150, 690, 90, 150], [330, 830, 70, 120], [1010, 470, 50, 90]]) clearing(nat, x, z, r, r2);
   for (const f of FANS) { const p = beside(ctx, f.s, f.side, f.off + f.r * 0.8); clearing(nat, p[0], p[2], f.r * 1.15, f.r * 1.9); } for (const [x, z] of HUTS) clearing(nat, x, z, 22, 40);
+  // la garganta y los viaductos se ven: ladera despejada a los lados del río
+  { const cv = new THREE.CatmullRomCurve3(RIVERS.mount.pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'), p = new THREE.Vector3(); for (let k = 8; k < 80; k++) { cv.getPointAt(k / 100, p); clearing(nat, p.x, p.z, k > 25 && k < 75 ? 30 : 16, k > 25 && k < 75 ? 62 : 34); } for (const [a, b] of nat.plan.viaducts) for (let s = a - 20; s <= b + 20; s += 20) for (const sd of [1, -1]) { const q = beside(ctx, s, sd, 28); clearing(nat, q[0], q[2], 34, 60); } }
   // corte del bosque bajo el teleférico
   for (let k = 0; k <= 40; k++) { const f = k / 40; clearing(nat, ST[0] + (TOP[0] - ST[0]) * f, ST[1] + (TOP[1] - ST[1]) * f, 9, 17); }
   wearLine(nat, STREET, 7, 0.9); wearLine(nat, [[660, 322], [720, 390], ST], 5); wearLine(nat, [SQ, [495, 340], CH], 5); wearLine(nat, [[520, 296], [548, 420], [560, 478]], 2.5, 0.8); wearLine(nat, [[566, 668], [450, 760], [330, 830], [150, 700], [-40, 650]], 2.5, 0.8); wearLine(nat, [[800, 362], [900, 440], [1010, 470], [1120, 420]], 2.5, 0.8);
