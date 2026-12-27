@@ -1,4 +1,5 @@
 import { makeV6 } from './engineDSP.js';
+import { presence } from './focus.js';
 
 // Las muestras llevan 100 ms de audio circular a cada extremo. El fundido se hace
 // después de decodificar, también si el dispositivo trabaja a 44,1 kHz.
@@ -110,6 +111,26 @@ function revs(c, lights, t, launch = 0) {
 // El primer gesto en el paddock desbloquea el contexto que luego usa la carrera.
 // No se carga Web Audio al importar el módulo ni cuando se arranca sin portada.
 let menu, current;
+const wake = ctx => ctx.resume()?.catch?.(() => { /* sin permiso todavía: se reintenta con el próximo gesto */ });
+
+// Portada y carrera comparten contexto y tienen una compuerta a la salida, aparte del mute y de los volúmenes.
+// Al ausentarse el jugador se cierra y se suspende el contexto entero: bucles, colas y transitorios se quedan donde
+// estaban y siguen desde ahí al volver, sin crear ni relanzar ninguna fuente.
+function follow(away) {
+  if (away) current?.closeRadio();
+  const ctx = current?.ctx || menu?.ctx, gate = current?.gate || menu?.gate;
+  if (!ctx) return;
+  gate.gain.value = away ? 0 : 1;
+  if (away) ctx.suspend().catch(() => {}); // aunque falle, la salida ya est? cerrada
+  else wake(ctx);
+}
+presence.onChange(follow);
+
+// Si el navegador no dejó reanudar al recuperar el foco, vale el siguiente gesto, sea cual sea.
+function gesture(e) {
+  const ctx = current ? current.on && current.ctx : menu?.ctx;
+  if (e.isTrusted && ctx && !presence.away && ctx.state !== 'running') wake(ctx);
+}
 function button(ctx, bus) {
   const t = ctx.currentTime, g = gain(ctx, bus), osc = ctx.createOscillator();
   osc.frequency.setValueAtTime(1160, t);
@@ -121,20 +142,18 @@ function button(ctx, bus) {
   osc.stop(t + .06);
 }
 
+if (typeof document !== 'undefined') for (const type of ['click', 'keydown']) document.addEventListener(type, gesture, true);
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  if (!e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
+  if (presence.away || !e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
   if (current) {
-    if (current.on) {
-      if (current.ctx.state === 'suspended') current.ctx.resume();
-      button(current.ctx, current.master);
-    }
+    if (current.on) button(current.ctx, current.master);
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !e.target.closest('#paddock')) return;
   if (!menu) {
-    const ctx = new AC(), bus = gain(ctx, ctx.destination, 1);
-    menu = { ctx, bus };
+    const ctx = new AC(), gate = gain(ctx, ctx.destination, 1), bus = gain(ctx, gate, 1);
+    menu = { ctx, bus, gate };
     sample(ctx, 'portada').then(buffer => {
       if (menu?.ctx !== ctx) return;
       menu.music = loop(ctx, bus, buffer);
@@ -159,31 +178,38 @@ export class EngineAudio {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (menu) {
-        const { ctx, bus, music } = menu;
+        const { ctx, bus, music, gate } = menu;
         menu = null;
         set(bus.gain, 0, ctx.currentTime, .085);
         music?.src.stop(ctx.currentTime + .55);
-        this.init(ctx);
+        this.init(ctx, gate);
       } else this.init(new AC());
       current = this;
     }
     this.on = true;
-    if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
+    if (presence.away) follow(true);       // la carga ha terminado sin nadie delante: sonará al volver
+    else if (this.ctx.state !== 'running' && !this.ctx.startRendering) wake(this.ctx);
     set(this.master.gain, .64, this.ctx.currentTime);
   }
 
   stop() {
     this.on = false;
     this.prevCar = null;
-    if (this.radioOpen) {
-      globalThis.speechSynthesis?.cancel();
-      this.radioOpen = false;
-      set(this.static.level, 0, this.ctx.currentTime);
-    }
+    this.closeRadio();
     if (this.ctx) {
       this.fadeEvents(this.ctx.currentTime);
       set(this.master.gain, 0, this.ctx.currentTime, .015);
     }
+  }
+
+  // La voz va fuera del grafo y no se puede congelar con él: se corta, y con ella su pitido de cierre.
+  closeRadio() {
+    const speech = globalThis.speechSynthesis;
+    if (this.radioOpen || speech?.speaking || speech?.pending) speech?.cancel();
+    this.radioToken = null;
+    if (!this.radioOpen) return;
+    this.radioOpen = false;
+    set(this.static.level, 0, this.ctx.currentTime);
   }
 
   toggle() {
@@ -192,7 +218,7 @@ export class EngineAudio {
     return this.on;
   }
 
-  init(ctx) {
+  init(ctx, gate) {
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -9;
@@ -207,7 +233,8 @@ export class EngineAudio {
       const x = i / 1024 - 1;
       return Math.abs(x) <= .68 ? x : Math.sign(x) * (.68 + .27 * Math.tanh((Math.abs(x) - .68) / .27));
     });
-    comp.connect(limiter).connect(ctx.destination);
+    this.gate = gate || gain(ctx, ctx.destination, presence.away ? 0 : 1);
+    comp.connect(limiter).connect(this.gate);
     this.master = gain(ctx, comp);
     this.scene = gain(ctx, this.master);
     this.track = gain(ctx, this.scene, 1);
@@ -378,7 +405,7 @@ export class EngineAudio {
   // El navegador reproduce speechSynthesis fuera del grafo Web Audio. El canal
   // de radio filtra la portadora y los avisos, y deja sitio a la voz en la mezcla.
   radioCue(g = 1) {
-    if (!this.on) return;
+    if (!this.on || presence.away || (g < 1 && !this.radioOpen)) return;
     const t = this.ctx.currentTime;
     this.radioOpen = g === 1;
     this.radioDeadline = t + 18;
@@ -753,7 +780,7 @@ export class EngineAudio {
   }
 
   update(c, cam, camera, pos, speed = 1, sim = {}, visuals) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || presence.away) return;
     const t = this.ctx.currentTime;
     const paused = speed === 0 || speed > 4;
     const onboard = ['cockpit', 'tcam', 'nose', 'rear'].includes(cam);
