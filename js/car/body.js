@@ -3,7 +3,7 @@ import { panel } from './livery.js';
 import { Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ball, arm } from './kit.js';
 
 // Secciones transversales abiertas por el habitáculo. El interior queda por debajo de las manos.
-function monocoque(b, d, slot, level) {
+function monocoque(b, d, level) {
   const shape = [
     [d.reach,0.008,0.19,0.2], [d.reach-0.012,d.tip*0.82,0.165,0.224],
     [d.reach-0.058,d.tip,0.14,0.25], [2.67,d.tip+0.009,0.137,0.303],
@@ -23,7 +23,7 @@ function monocoque(b, d, slot, level) {
   for (const sign of [-1,1]) {
     const net = rows.map(r => sign > 0 ? r.slice(8) : r.slice(0,8).reverse());
     b.add(skin(net,[14,8,5][level],[46,24,16][level], {flip:sign<0,
-      uv:([x,y,z],u)=> panel('nose'+slot,(d.reach-z)/(d.reach-0.48),0.5+sign*u*0.54)
+      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-0.48),0.5+sign*u*0.54)
     }),0xffffff,'paint',true, (x,y)=>0.44+0.56*smooth(0.09,0.35,y));
     b.add(skin(net.map(r=>[r[0],[r[0][0]*0.89,0.31,r[0][2]]]).slice(8,15),1,12),DARK,'rubber');
   }
@@ -65,7 +65,7 @@ function pod(b,d,s,l) {
   }
 }
 
-function engine(b,d,slot,l) {
+function engine(b,d,l) {
   for (const s of [1,-1]) {
     const rows=[[-0.196,0.312,0.72,0.078],[-0.28,0.343,0.944,0.075],[-0.457,0.354,1.001,0.071],
       [-0.737,0.331,0.969,0.075],[-1.026,0.294,0.861,0.084],[-1.32,0.226,0.694,0.096],
@@ -80,7 +80,7 @@ function engine(b,d,slot,l) {
     }
   }
   const fin=plate([[0.52,0.89],[0.56,0.996],[1.78,0.803],[1.91,0.763],[1.82,0.527],[1.74,0.47],[1.02,0.695]],0.016,l?0:0.003).rotateY(Math.PI/2);
-  b.add(remap(fin,(x,y,z)=>panel('tail'+slot,0.5+Math.sign(x)*(-z-1.618)/0.44,(0.834-y)/0.186)),0xffffff,'paint',true);
+  b.add(remap(fin,(x,y,z)=>panel('tail0',0.5+Math.sign(x)*(-z-1.618)/0.44,(0.834-y)/0.186)),0xffffff,'paint',true);
   b.add(rod([0,0.99,-0.555],[0,0.798,-1.785],0.008,6),d.c,'paint');
   const mouth = [[0,1.014],[0.128,1.005],[0.133,0.941],[0.063,0.811],[0,0.803],[-0.063,0.811],[-0.133,0.941],[-0.128,1.005]];
   const ring=(k,z)=>mouth.map(([x,y])=>[k*x,mix(0.932,y,k),z-(y-0.92)*0.18]);
@@ -88,7 +88,7 @@ function engine(b,d,slot,l) {
   b.add(skin([ring(0,-0.238),ring(0.79,-0.235)],l?12:32,1,{wrapU:true}),BLACK,'void');
   b.add(rod([0,0.82,-0.19],[0,1.006,-0.218],0.008),CF);
   b.add(box(0.047,0.083,0.109).translate(0,1.017,-0.33),CF);
-  b.add(box(0.254,0.049,0.103,l?0:0.018).translate(0,1.064,-0.33),slot?0xffde14:CF,'satin');
+  b.add(remap(box(0.254,0.049,0.103,l?0:0.018).translate(0,1.064,-0.33),()=>panel('cam0',0.5,0.5)),0xffffff,'satin',true);
   b.add(rod([0.081,1.064,-0.28],[0.081,1.064,-0.27],0.017),BLACK,'glass');
   b.add(box(0.162,0.197,0.422,l?0:0.025).translate(0,0.313,-2.262),CF);
   b.add(rod([0,0.429,-2.12],[0,0.46,-2.449],0.061,l?10:28,0.055,true),TI,'metal');
@@ -133,10 +133,10 @@ function surround(b,d,l) {
   }
 }
 
-export function bodywork(d,slot,l) {
+export function bodywork(d,l) {
   const b = new Batch();
-  monocoque(b,d,slot,l);
-  engine(b,d,slot,l);
+  monocoque(b,d,l);
+  engine(b,d,l);
   surround(b,d,l);
   for(const s of [-1,1]) { pod(b,d,s,l); floor(b,d,s,l); }
   b.add(box(0.286,0.016,3.55).translate(0,0.053,-0.465),0x705238,'bare');
