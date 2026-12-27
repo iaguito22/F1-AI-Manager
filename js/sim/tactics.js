@@ -225,9 +225,9 @@ export class Tactics {
     const T = this.T, z = T.zoneOf[i], c = z >= 0 ? T.corners[z] : nc, inside = c.dir;
     const past = z >= 0 && T.ahead(c.apex, car.s) < T.ahead(c.apex, T.zones[z].b);
     const old = car.giveWay; let give = null;
-    if (z < 0 && toCorner > brakeDist + 40) { car.giveWay = null; car.duelT = 0; return; }
+    if (z < 0 && toCorner > brakeDist + 40 || car.v < 9) { car.giveWay = null; car.duelT = 0; return; }
     for (const { o, rel } of near) {
-      if (Math.abs(rel) > LEN + 0.8 || o.inPit || o.retired || o.mistake) continue;
+      if (Math.abs(rel) > LEN + 0.8 || o.inPit || o.retired || o.mistake || o.v < 9) continue;   // en un atasco no se cede: se sale
       const lat = o.d - car.d, inner = Math.sign(-lat) === inside;             // voy por dentro
       if (!race) { if (!inner && rel > 1) car.squeeze = 0.035 * (1.2 - car.drv.agg * 0.4); else if (inner && rel > 2.5) car.squeeze = 0.02; continue; }
       const mine = past ? rel < 0 : inner ? rel < 2.4 : rel < -2.4;

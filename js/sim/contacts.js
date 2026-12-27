@@ -77,7 +77,8 @@ export class Contacts {
           // roce lateral: se separan
           const push = (2.0 - lat) / 2 + 0.02; const sgn = Math.sign(A.d - B.d) || 1;
           // (solo si se acercan: al separarse también hay velocidad de lado y contaba como choque)
-          const latClose = sgn * ((B.d - B.dPrev) - (A.d - A.dPrev)) / DT;
+          // (y con la velocidad de cada uno: los empujones de otra pareja en el mismo paso no son un golpe)
+          const latClose = sgn * (B.v * Math.sin(B.psi) - A.v * Math.sin(A.psi));
           if (!A.inPit) { A.dev += sgn * push; A.d += sgn * push; A.devV = 0; A.jumpD = (A.jumpD || 0) + sgn * push; }
           if (!B.inPit) { B.dev -= sgn * push; B.d -= sgn * push; B.devV = 0; B.jumpD = (B.jumpD || 0) - sgn * push; }
           if (latClose > 2.5 && !A.inPit) this.contact(back, front, latClose * 1.6);
