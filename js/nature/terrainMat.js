@@ -23,14 +23,29 @@ uniform vec4 uRock, uSnow, uAlt; uniform vec3 uFloorTint; uniform float uGlobalS
 vec3 gAlb; vec3 gNrm; float gRough, gAO, gSun; vec3 gDx, gDy; float gLod, gDist;
 struct Smp { vec3 c; vec2 n; float h; };
 vec4 tg(sampler2DArray t, vec2 uv, float l, vec2 dx, vec2 dy) { return textureGrad(t, vec3(uv, l), dx, dy); }
-Smp one(float L, vec2 uv, vec2 dx, vec2 dy) { Smp s; s.c = tg(tA, uv, L, dx, dy).rgb; vec3 n = tg(tN, uv, L, dx, dy).xyz; s.n = n.xy * 2.0 - 1.0; s.h = n.z; return s; }
-// dos escalas separadas ×3 que se relevan con la distancia; la segunda, girada
+Smp one(float L, vec2 uv, vec2 dx, vec2 dy) {
+  Smp s; s.c = tg(tA, uv, L, dx, dy).rgb;
+  #ifdef FARM
+    s.n = vec2(0.0); s.h = 0.5;
+  #else
+    if (gDist < 180.0) { vec3 n = tg(tN, uv, L, dx, dy).xyz; s.n = n.xy * 2.0 - 1.0; s.h = n.z; }
+    else { s.n = vec2(0.0); s.h = 0.5; }
+  #endif
+  return s;
+}
+// dos escalas separadas ×3 en la capa base; capas secundarias (ya enmascaradas por ruido) en 1 escala para reducir ancho de banda
 Smp smp(int i, vec2 p, vec2 dx, vec2 dy) {
-  float sc = 1.0 / uLay[i].x, f = floor(gLod), t = smoothstep(0.2, 0.8, fract(gLod)); float L = float(i);
-  float s0 = sc * exp2(-1.585 * f), s1 = s0 * 0.3333; Smp a, b; bool A = t < 0.99, B = t > 0.01;
-  mat2 R = mat2(0.8, 0.6, -0.6, 0.8); mat2 Ra = mod(f, 2.0) < 0.5 ? mat2(1.0) : R, Rb = mod(f, 2.0) < 0.5 ? R : mat2(1.0);
-  if (A) { a = one(L, Ra * p * s0, Ra * dx * s0, Ra * dy * s0); a.n = a.n * Ra; } if (B) { b = one(L, Rb * p * s1 + 0.37, Rb * dx * s1, Rb * dy * s1); b.n = b.n * Rb; }
-  if (!B) return a; if (!A) return b; a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.h = mix(a.h, b.h, t); return a;
+  float sc = 1.0 / uLay[i].x, f = floor(gLod); float L = float(i);
+  float s0 = sc * exp2(-1.585 * f);
+  #ifdef FARM
+    return one(L, p * s0, dx * s0, dy * s0);
+  #else
+    if (i > 0) return one(L, p * s0, dx * s0, dy * s0);
+    float t = smoothstep(0.32, 0.68, fract(gLod)), s1 = s0 * 0.3333; Smp a, b; bool A = t < 0.99, B = t > 0.01;
+    mat2 R = mat2(0.8, 0.6, -0.6, 0.8); mat2 Ra = mod(f, 2.0) < 0.5 ? mat2(1.0) : R, Rb = mod(f, 2.0) < 0.5 ? R : mat2(1.0);
+    if (A) { a = one(L, Ra * p * s0, Ra * dx * s0, Ra * dy * s0); a.n = a.n * Ra; } if (B) { b = one(L, Rb * p * s1 + 0.37, Rb * dx * s1, Rb * dy * s1); b.n = b.n * Rb; }
+    if (!B) return a; if (!A) return b; a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.h = mix(a.h, b.h, t); return a;
+  #endif
 }
 void put(Smp s, float w, int i, vec3 tint, vec3 dn, inout float H) {   // encima de lo que hay, comido por la altura de cada capa
   float k = clamp((w * 1.7 - 0.35 + (s.h - H) * 0.55) * 2.2 , 0.0, 1.0) * step(0.004, w); k = mix(k, w, 0.25);
@@ -56,7 +71,7 @@ const BODY = /* glsl */`
   #endif
   vec3 var = vec3(1.0) + (vec3(n1.g, n2.r, n1.b) - 0.5) * vec3(0.34, 0.26, 0.22) + (n2.a - 0.5) * 0.22;
   { Smp s = smp(0, P.xz, dx, dy); gAlb = s.c * uTint[0] * var; gNrm = gn(s.n) * uLay[0].y; gRough = uLay[0].z; H = s.h; }
-  if (dry > 0.01) { Smp s = smp(1, P.xz, dx, dy); put(s, dry, 1, uTint[1] * var, gn(s.n), H); }
+  if (dry > 0.04) { Smp s = smp(1, P.xz, dx, dy); put(s, dry, 1, uTint[1] * var, gn(s.n), H); }
   #ifdef FIELDS   // parcelas de cultivo (la misma rejilla que fieldEdge en layout.js)
   float fm = 1.0 - c2.a; if (fm > 0.02) {
     float fa = P.x + 38.0 * sin(P.z / 173.0) + 14.0 * sin(P.z / 61.0 + 1.3), fb = P.z + 34.0 * sin(P.x / 191.0 + 0.7) + 12.0 * sin(P.x / 73.0), fv = (-0.39 * fa + 0.92 * fb) / 128.0, fr = floor(fv), fu = (0.92 * fa + 0.39 * fb) / 182.0 + fract(fr * 0.618034), fc = floor(fu);
@@ -72,26 +87,26 @@ const BODY = /* glsl */`
   #endif
   float rock = smoothstep(uRock.x, uRock.y, slope + (n2.g - 0.5) * 0.10 + (n3.r - 0.5) * 0.05), crag = smoothstep(uRock.z, uRock.w, slope + (n2.r - 0.5) * 0.16) * (1.0 - rock);
   float fl = smoothstep(0.25, 0.75, c1.r + (n2.b - 0.5) * 0.5 * step(0.01, c1.r));
-  if (fl > 0.01) { Smp s = smp(2, P.xz, dx, dy); put(s, fl, 2, uTint[2] * var, gn(s.n), H); }
+  if (fl > 0.04) { Smp s = smp(2, P.xz, dx, dy); put(s, fl, 2, uTint[2] * var, gn(s.n), H); }
   float dirt = smoothstep(0.2, 0.8, c1.g + (n3.g - 0.5) * 0.7 * step(0.01, c1.g));
   #ifndef FARM
   #ifndef LAWN
     dirt = max(dirt, smoothstep(1.5, 0.5, e + (n3.r - 0.5) * 2.0) * 0.85);
   #endif
   #endif
-  if (dirt > 0.01) { Smp s = smp(3, P.xz, dx, dy); put(s, dirt, 3, uTint[3], gn(s.n), H); }
+  if (dirt > 0.04) { Smp s = smp(3, P.xz, dx, dy); put(s, dirt, 3, uTint[3], gn(s.n), H); }
   float scree = clamp(smoothstep(0.15, 0.6, c2.g + (n2.g - 0.5) * 0.5 * step(0.01, c2.g)) * smoothstep(0.03, 0.12, slope), 0.0, 1.0);
-  if (scree > 0.01) { Smp s = smp(5, P.xz, dx, dy); put(s, scree, 5, uTint[5], gn(s.n), H); }
-  if (crag > 0.01) { Smp s = smp(7, P.xz, dx, dy); put(s, crag, 7, uTint[7] * var, gn(s.n), H); }
-  if (rock > 0.01) {   // roca: proyectada de lado (los estratos quedan horizontales) en los dos planos verticales
+  if (scree > 0.04) { Smp s = smp(5, P.xz, dx, dy); put(s, scree, 5, uTint[5], gn(s.n), H); }
+  if (crag > 0.04) { Smp s = smp(7, P.xz, dx, dy); put(s, crag, 7, uTint[7] * var, gn(s.n), H); }
+  if (rock > 0.04) {   // roca: proyectada de lado (los estratos quedan horizontales) en los dos planos verticales
     vec2 w2 = pow(abs(N.xz), vec2(3.0)); w2 /= w2.x + w2.y + 1e-4; Smp s; s.c = vec3(0.0); s.n = vec2(0.0); s.h = 0.0; vec3 dn = vec3(0.0);
     float bend = (n1.r - 0.5) * 26.0;
-    if (w2.x > 0.02) { Smp a = smp(4, vec2(P.z, -P.y + bend), vec2(gDx.z, -gDx.y), vec2(gDy.z, -gDy.y)); s.c += a.c * w2.x; s.h += a.h * w2.x; dn += vec3(0.0, a.n.y, a.n.x) * w2.x; }
-    if (w2.y > 0.02) { Smp a = smp(4, vec2(P.x, -P.y + bend), vec2(gDx.x, -gDx.y), vec2(gDy.x, -gDy.y)); s.c += a.c * w2.y; s.h += a.h * w2.y; dn += vec3(a.n.x, a.n.y, 0.0) * w2.y; }
+    if (w2.x > 0.04) { Smp a = smp(4, vec2(P.z, -P.y + bend), vec2(gDx.z, -gDx.y), vec2(gDy.z, -gDy.y)); s.c += a.c * w2.x; s.h += a.h * w2.x; dn += vec3(0.0, a.n.y, a.n.x) * w2.x; }
+    if (w2.y > 0.04) { Smp a = smp(4, vec2(P.x, -P.y + bend), vec2(gDx.x, -gDx.y), vec2(gDy.x, -gDy.y)); s.c += a.c * w2.y; s.h += a.h * w2.y; dn += vec3(a.n.x, a.n.y, 0.0) * w2.y; }
     float band = texture2D(tNoise, vec2(P.y / 90.0 + bend * 0.01, 0.31)).g; put(s, rock, 4, uTint[4] * (0.72 + 0.56 * band) * (0.85 + 0.3 * n1.g), dn, H);
   }
   float ice = c2.r, snow = uSnow.w * smoothstep(uSnow.x, uSnow.y, alt + (n1.r - 0.5) * 380.0 + (n2.g - 0.5) * 130.0 + (n3.g - 0.5) * 30.0 - slope * uSnow.z) * smoothstep(0.52, 0.36, slope + (n2.b - 0.5) * 0.2); snow = max(snow, smoothstep(0.3, 0.7, ice));
-  if (snow > 0.01) { Smp s = smp(6, P.xz, dx, dy); vec3 t = uTint[6]; if (ice > 0.3) { float dk = smoothstep(0.62, 0.35, gAO); t = mix(t, t * vec3(0.42, 0.66, 0.82), clamp(dk + slope * 1.3 * step(alt, 700.0), 0.0, 1.0)); t *= mix(1.0, 0.62 + 0.5 * n3.r, step(alt, 420.0) * 0.8); } put(s, snow, 6, t, gn(s.n), H); }
+  if (snow > 0.04) { Smp s = smp(6, P.xz, dx, dy); vec3 t = uTint[6]; if (ice > 0.3) { float dk = smoothstep(0.62, 0.35, gAO); t = mix(t, t * vec3(0.42, 0.66, 0.82), clamp(dk + slope * 1.3 * step(alt, 700.0), 0.0, 1.0)); t *= mix(1.0, 0.62 + 0.5 * n3.r, step(alt, 420.0) * 0.8); } put(s, snow, 6, t, gn(s.n), H); }
   #ifdef LAWN
     gAlb *= 1.0 + 0.10 * (smoothstep(-0.12, 0.12, sin(vUvT.y * 3.14159 * 0.75)) - 0.5) * smoothstep(260.0, 60.0, gDist);
   #endif

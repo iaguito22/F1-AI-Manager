@@ -65,7 +65,7 @@ const PARK = [0xb8bcc0, 0xe4e4e0, 0x1b1c1f, 0x3b3f45, 0x7d8288, 0x8c1f1c, 0x1d3a
 /** Coches aparcados: list [x, y, z, rumbo]. */
 export function parkedCars(group, list, seed = 4) {
   const r = rng(seed), by = [[], [], []]; for (const p of list) by[Math.floor(r() * 3)].push(p); const M = new THREE.Matrix4(), q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  by.forEach((l, kind) => { if (!l.length) return; const im = new THREE.InstancedMesh(carGeometry(kind), paintMaterial(), l.length); l.forEach((p, j) => { im.setMatrixAt(j, M.compose(new THREE.Vector3(p[0], p[1], p[2]), q.setFromAxisAngle(U, p[3]), new THREE.Vector3(1, 1, 1))); im.setColorAt(j, c.setHex(PARK[Math.floor(r() * PARK.length)])); }); im.castShadow = im.receiveShadow = true; im.userData.noOcclude = true; im.computeBoundingSphere(); group.add(im); });
+  by.forEach((l, kind) => { if (!l.length) return; const im = new THREE.InstancedMesh(carGeometry(kind), paintMaterial(), l.length); l.forEach((p, j) => { im.setMatrixAt(j, M.compose(new THREE.Vector3(p[0], p[1], p[2]), q.setFromAxisAngle(U, p[3]), new THREE.Vector3(1, 1, 1))); im.setColorAt(j, c.setHex(PARK[Math.floor(r() * PARK.length)])); }); im.castShadow = false; im.receiveShadow = true; im.userData.noOcclude = true; im.computeBoundingSphere(); group.add(im); });
 }
 
 let atlas = null;

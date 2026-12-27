@@ -8,9 +8,9 @@ export const reflects = (o) => { o.traverse((m) => m.layers.enable(REFL)); retur
 
 // normales de oleaje que casan en los bordes: suma de ondas de frecuencia entera (rizo en xy, altura en z, cresta en w)
 let waveTex = null;
-function waves(N = 256) {
+function waves(N = 192) {
   if (waveTex) return waveTex; const h = new Float32Array(N * N), dx = new Float32Array(N * N), dz = new Float32Array(N * N); let sd = 7; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-  for (let k = 0; k < 70; k++) {
+  for (let k = 0; k < 42; k++) {
     const f = 2 + Math.pow(r(), 1.6) * 26, a = (r() - 0.5) * 2.6 + 0.5, i = Math.round(Math.cos(a) * f), j = Math.round(Math.sin(a) * f); if (!i && !j) continue;
     const K = Math.hypot(i, j), amp = 1 / Math.pow(K, 1.35), ph = r() * 6.28, si = new Float32Array(N), ci = new Float32Array(N), sj = new Float32Array(N), cj = new Float32Array(N);
     for (let q = 0; q < N; q++) { const u = (q / N) * 6.28318; si[q] = Math.sin(u * i + ph); ci[q] = Math.cos(u * i + ph); sj[q] = Math.sin(u * j); cj[q] = Math.cos(u * j); }
@@ -78,12 +78,15 @@ export class Water {
         }`,
     });
     const m = this.mesh = new THREE.Mesh(g, mat); m.position.y = y; m.frustumCulled = false; m.raycast = () => {}; m.userData.noOcclude = true; m.renderOrder = 1; scene.add(m);
-    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
+    this.y = y; this.k = reflect; this.scene = scene; this.active = active; this.cam = new THREE.PerspectiveCamera(); this.busy = false; this._rf = 0; this._hasRef = false; this.blank = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat); this.blank.needsUpdate = true; this.before = []; this.after = [];
     if (reflect) { const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); this.rt = new THREE.WebGLRenderTarget(Math.max(64, sz.x * reflect | 0), Math.max(64, sz.y * reflect | 0), { type: THREE.HalfFloatType, samples: 0 }); u.tR.value = this.rt.texture; }
     m.onBeforeRender = (rn, sc, cam) => { if (reflect && !this.busy && cam.isPerspectiveCamera) this.mirror(rn, sc, cam); };
   }
   mirror(rn, sc, cam) {
     const on = cam.position.y > this.y + 0.1 && (!this.active || this.active(cam)); this.u.uRef.value = on ? 1 : 0; if (!on) return;
+    // actualiza el espejo cada 3 fotogramas: uRM reproyecta el plano en espacio mundo sin saltos ni temblor
+    if (this._hasRef && ((this._rf++ % 3) !== 0)) return;
+    this._hasRef = true;
     const c = this.cam, sz = rn.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, sz.x * this.k | 0), h = Math.max(64, sz.y * this.k | 0); if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
     // cámara al otro lado del espejo y plano cercano inclinado para recortar lo que hay bajo el agua
     const e = cam.matrixWorld.elements, pos = new THREE.Vector3(e[12], 2 * this.y - e[13], e[14]), fw = new THREE.Vector3(-e[8], e[9], -e[10]), up = new THREE.Vector3(e[4], -e[5], e[6]);
