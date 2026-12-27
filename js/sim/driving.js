@@ -327,9 +327,10 @@ export class Driving {
     const lim = Math.min(hwS, hw[fastIdx(cs + 10, L, dsT, N)]) - CAR_HALF - 0.15;
     let goal = Math.max(-lim, Math.min(lim, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
     // los que lleva al lado: no se les echa encima (ve cuánto hueco queda y a qué velocidad se cierra)
+    // (descuenta lo que se acercarán en los 0,18 s que tardan las manos y el coche en responder)
     for (const { o, rel } of car.nb) {
       if (rel > LEN + 2.5 || rel < -LEN - 1.5 || o.inPit || o.state === 'grid') continue;
-      const left = o.d > car.d, vo = o.v * Math.sin(o.psi), g = Math.abs(o.d - car.d) - SEP - 0.12, vc = g > 0 ? Math.sqrt(2 * 5 * g) : g * 3;
+      const left = o.d > car.d, vo = o.v * Math.sin(o.psi), g = Math.abs(o.d - car.d) - SEP - 0.12 - Math.max(0, (left ? 1 : -1) * (v * Math.sin(car.psi) - vo)) * 0.18, vc = g > 0 ? Math.sqrt(2 * 5 * g) : g * 3;
       if (left) { goal = Math.min(goal, o.d - SEP - 0.2); vHi = Math.min(vHi, vo + vc); } else { goal = Math.max(goal, o.d + SEP + 0.2); vLo = Math.max(vLo, vo - vc); }
     }
     // coche averiado al borde de la pista: se pasa por el otro lado
@@ -349,8 +350,8 @@ export class Driving {
     let vWant = Math.sign(de) * Math.min(v * Math.abs(de) / Pp, Math.sqrt(2 * 0.45 * fbMax * v * v * Math.abs(de))), fb = fbMax;
     if (vHi < 1e8 || vLo > -1e8) { const w = Math.max(vLo, Math.min(vHi, vWant + vAlong)) - vAlong; if (w !== vWant) { fb *= 1.7; vWant = w; } }
     I.kLine = car.kl[i] / Math.max(0.3, 1 - car.kl[i] * e);
-    // la corrección entra con las manos, no de golpe: ~0,1 s, y más rápido si hay un coche al lado
-    I.kFb += (Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v))) - I.kFb) * Math.min(1, DT / (vHi < 1e8 || vLo > -1e8 ? 0.035 : 0.1));
+    // la corrección entra con las manos, no de golpe: ~0,1 s. Con un coche al lado reacciona ya
+    I.kFb += (Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v))) - I.kFb) * (vHi < 1e8 || vLo > -1e8 ? 1 : Math.min(1, DT / 0.1));
     return kFF + I.kFb;
   }
 
