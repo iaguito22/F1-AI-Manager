@@ -83,7 +83,7 @@ export async function createSky(id, renderer, scene, Q) {
   const TA = v3(P.air || [1, 1, 1]), sunE = P.sunE ? v3(P.sunE) : v3(A.info.sunE, P.k * P.sun).multiply(v3(P.tint || [1, 1, 1])), skyE = v3(A.info.skyE, P.k).multiply(TA), lum = (v) => v.x * 0.2126 + v.y * 0.7152 + v.z * 0.0722;
   // lluvia: el cielo cubierto se ajusta para que llegue al suelo una parte de la luz de antes, con el tono del momento
   const clearE = lum(sunE) * sunDir.y + lum(skyE), rainK = (P.night ? 0.06 : 0.33 * clearE) / lum(v3(B.info.skyE));
-  const tint = P.night ? new THREE.Vector3(1.05, 0.95, 0.9) : id === 'mount' ? new THREE.Vector3(0.98, 0.95, 1.04) : new THREE.Vector3(0.88, 0.99, 1.13);
+  const tint = P.night ? new THREE.Vector3(1.05, 0.95, 0.9) : id === 'mount' ? new THREE.Vector3(0.9, 0.97, 1.09) : new THREE.Vector3(0.88, 0.99, 1.13);
   const U = { uA: { value: A.tex }, uB: { value: B.tex }, uAtm: { value: ATM }, uTA: { value: TA }, uTB: { value: tint }, uCloud: { value: 0 }, uBolt: BOLT, uBow: { value: 0 }, uVeil: { value: P.veil || 0 }, uEl: { value: new THREE.Vector2(P.night ? 45 : A.info.elev, P.night ? 45 : P.el).multiplyScalar(Math.PI / 180) }, uEnv: { value: 0 }, uNight: { value: P.night ? 1 : 0 },
     uPA: { value: new THREE.Vector4(azOf(A.info.sun) - azW, A.info.k, A.info.cap, P.k) }, uPB: { value: new THREE.Vector4(1.3, B.info.k, B.info.cap, rainK) },
     uSunC: { value: sunE.clone().multiplyScalar(P.el < 15 ? 14 : 30) }, uGround: { value: new THREE.Vector3() } };

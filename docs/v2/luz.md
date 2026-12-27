@@ -194,6 +194,7 @@ Una vista fija es `s,d,h[,s de la mira,d,h,fov]`; con `@sol20` detrás mira al s
 - `js/city/dressNoor.js` y `landNoor.js` (ciudades): los arcos de LED se apuntan en `world.glows` (sin focos, debajo no se veía nada) y las torres de focos no dan sombra.
 - `js/scenery.js` (naturaleza): las torres de televisión las hace `buildCameraTowers` de `js/world/furniture.js`.
 - `js/show/marks.js` (espectáculo): el vapor de aleta se deshace cerca de la cámara y es más tenue (en la vista de persecución salía como dos barras opacas).
+- `js/nature/kit.js` (naturaleza), `viaduct`: las pilas se quedan 40 cm por debajo del punto más bajo del tablero (con peralte asomaban 6 cm por encima del asfalto como dos vigas).
 - `tools/build-exe.mjs`: copia también `assets`. `tools/carview.html`: usa el three del repo.
 - Quitado `vendor/three/examples/jsm/objects/Sky.js`: ya no lo usa nadie.
 

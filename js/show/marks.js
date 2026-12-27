@@ -83,7 +83,7 @@ export function buildMarks(scene, soft, quality) {
       }`,
     fragmentShader: `uniform vec3 uSun, uAmb; varying float vS, vO, vN;
       #include <fog_pars_fragment>
-      void main() { float a = vO * pow( 1.0 - vS * vS, 1.6 ) * ( 0.04 + 0.32 * vN ); if ( a < 0.004 ) discard; gl_FragColor = vec4( ( uAmb * 0.9 + uSun * 0.12 ) * a, a ); }`,
+      void main() { float a = vO * pow( max( 0.0, 1.0 - vS * vS ), 1.6 ) * ( 0.04 + 0.32 * vN ); if ( a < 0.004 ) discard; gl_FragColor = vec4( ( uAmb * 0.9 + uSun * 0.12 ) * a, a ); }`,
   }));
   vapor.frustumCulled = false; vapor.renderOrder = 5; vapor.visible = false; scene.add(vapor);
   const trails = new Map(); let vt = 0;

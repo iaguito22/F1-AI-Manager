@@ -194,7 +194,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
         const s0 = run * STEP, len = (i - run) * STEP;
         const inner = (s) => side * (T.hwAt(s) + 1.5), outer = (s) => side * (B[Math.floor(T.wrap(s) / STEP) % M] - 0.4);
         const [a, b] = side > 0 ? [inner, outer] : [outer, inner];
-        (runoffB[type] ||= batch()).add(s0, len + STEP, spread(a, b, 4, -0.02));
+        (runoffB[type] ||= batch()).add(s0, len, spread(a, b, 4, -0.02));   // (justo hasta el siguiente tipo: si se solapan, pelean)
         run = null;
       }
     }
