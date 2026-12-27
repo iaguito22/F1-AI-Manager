@@ -78,6 +78,7 @@ Las siguientes grabaciones de Freesound se publicaron bajo [CC0 1.0](https://cre
 | `bloque`, `admision` | GiocoSound, [motor interior](https://freesound.org/people/GiocoSound/sounds/401547/) y [motor exterior](https://freesound.org/people/GiocoSound/sounds/401551/) |
 | `gas` | Beetlemuse, [Car Go Fast!](https://freesound.org/people/Beetlemuse/sounds/678961/) |
 | `escape`, `recta` | Ears68, [F-1raceCar-IdleAndRaceStartDemo](https://freesound.org/people/Ears68/sounds/181187/), dos tramos de aceleración de un V8 adaptados a los órdenes de encendido del V6 |
+| `v8` | Ears68, [F1practice3MelbGP2012DR066](https://freesound.org/people/Ears68/sounds/150337/), siete tramos de coches V8 en los libres del GP de Australia de 2012, alineados en fase con el ciclo del motor |
 | `grada`, `ovacion` | D.jones, [Football Crowd – Reaction To Goal](https://freesound.org/people/D.jones/sounds/528799/), ambiente y reacción sin cánticos |
 | `lluvia` | vibe_crc, [rain_session_11sec_2006](https://freesound.org/people/vibe_crc/sounds/50057/) y OwlStorm, [Rain From Inside a Car Loop (1)](https://freesound.org/people/OwlStorm/sounds/541291/) |
 | `grava` | felix.blume, [rodadura junto a la rueda delantera](https://freesound.org/people/felix.blume/sounds/685231/) |

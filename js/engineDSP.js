@@ -132,3 +132,106 @@ export function makeV6(sr, seed = 1, opt = {}) {
     return last;
   };
 }
+
+// V8 de 2012 a partir de grabaciones reales. assets/audio/v8.opus guarda tramos a distintos regímenes, todos
+// llevados a 100 muestras (a 48 kHz) por encendido de una bancada y con el ciclo de 720° en fase. Cada cabezal
+// avanza a la velocidad del motor y, al llegar al final de un tramo, salta un número entero de ciclos a otro punto
+// al azar. Así no hay bucle que se repita y los fundidos no desafinan ni baten.
+// f: Hz de bancada originales; r: [inicio, longitud] de cada tramo a 48 kHz.
+const BANKS = [
+  { f: 370, r: [[4800, 72400]] },
+  { f: 449, r: [[82000, 94400]] },
+  { f: 471, r: [[181200, 58800]] },
+  { f: 503, r: [[244800, 60800], [310400, 57600]] },
+  { f: 536, r: [[372800, 75600]] },
+  { f: 610, r: [[453200, 48800]] },
+];
+export function makeV8(sr, data, seed = 1) {
+  const k48 = sr / 48000, cycle = 400 * k48, fade = Math.round(.045 * sr);
+  let rs = (seed * 7919) >>> 0 || 1;
+  const rnd = () => { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; return (rs >>> 0) / 4294967296; };
+  const read = p => {
+    const i = Math.floor(p), t = p - i, a = data[i - 1], b = data[i], c = data[i + 1], d = data[i + 2];
+    return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  };
+  const head = (bank, step) => ({ bank, step, pos: 0, end: -1, old: 0, x: 0 });
+  // Dos cabezales por régimen: los armónicos coinciden y el grano difiere, lo que abre el estéreo.
+  const heads = BANKS.map(b => [head(b, 1), head(b, 1)]);
+  const sub = head({ r: [...BANKS[1].r, ...BANKS[2].r, ...BANKS[3].r] }, .5);
+  const deepSub = head(sub.bank, .25);
+  let m = 0, m2 = 0, m4 = 0, turn = 0, d1 = 0, d2 = 0, hz = 0, gas = 0, on = 1, wob = 0, wobV = 0, amp = 1, ampTo = 1, slot = -1;
+  let l1 = 0, l2 = 0, r1 = 0, r2 = 0, s1 = 0, s2 = 0, dc = 0;
+  const w = new Float32Array(BANKS.length), wt = new Float32Array(BANKS.length);
+  function jump(h, phase) {
+    const [a, n] = h.bank.r[Math.floor(rnd() * h.bank.r.length)];
+    const cycles = n / 400, reserve = Math.ceil(fade * 1.6 / cycle) + 1;
+    // Empezar en la primera mitad deja recorrido suficiente antes del siguiente salto.
+    const j = Math.floor(rnd() * (cycles - reserve) * .55);
+    h.old = h.pos;
+    h.x = h.end < 0 ? 0 : fade;
+    h.pos = a * k48 + j * cycle + phase;
+    h.end = (a + n) * k48 - reserve * cycle * (.5 + .5 * rnd()) - fade * 1.3;
+  }
+  function next(h, inc, phase) {
+    if (h.end < 0 || (h.pos >= h.end && !h.x)) jump(h, phase);
+    let y = read(h.pos);
+    h.pos += inc * h.step;
+    if (h.x) {
+      const q = h.x-- / fade, g = q * q * (3 - 2 * q);
+      y = y * Math.sqrt(1 - g) + read(h.old) * Math.sqrt(g);
+      h.old += inc * h.step;
+    }
+    return y;
+  }
+  return function process(L, Rt, n, rpm, load, cut) {
+    // Voz de rival sin coche: cortada desde hace más de 100 ms. No gastar procesador.
+    if (cut > .99 && on < 1e-12) { L.fill(0); Rt?.fill(0); return; }
+    const target = Math.min(680, Math.max(60, rpm * 1.2 / 30));
+    if (!hz) hz = target;
+    let b = 0;
+    while (b < BANKS.length - 2 && hz > BANKS[b + 1].f) b++;
+    const mix = Math.min(1, Math.max(0, Math.log(hz / BANKS[b].f) / Math.log(BANKS[b + 1].f / BANKS[b].f)));
+    wt.fill(0);
+    wt[b] = Math.cos(mix * Math.PI / 2);
+    wt[b + 1] = Math.sin(mix * Math.PI / 2);
+    const glide = 1 - Math.exp(-1 / (.006 * sr)), xf = 1 - Math.exp(-1 / (.03 * sr));
+    const lp = 1 - Math.exp(-2 * Math.PI * Math.min(sr * .4, 2500 + 1500 * gas + 12000 * gas * gas) / sr);
+    const lpSub = 1 - Math.exp(-2 * Math.PI * 260 / sr), lpDeep = 1 - Math.exp(-2 * Math.PI * 170 / sr);
+    for (let i = 0; i < n; i++) {
+      hz += glide * (target - hz);
+      gas += glide * .5 * (load - gas);
+      on += glide * 1.6 * (1 - cut - on);
+      wobV += (rnd() * 2 - 1) * .0000012 - wob * .00001 - wobV * .002;
+      wob += wobV;
+      const inc = hz * (1 + wob) / 480;
+      m += inc; if (m >= cycle) { m -= cycle; turn ^= 1; }
+      m2 += inc * .5; if (m2 >= cycle) m2 -= cycle;
+      m4 += inc * .25; if (m4 >= cycle) m4 -= cycle;
+      // Cada media vuelta quema distinto; con el gas cerrado la combustión es mucho más irregular.
+      const now = Math.floor(m / cycle * 2);
+      if (now !== slot) { slot = now; ampTo = 1 + (rnd() * 2 - 1) * (.6 - .25 * gas); }
+      amp += .02 * (ampTo - amp);
+      let a = 0, c = 0;
+      for (let j = 0; j < BANKS.length; j++) {
+        w[j] += xf * (wt[j] - w[j]);
+        if (w[j] < .004) { heads[j][0].end = heads[j][1].end = -1; continue; }
+        a += w[j] * next(heads[j][0], inc, m);
+        c += w[j] * next(heads[j][1], inc, m);
+      }
+      const x = a * .78 + c * .42, z = c * .78 + a * .42;
+      l1 += lp * (x - l1); l2 += lp * (l1 - l2);
+      r1 += lp * (z - r1); r2 += lp * (r1 - r2);
+      // Cuerpo: la misma grabación una octava por debajo, pulsada por el ciclo. Es el «brrr» del chasis.
+      const u = 1 - m / cycle, pulse = .55 + 1.15 * u * u;
+      s1 += lpSub * (next(sub, inc, m2) * pulse * amp - s1); s2 += lpSub * (s1 - s2);
+      d1 += lpDeep * (next(deepSub, inc, m4) * pulse * amp - d1); d2 += lpDeep * (d1 - d2);
+      // Vaivén de un ciclo fuerte y otro débil (40-75 Hz): se nota como vibración, no como nota.
+      const shake = .5 - .5 * Math.cos(Math.PI * (turn + m / cycle));
+      const g = (1 - (.34 - .1 * gas) * shake * amp) * (.5 + .5 * gas) * (.12 + .88 * on), low = s2 * (1.15 + .6 * gas) + d2 * (1.75 + .75 * gas);
+      dc += .0008 * (low - dc);
+      const deep = low - dc, k = .8 + .2 * amp;
+      L[i] = Math.tanh((l2 * k + deep) * 1.9) * .52 * g;
+      if (Rt) Rt[i] = Math.tanh((r2 * k + deep) * 1.9) * .52 * g;
+    }
+  };
+}

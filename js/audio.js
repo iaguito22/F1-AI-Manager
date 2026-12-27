@@ -7,8 +7,9 @@ const ramp = (x, a, b) => clamp((x - a) / (b - a));
 const set = (p, value, t, tau = .035) => p.setTargetAtTime(value, t, tau);
 const live = c => c && !c.retired && !c.out && c.state !== 'garage';
 const params = new URLSearchParams(globalThis.location?.search);
-const variant = params.get('motor') || '2012';
-const classic = variant === '2012';
+const variant = params.get('motor') || 'real';
+const real = variant === 'real';        // V8 grabado; si la muestra no carga, suena la síntesis de 2012
+const classic = real || variant === '2012';
 const grave = classic || variant === 'grave';
 const v8 = variant === 'v8';
 const racing = v8 || variant === 'v6';
@@ -214,11 +215,16 @@ export class EngineAudio {
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
     this.ignition = gain(ctx, this.air, 1);
-    this.exhaustBus = grave ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition;
+    this.exhaustBus = grave && !real ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition;
     this.motor = gain(ctx, this.exhaustBus, 1);
     // El escape grabado aporta el timbre. Reservar la sintesis para el pulso del bloque.
     const block = classic ? filter(ctx, this.motor, 'lowpass', 285) : this.motor;
     this.dsp = gain(ctx, filter(ctx, block, 'highpass', 32), classic ? .61 : grave ? .78 : .55);
+    if (real) {
+      // Tras el casco llega más vibración que aire: refuerzo grave a bordo y menos fuera.
+      this.weight = filter(ctx, this.motor, 'lowshelf', 170);
+      this.recorded = gain(ctx, this.weight, 1);
+    }
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
     this.createTrack();
@@ -241,10 +247,22 @@ export class EngineAudio {
       sp.connect(this.dsp);
     };
     if (!ctx.audioWorklet) return fallback();
-    const timeout = setTimeout(fallback, 1500);
+    const timeout = setTimeout(fallback, real ? 6000 : 1500);
     try {
       await ctx.audioWorklet.addModule(new URL('./v6worklet.js', import.meta.url));
       if (this.v6) return;
+      if (real) try {
+        const bank = (await sample(ctx, 'v8', false)).getChannelData(0);
+        if (this.v6) return;
+        const engine = (bus, seed, channels) => {
+          const n = new AudioWorkletNode(ctx, 'v8', { outputChannelCount: [channels], processorOptions: { bank, seed } });
+          n.connect(bus);
+          return n;
+        };
+        this.v6 = engine(this.recorded, 1, 2);
+        this.rivals.forEach((v, i) => { v.engine = engine(v.lp, i + 2, 1); });
+        return;
+      } catch (e) { console.warn('Motor sin grabación', e); }
       const node = new AudioWorkletNode(ctx, 'v6', { outputChannelCount: [1], processorOptions: options });
       node.connect(this.dsp);
       this.v6 = node;
@@ -261,7 +279,7 @@ export class EngineAudio {
         if (bus) this.layers[name] = loop(ctx, bus, b);
       } catch (e) { console.warn('Audio sin ' + name, e); }
     };
-    await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
+    if (!real) await Promise.all(['bloque', 'admision', 'gas', 'escape', 'recta'].map(name => add(name, this.motor)));
     if (this.buffers.escape) {
       this.rivals.forEach((v, i) => {
         v.exhaust = loop(ctx, v.lp, this.buffers.escape, this.buffers.escape.duration * (.15 + .21 * i));
@@ -415,8 +433,8 @@ export class EngineAudio {
     this.prevGas = throttle;
     this.prevGear = gear;
     const cut = t < this.cut, blip = ramp(this.blip - t, 0, .148);
-    const gas = Math.max(throttle, classic ? .11 * blip * blip : .49 * blip);
-    const rpm = Math.min(15000, revs(c, lights, t, launch) + (classic ? 230 : 780) * blip);
+    const gas = Math.max(throttle, real ? .5 * blip : classic ? .11 * blip * blip : .49 * blip);
+    const rpm = Math.min(15000, revs(c, lights, t, launch) + (real ? 420 : classic ? 230 : 780) * blip);
     // Acotar después del Doppler para que síntesis y bucles mantengan la misma afinación.
     const pitch = clamp(rpm * doppler, 1000, 16000);
     if (this.v6?.parameters) {
@@ -431,7 +449,8 @@ export class EngineAudio {
         if (cut) set(gate, 0, this.cut, .004);
       }
     } else if (this.v6) Object.assign(this.v6, { rpm: pitch, load: gas, cut: +cut });
-    if (classic) set(this.exhaustBus.frequency, (onboard ? 1350 : 2500) + gas * 1300, t);
+    if (this.weight) set(this.weight.gain, onboard ? 3.5 : 1, t);
+    else if (classic) set(this.exhaustBus.frequency, (onboard ? 1350 : 2500) + gas * 1300, t);
     set(this.motor.gain, .85 + .15 * gas, t, .015);
     const mid = ramp(rpm, 5100, 8600), high = ramp(rpm, 8200, 12400);
     const layer = (name, base, level) => {
@@ -457,7 +476,7 @@ export class EngineAudio {
     const charge = c.ersMode === 'charge' && (c.ers ?? 0) < 1;
     const recovery = Math.max(brake, charge ? .52 * (1 - .5 * gas) : 0);
     set(this.ers.freq, (790 + speed * 23) * doppler, t);
-    set(this.ers.level, c.inPit ? 0 : ramp(speed, 6, 18) * ((assist ? .011 : .003) * gas + .017 * recovery), t);
+    set(this.ers.level, real || c.inPit ? 0 : ramp(speed, 6, 18) * ((assist ? .011 : .003) * gas + .017 * recovery), t);
   }
 
   play(name, t, level, pan = 0, rate = 1, duration, offset = 0, bus = this.scene) {
@@ -676,6 +695,17 @@ export class EngineAudio {
       set(v.level, level * (onboard ? .102 : .29) * (.55 + .45 * gas), t);
       set(v.freq, 800 + 4500 / (1 + a.dist / 28), t);
       if (v.p.pan) set(v.p.pan, a.pan, t);
+      if (v.engine) {
+        const p = v.engine.parameters;
+        set(p.get('rpm'), clamp(hz * 40, 1000, 16000), t, .018);
+        set(p.get('load'), gas, t, .03);
+        set(p.get('cut'), 0, t, .004);
+        set(v.bank.level, 0, t);
+        set(v.body.level, 0, t);
+        set(v.level, level * (onboard ? .3 : .85), t);
+        set(v.freq, 1100 + 9500 / (1 + a.dist / 34), t);
+        continue;
+      }
       set(v.bank.freq, hz, t, .018);
       set(v.body.freq, hz * .668, t, .018);
       if (v.exhaust) {
@@ -685,7 +715,10 @@ export class EngineAudio {
       set(v.bank.level, (v.exhaust ? .21 : .53) + gas * .22, t);
       set(v.body.level, .42, t);
     }
-    for (const v of this.rivals) if (!v.c) set(v.level, 0, t);
+    for (const v of this.rivals) if (!v.c) {
+      set(v.level, 0, t);
+      if (v.engine) set(v.engine.parameters.get('cut'), 1, t, .05);
+    }
   }
 
   ambience(sim, t, onboard, fixed, v, s) {
@@ -745,7 +778,7 @@ export class EngineAudio {
     const doppler = fixed ? a.doppler : 1;
     const distance = fixed ? 1 / (1 + a.dist / 40) : 1;
     const volume = onboard ? 1 : fixed ? 1.26 * distance : cam === 'heli' ? .54 : .87;
-    const hz = cam === 'cockpit' ? 5400 : cam === 'nose' ? 4200 : cam === 'heli' ? 3200 : 8900;
+    const hz = cam === 'cockpit' ? (real ? 7600 : 5400) : real && fixed ? 14000 : cam === 'nose' ? 4200 : cam === 'heli' ? 3200 : 8900;
     set(this.air.frequency, hz * (.29 + .71 * distance), t, .06);
     set(this.car.gain, volume, t, .052);
     if (this.pan.pan) set(this.pan.pan, fixed ? a.pan : 0, t);
