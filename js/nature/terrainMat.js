@@ -1,0 +1,105 @@
+// Material del terreno: hasta 8 capas PBR mezcladas por pendiente, altura, mapas de control y ruido, con la escala de cada
+// textura ligada a la distancia (detalle de cerca, sin repetición visible de lejos). Parte de MeshStandardMaterial: niebla,
+// sombras y luces son las comunes.
+import * as THREE from 'three';
+import { noise2 } from './noise.js';
+
+export const SHARED = { uTime: { value: 0 }, uWind: { value: new THREE.Vector4(0.8, 0.6, 1, 0) } };   // viento: dirección xz, fuerza
+let noiseT = null;
+export function noiseTex() {   // 256² repetible: R fbm suave, G fbm medio, B grano, A manchas
+  if (noiseT) return noiseT; const n = 256, d = new Uint8Array(n * n * 4);
+  const per = (x, y, p, s) => { const t = (a, b) => noise2(a * p, b * p, s); const w = 1; const u = x, v = y; return t(u, v) * (1 - u) * (1 - v) + t(u - w, v) * u * (1 - v) + t(u, v - w) * (1 - u) * v + t(u - w, v - w) * u * v; };
+  const oct = (x, y, p, s, k) => { let r = 0, a = 1, t = 0; for (let i = 0; i < k; i++) { r += a * per(x, y, p, s + i * 7); t += a * 0.75; a *= 0.55; p *= 2; } return Math.max(0, Math.min(255, 128 + 190 * r / t)); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i / n, y = j / n, k = (j * n + i) * 4; d[k] = oct(x, y, 3, 1, 4); d[k + 1] = oct(x, y, 6, 40, 4); d[k + 2] = oct(x, y, 24, 80, 3); d[k + 3] = oct(x, y, 4, 120, 2); }
+  noiseT = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); noiseT.wrapS = noiseT.wrapT = THREE.RepeatWrapping; noiseT.magFilter = THREE.LinearFilter; noiseT.minFilter = THREE.LinearMipmapLinearFilter; noiseT.generateMipmaps = true; noiseT.anisotropy = 4; noiseT.needsUpdate = true; return noiseT;
+}
+export const dataTex = (d, n) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+
+// papeles de las capas: 0 hierba, 1 hierba alta/seca, 2 suelo de bosque, 3 tierra, 4 roca, 5 pedrera, 6 nieve, 7 peñas con hierba
+const COMMON = /* glsl */`
+varying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;
+uniform sampler2DArray tA, tN; uniform sampler2D tNoise, tC1, tC2; uniform vec4 uRect; uniform vec4 uLay[8]; uniform vec3 uTint[8];
+uniform vec4 uRock, uSnow, uAlt; uniform vec3 uFloorTint; uniform float uGlobalScale;
+vec3 gAlb; vec3 gNrm; float gRough, gAO, gSun; vec3 gDx, gDy; float gLod, gDist;
+struct Smp { vec3 c; vec2 n; float h; };
+vec4 tg(sampler2DArray t, vec2 uv, float l, vec2 dx, vec2 dy) { return textureGrad(t, vec3(uv, l), dx, dy); }
+Smp one(float L, vec2 uv, vec2 dx, vec2 dy) { Smp s; s.c = tg(tA, uv, L, dx, dy).rgb; vec3 n = tg(tN, uv, L, dx, dy).xyz; s.n = n.xy * 2.0 - 1.0; s.h = n.z; return s; }
+// dos escalas separadas ×3 que se relevan con la distancia; la segunda, girada
+Smp smp(int i, vec2 p, vec2 dx, vec2 dy) {
+  float sc = 1.0 / uLay[i].x, f = floor(gLod), t = smoothstep(0.2, 0.8, fract(gLod)); float L = float(i);
+  float s0 = sc * exp2(-1.585 * f), s1 = s0 * 0.3333; Smp a, b; bool A = t < 0.99, B = t > 0.01;
+  mat2 R = mat2(0.8, 0.6, -0.6, 0.8); mat2 Ra = mod(f, 2.0) < 0.5 ? mat2(1.0) : R, Rb = mod(f, 2.0) < 0.5 ? R : mat2(1.0);
+  if (A) { a = one(L, Ra * p * s0, Ra * dx * s0, Ra * dy * s0); a.n = a.n * Ra; } if (B) { b = one(L, Rb * p * s1 + 0.37, Rb * dx * s1, Rb * dy * s1); b.n = b.n * Rb; }
+  if (!B) return a; if (!A) return b; a.c = mix(a.c, b.c, t); a.n = mix(a.n, b.n, t); a.h = mix(a.h, b.h, t); return a;
+}
+void put(Smp s, float w, int i, vec3 tint, vec3 dn, inout float H) {   // encima de lo que hay, comido por la altura de cada capa
+  float k = clamp((w * 1.7 - 0.35 + (s.h - H) * 0.55) * 2.2 , 0.0, 1.0) * step(0.004, w); k = mix(k, w, 0.25);
+  gAlb = mix(gAlb, s.c * tint, k); gNrm = mix(gNrm, dn * uLay[i].y, k); gRough = mix(gRough, uLay[i].z, k); H = mix(H, s.h, k);
+}
+vec3 gn(vec2 n) { return vec3(n.x, 0.0, -n.y); }
+`;
+const BODY = /* glsl */`
+{
+  vec3 P = vWP, N = normalize(vWN); gDx = dFdx(P); gDy = dFdy(P); gDist = length(cameraPosition - P);
+  float px = max(length(gDx), length(gDy)); gLod = max(0.0, log2(max(px, 1e-4) / 0.028) / 1.585);
+  vec4 n1 = texture2D(tNoise, P.xz / 610.0), n2 = texture2D(tNoise, P.zx / 97.0 + 0.3), n3 = texture2D(tNoise, P.xz / 17.0);
+  vec2 cu = (P.xz - uRect.xy) * uRect.zw; vec4 c1 = texture2D(tC1, cu), c2 = texture2D(tC2, cu); gAO = c1.a; gSun = c1.b;
+  float slope = 1.0 - N.y, alt = P.y; vec2 dx = gDx.xz, dy = gDy.xz; float H = 0.5;
+  float e = vTrk.x * 64.0;
+  // hierba: dos tonos por manchas anchas y por altura
+  float dry = clamp(smoothstep(0.38, 0.66, n1.r * 0.6 + n2.g * 0.4) * uAlt.z + smoothstep(uAlt.x, uAlt.y, alt + (n1.g - 0.5) * 160.0), 0.0, 1.0);
+  #ifndef FARM
+    dry *= smoothstep(2.0, 14.0, e);
+  #endif
+  #ifdef LAWN
+    dry = 0.0; slope = 0.0; c1.r = 0.0; c1.g = 0.0; c2 = vec4(0.0);
+  #endif
+  vec3 var = vec3(1.0) + (vec3(n1.g, n2.r, n1.b) - 0.5) * vec3(0.34, 0.26, 0.22) + (n2.a - 0.5) * 0.22;
+  { Smp s = smp(0, P.xz, dx, dy); gAlb = s.c * uTint[0] * var; gNrm = gn(s.n) * uLay[0].y; gRough = uLay[0].z; H = s.h; }
+  if (dry > 0.01) { Smp s = smp(1, P.xz, dx, dy); put(s, dry, 1, uTint[1] * var, gn(s.n), H); }
+  float rock = smoothstep(uRock.x, uRock.y, slope + (n2.g - 0.5) * 0.10 + (n3.r - 0.5) * 0.05), crag = smoothstep(uRock.z, uRock.w, slope + (n2.r - 0.5) * 0.16) * (1.0 - rock);
+  float fl = smoothstep(0.25, 0.75, c1.r + (n2.b - 0.5) * 0.5 * step(0.01, c1.r));
+  if (fl > 0.01) { Smp s = smp(2, P.xz, dx, dy); put(s, fl, 2, uTint[2] * var, gn(s.n), H); }
+  float dirt = smoothstep(0.2, 0.8, c1.g + (n3.g - 0.5) * 0.7 * step(0.01, c1.g));
+  #ifndef FARM
+  #ifndef LAWN
+    dirt = max(dirt, smoothstep(1.5, 0.5, e + (n3.r - 0.5) * 2.0) * 0.85);
+  #endif
+  #endif
+  if (dirt > 0.01) { Smp s = smp(3, P.xz, dx, dy); put(s, dirt, 3, uTint[3], gn(s.n), H); }
+  float scree = clamp(smoothstep(0.15, 0.6, c2.g + (n2.g - 0.5) * 0.5 * step(0.01, c2.g)) * smoothstep(0.03, 0.12, slope), 0.0, 1.0);
+  if (scree > 0.01) { Smp s = smp(5, P.xz, dx, dy); put(s, scree, 5, uTint[5], gn(s.n), H); }
+  if (crag > 0.01) { Smp s = smp(7, P.xz, dx, dy); put(s, crag, 7, uTint[7] * var, gn(s.n), H); }
+  if (rock > 0.01) {   // roca: proyectada de lado (los estratos quedan horizontales) en los dos planos verticales
+    vec2 w2 = pow(abs(N.xz), vec2(3.0)); w2 /= w2.x + w2.y + 1e-4; Smp s; s.c = vec3(0.0); s.n = vec2(0.0); s.h = 0.0; vec3 dn = vec3(0.0);
+    float bend = (n1.r - 0.5) * 26.0;
+    if (w2.x > 0.02) { Smp a = smp(4, vec2(P.z, -P.y + bend), vec2(gDx.z, -gDx.y), vec2(gDy.z, -gDy.y)); s.c += a.c * w2.x; s.h += a.h * w2.x; dn += vec3(0.0, a.n.y, a.n.x) * w2.x; }
+    if (w2.y > 0.02) { Smp a = smp(4, vec2(P.x, -P.y + bend), vec2(gDx.x, -gDx.y), vec2(gDy.x, -gDy.y)); s.c += a.c * w2.y; s.h += a.h * w2.y; dn += vec3(a.n.x, a.n.y, 0.0) * w2.y; }
+    float band = texture2D(tNoise, vec2(P.y / 90.0 + bend * 0.01, 0.31)).g; put(s, rock, 4, uTint[4] * (0.72 + 0.56 * band) * (0.85 + 0.3 * n1.g), dn, H);
+  }
+  float ice = c2.r, snow = uSnow.w * smoothstep(uSnow.x, uSnow.y, alt + (n1.r - 0.5) * 380.0 + (n2.g - 0.5) * 130.0 + (n3.g - 0.5) * 30.0 - slope * uSnow.z) * smoothstep(0.52, 0.36, slope + (n2.b - 0.5) * 0.2); snow = max(snow, smoothstep(0.3, 0.7, ice));
+  if (snow > 0.01) { Smp s = smp(6, P.xz, dx, dy); vec3 t = uTint[6]; if (ice > 0.3) { float dk = smoothstep(0.62, 0.35, gAO); t = mix(t, t * vec3(0.42, 0.66, 0.82), clamp(dk + slope * 1.3 * step(alt, 700.0), 0.0, 1.0)); t *= mix(1.0, 0.62 + 0.5 * n3.r, step(alt, 420.0) * 0.8); } put(s, snow, 6, t, gn(s.n), H); }
+  #ifdef LAWN
+    gAlb *= 1.0 + 0.10 * (smoothstep(-0.12, 0.12, sin(vUvT.y * 3.14159 * 0.75)) - 0.5) * smoothstep(260.0, 60.0, gDist);
+  #endif
+  gNrm = normalize(N + gNrm * (1.0 - 0.45 * smoothstep(150.0, 1500.0, gDist)));
+  diffuseColor.rgb *= gAlb;
+}
+`;
+export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt }, kind = 'near') {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.6 });
+  const u = { tA: { value: tA }, tN: { value: tN }, tNoise: { value: noiseTex() }, tC1: { value: c1 }, tC2: { value: c2 }, uRect: { value: rect }, uLay: { value: layers.map((l) => new THREE.Vector4(l.scale, l.nrm ?? 1, l.rough ?? 0.95, 0)) }, uTint: { value: layers.map((l) => new THREE.Vector3(...(l.tint || [1, 1, 1]))) }, uRock: { value: new THREE.Vector4(...rock) }, uSnow: { value: new THREE.Vector4(...snow) }, uAlt: { value: new THREE.Vector4(...alt) } };
+  m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}) };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;${kind === 'near' ? ' attribute vec4 trk;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal; vTrk = ${kind === 'near' ? 'trk' : 'vec4(1.0)'}; vUvT = ${kind === 'lawn' ? 'uv' : 'vec2(0.0)'};`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <map_fragment>', BODY)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * gRough;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gNrm, 0.0)).xyz);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO;');
+  };
+  m.customProgramCacheKey = () => 'nat-terreno-' + kind;
+  return m;
+}

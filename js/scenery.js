@@ -36,7 +36,9 @@ export function buildScenery(T, scene, world, quality, sunDir) {
   for (const sp of world.screenSpots || []) claim(sp.x, sp.z, sp.r);
   const out = { update: () => {} };
   const night = !!world.night, urban = !!world.urban, sunset = !!world.sunset, autumn = !!world.autumn, coast = !!world.coast;
-  const rural = !night && !urban && !sunset && !autumn && !coast;
+  const nature = world.nature, rural = !night && !urban && !sunset && !autumn && !coast && !nature;
+  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
+  if (nature) nature.build(ctx);   // (primero el terreno: el paddock se apoya en él)
 
   // -------------------------------------------------------------- cielo
   {
@@ -220,18 +222,17 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     return false;
   };
   const cn = (i) => T.corners[i % T.corners.length];
-  if (!urban) {
+  if (!urban && !nature) {
     tryLot(T.wrap(-120), 1, 70, 180, 90);
     tryLot(T.wrap(cn(0).apex), -Math.sign(cn(0).dir) || 1, 60, 120, 80);
     tryLot(T.wrap(cn(7).sIn), -Math.sign(cn(7).dir) || 1, 60, 140, 70);
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  const ctx = { T, world, scene, G, r, quality, occ, claim, night, sunset, clearOfTrack };
   if (urban) buildUrban(ctx);
   if (night) buildNight(ctx);
-  if (sunset) buildMountain(ctx);
-  if (autumn) buildForest(ctx);
+  if (sunset && !nature) buildMountain(ctx);
+  if (autumn && !nature) buildForest(ctx);
   if (coast) out.coast = buildCoast(ctx);
   {
     const colors = [0xd32f2f, 0x1976d2, 0xfafafa, 0x212121, 0x9e9e9e, 0x388e3c, 0xfbc02d, 0x5d4037, 0x90a4ae, 0x0d47a1];
@@ -282,7 +283,7 @@ export function buildScenery(T, scene, world, quality, sunDir) {
       beach.scale.copy(lake.scale); beach.rotation.x = -Math.PI / 2; beach.position.set(best[0], y + 0.3, best[1]); scene.add(beach);
       claim(best[0], best[1], rad + 10);
     }
-    for (let t = 0; t < (night || sunset || autumn || coast ? 0 : 300); t++) {
+    for (let t = 0; t < (rural || urban ? 300 : 0); t++) {
       const x = world.bb.x0 + r() * (world.bb.x1 - world.bb.x0), z = world.bb.z0 + r() * (world.bb.z1 - world.bb.z0);
       if (!free(x, z, 40)) continue;
       claim(x, z, 40);

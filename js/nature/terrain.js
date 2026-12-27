@@ -1,0 +1,109 @@
+// Terreno de los mapas naturales: relieve erosionado (generado fuera de línea) que se encaja con la pista al cargar
+// —taludes, cunetas, explanadas bajo gradas y boxes, viaductos— y se dibuja en losetas con detalle según la distancia.
+import * as THREE from 'three';
+import { between } from '../track.js';
+import { reliefSampler, bilinear } from './relief.js';
+import { clamp, sstep, lerp, noise2, fbm } from './noise.js';
+
+export function fitTrack(T, relief, plan) {
+  const H = reliefSampler(relief), STEP = 4, M = Math.floor(T.L / STEP), P = [0, 0, 0];
+  const via = plan.viaducts || [], S = [];
+  const padA = T.wrap(T.pit.boxes[0].s - 95), padB = T.wrap(T.pit.boxes[10].s + 115);
+  for (let k = 0; k < M; k++) {
+    const s = k * STEP, i = T.idx(s), w = T.hw[i] + 2; let v = 0;
+    for (const [a, b] of via) if (between(T, s, a, b)) v = Math.max(v, Math.min(1, T.ahead(a, s) / 10, T.ahead(s, b) / 10));
+    T.pos(s, w, P); const yl = P[1]; T.pos(s, -w, P); const yr = P[1];
+    // explanada horizontal más allá de la valla: paddock (hasta 152 m del eje) y gradas
+    let fl = 0, fr = 0; const pad = between(T, s, padA, padB) ? sstep(0, 40, Math.min(T.ahead(padA, s), T.ahead(s, padB))) : 0; if (pad) fr = 120 * pad;
+    for (const st of plan.stands || []) { const a = T.ahead(T.wrap(st.s0 - 30), s); if (a < st.len + 60) { const f = sstep(0, 26, Math.min(a, st.len + 60 - a)) * (st.depth + 14); if (st.side > 0) fl = Math.max(fl, f); else fr = Math.max(fr, f); } }
+    S.push({ s, x: T.x[i], z: T.z[i], lx: T.lx[i], lz: T.lz[i], yl, yr, BL: T.barrier(s, 1), BR: T.barrier(s, -1), fl, fr, v });
+  }
+  const C = 50, R = 230, grid = new Map(), RC = Math.ceil(R / C); for (const p of S) { const k = Math.floor(p.x / C) * 100003 + Math.floor(p.z / C); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); }
+  // celdas cercanas a la pista: lista de muestras a menos de R (precalculada por celda, sin buscar en cada vértice)
+  const cache = new Map(), nearList = (x, z) => { const cx = Math.floor(x / C), cz = Math.floor(z / C), k = cx * 100003 + cz; let l = cache.get(k); if (l === undefined) { l = []; const mx = (cx + 0.5) * C, mz = (cz + 0.5) * C; for (let a = -RC - 1; a <= RC + 1; a++) for (let b = -RC - 1; b <= RC + 1; b++) for (const p of grid.get((cx + a) * 100003 + cz + b) || []) if ((p.x - mx) ** 2 + (p.z - mz) ** 2 < (R + 36) ** 2) l.push(p); if (!l.length) l = null; else { l.sort((p, q) => (p.x - mx) ** 2 + (p.z - mz) ** 2 - (q.x - mx) ** 2 - (q.z - mz) ** 2); } cache.set(k, l); } return l; };
+  const up = plan.cut || 0.62, dn = plan.fill || 0.55, info = { e: 1e9, d: 1e9, s: 0, side: 1, v: 0 };
+  // altura final; deja en info la distancia a la valla (e < 0: dentro), al eje (d), la estación y el lado
+  const G = (x, z) => {
+    const h0 = H(x, z), l = nearList(x, z); info.e = 1e9; info.d = 1e9; info.v = 0; if (!l) return h0;
+    let ceil = 1e9, floor = -1e9, nb = null, nd = 1e18, near = null;
+    for (const p of l) {
+      const dx = x - p.x, dz = z - p.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; const d = Math.sqrt(d2), lat = dx * p.lx + dz * p.lz, left = lat >= 0;
+      if (d2 < nd) { nd = d2; near = p; }
+      const B = left ? p.BL + p.fl : p.BR + p.fr, e = d - B, base = (left ? p.yl : p.yr) - 0.06, eo = e > 0 ? e : 0;
+      const c = base + up * eo + 0.012 * eo * eo; if (c < ceil) ceil = c;
+      const f = base - dn * eo - 0.012 * eo * eo - p.v * 300; if (f > floor) floor = f;
+    }
+    if (!near) return h0; const dx = x - near.x, dz = z - near.z, lat = dx * near.lx + dz * near.lz, left = lat >= 0, al = Math.abs(lat), d = Math.sqrt(nd);
+    const B = left ? near.BL : near.BR, flat = left ? near.fl : near.fr, dd = Math.max(al, d - 2), e = dd - B, base = (left ? near.yl : near.yr) - 0.06;
+    info.e = e; info.d = d; info.s = near.s; info.side = left ? 1 : -1; info.v = near.v;
+    let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
+    if (near.v > 0) { const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
+    if (e < 0) return base - 0.55 * sstep(0, 1.3, -e);
+    if (e < flat) return base - 0.28 * sstep(0.5, 3, e);
+    const q = e - flat; if (q < 9) { h = lerp(base - (flat ? 0.28 : 0), h, sstep(1.0, 9, q)); h -= 0.55 * Math.exp(-((q - 3.4) ** 2) / 1.6) * (plan.ditch ?? 1); }
+    return h;
+  };
+  return { G, H, info, S, samples: S };
+}
+
+// Losetas: árbol cuadrante fijo según la distancia a la pista; cada una con índices a 1×, 2× y 4× (elige la cámara) y faldón
+export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, quality) {
+  const fit = fitTrack(T, relief, plan), { G, info } = fit, c = relief.c, near = relief.near, Q = 40, hi = quality !== 'low';
+  const HALF = Math.floor(near.half / 1280) * 1280, x0 = c[0] - HALF, z0 = c[1] - HALF, tiles = [], look = new Map(), group = new THREE.Group(); group.name = 'terreno';
+  const dTrack = (x, z) => world.trackDist(x, z);
+  const idx = [1, 2, 4].map((st) => {
+    const W = Q + 1, a = [], q = Q / st; const at = (i, j) => j * W + i;
+    for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = at(i * st, j * st), r = at((i + 1) * st, j * st), s = at(i * st, (j + 1) * st), t = at((i + 1) * st, (j + 1) * st); if ((i + j) & 1) a.push(p, s, r, r, s, t); else a.push(p, s, t, p, t, r); }
+    // faldón: tapa las rendijas entre losetas de distinto detalle
+    const sk = W * W; for (let k = 0; k < Q; k += st) { const n = k + st; const e = [[at(k, 0), at(n, 0), k, n], [at(n, Q), at(k, Q), W + n, W + k], [at(0, n), at(0, k), 2 * W + n, 2 * W + k], [at(Q, k), at(Q, n), 3 * W + k, 3 * W + n]]; for (const [p, r, u, v] of e) a.push(p, r, sk + u, r, sk + v, sk + u); }
+    return new THREE.BufferAttribute(new Uint16Array(a), 1);
+  });
+  const make = (tx, tz, size) => {
+    const st = size / Q, W = Q + 1, E = W + 2, hh = new Float32Array(E * E), ee = new Float32Array(E * E);
+    for (let j = 0; j < E; j++) for (let i = 0; i < E; i++) { hh[j * E + i] = G(tx + (i - 1) * st, tz + (j - 1) * st); ee[j * E + i] = info.e; }
+    const n = W * W + 4 * W, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), trk = new Uint8Array(n * 4); let lo = 1e9, hiY = -1e9;
+    const put = (k, i, j, drop) => { const q = (j + 1) * E + i + 1, y = hh[q]; pos[k * 3] = tx + i * st; pos[k * 3 + 1] = y - drop; pos[k * 3 + 2] = tz + j * st; const gx = (hh[q + 1] - hh[q - 1]) / (2 * st), gz = (hh[q + E] - hh[q - E]) / (2 * st), l = 127 / Math.hypot(gx, 1, gz); nor[k * 4] = -gx * l; nor[k * 4 + 1] = l; nor[k * 4 + 2] = -gz * l; const e = ee[q]; trk[k * 4] = 255 * clamp(e / 64); lo = Math.min(lo, y - drop); hiY = Math.max(hiY, y); };
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) put(j * W + i, i, j, 0);
+    const d = st * 1.6, sk = W * W; for (let k = 0; k < W; k++) { put(sk + k, k, 0, d); put(sk + W + k, k, Q, d); put(sk + 2 * W + k, 0, k, d); put(sk + 3 * W + k, Q, k, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('trk', new THREE.BufferAttribute(trk, 4, true)); g.setIndex(idx[0]);
+    const cy = (lo + hiY) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx + size / 2, cy, tz + size / 2), Math.hypot(size / 2, size / 2, (hiY - lo) / 2)); g.boundingBox = new THREE.Box3(new THREE.Vector3(tx, lo, tz), new THREE.Vector3(tx + size, hiY, tz + size));
+    const m = new THREE.Mesh(g, matNear); m.receiveShadow = true; m.castShadow = size <= 320; m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m);
+    const h2 = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) h2[j * W + i] = hh[(j + 1) * E + i + 1];
+    const t = { m, x: tx, z: tz, size, st, h: h2, lod: 0, cx: tx + size / 2, cz: tz + size / 2, cy }; tiles.push(t);
+    for (let a = 0; a < size / 160; a++) for (let b = 0; b < size / 160; b++) look.set(((tx - x0) / 160 + a) * 4096 + (tz - z0) / 160 + b, t);
+  };
+  const thr = hi ? { 1280: 1000, 640: 420, 320: 95 } : { 1280: 700, 640: 260, 320: -1 };
+  const split = (tx, tz, size) => { const d = dTrack(tx + size / 2, tz + size / 2) - size * 0.72; if (size > 160 && d < thr[size]) { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(tx + a * size / 2, tz + b * size / 2, size / 2); } else make(tx, tz, size); };
+  for (let a = 0; a < (2 * HALF) / 1280; a++) for (let b = 0; b < (2 * HALF) / 1280; b++) split(x0 + a * 1280, z0 + b * 1280, 1280);
+  // altura de la malla tal como se dibuja (mismos triángulos)
+  const meshY = (x, z) => {
+    const t = look.get(Math.floor((x - x0) / 160) * 4096 + Math.floor((z - z0) / 160)); if (!t) return fit.H(x, z);
+    const u = Math.min(Q - 1e-4, Math.max(0, (x - t.x) / t.st)), w = Math.min(Q - 1e-4, Math.max(0, (z - t.z) / t.st)), i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, k = j * (Q + 1) + i, h = t.h, p = h[k], r = h[k + 1], s = h[k + Q + 1], v = h[k + Q + 2];
+    if ((i + j) & 1) return a + b <= 1 ? p + (r - p) * a + (s - p) * b : v + (s - v) * (1 - a) + (r - v) * (1 - b);
+    return b >= a ? p + (s - p) * b + (v - s) * a : p + (r - p) * a + (v - r) * b;
+  };
+  // montañas del fondo: anillos concéntricos alrededor del cuadrado de cerca, más finos los primeros
+  {
+    const F = relief.far, ring = [], pos = [], nor = [], ix = [], put = (x, z, drop) => { const y = fit.H(x, z), e = 60; pos.push(x, y - drop, z); const gx = (fit.H(x + e, z) - fit.H(x - e, z)) / (2 * e), gz = (fit.H(x, z + e) - fit.H(x, z - e)) / (2 * e), l = 1 / Math.hypot(gx, 1, gz); nor.push(-gx * l, l, -gz * l); return pos.length / 3 - 1; };
+    const FH = Math.floor((F.half - 40) / 1280) * 1280, box = (tx, tz, size, q) => { const st = size / q, a = pos.length / 3; for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) put(tx + i * st, tz + j * st, 0); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const p = a + j * (q + 1) + i; if ((i + j) & 1) ix.push(p, p + q + 1, p + 1, p + 1, p + q + 1, p + q + 2); else ix.push(p, p + q + 1, p + q + 2, p, p + q + 2, p + 1); }
+      const sk = (f) => { let prev = null; for (let k = 0; k <= q; k++) { const [i, j] = f(k), t = a + j * (q + 1) + i, b = put(tx + i * st, tz + j * st, st * 0.9); if (prev) ix.push(prev[0], t, prev[1], t, b, prev[1]); prev = [t, b]; } }; sk((k) => [k, 0]); sk((k) => [q - k, q]); sk((k) => [0, q - k]); sk((k) => [q, k]); };
+    const flush = () => { if (!ix.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(ix.slice()); const m = new THREE.Mesh(g, matFar); m.userData.noOcclude = true; m.matrixAutoUpdate = false; group.add(m); pos.length = nor.length = ix.length = 0; };
+    const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }
+  }
+  scene.add(group);
+  const update = (cam, zoom) => { for (const t of tiles) { const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / zoom, w = d / t.st, l = w > 420 ? 2 : w > 190 ? 1 : 0; if (l !== t.lod) { t.lod = l; t.m.geometry.setIndex(idx[l]); } } };
+  return { ...fit, meshY, tiles, group, update, x0, z0, size: 2 * HALF };
+}
+
+// Mapas de control de la rejilla de cerca (1024²): R suelo de bosque, G tierra/pisado, B humedad, A oclusión · y máscara de sol
+export function reliefMaps(g, sunDir) {
+  const { n, cell, h } = g, N = n * n, ao = new Float32Array(N), sun = new Float32Array(N).fill(1);
+  // oclusión: cuánto sobresale el entorno a dos escalas (media por cajas)
+  const box = (src, r) => { const a = new Float32Array(N), b = new Float32Array(N); for (let j = 0; j < n; j++) { let s = 0; for (let i = -r; i <= r; i++) s += src[j * n + clamp(i, 0, n - 1)]; for (let i = 0; i < n; i++) { a[j * n + i] = s / (2 * r + 1); s += src[j * n + Math.min(n - 1, i + r + 1)] - src[j * n + Math.max(0, i - r)]; } } for (let i = 0; i < n; i++) { let s = 0; for (let j = -r; j <= r; j++) s += a[clamp(j, 0, n - 1) * n + i]; for (let j = 0; j < n; j++) { b[j * n + i] = s / (2 * r + 1); s += a[Math.min(n - 1, j + r + 1) * n + i] - a[Math.max(0, j - r) * n + i]; } } return b; };
+  const b1 = box(h, 3), b2 = box(h, 12); for (let k = 0; k < N; k++) ao[k] = clamp(1 - Math.max(0, b1[k] - h[k]) / (cell * 1.1) - Math.max(0, b2[k] - h[k]) / (cell * 5), 0.25, 1);
+  // sol: barrido en la dirección de la luz guardando la altura del rayo que roza lo ya visto
+  const az = Math.atan2(sunDir.z, sunDir.x), tan = sunDir.y / Math.hypot(sunDir.x, sunDir.z), cx = Math.cos(az), cz = Math.sin(az), ray = new Float32Array(N), majX = Math.abs(cx) > Math.abs(cz);
+  const sx = Math.sign(cx) || 1, sz = Math.sign(cz) || 1, step = cell / Math.max(Math.abs(cx), Math.abs(cz)), k2 = majX ? cz / Math.abs(cx) : cx / Math.abs(cz);
+  for (let a = 0; a < n; a++) { const m = majX ? (sx > 0 ? n - 1 - a : a) : (sz > 0 ? n - 1 - a : a); for (let b = 0; b < n; b++) { const k = majX ? b * n + m : m * n + b, pm = m + (majX ? sx : sz), pb = b + k2; let r = -1e9; if (pm >= 0 && pm < n && pb >= 0 && pb < n - 1) { const f = Math.floor(pb), t = pb - f, q = majX ? f * n + pm : pm * n + f, q2 = majX ? q + n : q + 1; r = Math.max(ray[q], h[q]) * (1 - t) + Math.max(ray[q2], h[q2]) * t - step * tan; } ray[k] = r; sun[k] = clamp(1 - (r - h[k]) / (cell * 0.9)); } }
+  return { ao, sun };
+}

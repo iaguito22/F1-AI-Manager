@@ -49,9 +49,9 @@ function smooth(a, r, loops = 2) {
 
 function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
-export function buildWorld(T, scene, renderer, quality = 'high') {
+export function buildWorld(T, scene, renderer, quality = 'high', nature = null) {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.scene = scene;
+  world.scene = scene; world.nature = nature;   // (mapas naturales: su terreno y su hierba, js/nature)
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const STEP = 2;
@@ -132,6 +132,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
     terrain: new THREE.MeshStandardMaterial({ map: night ? TX.sand() : TX.terrainGrass(), roughness: 1, vertexColors: true }),
     check: new THREE.MeshStandardMaterial({ map: checkTex(), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3 }),
   };
+  if (nature) mat.grass = nature.mats.lawn;
   if (coast) mat.grass.color.set(0xe0d49a);   // (costa: hierba seca de verano)
   mat.asphalt.map.repeat.set(1, 1);
   if (mat.asphalt.normalMap) mat.asphalt.normalMap.repeat.set(1, 1);
@@ -474,7 +475,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
     return Math.sqrt(b);
   };
   world.groundY = groundY;
-  {
+  if (!nature) {
     const cs = quality === 'low' ? 16 : 10;
     const x0 = bb.x0 - EXT, x1 = bb.x1 + EXT, z0 = bb.z0 - EXT, z1 = bb.z1 + EXT;
     const nx = Math.ceil((x1 - x0) / cs), nz = Math.ceil((z1 - z0) / cs);

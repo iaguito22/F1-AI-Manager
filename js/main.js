@@ -15,6 +15,7 @@ import { Replay } from './replay.js';
 import { TEAMS } from './teams.js';
 import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
+import { loadNature } from './nature/index.js';
 import { lobby, MP, pendingRejoin } from './net.js';
 
 // solo se guardan los ajustes: lo aprendido empieza de cero cada fin de semana (cada uno es un mundo)
@@ -53,7 +54,8 @@ async function main(choice) {
   msg('Trazando el circuito…'); await frame();
   const T = buildTrack(trackId);
   msg('Levantando gradas, boxes y escapatorias…'); await frame();
-  const world = buildWorld(T, scene, renderer, quality);
+  const nature = await loadNature(trackId, quality);   // (mapas naturales: relieve y texturas; null en los demás)
+  const world = buildWorld(T, scene, renderer, quality, nature);
   // ajuste de visibilidad (ver LOOK en textures.js): b más luz; c y d algo más de luz y de relleno en las sombras
   { const L = TX.LOOK; if (L !== 'a') { renderer.toneMappingExposure *= L === 'b' ? 1.28 : 1.1; if (world.hemi) world.hemi.intensity *= L === 'b' ? 1.3 : 1.2; } }
   const exposure0 = renderer.toneMappingExposure;   // (el túnel la sube y la baja: el ojo se adapta; ver coast.js)
@@ -255,6 +257,7 @@ async function main(choice) {
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
+    nature?.update(dt, camera, focusPos);
     if (world.exposureK) renderer.toneMappingExposure = exposure0 * world.exposureK;
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
