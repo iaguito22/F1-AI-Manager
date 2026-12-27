@@ -62,6 +62,34 @@ export function paletteTexture() {
   return palTex;
 }
 
+// ---------------------------------------------------------------- hojas recortadas: 4×2 dibujos (ver LEAF)
+export const LEAF = { ancha: 0, palma: 1, flor: 2, pino: 3, olivo: 4, seto: 5, buganvilla: 6, cipres: 7 };
+let leafTex = null;
+export function leafTexture() {
+  if (leafTex) return leafTex; const T = 256, cv = document.createElement('canvas'); cv.width = T * 4; cv.height = T * 2; const g = cv.getContext('2d'); let a = 5; const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  const leaf = (x, y, an, l, w, v) => { g.save(); g.translate(x, y); g.rotate(an); const q = Math.round(v * 255); g.fillStyle = `rgb(${q},${q},${q})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(w, -l * 0.45, 0, -l); g.quadraticCurveTo(-w, -l * 0.45, 0, 0); g.fill(); g.strokeStyle = `rgba(255,255,255,${0.12 + 0.15 * r()})`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -l * 0.9); g.stroke(); g.restore(); };
+  const clip = (k, fn) => { g.save(); g.translate((k % 4) * T, (k >> 2) * T); g.beginPath(); g.rect(2, 2, T - 4, T - 4); g.clip(); fn(); g.restore(); };
+  const blob = (n, l, w, R = 0.40) => { for (let k = 0; k < n; k++) { const an = r() * 6.28, d = Math.sqrt(r()) * T * R * (0.8 + 0.2 * Math.sin(an * 3)); leaf(T / 2 + Math.cos(an) * d, T / 2 + Math.sin(an) * d, an + 1.57 + (r() - 0.5) * 1.6, l * (0.7 + 0.6 * r()), w * (0.7 + 0.6 * r()), 0.45 + 0.55 * (k / n) * (0.7 + 0.3 * r())); } };
+  clip(0, () => blob(230, 30, 13)); clip(2, () => blob(420, 15, 8)); clip(4, () => blob(420, 24, 5)); clip(5, () => blob(560, 14, 7, 0.5)); clip(6, () => blob(330, 17, 12));
+  clip(1, () => { g.strokeStyle = '#bbb'; g.lineWidth = 4; g.beginPath(); g.moveTo(T / 2, T - 3); g.lineTo(T / 2, 6); g.stroke(); for (let k = 0; k < 40; k++) { const y = T - 10 - k * 6.1, l = (120 - Math.abs(k - 14) * 1.9) * (0.92 + 0.12 * r()); for (const s of [-1, 1]) leaf(T / 2, y, s * (1.12 - k * 0.017), l, 4.6, 0.55 + 0.4 * r()); } });
+  clip(3, () => { for (let k = 0; k < 1400; k++) { const an = r() * 6.28, d = Math.sqrt(r()) * T * 0.42; g.strokeStyle = `rgba(${120 + r() * 135 | 0},${120 + r() * 135 | 0},${120 + r() * 100 | 0},1)`; g.lineWidth = 1.7; const x = T / 2 + Math.cos(an) * d, y = T / 2 + Math.sin(an) * d * 0.72, b = an + (r() - 0.5) * 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * 20, y + Math.sin(b) * 20); g.stroke(); } });
+  clip(7, () => { for (let k = 0; k < 900; k++) { const y = r(), w = 0.34 * (1 - Math.pow(Math.abs(y - 0.4) / 0.62, 2.2)); leaf(T * (0.5 + (r() - 0.5) * 2 * w), T * (0.06 + 0.92 * y), (r() - 0.5) * 0.7, 20, 5, 0.4 + 0.6 * r()); } });
+  // alfa con margen de color para que los mipmaps no saquen halo
+  const d = g.getImageData(0, 0, T * 4, T * 2), D = d.data; for (let k = 0; k < D.length; k += 4) if (D[k + 3] < 40) { D[k] = D[k + 1] = D[k + 2] = 150; }
+  leafTex = new THREE.DataTexture(new Uint8Array(D.buffer.slice(0)), T * 4, T * 2, THREE.RGBAFormat); leafTex.magFilter = THREE.LinearFilter; leafTex.minFilter = THREE.LinearMipmapLinearFilter; leafTex.generateMipmaps = true; leafTex.anisotropy = 4; leafTex.needsUpdate = true; return leafTex;
+}
+const LEAF_V = 'vLeaf = aMat.xw / 255.0; vTile = aMat.z;';
+const LEAF_F = `vec4 leafAt(vec2 q, float t){ q = clamp(q, 0.02, 0.98); vec2 o = vec2(mod(t, 4.0), floor(t / 4.0)); vec4 c = texture2D(uLeaf, (o + vec2(q.x, 1.0 - q.y)) / vec2(4.0, 2.0)); vec2 px = fwidth(q) * 256.0; c.a *= 1.0 + 0.35 * clamp(log2(max(px.x, px.y) + 1e-4), 0.0, 5.0); return c; }`;
+export function leafDepth() {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLeaf = { value: leafTexture() };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aMat; varying vec2 vLeaf; flat varying float vTile; flat varying int vKd;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vKd = int(aMat.y) >> 3; ${LEAF_V}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n uniform sampler2D uLeaf; varying vec2 vLeaf; flat varying float vTile; flat varying int vKd; ${LEAF_F}`).replace('#include <map_fragment>', 'if (vKd == 3 && leafAt(vLeaf, vTile).a < 0.5) discard;');
+  };
+  return m;
+}
+
 // ---------------------------------------------------------------- trozos de GLSL
 const COMMON_F = /* glsl */`
   precision highp sampler2DArray;
@@ -129,8 +157,11 @@ function patch(mat, mode, opt = {}) {
   mat.customProgramCacheKey = () => 'city-' + mode + (opt.leaf ? 'L' : '') + (opt.module ? 'M' : '');
   mat.userData.city = true;
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U); if (opt.leaf) sh.uniforms.uLeaf = { value: leafTexture() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      #ifdef C_LEAF
+      varying vec2 vLeaf; flat varying float vTile;
+      #endif
       attribute vec4 aCol, aMat, aInst; uniform sampler2D uPal, uFlag; uniform float uTime;
       #ifdef C_FLAT
       attribute vec4 aFac; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
@@ -138,6 +169,7 @@ function patch(mat, mode, opt = {}) {
       varying vec3 vWP; varying vec3 vWN; varying vec4 vCol; flat varying vec4 vMat; flat varying vec4 vInst; flat varying vec3 vFN; varying vec3 vLoc; flat varying vec2 vSz;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef C_LEAF
+      ${LEAF_V}
       { vec3 o0 = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float hh = max(position.y - 2.0, 0.0);
         transformed.x += sin(uTime * 1.3 + o0.x * 0.13 + position.y * 0.3) * 0.012 * hh + sin(uTime * 4.1 + position.x * 2.0 + o0.z) * 0.02 * step(2.0, position.y);
         transformed.z += cos(uTime * 1.1 + o0.z * 0.11 + position.y * 0.2) * 0.01 * hh; }
@@ -165,6 +197,9 @@ function patch(mat, mode, opt = {}) {
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       ${COMMON_F} ${GLASS_F} ${SURFACE_F}
+      #ifdef C_LEAF
+      uniform sampler2D uLeaf; varying vec2 vLeaf; flat varying float vTile; float cLeaf; ${LEAF_F}
+      #endif
       varying vec4 vCol; flat varying vec4 vMat; varying vec3 vLoc; flat varying vec2 vSz; vec3 cNw; float cRough, cMetal, cAO; vec3 cEmi;
       #ifdef C_FLAT
       precision highp usampler2D; uniform sampler2DArray uM0, uM2; uniform usampler2D uRule; varying vec2 vFU; flat varying vec4 vFac; flat varying vec4 vWall; flat varying vec4 vTrim; flat varying vec3 vAcc;
@@ -200,7 +235,7 @@ function patch(mat, mode, opt = {}) {
           if (kind == 0) surfaceAt(vMat.x, N, c, cNw, cRough);
           if (kind == 2) { cEmi += c * (0.25 + uNight * 5.0); }
           #ifdef C_LEAF
-            if (kind == 3) { c *= 0.75 + 0.5 * ch(floor(vWP.xz * 0.7)); cRough = 0.75; }
+            cLeaf = 0.0; if (kind == 3) { vec4 lf = leafAt(vLeaf, vTile); if (lf.a < 0.5) discard; c *= (0.35 + 0.95 * lf.r) * (0.8 + 0.4 * cn(vWP.xz * 0.35 + vWP.y * 0.3)); cRough = 0.62; cMetal = 0.0; cLeaf = 1.0; cNw = normalize(vWN + (lf.r - 0.6) * vec3(0.3, 0.5, 0.2)); }
           #endif
           diffuseColor.rgb = c;
         #endif
@@ -209,7 +244,14 @@ function patch(mat, mode, opt = {}) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize((viewMatrix * vec4(cNw, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += cEmi;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        if (cRough < 0.075) material.specularColor = vec3(0.13);`)
       .replace('#include <aomap_fragment>', `
+        #ifdef C_LEAF
+        #if NUM_DIR_LIGHTS > 0
+        if (cLeaf > 0.5) { vec3 vd = normalize(vViewPosition); float bk = pow(clamp(dot(-vd, directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0), 2.0) * 0.55 + 0.12; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 1.1, 0.5) * directionalLights[0].color * bk * 0.2 * cAO; }
+        #endif
+        #endif
         reflectedLight.indirectDiffuse *= cAO; reflectedLight.directDiffuse *= mix(1.0, cAO, 0.35); reflectedLight.indirectSpecular *= mix(cAO, 1.0, cRough < 0.1 ? 0.8 : 0.2);`);
     opt.extra?.(sh);
   };

@@ -58,7 +58,9 @@ async function main(choice) {
   { const L = TX.LOOK; if (L !== 'a') { renderer.toneMappingExposure *= L === 'b' ? 1.28 : 1.1; if (world.hemi) world.hemi.intensity *= L === 'b' ? 1.3 : 1.2; } }
   const exposure0 = renderer.toneMappingExposure;   // (el túnel la sube y la baja: el ojo se adapta; ver coast.js)
   msg('Plantando bosques y montando el paddock…'); await frame();
+  world.camera = camera;
   const scenery = buildScenery(T, scene, world, quality, world.sunDir);
+  await scenery.city?.ready;
   msg('Preparando los 22 monoplazas…'); await frame();
   const weatherFx = buildWeather(scene, world, scenery, renderer, camera, quality);
   world.autoOccluders(scene);

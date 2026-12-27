@@ -9,3 +9,10 @@ export function mods({ scene, renderer }) {            // un edificio de cada es
   c.finish(); window.ciudad = c; return (cam) => c.update(cam, window.LOD ?? 1);
 }
 export { hu, MODS };
+import { catalog, peoplePal, carPal } from '../../js/city/props.js';
+import { DynSet, pushInst, packItems } from '../../js/city/blocks.js';
+export function piezas({ scene }) {                    // todas las piezas en fila, en el orden del catálogo
+  const C = catalog(), D = new DynSet(scene, C.types, { near: 9e3 }), m = new Map(), pp = peoplePal(), cp = carPal(); let x = 0, z = 0; const where = {};
+  C.types.forEach((t, k) => { t.geo.computeBoundingBox(); const b = t.geo.boundingBox, w = b.max.x - b.min.x; if (x + w > 90) { x = 0; z += 26; } pushInst(m, k, x - b.min.x, 0, z, 0, 1, 1, 1, t.name[0] === 'p' && +t.name[1] >= 0 ? pp[k % 10] : cp[k % 10], k, 0, 0.6); where[t.name] = [Math.round(x + w / 2), z, t.geo.index.count / 3]; x += w + 1.2; });
+  D.add(0, 0, 0, 1e4, packItems(m)); window.where = where; console.log(JSON.stringify(where)); return (cam) => D.update(cam);
+}

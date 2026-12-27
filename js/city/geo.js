@@ -116,6 +116,21 @@ export class Geo {
     }
     for (const i of g.i) this.i.push(b + i); this.mt = keep; this.ao = ka; return this;
   }
+  // piel entre anillos de puntos (carrocerías, cascos): normales suaves salvo en aristas de más de `crease` grados
+  loft(R, { closed = true, crease = 38, mats = null, capA = false, capB = false } = {}) {
+    const n = R.length, m = R[0].length, mm = closed ? m : m - 1, F = [], cs = Math.cos(crease * Math.PI / 180);
+    const nrm = (a, b, c, d) => { const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0], l = Math.hypot(x, y, z); return l > 1e-9 ? [x / l, y / l, z / l] : null; };
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < mm; j++) F.push(nrm(R[i][j], R[i][(j + 1) % m], R[i + 1][(j + 1) % m], R[i + 1][j]));
+    const f = (i, j) => (i < 0 || i >= n - 1 ? null : closed ? F[i * mm + ((j % m) + m) % m] : j < 0 || j >= mm ? null : F[i * mm + j]);
+    const at = (i, j, N) => { let x = 0, y = 0, z = 0; for (const [a, b] of [[i - 1, j - 1], [i - 1, j], [i, j - 1], [i, j]]) { const q = f(a, b); if (q && q[0] * N[0] + q[1] * N[1] + q[2] * N[2] > cs) { x += q[0]; y += q[1]; z += q[2]; } } const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < mm; j++) { const N = f(i, j); if (!N) continue; if (mats) { const q = mats(i, j); if (!q) continue; this.mt = q; } this.quadN(R[i][j], R[i][(j + 1) % m], R[i + 1][(j + 1) % m], R[i + 1][j], at(i, j, N), at(i, j + 1, N), at(i + 1, j + 1, N), at(i + 1, j, N)); }
+    if (capA) this.poly(R[0].slice().reverse()); if (capB) this.poly(R[n - 1]); return this;
+  }
+  // hoja recortada (material hoja): cuadrado de lado a×b centrado en c con ejes u, v; tile: dibujo del atlas; N: normal suave
+  card(c, u, v, a, b, tile, N) {
+    const k = this.v, m0 = this.mt; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { this.mt = { ...m0, l: s > 0 ? 255 : 0, m: t > 0 ? 255 : 0, r: tile, sk: (m0.sk & 7) + 8 * KIND.leaf }; this.vert(c[0] + u[0] * s * a / 2 + v[0] * t * b / 2, c[1] + u[1] * s * a / 2 + v[1] * t * b / 2, c[2] + u[2] * s * a / 2 + v[2] * t * b / 2, ...N); }
+    this.mt = m0; this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); return this;
+  }
   build() {
     const g = new THREE.BufferGeometry(), n8 = new Int8Array(this.v * 4);
     for (let k = 0; k < this.v; k++) for (let j = 0; j < 3; j++) n8[k * 4 + j] = Math.round(this.n[k * 3 + j] * 127);

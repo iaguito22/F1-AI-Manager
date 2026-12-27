@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Geo, M, KIND } from './geo.js';
 import { surfaces, cityMaterial, flatDepth, paletteTexture } from './surf.js';
 import { MODS, STYLES } from './modules.js';
+import { REFL } from './water.js';
 
 const R = 256;                                          // píxeles por módulo horneado
 export const hu = (a, b, c) => { let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
@@ -73,15 +74,16 @@ function ambient(H, out, m, md) {
 // ---------------------------------------------------------------- conjunto de instancias que se rellena según la cámara
 // Trozos (edificios, tramos de calle) con esfera y alcance; cada tipo de pieza es una sola malla instanciada.
 export class DynSet {
-  constructor(scene, types, { near = 110, cap = 60000 } = {}) {
-    this.scene = scene; this.types = types; this.near = near; this.chunks = []; this.on = new Set(); this.cap = cap;
+  constructor(scene, types, { near = 110, layer = 0, shadow = 95 } = {}) {
+    this.scene = scene; this.types = types; this.near = near; this.chunks = []; this.on = new Set(); this.layer = layer; this.sh = shadow; this.fx = 0; this.fz = 0; this.nx = 0; this.nz = 0;
     this.mesh = types.map(() => null); this.dirty = false; this.onChange = null; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere();
   }
   // items: Map tipo -> Float32Array de 20 números por pieza (matriz + aInst), o función que lo devuelve (perezosa)
   add(x, y, z, r, items, near = this.near) { const c = { x, y, z, r, items, near, id: this.chunks.length, off: 0 }; this.chunks.push(c); return c; }
+  focus(x, z) { this.nx = x; this.nz = z; }                // alrededor de qué punto hacen falta sombras
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = false;
+    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = Math.hypot(this.nx - this.fx, this.nz - this.fz) > 22;
     for (const c of this.chunks) {
       const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = this.on.has(c);
       let want = false;
@@ -91,20 +93,24 @@ export class DynSet {
     if (ch) this.fill(); return ch;
   }
   fill() {
-    const n = this.types.map(() => 0);
-    for (const c of this.on) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) n[t] += a.length / 20; }
+    const n = this.types.map(() => 0), ns = this.types.map(() => 0); this.fx = this.nx; this.fz = this.nz;
+    // primero lo que puede dar sombra cerca del foco: en el pase de sombras se dibuja solo esa parte
+    const A0 = [], B0 = []; for (const c of this.on) (Math.hypot(c.x - this.fx, c.z - this.fz) < c.r + this.sh ? A0 : B0).push(c); const L = A0.concat(B0);
+    for (const c of A0) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) ns[t] += a.length / 20; }
+    for (const c of L) { if (typeof c.items === 'function') c.items = c.items(); for (const [t, a] of c.items) n[t] += a.length / 20; }
     this.types.forEach((ty, t) => {
       let m = this.mesh[t]; if (!n[t]) { if (m) m.count = 0; return; }
       if (!m || m.userData.cap < n[t]) {
         const cap = Math.ceil(n[t] * 1.4) + 16; if (m) { this.scene.remove(m); m.geometry.dispose(); m.dispose(); }
         const g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index);
         g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.attributes.aInst.setUsage(THREE.DynamicDrawUsage);
-        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true }; m.frustumCulled = false;
-        m.castShadow = ty.shadow !== false; m.receiveShadow = true; if (ty.depth) m.customDepthMaterial = ty.depth; this.scene.add(m);
+        m = this.mesh[t] = new THREE.InstancedMesh(g, ty.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { cap, noOcclude: true, city: true }; m.frustumCulled = false; m.raycast = () => {};
+        m.castShadow = ty.shadow !== false; m.receiveShadow = true; if (ty.depth) m.customDepthMaterial = ty.depth; if (this.layer) m.layers.enable(this.layer); this.scene.add(m);
+        m.onBeforeShadow = () => { m.userData.n = m.count; m.count = m.userData.ns; }; m.onAfterShadow = () => { m.count = m.userData.n; };
       }
       let o = 0; const A = m.instanceMatrix.array, B = m.geometry.attributes.aInst.array;
-      for (const c of this.on) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20) { for (let j = 0; j < 16; j++) A[o * 16 + j] = a[k + j]; B[o * 4] = a[k + 16]; B[o * 4 + 1] = a[k + 17]; B[o * 4 + 2] = a[k + 18]; B[o * 4 + 3] = a[k + 19]; o++; } }
-      m.count = o; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
+      for (const c of L) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20) { for (let j = 0; j < 16; j++) A[o * 16 + j] = a[k + j]; B[o * 4] = a[k + 16]; B[o * 4 + 1] = a[k + 17]; B[o * 4 + 2] = a[k + 18]; B[o * 4 + 3] = a[k + 19]; o++; } }
+      m.count = o; m.userData.ns = ns[t]; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, o * 16); m.instanceMatrix.needsUpdate = true;
       const at = m.geometry.attributes.aInst; at.clearUpdateRanges(); at.addUpdateRange(0, o * 4); at.needsUpdate = true;
     });
     this.onChange?.();
@@ -120,7 +126,7 @@ export class City {
   constructor(scene, renderer, { near = 95, cell = 220, night = 0 } = {}) {
     this.scene = scene; this.cell = cell; this.n = 0; this.flats = new Map(); this.roofs = new Map(); this.night = night; this.tris = 0;
     const b = bakeModules(renderer); this.modMat = cityMaterial('inst', { module: true });
-    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat })), { near });
+    this.dyn = new DynSet(scene, b.geos.map((geo) => ({ geo, mat: this.modMat })), { near, shadow: 60 });
     this.flag = new THREE.DataTexture(new Uint8Array(FLAGS * FLAGS), FLAGS, FLAGS, THREE.RedFormat, THREE.UnsignedByteType); this.flag.magFilter = this.flag.minFilter = THREE.NearestFilter; this.flag.unpackAlignment = 1; this.flag.needsUpdate = true;
     surfaces().u.uFlag.value = this.flag; paletteTexture();
     this.dyn.onChange = () => { const d = this.flag.image.data; d.fill(0); for (const c of this.dyn.on) d[c.bid] = 255; this.flag.needsUpdate = true; };
@@ -129,7 +135,7 @@ export class City {
   chunk(map, x, z, mk) { const k = Math.floor(x / this.cell) * 10007 + Math.floor(z / this.cell); let c = map.get(k); if (!c) map.set(k, c = mk()); return c; }
   // Edificio. poly: [[x, z]…] en sentido que deja el interior a la izquierda visto desde arriba con z hacia abajo (se corrige solo).
   // edges[k]: 1 fachada, 0 medianera vista, −1 no se dibuja. near: distancia a la que puede salir en detalle (0: nunca)
-  add({ poly, y, floors, style = 'viejo', pal = 0, seed = 1, edges = null, roof = 'flat', near = 1, lit = 0.3, ground = true, side = 'ciega', roofPal = null }) {
+  add({ poly, y, floors, style = 'viejo', pal = 0, seed = 1, edges = null, roof = 'flat', near = 1, lit = 0.3, ground = true, side = 'ciega', roofPal = null, detail = true }) {
     const S = STYLES[style], B = STYLES[side], n = poly.length; let ar = 0;
     for (let k = 0; k < n; k++) { const a = poly[k], b = poly[(k + 1) % n]; ar += a[0] * b[1] - b[0] * a[1]; }
     if (ar > 0) { poly = poly.slice().reverse(); if (edges) edges = edges.slice().reverse().map((_, k, l) => l[(k + 1) % n]); }   // caras hacia fuera
@@ -156,11 +162,11 @@ export class City {
       }, this.dyn.near * near);
       c.bid = bid;
     }
-    this.roof({ poly, y: y + H, base: y, style: S, pal, seed: sd, kind: roof, edges, cx, cz, rad, lit, roofPal }); this.n++;
-    return { h: H, cx, cz };
+    this.roof({ poly, y: y + H, base: y, style: S, pal, seed: sd, kind: roof, edges, cx, cz, rad, lit, detail }); this.n++;
+    return { h: H, cx, cz, faces, floors, hG, fl: S.fl, y };
   }
   // cubierta: azotea con pretil e instalaciones, o tejado a cuatro aguas con alero y chimeneas; cornisa del estilo
-  roof({ poly, y, base, style, pal, seed, kind, cx, cz, lit, edges }) {
+  roof({ poly, y, base, style, pal, seed, kind, cx, cz, lit, edges, detail }) {
     const G = this.chunk(this.roofs, cx, cz, () => { const g = new Geo(); g.pal(0); return g; }), n = poly.length, r = (k) => (hu(k, 77, seed) % 1000) / 1000; G.pal(pal, seed, 0, lit);
     const off = (d) => poly.map((_, k) => { const a = poly[(k + n - 1) % n], b = poly[k], c = poly[(k + 1) % n], e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]], l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1, n1 = [-e1[1] / l1, e1[0] / l1], n2 = [-e2[1] / l2, e2[0] / l2], s = Math.max(0.35, 1 + n1[0] * n2[0] + n1[1] * n2[1]); return [b[0] + (n1[0] + n2[0]) / s * d, b[1] + (n1[1] + n2[1]) / s * d]; });
     const band = (A, ya, B, yb, m) => { G.use(m); for (let k = 0; k < n; k++) { const a = A[k], b = A[(k + 1) % n], c = B[(k + 1) % n], d = B[k]; G.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [c[0], yb, c[1]], [d[0], yb, d[1]]); } };
@@ -176,6 +182,7 @@ export class City {
       const m0 = mid(P(s), P(s + 3), 0.5), m1 = mid(P(s + 1), P(s + 2), 0.5), r0 = mid(m0, m1, t), r1 = mid(m0, m1, 1 - t), V = (p, yy) => [p[0], yy, p[1]];
       G.use(tile); G.quad(V(P(s), ey), V(P(s + 1), ey), V(r1, yr), V(r0, yr)); G.quad(V(P(s + 2), ey), V(P(s + 3), ey), V(r0, yr), V(r1, yr)); G.poly([V(P(s + 1), ey), V(P(s + 2), ey), V(r1, yr)]); G.poly([V(P(s + 3), ey), V(P(s), ey), V(r0, yr)]);
       G.use(M('#b5673f', { r: 0.9 })).bar(V(r0, yr + 0.03), V(r1, yr + 0.03), 0.13, 6);
+      if (!detail) return;
       const ch = 1 + (hu(1, 3, seed) & 1); for (let k = 0; k < ch; k++) { const q = mid(r0, r1, 0.2 + 0.6 * r(k)), px = q[0] + (r(k + 5) - 0.5) * sh * 0.8, pz = q[1] + (r(k + 9) - 0.5) * sh * 0.8, hh = yr + 0.9; G.use(wall).cbox(px, ey, pz, 0.7, hh - ey, 0.5, 'FBLR'); G.use(trim).cbox(px, hh, pz, 0.86, 0.14, 0.66); G.use(M('#a5583a', { r: 0.9 })); for (const s2 of [-0.18, 0.18]) G.cyl(px + s2, hh + 0.14, pz, 0.1, hh + 0.5, 0.08, 6); }
       return;
     }
@@ -183,7 +190,7 @@ export class City {
     if (style.cornice) band(c0, y1, i0, y1, trim); band(i0, y1, i0, y1 + ph, wall); band(i0, y1 + ph, i1, y1 + ph, trim); band(i1, y1 + ph, i1, y1, wall); cap(i1, y1 + 0.02, rm);
     // instalaciones: castillete de escalera, máquinas, depósitos, antenas, placas y terrazas con sombrilla
     const ax = [poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]], la = Math.hypot(...ax), yaw = Math.atan2(-ax[1], ax[0]); let mn = 1e9; for (let k = 0; k < n; k++) { const a = poly[k], b = poly[(k + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); mn = Math.min(mn, Math.abs((cx - a[0]) * (b[1] - a[1]) - (cz - a[1]) * (b[0] - a[0])) / (l || 1)); }
-    if (mn < 3) return; const q = mn - 1.6, wide = Math.min(la / 2 - 1.6, q * 2.2), yy = y1 + 0.02; G.at(cx, yy, cz, yaw);
+    if (mn < 3 || !detail) return; const q = mn - 1.6, wide = Math.min(la / 2 - 1.6, q * 2.2), yy = y1 + 0.02; G.at(cx, yy, cz, yaw);
     G.use(wall).cbox((r(11) - 0.5) * wide, 0, -q * 0.35, 3.2, 2.5, 2.6, 'FBLRU'); const sx = (r(11) - 0.5) * wide; G.use(M('#5c4a3c', { r: 0.7 })).box(sx - 0.45, 0, -q * 0.35 + 1.3, sx + 0.45, 2.05, -q * 0.35 + 1.33, 'F'); G.use(trim).cbox(sx, 2.5, -q * 0.35, 3.5, 0.14, 2.9);
     const nA = 1 + Math.floor(r(12) * 4); for (let k = 0; k < nA; k++) { const x = (r(20 + k) - 0.5) * 2 * wide, z = (r(30 + k) - 0.3) * q; if (Math.abs(x - sx) < 2.4 && z < 0.6) continue; G.use(M('#c4c7c7', { r: 0.5, m: 0.4 })).cbox(x, 0.25, z, 1.5, 1.0, 0.9); G.use(M('#2b2d2e', { r: 0.7 })).cyl(x, 1.25, z, 0.33, 1.3, 0.33, 10); G.use(M('#6d7072')).cbox(x, 0, z, 1.3, 0.25, 0.7, 'FBLR'); }
     if (r(13) < 0.35) { const x = -sx * 0.8, z = q * 0.4; G.use(M('#d6d2c8', { r: 0.8 })).cyl(x, 0.6, z, 0.95, 2.4, 0.95, 12); G.use(M('#55585a')).cbox(x, 0, z, 1.3, 0.6, 1.3, 'FBLR'); }
@@ -197,10 +204,32 @@ export class City {
     for (const F of this.flats.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(F.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(F.n), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(F.u), 2));
       g.setAttribute('aFac', new THREE.BufferAttribute(new Uint8Array(F.f), 4)); g.setAttribute('aInst', new THREE.BufferAttribute(new Float32Array(F.a), 4)); g.setIndex(F.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(F.i), 1) : new THREE.BufferAttribute(new Uint16Array(F.i), 1));
-      const m = new THREE.Mesh(g, fm); m.customDepthMaterial = dm; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; this.scene.add(m);
+      const m = new THREE.Mesh(g, fm); m.customDepthMaterial = dm; m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m);
     }
-    for (const G of this.roofs.values()) { if (!G.v) continue; const m = new THREE.Mesh(G.build(), rm); m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; this.scene.add(m); this.tris += G.i.length / 3; }
+    for (const G of this.roofs.values()) { if (!G.v) continue; const m = new THREE.Mesh(G.build(), rm); m.castShadow = m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; m.layers.enable(REFL); this.scene.add(m); this.tris += G.i.length / 3; }
     this.flats.clear(); this.roofs.clear(); return this;
   }
   update(camera, k = 1) { this.dyn.update(camera, k); }
+}
+
+// reparte piezas sueltas en trozos de `cell` metros dentro de un DynSet
+export class Scatter {
+  constructor(dyn, id, { cell = 48, near = 140 } = {}) { this.dyn = dyn; this.id = id; this.cell = cell; this.near = near; this.m = new Map(); this.n = 0; }
+  add(name, x, y, z, yaw = 0, s = 1, pal = 0, seed = 0, lit = 0, sy = s) {
+    const k = Math.floor(x / this.cell) * 10007 + Math.floor(z / this.cell); let c = this.m.get(k); if (!c) this.m.set(k, c = { map: new Map(), a: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] });
+    const t = typeof name === 'number' ? name : this.id[name]; if (t == null) throw new Error('pieza ' + name); pushInst(c.map, t, x, y, z, yaw, s, sy, s, pal, seed, 0, lit); const a = c.a; a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y); a[2] = Math.min(a[2], z); a[3] = Math.max(a[3], x); a[4] = Math.max(a[4], y); a[5] = Math.max(a[5], z); this.n++;
+  }
+  finish(pad = 6) { for (const { map, a } of this.m.values()) this.dyn.add((a[0] + a[3]) / 2, (a[1] + a[4]) / 2 + 2, (a[2] + a[5]) / 2, Math.hypot(a[3] - a[0], a[4] - a[1], a[5] - a[2]) / 2 + pad, packItems(map), this.near); this.m.clear(); }
+}
+// piezas en movimiento por recorridos (tráfico, barcos, pájaros): una malla instanciada por tipo
+export class Movers {
+  constructor(scene, cat, layer = REFL) { this.scene = scene; this.cat = cat; this.L = layer; this.g = new Map(); this.t = 0; }
+  path(pts, closed = false) { const P = closed ? pts.concat([pts[0]]) : pts, S = [0]; for (let k = 1; k < P.length; k++) S.push(S[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][2] - P[k - 1][2])); return { P, S, L: S[S.length - 1], closed }; }
+  add(name, path, v, off = 0, pal = 0, { side = 0, bob = 0, s = 1, bank = 0, flap = 0 } = {}) { let l = this.g.get(name); if (!l) this.g.set(name, l = []); l.push({ path, v, off, pal, side, bob, s, bank, flap, seg: 0, seed: l.length * 7.3 }); }
+  finish() { for (const [n, l] of this.g) { const ty = this.cat.types[this.cat.id[n]], g = new THREE.BufferGeometry(); for (const k in ty.geo.attributes) g.setAttribute(k, ty.geo.attributes[k]); g.setIndex(ty.geo.index); const A = new Float32Array(l.length * 4); l.forEach((o, k) => { A[k * 4] = o.pal; A[k * 4 + 1] = k; A[k * 4 + 3] = 0.6; }); g.setAttribute('aInst', new THREE.InstancedBufferAttribute(A, 4)); const m = new THREE.InstancedMesh(g, ty.mat, l.length); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = true; m.raycast = () => {}; if (this.L) m.layers.enable(this.L); this.scene.add(m); l.mesh = m; } this.update(0); }
+  update(dt) {
+    this.t += dt; for (const l of this.g.values()) { const A = l.mesh.instanceMatrix.array; l.forEach((o, k) => {
+      const { P, S, L } = o.path; let q = (o.off + o.v * this.t) % L; if (q < 0) q += L; let i = o.seg; if (S[i] > q) i = 0; while (i < S.length - 2 && S[i + 1] < q) i++; o.seg = i; const a = P[i], b = P[i + 1], t = (q - S[i]) / (S[i + 1] - S[i] || 1); let dx = b[0] - a[0], dz = b[2] - a[2]; const n = P[Math.min(P.length - 1, i + 2)] , pr = o.path.closed && i + 2 >= P.length ? P[1] : n; const e = t * t * 0.5; let ex = pr[0] - b[0], ez = pr[2] - b[2]; const l1 = Math.hypot(dx, dz) || 1, l2 = Math.hypot(ex, ez) || 1; dx = dx / l1 * (1 - e) + ex / l2 * e; dz = dz / l1 * (1 - e) + ez / l2 * e; const l3 = Math.hypot(dx, dz) || 1, sg = o.v < 0 ? -1 : 1, c = dx / l3 * sg, s = dz / l3 * sg, bo = o.bob ? Math.sin(this.t * 0.9 + o.seed) * o.bob : 0, r = o.bob ? Math.sin(this.t * 0.7 + o.seed * 2) * 0.03 : o.bank, j = k * 16, K = o.s, fy = o.flap ? Math.sin(this.t * o.flap + o.seed) : 1;
+      A[j] = c * K; A[j + 1] = 0; A[j + 2] = s * K; A[j + 4] = s * r * K; A[j + 5] = K * fy; A[j + 6] = -c * r * K; A[j + 8] = -s * K; A[j + 9] = r * K; A[j + 10] = c * K; A[j + 12] = a[0] + (b[0] - a[0]) * t - s * o.side; A[j + 13] = a[1] + (b[1] - a[1]) * t + bo; A[j + 14] = a[2] + (b[2] - a[2]) * t + c * o.side; A[j + 15] = 1; }); l.mesh.instanceMatrix.needsUpdate = true; }
+  }
 }

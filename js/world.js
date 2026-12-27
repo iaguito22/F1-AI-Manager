@@ -6,6 +6,7 @@ import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
+import { portoTerrain } from './city/porto.js';
 
 const HW = HALF_W;
 
@@ -51,7 +52,7 @@ function hash(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.f
 
 export function buildWorld(T, scene, renderer, quality = 'high') {
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
-  world.scene = scene;
+  world.scene = scene; world.renderer = renderer;
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
   world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const STEP = 2;
@@ -459,8 +460,10 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
   const CT = coast ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
+  const PT = world.porto = urban ? portoTerrain(T) : null;   // Porto Cidade: muelles, ladera y otra orilla (city/porto.js)
   const groundY = (x, z) => {
     if (CT) return CT.G(x, z);
+    if (PT) return PT.G(x, z);
     const n = nearest(x, z, 6);
     const ty = n.i >= 0 ? T.y[n.i] : 6;
     const t = Math.min(1, Math.max(0, (n.d - 60) / 360));
@@ -542,7 +545,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
         : Yv(ix + 1, iy + 1) + (Yv(ix, iy + 1) - Yv(ix + 1, iy + 1)) * (1 - fu) + (Yv(ix + 1, iy) - Yv(ix + 1, iy + 1)) * (1 - fv);
     };
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat.terrain); m.receiveShadow = true; scene.add(m);
+    const m = world.terrain = new THREE.Mesh(geo, mat.terrain); m.receiveShadow = true; scene.add(m);
   }
 
   // ---------- interior de los garajes: luces de techo, pórtico con pantallas, bancos de trabajo, carros de herramientas,
