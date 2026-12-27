@@ -2,6 +2,8 @@
 // node tools/show.mjs track=gp t=23 cam=track,heli,tcam
 // node tools/show.mjs track=coast laps=10 race=1 every=4
 // node tools/show.mjs track=gp t=30 cam=chase,track,heli,tcam perf=1
+// cam=tcam@4@60 → T-Cam del 5.º a partir del segundo 60. Varias cámaras comparten página (no se recarga el circuito);
+// warm=1.5 son los segundos de juego que corren antes de la primera imagen (que haya humo y agua en el aire).
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireGPU, releaseGPU, serve, launch } from './lib/gpu.mjs';
@@ -16,7 +18,7 @@ const [width, height] = (args.size || (perf ? '1600x900' : '960x540')).split('x'
 const cams = (args.cam || 'auto').split(',');
 const cols = +(args.cols || (race ? 5 : 3)), rows = +(args.rows || (race ? 6 : 4)), tw = +(args.tile || (race ? 304 : 480));
 const every = +(args.every || (race ? 4 : 1 / 6)), count = +(args.count || (race ? 5000 : rows * cols));
-const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, ...args.probe && { probe: args.probe } };
+const cfg = { cols, rows, tw, every, count, race, perf, seed, t: +(args.t || 0), hz: +(args.hz || (race ? 10 : 60)), focus: args.focus, warm: +(args.warm ?? (race ? 0 : 1.5)), ...args.probe && { probe: args.probe } };
 const name = track + '-' + wx + '-' + seed;
 fs.mkdirSync(out, { recursive: true });
 let server, browser;
@@ -26,17 +28,13 @@ try {
   const flags = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required'];
   if (perf) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
   browser = await launch({ args: flags });
-  const errors = new Set();
-  for (const cam of cams) {
-    const p = await browser.newPage({ viewport: { width, height } });
+  const errors = new Set(); let p = null;
+  for (const spec of cams) {
+    const [cam, pos, at] = spec.split('@'), fresh = !p || perf || race;
+    if (fresh) {
+    await p?.close(); p = await browser.newPage({ viewport: { width, height } });
     p.on('pageerror', e => errors.add(String(e.stack || e)));
     p.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errors.add(m.text()); });
-    // Semilla sólo para la página de prueba. En producción se sigue usando la del anfitrión.
-    await p.route('**/js/main.js*', async route => {
-      const response = await route.fetch();
-      const body = (await response.text()).replace(/seed:\s*choice\.mp\?\.seed/, 'seed: ' + seed);
-      await route.fulfill({ response, body });
-    });
     await p.addInitScript(({ seed, perf }) => {
       let state = seed + 1;
       Math.random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -47,25 +45,27 @@ try {
         return raf(f);
       };
     }, { seed, perf });
-    const qs = new URLSearchParams({ track, autostart: start, laps, wx, q });
+    const qs = new URLSearchParams({ track, autostart: start, laps, wx, q, seed });
     await p.goto(server.url + '?' + qs);
     await p.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 240000 });
-    const gl = await p.evaluate(({ cfg, cam }) => {
+    }
+    const gl = await p.evaluate(({ cfg, cam, pos, at, fresh }) => {
       const a = __app, s = __sim, d = __dir;
       a.replay.auto = false; a.replay.pending = null;
       // El avance inicial permite repetir exactamente una maniobra con cámaras distintas.
-      for (let k = 0; k < Math.round(cfg.t * 60) && !s.session.done; k++) a.stepOnce();
-      if (cam !== 'auto') {
+      if (fresh) for (let k = 0; k < Math.round(cfg.t * 60) && !s.session.done; k++) a.stepOnce();
+      if (at) while (s.t < (s.raceStart || 0) + +at && !s.session.done) a.stepOnce();
+      if (cam === 'auto') d.setAuto(true); else {
         d.setAuto(false);
-        d.setFocus(cfg.focus != null ? s.cars[+cfg.focus] : s.raceOrder?.[0] || s.cars[0]);
+        d.setFocus(cfg.focus != null ? s.cars[+cfg.focus] : s.raceOrder?.[+pos || 0] || s.cars[+pos || 0]);
         d.setType(cam);
       }
       const g = __renderer.getContext(), ext = g.getExtension('WEBGL_debug_renderer_info');
       return ext ? g.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?';
-    }, { cfg, cam });
-    console.log(name, cam, gl);
+    }, { cfg, cam, pos, at, fresh });
+    if (fresh) console.log(name, gl);
     if (args.eval) await p.evaluate(args.eval);
-    const stem = path.join(out, name + '-' + cam);
+    const stem = path.join(out, name + '-' + spec.replace(/@/g, '_'));
     if (perf) {
       await p.waitForTimeout(2000);
       const data = await p.evaluate(async ms => {
@@ -94,18 +94,20 @@ try {
         const ctx = sheet.getContext('2d', { alpha: false });
         const shots = [], events = [], cuts = [];
         s.on(e => { if (['overtake', 'retire', 'mistake', 'pitstop', 'contact', 'win', 'finish'].includes(e.type)) events.push([s.t, e.type, e.car?.code, e.other?.code, e.pos, e.kind]); });
-        let t = performance.now(), frame = 0, lastCut = '', elapsed = 0;
-        const render = __renderer.render.bind(__renderer);
+        let t = window.__ft || performance.now(), frame = 0, lastCut = '', elapsed = 0;
+        // Sólo se dibujan los fotogramas de la hoja y el anterior (para el desenfoque). La cámara sí se mueve a cada paso.
+        const R = __render, render = window.__draw ||= R.render;
         let draw = true;
-        // En una vuelta larga sólo emitimos a GPU los fotogramas de la hoja. La cámara sí se actualiza a cada paso.
-        if (race) __renderer.render = (...x) => { if (draw) return render(...x); };
+        R.render = (...x) => { if (draw) return render(...x); };
         const tick = visible => {
           draw = visible;
-          window.renderFrame(t += 1000 / hz);
+          window.renderFrame(window.__ft = t += 1000 / hz);
           const cut = [d.type, d.focus.i, d.trackCam?.s, d.station?.s].join('/');
           if (cut !== lastCut) { cuts.push([s.t, d.type, d.focus.code, d.reason, d.trackCam?.s]); lastCut = cut; }
           elapsed++;
         };
+        for (let k = 0; k < cfg.warm * hz; k++) tick(false);
+        elapsed = 0;
         const pt = new V(), dir = new V();
         const measure = () => {
           const c = d.focus, cam = d.cam, root = v[c.i].root, p = root.position;
@@ -141,7 +143,7 @@ try {
           let done = false;
           for (let j = 0; j < cols * rows && frame < count; j++, frame++) {
             const target = Math.round(frame * hz * every) + 1;
-            while (elapsed + 1 < target && !s.session.done) tick(false);
+            while (elapsed + 1 < target && !s.session.done) tick(elapsed + 2 === target);
             tick(true);
             const x = j % cols * tw, y = Math.floor(j / cols) * (th + 21), sh = measure();
             shots.push(sh);
@@ -165,7 +167,6 @@ try {
       const report = await p.evaluate(() => report());
       fs.writeFileSync(stem + '.json', JSON.stringify({ ...cfg, ...report }, null, 2));
     }
-    await p.close();
     if (errors.size) throw Error([...errors].slice(0, 5).join('\n'));
   }
 } finally {

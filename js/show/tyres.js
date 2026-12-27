@@ -2,17 +2,9 @@
 // Si no hay telemetría individual (p. ej. repeticiones antiguas), usar la geometría del circuito.
 export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const SURFACE = { road: 0, kerb: 1, grass: 2, gravel: 3, runoff: 4 };
+const FROM_W = { '-1': 0, 0: 2, 1: 3, 2: 4, 3: 0, 4: 1 };   // numeración de car.w[].surf (docs/v2/fisica.md)
 export function surface(T, c, i) {
-  const name = c.w?.[i]?.surf;
-  if (name != null) {
-    switch (name) {
-      case 'asphalt': case 'asfalto': case 'road': case 'track': return SURFACE.road;
-      case 'kerb': case 'curb': case 'piano': return SURFACE.kerb;
-      case 'grass': case 'hierba': case 'sand': return SURFACE.grass;
-      case 'gravel': case 'grava': return SURFACE.gravel;
-      case 'runoff': case 'escapatoria': return SURFACE.runoff;
-    }
-  }
+  const n = FROM_W[c.w?.[i]?.surf]; if (n !== undefined) return n;
   if (c.inPit || !T) return SURFACE.road;
   const s = c.s + (i < 2 ? 1.8 : -1.8), d = c.d + (i % 2 ? -.8 : .8);
   const outside = Math.abs(d) - T.hwAt(s);

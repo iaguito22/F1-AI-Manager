@@ -29,6 +29,7 @@ export class Director {
     this.listeners = [];
   }
 
+  get onboard() { return ['cockpit', 'tcam', 'nose', 'rear'].includes(this.actualType || this.type); }
   onChange(fn) { this.listeners.push(fn); }
   changed() { for (const f of this.listeners) f(this); }
 

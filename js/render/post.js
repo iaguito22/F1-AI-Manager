@@ -140,12 +140,13 @@ export class Post {
     this.U.uProj.value.set(P[0], P[5], P[10], P[14]);   // (n = (P22·z + P32) / -z  ->  -z = P32 / (n + P22))
     const set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; if (u.value?.isVector2) u.value.set(o[k][0], o[k][1]); else u.value = o[k]; } return m; };
     const tx = [1 / this.z.width, 1 / this.z.height], D = this.hdr.depthTexture;
-    if (this.Q.ao || this.Q.mb) this.pass(set(this.mZ, { tD: D }), this.z);
+    if (this.Q.ao || this.Q.mb || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
     if (this.Q.ao) {
       this.pass(set(this.mAO, { tZ: this.z.texture, uTx: tx }), this.ao[0]);
       this.pass(set(this.mBlur, { tA: this.ao[0].texture, uD: [tx[0], 0] }), this.ao[1]); this.pass(set(this.mBlur, { tA: this.ao[1].texture, uD: [0, tx[1]] }), this.ao[0]);
     }
     this.pass(set(this.mRes, { tC: this.hdr.texture, tD: D, tA: this.ao ? this.ao[0].texture : null, uTx: tx }), this.col);
+    this.soft?.draw(this, camera);   // humo, polvo y agua levantada, a media resolución (js/show/soft.js)
     let col = this.col;
     if (this.Q.mb) {
       const vp = camera.matrixWorldInverse, u = this.mVel.uniforms, near = [];

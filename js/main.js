@@ -64,7 +64,7 @@ async function main(choice) {
   // libres más cortas (portada): menos espera; los pilotos aprenden menos vueltas
   if (choice.fpMin && choice.fpMin !== 60) sim.fpDur = choice.fpMin * 60;
   const visuals = sim.cars.map((car) => { const v = buildCar(car.team, car.drv); scene.add(v.root); R3.addCar(v.root); return v; });
-  const fx = buildFx(scene, T, sim, visuals, world);
+  const fx = buildFx(scene, T, sim, visuals, world, quality);
 
   const director = new Director(camera, renderer.domElement, T, sim, world, visuals);
   scenery.addCameraTowers(director.trackCams);
@@ -146,7 +146,8 @@ async function main(choice) {
   const P = [0, 0, 0], P2 = [0, 0, 0];
   let simLead = 0;
   const camWorld = new THREE.Vector3();
-  function place(car, V, dt, realDt) {
+  // (después de mover la cámara: con la del fotograma anterior, cada corte empezaba con el coche lejano en primer plano)
+  function lod(V) {
     const root = V.root;
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
@@ -154,6 +155,9 @@ async function main(choice) {
     else if (!V.detailed && eff < 85) { V.detailed = true; V.hi.visible = true; V.lo.visible = false; }
     const mid = V.mid ? eff > 26 : eff > 32;
     if (mid !== V.mid) { V.mid = mid; for (const o of V.midHide) o.visible = !mid; }
+  }
+  function place(car, V, dt, realDt) {
+    const root = V.root;
     const inGarage = car.state === 'garage' || car.out;
     if (inGarage) {
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
@@ -246,8 +250,9 @@ async function main(choice) {
     if (app.skipping && skipFrame !== 0) { ui.update(dt); return; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (replaying ? replay.rate : app.speed || 0), dt));
     director.update(dt);
+    visuals.forEach(lod);
     weatherFx.update(dt, sim, director.type, visuals);
-    fx.update(dt);
+    fx.update(dt, camera, director.onboard, director.rig.snap);
     focusPos.copy(visuals[director.focus.i].root.position);
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);

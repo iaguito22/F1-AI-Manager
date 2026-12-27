@@ -190,6 +190,13 @@ export class CameraRig {
     return 55 + 9 * v;
   }
 
+  wing(V) {
+    const box = new THREE.Box3(), part = new THREE.Box3(), inv = new THREE.Matrix4().copy(V.body.matrixWorld).invert(), m = new THREE.Matrix4();
+    V.body.updateWorldMatrix(true, true); inv.copy(V.body.matrixWorld).invert(); box.makeEmpty();
+    V.rw?.traverse(o => { if (!o.isMesh) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); box.union(part.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); });
+    return box.isEmpty() ? { y: 1.04, z: -2.7 } : { y: box.max.y, z: box.min.z };
+  }
+
   onboard(kind) {
     const c = this.car, T = this.T, cam = this.cam, V = this.V;
     const m = CAM_MOUNTS[kind], rear = kind === 'rear', driver = kind === 'cockpit', nose = kind === 'nose';
@@ -210,8 +217,9 @@ export class CameraRig {
     const amp = (nose ? 1.42 : driver ? .74 : 1) * (.0037 * v * v + .0021 * v + .024 * this.shock * Math.sqrt(v) + .038 * sig.travel);
     const y = amp * (wave + strike * this.shock), x = amp * .46 * (Math.cos(s * 1.71) + .5 * Math.sin(s * 3.72));
     if (rear) {
-      // En la base de la aleta la vista la tapaba el alerón. Soporte en el borde superior.
-      cam.position.set(x, 1.115 + y, -2.37);
+      // Sobre el borde de salida del alerón (se mide en cada modelo): por delante de él, tapaba un tercio del cuadro.
+      const wing = V.camWing ||= this.wing(V);
+      cam.position.set(x, wing.y + .075 + y, wing.z + .10);
       const ch = this.d.chaser(c, 58), point = ch && this.d.vis[ch.i]?.root.position;
       let pan = 0, pitch = -.038;
       if (point) {

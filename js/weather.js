@@ -108,7 +108,7 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
     }
     // --- spray
     su.uScale.value = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    const sw = Math.min(1, wet * 1.5);
+    const sw = 0;   // el agua que levantan los coches la hace js/fx.js (js/show/soft.js)
     if (sw > 0.06 && dt > 0) {
       for (const car of sim.cars) {
         const V = visuals[car.i]; if (!V || car.out || car.state === 'garage' || car.v < 8) continue;
