@@ -33,7 +33,7 @@ try {
     else await p.evaluate((x) => { __dir.type = x; __dir.first = true; }, c);
     await p.waitForTimeout(perf ? 2500 : 1500);
     const f = path.join(out, `${track}-${a.start || 'RACE'}-${c}.png`);
-    const st = await p.evaluate(async (ms) => { const ts = []; let t0 = performance.now(), l = t0; while (l - t0 < ms) { const n = await new Promise(requestAnimationFrame); ts.push(n - l); l = n; } ts.sort((x, y) => x - y); const i = __renderer.info; return { fps: +(1000 * ts.length / (l - t0)).toFixed(1), p95ms: +ts[Math.floor(ts.length * 0.95)].toFixed(1), calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; }, perf ? 5000 : 600);
+    const st = await p.evaluate(async (ms) => { const ts = []; let t0 = performance.now(), l = t0; while (l - t0 < ms) { const n = await new Promise((ok) => { const f0 = __render.frames, w = (t) => (__render.frames === f0 && t - l < 1000 ? requestAnimationFrame(w) : ok(t)); requestAnimationFrame(w); }); ts.push(n - l); l = n; } ts.sort((x, y) => x - y); const i = __renderer.info; return { fps: +(1000 * ts.length / (l - t0)).toFixed(1), p95ms: +ts[Math.floor(ts.length * 0.95)].toFixed(1), calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; }, perf ? 5000 : 600);
     await p.screenshot({ path: f }); console.log(path.resolve(f), JSON.stringify(st));
   }
   if (a.log) console.log(logs.join('\n'));

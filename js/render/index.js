@@ -79,6 +79,14 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       try { R.render(1 / 60, f); R.render(1 / 60, f); } finally {
         R._skip = post.precarga = false; [air[2], air[3]] = k; if (s) s.haze = k[2]; if (d) Object.assign(d, k[3]); post.hasPrev = false; post.lumNew = true; post.carPrev.clear(); post.carPrev0 = null; }
     },
+    // cola de la tarjeta: con más de tres fotogramas sin terminar, el navegador acaba parando la página de golpe (40 a 150 ms).
+    // busy() dice si conviene esperar a la siguiente llamada; sent(), que se ha mandado uno
+    busy() {
+      const gl = renderer.getContext(), F = R.fences; while (F.length && (gl.isContextLost() || gl.getSyncParameter(F[0][0], gl.SYNC_STATUS) === gl.SIGNALED || performance.now() - F[0][1] > 500)) gl.deleteSync(F.shift()[0]);
+      return F.length >= R.cola;
+    },
+    sent() { const gl = renderer.getContext(), f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (f) { R.fences.push([f, performance.now()]); gl.flush(); } R.frames++; },
+    fences: [], cola: 3, frames: 0,
     // compila todo en paralelo (compileAsync / KHR_parallel_shader_compile) contra el destino de verdad
     async warm() {
       const wp = {}, t0 = performance.now(); let t = t0;

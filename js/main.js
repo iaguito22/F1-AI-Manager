@@ -242,7 +242,8 @@ async function main(choice) {
   function loop(now) {
     requestAnimationFrame(loop);
     lastFrame = performance.now();
-    try { tick(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
+    if (R3.busy()) return;   // la tarjeta va por detrás: se espera a que acabe en vez de llenar la cola (ver render/index.js)
+    try { tick(now); R3.sent(); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
