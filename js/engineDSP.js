@@ -32,6 +32,10 @@ export function makeV6(sr, seed = 1, opt = {}) {
   const half = res(200, 2.2);
   const comb = new Float32Array(Math.round(sr * 0.01)); let cw = 0;
   let combLp = 0;
+  // Presi?n desigual en el colector y vibraci?n transmitida al chasis.
+  // El ciclo completo sigue dos vueltas del cig?e?al, incluso durante reducciones.
+  let pressure = 1, body = 0, rasp = 0;
+  const bodyRate = 1 - Math.exp(-2 * Math.PI * 330 / sr);
   let phase = 0, env = 0, nEnv = 0, lp = 0, last = 0, dc = 0, next = 0;
   return function process(out, n, rpm, load, cut) {
     const cycleHz = rpm * (opt.v8 ? 1.35 : 1) / 120;                          // ciclo de 4 tiempos = 2 vueltas
@@ -65,6 +69,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
       const k = Math.floor(phase * cyl.length);
       if (k !== next) {
         next = k;
+        if (opt.grave && k === 0) pressure = .4 + 1.2 * rnd();
         // explosión: fuerza según gas; en corte de encendido no hay
         const onLoad = 0.28 + 0.72 * load;
         // las dos bancadas no suenan igual (escapes de distinta longitud): esa alternancia es la que da energía a media
@@ -101,7 +106,17 @@ export function makeV6(sr, seed = 1, opt = {}) {
       const dry = yc - dc;
       const drive = 0.20 - 0.10 * load;
       const s = Math.tanh(dry * drive);
-      last = s; out[i] = s * 0.80;
+      if (opt.grave) {
+        // Dos pulsos desiguales por ciclo. La turbulencia se concentra en el ataque.
+        const a = 1 - phase, b = phase < .5 ? .5 - phase : 1.5 - phase;
+        const a3 = a * a * a, b3 = b * b * b;
+        const pulse = a3 * a3 + .42 * b3 * b3;
+        rasp += bodyRate * (noise - rasp);
+        const push = (pulse - 1.42 / 7) * pressure + 1.65 * rasp;
+        body += bodyRate * (push - body);
+        last = .30 * s + .55 * Math.tanh((body + .19 * rasp) * (1.35 + 2.4 * load) * (1 - cut));
+      } else last = s * .80;
+      out[i] = last;
     }
     return last;
   };

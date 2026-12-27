@@ -7,10 +7,11 @@ const ramp = (x, a, b) => clamp((x - a) / (b - a));
 const set = (p, value, t, tau = .035) => p.setTargetAtTime(value, t, tau);
 const live = c => c && !c.retired && !c.out && c.state !== 'garage';
 const params = new URLSearchParams(globalThis.location?.search);
-const variant = params.get('motor') || 'v8';
+const variant = params.get('motor') || 'grave';
+const grave = variant === 'grave';
 const v8 = variant === 'v8';
 const racing = v8 || variant === 'v6';
-const options = racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
+const options = grave ? { org: 1, low: 1, grave } : racing ? { org: .65, low: .18, racing, v8 } : { org: +(variant === 'b' || variant === 'd'), low: +(variant === 'c' || variant === 'd') };
 
 function gain(ctx, bus, value = 0) {
   const g = ctx.createGain();
@@ -211,8 +212,8 @@ export class EngineAudio {
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
     this.ignition = gain(ctx, this.air, 1);
-    this.motor = gain(ctx, this.ignition, 1);
-    this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), .55);
+    this.motor = gain(ctx, grave ? filter(ctx, this.ignition, 'lowpass', 1250) : this.ignition, 1);
+    this.dsp = gain(ctx, filter(ctx, this.motor, 'highpass', 32), grave ? .78 : .55);
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
     this.createTrack();
@@ -430,8 +431,9 @@ export class EngineAudio {
     const layer = (name, base, level) => {
       const l = this.layers[name];
       if (!l) return;
-      set(l.rate, clamp(pitch / base * (v8 ? (base >= 8000 ? .9 : 1.35) : 1), .38, 2.8), t, .013);
-      set(l.level, level, t, .024);
+      const ratio = grave ? (base >= 8000 ? .5 : 1) : v8 ? (base >= 8000 ? .9 : 1.35) : 1;
+      set(l.rate, clamp(pitch / base * ratio, .25, 2.8), t, .013);
+      set(l.level, grave && base >= 8000 ? level * .48 : level, t, .024);
     };
     // Afinar el escape a una bancada (1,35 ? 4 / 3 / 2) deja el registro alto al DSP.
     // V8: el cig?e?al gira 1,35 veces m?s r?pido y hay cuatro encendidos por vuelta.
@@ -442,7 +444,7 @@ export class EngineAudio {
     layer('escape', 10000, Math.sqrt(mid) * (.19 + .27 * gas) * (1 - .78 * high));
     layer('recta', 11200, Math.sqrt(high) * (.16 + .42 * gas) * (onboard ? .85 : 1.1));
     set(this.turbo.freq, (2350 + rpm * .21) * doppler, t, .12);
-    set(this.turbo.level, v8 ? 0 : .085 * gas, t);
+    set(this.turbo.level, v8 || grave ? 0 : .085 * gas, t);
     const assist = c.ersMode === 'boost' && (c.ers ?? 1) > 0;
     const charge = c.ersMode === 'charge' && (c.ers ?? 0) < 1;
     const recovery = Math.max(brake, charge ? .52 * (1 - .5 * gas) : 0);
