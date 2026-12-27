@@ -284,7 +284,7 @@ export class CameraRig {
     const h = wide ? 88 : heli ? 35 : 3.3;
     const world = d.world;
     if (this.snap) {
-      this.heading = yaw; this.flightSide = side; this.lead3 = !heli && !wide && Math.random() < .42;
+      this.heading = yaw; this.flightSide = side; this.lead3 = !heli && !wide && Math.random() < (d.sim.wx?.wet > .25 ? 1 : .42);      // en mojado, por delante: detrás solo hay agua
       this.check = 0; this.flank = 0; this.boom = 1; this.lift = 0;
       this.vel.set(0, 0, 0);
     }
