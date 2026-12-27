@@ -14,12 +14,16 @@ try {
       const s = __sim, d = __dir, post = __render.post, soft = post.soft; __app.replay.auto = false; __app.setSpeed(1);
       while (s.t < s.raceStart + t || !s.raceStart) __app.stepOnce();
       d.setAuto(false); d.setFocus(s.raceOrder[pos]); d.setType(cam);
-      const frames = async (ms) => { const t0 = performance.now(); let n = 0, l = t0; while (l - t0 < ms) { l = await new Promise(requestAnimationFrame); n++; } return +((l - t0) / n).toFixed(2); };
+      const frames = async (ms) => { const t0 = performance.now(); let l = t0; while (l - t0 < ms) l = await new Promise(requestAnimationFrame); };
+      const list = async (n) => { const o = []; let l = await new Promise(requestAnimationFrame); while (o.length < n) { const x = await new Promise(requestAnimationFrame); o.push(x - l); l = x; } return o; };
+      const med = (o) => +o.sort((x, y) => x - y)[o.length >> 1].toFixed(2);
       await frames(2500); __app.setSpeed(0); await frames(300);
-      const out = { n: soft.time };
-      out.todo = await frames(1200); post.soft = null; out.sinNubes = await frames(1200);
-      const hid = [__fx.marks.mesh]; hid.forEach((m) => (m.visible = false)); out.sinHuellas = await frames(900); hid.forEach((m) => (m.visible = true));
-      post.soft = soft; out.otraVez = await frames(900); out.vivas = [...Array(soft.N).keys()].filter((i) => { const A = soft.array, o = i * 20; return A[o + 3] + A[o + 7] > soft.time; }).length;
+      // por turnos cortos, para que la carga ajena de la máquina caiga igual en todos
+      const dof = post.dof, marks = __fx.marks.mesh, M = { todo() {}, sinNubes() { post.soft = null; }, sinEnfoque() { post.dof = null; }, sinHuellas() { marks.visible = false; }, sinNada() { post.soft = post.dof = null; marks.visible = false; } };
+      const T = Object.fromEntries(Object.keys(M).map((k) => [k, []]));
+      for (let j = 0; j < 14; j++) for (const k in M) { M[k](); await list(3); T[k].push(...await list(12)); post.soft = soft; post.dof = dof; marks.visible = true; }
+      const out = Object.fromEntries(Object.entries(T).map(([k, o]) => [k, med(o)])); out.enfoque = dof.on; out.calima = +(dof.heat || 0).toFixed(2);
+      out.vivas = [...Array(soft.N).keys()].filter((i) => { const A = soft.array, o = i * 20; return A[o + 3] + A[o + 7] > soft.time; }).length;
       return out;
     }, { t: +(a.t || 60), cam, pos: +(pos ?? 4) });
     console.log(spec, JSON.stringify(r)); a.t = 0;
