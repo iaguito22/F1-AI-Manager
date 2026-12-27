@@ -147,7 +147,7 @@ const table = (knots, x) => {
   return mix(a[1], b[1], clamp((x - a[0]) / ((b[0] - a[0]) || 1e-6)));
 };
 const NOSE_V = [[0,0],[0.2,0.17],[0.4,0.24],[0.5,0.275],[0.8,0.48],[1,0.5]];
-const POD_V = [[0,0],[2/14,0.05],[5/14,0.3],[9/14,0.8],[11/14,0.92],[1,1]];
+const POD_V = [[0,0],[2/14,0.135],[5/14,0.3],[9/14,0.8],[11/14,0.92],[1,1]];
 export const noseV = u => table(NOSE_V, u);
 export const podV = u => table(POD_V, u);
 
@@ -277,10 +277,89 @@ function podPrint(g, d, P, right) {
   print(g, d.sponsor, { ...place(0.04, 0.6), h: d.type.h ?? 105, max: 760, ink: c, ...d.type });
   if (d.tailInk !== null) print(g, d.small[0], { ...place(-0.66, 0.58), h: 34, max: 250, ink: d.tailInk ?? c, face: 'light', track: 0.08 });
   // Techo del pontón, legible desde la cámara de a bordo.
-  print(g, d.small[1], { x: P.x(0.47), y: 4 + 376 * 0.17, sx: P.sx, sy: right ? -215 : 215, turn: -Math.PI / 2, h: 46, max: 240, ink: c, track: 0.04 });
+  print(g, d.small[1], { x: P.x(0.18), y: 4 + 376 * 0.264, sx: P.sx, sy: right ? -330 : 330, turn: -Math.PI / 2, h: 37, max: 158, ink: c, track: 0.04 });
   // Línea técnica del panel desmontable y sus cierres.
   line(g, '#00000059', 1.1, P.x(0.6), 20, P.x(0.585), 150, P.x(0.53), 300);
   for (let i = 0; i < 6; i++) { g.fillStyle = '#00000059'; g.beginPath(); g.arc(P.x(0.615), 26 + i * 40, 1.3, 0, 7); g.fill(); }
+}
+
+// Bandas vistas desde arriba. Cada tramo se estrecha en los extremos.
+// Coordenadas del atlas en media cubierta, desde el eje hacia el hombro.
+function deckPaint(g, d, pod) {
+  const band = (color, start, end, a, b, c, width) => {
+    const mid = (start + end) / 2;
+    g.beginPath();
+    g.moveTo(start, a);
+    g.quadraticCurveTo(mid, b - width, end, c);
+    g.quadraticCurveTo(mid, b + width, start, a);
+    g.fillStyle = color;
+    g.fill();
+  };
+  if (pod) {
+    switch (d.id) {
+      case 'aur':
+        band(d.b, -120, 460, 8, 24, 110, 37);
+        band(d.c, -120, 460, 8, 72, 110, 6); break;
+      case 'ros':
+        band('#780813', -80, 410, 4, 8, 94, 40);
+        band('#fff5df', -80, 410, 4, 54, 94, 7); break;
+      case 'ste':
+        band('#17252c', -140, 470, 0, 6, 90, 46);
+        band(d.c, -140, 470, 0, 62, 90, 12); break;
+      case 'tan':
+        poly(g, '#1b1f27', 0, 0, 390, 0, 360, 88, 110, 31, 0, 24);
+        line(g, d.c, 4, 0, 24, 110, 31, 360, 88); break;
+      case 'eme':
+        band(d.c, -55, 500, 15, 5, 96, 12);
+        band('#d3e9c9', -55, 500, 15, 28, 96, 3); break;
+      case 'ble':
+        band(d.b, -150, 490, 0, 26, 108, 42);
+        band('#101e45', -150, 490, 0, 80, 108, 10); break;
+      case 'oxf':
+        for (let i = 0; i < 4; i++) band(d.b, -60 + i * 36, 370 + i * 24, 2, 6 + i * 24, 56 + i * 18, 19 - i * 3);
+        break;
+      case 'stl':
+        poly(g, d.b, 0, 0, 90, 0, 355, 95, 55, 32, 0, 32); break;
+      case 'nov':
+        band(d.b, -110, 510, 0, 32, 70, 37); break;
+      case 'kin':
+        for (const [i, w] of [[0, 5], [1, 15], [2, 4]]) band(d.b, -50, 440, 2, 8 + i * 22, 68 + i * 14, w);
+        break;
+      case 'lib':
+        band(d.b, -130, 520, 0, 0, 96, 62);
+        band(d.c, -130, 520, 0, 74, 96, 7); break;
+    }
+    return;
+  }
+  switch (d.id) {
+    case 'aur':
+      band(d.b, 140, 798, 77, 50, 88, 32);
+      band(d.c, 140, 798, 77, 10, 88, 5); break;
+    case 'ros':
+      band('#810714', 180, 740, 83, 54, 82, 29);
+      band(d.c, 310, 708, 72, 32, 82, 4); break;
+    case 'ste':
+      band('#233038', 70, 790, 79, 74, 72, 38);
+      band(d.c, 70, 790, 79, 26, 72, 8); break;
+    case 'tan':
+      band('#1b1f27', 195, 750, 86, 60, 75, 38);
+      band(d.c, 195, 750, 86, 15, 75, 4); break;
+    case 'eme': band(d.c, 98, 775, 80, 34, 86, 6); break;
+    case 'ble':
+      band('#0a1734', 100, 750, 89, 61, 75, 40);
+      band(d.b, 100, 750, 89, 12, 75, 9); break;
+    case 'oxf':
+      for (let i = 0; i < 3; i++) band(d.b, 120 + i * 84, 748, 86, 10 + i * 32, 85, 7 + i * 5);
+      break;
+    case 'stl': band(d.b, 250, 660, 96, 6, 88, 17); break;
+    case 'nov': band('#14286c', 170, 735, 82, 21, 86, 9); break;
+    case 'kin':
+      for (const [i, w] of [[0, 3], [1, 8], [2, 3]]) band(d.b, 80, 790, 74, 12 + i * 24, 82, w);
+      break;
+    case 'lib':
+      band(d.b, 0, 820, 88, 62, 86, 38);
+      band(d.c, 0, 820, 88, 15, 86, 5); break;
+  }
 }
 
 function nosePrint(g, d, P, num) {
@@ -322,7 +401,7 @@ export function livery(d) {
       g.fillRect(0, 0, w, h);
     }
     if (right) { g.translate(w, 0); g.scale(-1, 1); }
-    if (id.startsWith('pod')) { paintScheme(brush(g, P.pod), d, 'pod'); podPrint(g, d, P.pod, right); }
+    if (id.startsWith('pod')) { paintScheme(brush(g, P.pod), d, 'pod'); deckPaint(g, d, true); podPrint(g, d, P.pod, right); }
     if (id.startsWith('engine')) {
       paintScheme(brush(g, P.engine), d, 'engine');
       print(g, d.name, { x: P.engine.x(-0.66), y: 4 + 248 * (1.04 - 0.853) / 0.82, sx: P.engine.sx, sy: 302, flip: right,
@@ -337,6 +416,7 @@ export function livery(d) {
         const half = { ...P.nose, h: 320, heights: P.nose.heights };
         g.translate(0, -4);
         paintScheme(brush(g, half), d, 'nose');
+        deckPaint(g, d, false);
         g.restore();
       }
       nosePrint(g, d, P.nose, num);
