@@ -14,7 +14,7 @@ const LEN = { track: [3.6, 7, 13], kerb: [2.4, 3.6, 5], tcam: [4, 6, 9], rear: [
 
 export class RaceStories {
   constructor(d) { this.d = d; this.sim = d.sim; this.T = d.T; this.reset(); this.brakes = this.findBrakes(); }
-  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.jit = 1; }
+  reset() { this.story = null; this.gaps = new Map(); this.air = new Float32Array(this.sim.cars.length); this.told = new Map(); this.hist = []; this.t0 = 0; this.stage = 0; this.sess = null; this.acc = 0; this.wasPit = []; this.outT = []; this.boxT = []; this.pitAir = 0; this.jit = 1; }
   // frenadas fuertes: curva con una recta decente delante
   findBrakes() {
     const T = this.T, C = T.corners, out = [];
@@ -51,10 +51,11 @@ export class RaceStories {
       const gain = (c.gridPos || c.pos) - c.pos;
       if (gain >= 5 && c.lap >= 1 && !c.inPit) out.push({ kind: 'climb', id: 'c' + c.i, a: c, v: 2.5 + gain * 0.45 + 3 * posW(c.pos) + this.mine(c), gain });
       const P = c.parts || {}, hurt = Math.max(P.fw || 0, P.rw || 0, P.susp || 0) >= 0.5 || c.w?.some((w) => w.puncture);
-      if (hurt) out.push({ kind: 'trouble', id: 't' + c.i, a: c, v: 6 + 5 * posW(c.pos) + this.mine(c) });
+      const long = c.inPit ? now - (this.boxT[c.i] ?? now) : 0;       // (parado esperando turno o reparando: a los pocos segundos ya no hay nada que ver)
+      if (hurt) out.push({ kind: 'trouble', id: 't' + c.i, a: c, v: 6 + 5 * posW(c.pos) + this.mine(c) - Math.max(0, long - 4) * 2.5 - (c.inPit ? Math.max(0, this.pitAir - 14) * 0.35 : 0) });
       if (c.inPit) {
-        const near = sim.cars.find((o) => o !== c && this.running(o) && Math.abs(o.pos - c.pos) <= 2 && (o.inPit || o.stops !== c.stops)), exit = c.pitPhase === 'out', long = now - (this.boxT[c.i] ?? now);        // (parado esperando turno o reparando: a los pocos segundos ya no hay nada que ver)
-        out.push({ kind: 'pit', id: 'p' + c.i + '-' + c.stops, a: c, b: near, v: 2.5 + 6 * posW(c.pos) + (near ? 2 : 0) + (exit ? -2 : 0) + this.mine(c) - Math.max(0, long - 4) * 2.5, phase: c.pitPhase });
+        const near = sim.cars.find((o) => o !== c && this.running(o) && Math.abs(o.pos - c.pos) <= 2 && (o.inPit || o.stops !== c.stops)), exit = c.pitPhase === 'out';
+        out.push({ kind: 'pit', id: 'p' + c.i + '-' + c.stops, a: c, b: near, v: 2.5 + 6 * posW(c.pos) + (near ? 2 : 0) + (exit ? -2 : 0) + this.mine(c) - Math.max(0, long - 4) * 2.5 - Math.max(0, this.pitAir - 14) * 0.35, phase: c.pitPhase });
       } else if (now - (this.outT[c.i] ?? -1e9) < 9) out.push({ kind: 'rejoin', id: 'p' + c.i, a: c, v: 5 + 4 * posW(c.pos) + this.mine(c) });
       const gb = d.gamble().get(c); if (gb) out.push({ kind: 'gamble', id: 'g' + c.i, a: c, v: gb * 0.8 + this.mine(c) });
       if (c.pos === 1) { const toLine = (sim.raceLaps - 1 - c.lap) * T.L + T.ahead(c.s, 0); out.push({ kind: 'leader', id: 'lead', a: c, v: 3 + (left <= 1 ? 6 : 0) + (toLine < 900 ? 40 : 0), finish: toLine < 900 }); }
@@ -64,7 +65,7 @@ export class RaceStories {
     for (const e of d.events) if (now < e.until && e.w >= 6 && !e.pit) out.push({ kind: 'incident', id: 'i' + e.car.i + '-' + Math.round(e.until), a: e.car, v: e.w + (e.big ? 6 : 0) + 3 * posW(e.car.pos) + this.mine(e.car), big: e.big });
     // llegadas: los tres primeros y, si nada mejor, los que van entrando
     for (const c of sim.cars) if (c.finished && now - c.finishT < (c.finishPos === 1 ? 6 : 3)) out.push({ kind: 'flag', id: 'f' + c.i, a: c, v: c.finishPos === 1 ? 45 : c.finishPos <= 3 ? 26 : 4 });
-    else if (!c.finished && this.running(c) && !c.inPit && sim.session.phase === 'flag') { const tl = T.ahead(c.s, 0); if (tl < 420) out.push({ kind: 'line', id: 'f' + c.i, a: c, v: 14 + 10 * posW(c.pos) }); }
+    else if (!c.finished && this.running(c) && !c.inPit && sim.session.phase === 'flag') { const tl = T.ahead(c.s, 0); if (tl < 420) out.push({ kind: 'line', id: 'f' + c.i, a: c, v: 8 + 16 * posW(c.pos) }); }
     // lo ya contado pierde interés un rato (mismo tren de coches una y otra vez)
     for (const s of out) { const t = this.told.get(s.id); if (t != null && s !== this.story && this.story?.id !== s.id && !['flag', 'line', 'incident'].includes(s.kind)) s.v -= Math.max(0, 5 - (now - t) / 14) * (s.kind === 'duel' ? 0.6 : 1); }
     if (d.lockFocus) return out.filter((s) => s.a === d.focus || s.b === d.focus);
@@ -86,6 +87,8 @@ export class RaceStories {
     const d = this.d, sim = this.sim, ss = sim.session, now = sim.t;
     if (this.sess !== ss) { this.reset(); this.sess = ss; }
     if (d.focus) this.air[d.focus.i] += dt; for (let i = 0; i < this.air.length; i++) this.air[i] *= 1 - dt / 240;
+    // cuando paran todos a la vez, la pista también existe: el tiempo seguido en boxes cansa y se olvida en un minuto
+    this.pitAir = d.focus?.inPit ? this.pitAir + dt : Math.max(0, this.pitAir - dt * 0.5);
     for (const c of sim.cars) { if (c.inPit && c.pitPhase === 'stop') this.boxT[c.i] ??= now; else this.boxT[c.i] = undefined; if (this.wasPit[c.i] && !c.inPit) this.outT[c.i] = now; this.wasPit[c.i] = !!c.inPit; }
     this.acc += dt; if (this.acc < 0.2) return; this.acc = 0;
     if (ss.phase === 'grid' || ss.phase === 'lights') { if (!d.lockFocus) this.grid(ss.phase); return; }
@@ -106,6 +109,8 @@ export class RaceStories {
     }
     if (go) {
       if (this.story) this.told.set(this.story.id, now);
+      // cruza la meta el mismo coche que ya se estaba viendo llegar: el plano sigue
+      if (d.wantLine && top.a === d.focus && (top.kind === 'flag' || top.kind === 'line')) { this.story = top; this.t0 = d.clock; return; }
       S = top; this.story = S; this.t0 = d.clock; this.stage = 0; this.beat(S, true); d.storyChanged(S); return;
     }
     if (S) { const id = this.story.id; this.story = S; if (S.id !== id) { this.stage = 1; d.storyChanged(S); } this.beat(S, false); }
@@ -140,8 +145,8 @@ export class RaceStories {
   beat(S, first) {
     const now = this.sim.t, d = this.d, age = d.rig.age, L = LEN[d.type] || LEN.track, onb = BOARD.has(d.type), ph = this.phase(S);
     // la trasera sin nadie detrás no cuenta nada
-    if (!first && d.type === 'rear' && age > 1.4 && !d.chaser(d.focus, 60)) return this.next(S, ph);
-    if (!first && d.focus !== S.a && d.focus !== S.b) return this.next(S, ph);
+    if (!first && d.type === 'rear' && age > 1.4 && !d.chaser(d.focus, 44)) return this.next(S, ph);
+    if (!first && d.focus !== S.a && d.focus !== S.b && (age > 2.4 || d.focus.out)) return this.next(S, ph);
     if (first) return this.next(S, ph);
     if (age < 2.2) return;
     if (S.kind === 'duel') {
@@ -164,14 +169,14 @@ export class RaceStories {
   pick(W) {
     const h = this.hist, last = h[h.length - 1], prev = h[h.length - 2], boards = h.slice(-2).filter((x) => BOARD.has(x)).length;
     let sum = 0; const L = [];
-    for (const [k, w0] of Object.entries(W)) { let w = w0; if (this.noTower && (k === 'track' || k === 'kerb')) continue; if (k === last) w *= k === 'track' ? 0.45 : 0.04; else if (k === prev) w *= 0.45; if (BOARD.has(k) && boards === 2) w *= 0.15; if (w > 0) { L.push([k, w]); sum += w; } }
+    for (const [k, w0] of Object.entries(W)) { let w = w0; if (this.noTower && (k === 'track' || k === 'kerb') || this.noKerb && k === 'kerb') continue; if (k === last) w *= k === 'track' ? 0.45 : 0.04; else if (k === prev) w *= 0.45; if (BOARD.has(k) && boards === 2) w *= 0.15; if (w > 0) { L.push([k, w]); sum += w; } }
     let r = Math.random() * sum; for (const [k, w] of L) if ((r -= w) <= 0) return k; return L[0]?.[0] || (this.noTower ? 'heli' : 'track');
   }
   next(S, ph) {
-    this.lead = S.b; const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 4.5 ? { s: br.s } : null, behind = !!d.chaser(a, 32);
+    this.lead = S.b; const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 4.5 ? { s: br.s } : null, behind = !!d.chaser(a, 24);
     switch (S.kind) {
       case 'duel': {
-        const tail = S.rel < 34, far = S.rel > 48;
+        const tail = S.rel < 24 && d.chaser(b, 26), far = S.rel > 48;
         if (ph === 'side') return this.shoot(this.pick({ track: 4, heli: 3, aerial: 2 }), a, 'battle', aim);
         if (ph === 'attack') return this.shoot(this.pick({ track: 6, kerb: 1.5, heli: 1.8, aerial: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);
         if (far) return this.shoot(this.pick({ track: 4, aerial: 1.4, tcam: 1.4, kerb: 1.3, heli: 1 }), Math.random() < 0.5 ? a : b, 'battle', aim);
@@ -196,8 +201,10 @@ export class RaceStories {
   }
   // la torre (o la del piano) pierde al coche y la siguiente solo lo vería left segundos. true: ya hay otro plano puesto
   stationLost(left) {
-    const d = this.d, S = this.story, onlyShort = left < 2.4; if (!S || this.sess !== this.sim.session || d.wantLine || this.sim.session.phase !== 'green' && this.sim.session.phase !== 'flag') return false;
+    const d = this.d, S = this.story, onlyShort = left < 2.4;
+    if (d.wantLine && S?.kind === 'flag' && S.a === d.focus) { this.shoot('heli', S.a, 'meta'); return true; }      // vuelta de honor
+    if (!S || this.sess !== this.sim.session || d.wantLine || this.sim.session.phase !== 'green' && this.sim.session.phase !== 'flag') return false;
     if (S.kind === 'pit' || !onlyShort && d.rig.age < 3.2 && d.type === 'track') return false;
-    const t = d.type; this.noTower = onlyShort || t === 'kerb' && left < 3; this.next(S, this.phase(S)); this.noTower = false; return d.type !== t;
+    const t = d.type; this.noTower = onlyShort || t === 'kerb' && left < 3; this.noKerb = true; this.next(S, this.phase(S)); this.noTower = this.noKerb = false; return d.type !== t;
   }
 }

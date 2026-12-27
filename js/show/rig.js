@@ -302,6 +302,7 @@ export class CameraRig {
     const target = this.target.copy(this.centre);
     const candidate = (az, r, lift) => {
       this.goal.set(target.x + Math.sin(az) * r, target.y + h + lift, target.z + Math.cos(az) * r);
+      if (c.inPit && !wide) this.offGarages(this.goal);
       this.goal.y = Math.max(this.goal.y, world.groundY(this.goal.x, this.goal.z) + 3);
       if (wide || heli) return;
       // el dron vuela sobre la calzada; si el giro lo saca de ella, sube por encima de vallas y pianos
@@ -323,7 +324,7 @@ export class CameraRig {
         const boom = [1, .84, .93, .53, .42, .69, .14][mode];
         const rise = [0, 3, 5, 8, 7, 9, 4][mode];
         candidate(azimuth + offset, radius * boom, rise);
-        if (world.losBlocked(this.goal, target)) continue;
+        if (world.losBlocked(this.goal, target) || heli && this.eaves(this.goal, target)) continue;
         if (mode < 6) {
           this.test.copy(this.goal).add(this.offset.copy(this.future).sub(target));
           if (world.losBlocked(this.test, this.future)) continue;
@@ -355,6 +356,7 @@ export class CameraRig {
       if (this.drone.distanceTo(this.pos) > max + h) { this.drone.lerp(this.goal, .8); this.cut(); }
     }
     this.drone.y = Math.max(this.drone.y, this.pos.y + h * .7);
+    if (c.inPit && !wide) this.offGarages(this.drone);
     cam.position.copy(this.drone);
     if (this.check + this.dt >= (wide ? .25 : .13) && world.losBlocked(cam.position, target)) {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
@@ -366,6 +368,18 @@ export class CameraRig {
       cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));
     }
     return frame;
+  }
+
+  // En la calle de boxes el dron se queda siempre del lado de la pista: nunca entra en los garajes.
+  offGarages(p) {
+    const T = this.T, i = this.d.world.nearest(p.x, p.z, 4).i; if (i < 0) return;
+    const d = (p.x - T.x[i]) * T.lx[i] + (p.z - T.z[i]) * T.lz[i], k = T.pit.d - 5 - d; if (k > 0) { p.x += T.lx[i] * k; p.z += T.lz[i] * k; }
+  }
+
+  // Desde el helicóptero no basta con ver el coche: el tejado de una tribuna puede taparle todo el asfalto de delante.
+  eaves(from, target) {
+    const dx = from.x - target.x, dz = from.z - target.z, k = 8 / Math.max(8, Math.hypot(dx, dz)), q = this.near ||= target.clone();
+    q.set(target.x + dx * k, target.y, target.z + dz * k); return this.d.world.losBlocked(from, q);
   }
 
   // Tamaño de plano en el plano focal: un coche longitudinal y uno de perfil ocupan
@@ -468,11 +482,12 @@ export class CameraRig {
       if (cam === avoid || (cam.tag === 'boxes') !== !!c.inPit) continue;
       const a = T.rel(c.s, cam.s);
       if (a < -8 || a > (d.aim ? 330 : 248)) continue;
-      const remain = c.inPit ? a + 15 : d.covLeft(cam, c.s);
+      const remain = c.inPit ? a + 15 : Math.min(a + .75 * Math.max(20, c.v), d.covLeft(cam, c.s));
       if (!finish && remain < Math.max(20, c.v * .83)) continue;
       const aim = d.aim && !c.inPit ? T.ahead(c.s, d.aim.s) : 0, at = aim > 0 && aim < 420 ? T.rel(d.aim.s, cam.s) : null;
       const plan = at != null && d.covers(cam, d.aim.s) ? 130 - 1.1 * Math.abs(at - 40) : 0;       // que vea la frenada, un poco más allá
       const score = plan + Math.min(remain, 3.9 * Math.max(c.v, 27)) - .19 * Math.abs(a - c.v * 2.3)
+        - (!finish && !c.inPit && remain < 2.2 * Math.max(20, c.v) ? 70 : 0)      // un plano de un segundo no es un plano
         + (cam.side === preferred ? 46 : 0) + (cam.tag === 'curva' ? 12 : 0)
         + (finish && cam.tag === 'meta' ? 95 - Math.abs(T.rel(cam.s, 30)) : 0);
       if (score <= top || !this.visible(cam, .73 * c.v) || !this.visible(cam, .2 * c.v)) continue;
@@ -488,7 +503,7 @@ export class CameraRig {
     if (d.holdCam && !low) { if (station !== d.holdCam) { station = d.trackCam = d.holdCam; station.pit = !!c.inPit; this.lastSide = station.side; this.safeMode = false; } }
     else if (station) {
       const a = T.rel(c.s, station.s);
-      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : .75)) || a > 270 ||
+      const lost = a < -Math.max(low ? 9 : 14, c.v * (low ? .8 : d.wantLine && c.finished ? 2.6 : .75)) || a > 270 ||
         (c.inPit !== !!station.pit) || (this.check <= 0 && !this.visible(station, c.v * .16, low));
       if (this.check <= 0) this.check = .11;
       if (lost) {
