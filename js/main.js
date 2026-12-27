@@ -18,6 +18,9 @@ import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
 import { MP } from './net.js';
 import { startScreen, configureGame } from './paddock.js';
+import { loadSeason, saveSeason, openOnReload } from './season/store.js';
+import { processRace } from './season/state.js';
+import { watchRace } from './season/race.js';
 
 const msg = (t) => { const el = document.getElementById('loadMsg'); if (el) el.textContent = t; };
 // (con la ventana en segundo plano no hay requestAnimationFrame: el temporizador hace que la carga siga igual)
@@ -99,7 +102,7 @@ async function main(choice) {
     },
     skip() { if (this.mp) this.mp.propose('skip'); else this.doSkip(); },
     nextSession() { if (this.mp) this.mp.propose(sim.session?.id === 'RACE' ? 'lobby' : 'next'); else this.doNext(); },
-    restart() { if (this.mp) this.mp.propose('lobby'); else location.reload(); },   // fin de semana nuevo: pilotos sin nada aprendido
+    restart() { if (this.mp) this.mp.propose('lobby'); else { if (choice.season) openOnReload(true); location.reload(); } },   // fin de semana nuevo: pilotos sin nada aprendido
     // un paso de simulación (y lo que los muros revisan en cada paso)
     stepOnce() { sim.step(); for (const m of this.managers) m.tickLogic(); },
     // (multijugador) se ha cargado la copia del estado del anfitrión: coches y paneles, a lo nuevo
@@ -270,7 +273,12 @@ async function main(choice) {
 
   // --- empieza
   document.getElementById('loading').remove();
-  if (choice.mode === 'mgr') { app.manager = new Manager(sim, director, choice.team, app); app.managers = [app.manager]; director.setFocus(app.manager.cars[0]); }
+  if (choice.mode === 'mgr') { app.manager = new Manager(sim, director, choice.team, app, { trust: choice.trust }); app.managers = [app.manager]; director.setFocus(app.manager.cars[0]); }
+  // temporada: se anota lo que pasa en la carrera y, al acabar, se guarda (aunque se cierre la ventana)
+  if (choice.season) {
+    const S = loadSeason(), watch = S && watchRace(S, sim);
+    if (watch) sim.on((e) => { if (e.type === 'sessionEnd' && e.id === 'RACE') { processRace(S, watch.report(e.cls, app.manager)); saveSeason(S); } });
+  }
   if (choice.mode === 'mp') {
     // un muro por jugador con equipo, en el mismo orden en todas las máquinas; solo el tuyo tiene panel
     const info = choice.mp;

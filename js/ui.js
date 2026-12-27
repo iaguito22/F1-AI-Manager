@@ -492,7 +492,7 @@ export class UI {
   }
 
   // en multijugador pasar de sesión se vota (y tras la carrera se vuelve a la sala)
-  nextLabel(id) { return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
+  nextLabel(id) { if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer: ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
   closeModal() {
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     if (this.pausedSpeed != null) { this.app.setSpeed(this.pausedSpeed); this.pausedSpeed = null; }
@@ -507,8 +507,8 @@ export class UI {
         <div class="prow"><button id="pSkip">Saltar la sesión</button><button id="pHud">Ocultar la interfaz</button></div>
         ${this.app.manager ? `<button class="ptog" id="pAl">Parar la sesión con cada aviso <b>${this.app.manager.pauseOnAlert ? 'Sí' : 'No'}</b></button>` : ''}
         <p class="keys"><b>A</b> auto · <b>1–8</b> planos · <b>Espacio</b> pausa · <b>+/−</b> velocidad · <b>R</b> repetición · <b>L</b> aprendizaje · <b>H</b> ocultar HUD</p>
-        <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : 'Reiniciar fin de semana'}</button>
-        <p class="warn">Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.</p>
+        <button class="danger" id="pRestart">${this.app.mp ? 'Proponer volver a la sala' : this.app.choice?.season ? 'Volver al paddock' : 'Reiniciar fin de semana'}</button>
+        <p class="warn">${this.app.choice?.season ? 'Este gran premio no cuenta: se corre de nuevo desde el paddock.' : 'Los pilotos olvidan todo lo aprendido y se vuelve a la pantalla de inicio.'}</p>
       </div>`);
     m.querySelector('.sheet').classList.add('pauseSheet');
     // (multijugador: el menú no para la sesión de los demás; la pausa es el botón II)

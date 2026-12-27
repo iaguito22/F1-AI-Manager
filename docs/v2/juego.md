@@ -19,6 +19,13 @@ En el primer árbol, con la semilla por defecto de `tools/mpsync.mjs`, las huell
 - Consecuencias (`js/wall/outcomes.js`): «Parada en la vuelta 14: has pasado a X en boxes» y el balance de cada decisión, en avisos y en el resumen final.
 - El velocímetro «TV» baja a 1× en la salida, con tarjetas recientes y en boxes, y acelera cuando no pasa nada.
 
+## Temporada
+
+- `js/season/state.js` guarda las reglas (sin navegador y con semilla): 6 o 12 grandes premios, puntos, caja, confianza de la directiva, dos objetivos por carrera (directiva y patrocinador), mejoras del coche seguras o de apuesta, ánimo, confianza y práctica de cada piloto, rivalidades, fichajes y cambio de temporada.
+- `js/season/race.js` enlaza con la carrera: aplica coches y pilotos a `TEAMS`/`DRIVERS`, provoca las averías según la fiabilidad (la simulación no usaba `rel`) y anota contactos, adelantamientos y órdenes.
+- `js/season/hub.js` es el paddock entre carreras, dentro de la portada. `store.js` guarda una sola partida en `localStorage`.
+- `tools/season.mjs` juega cientos de temporadas con las reglas rápidas (`quick.js`); `tools/calibrate.mjs` mide en la simulación de verdad cuánto pesan coche, piloto y parrilla.
+
 ## Cambios en archivos de otros hilos
 
 - `js/replay.js` (Espectáculo): la repetición automática pregunta `app.replayOk?.(P)` para no tapar una decisión abierta.

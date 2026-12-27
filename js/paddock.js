@@ -4,12 +4,16 @@ import { buildTrack, CIRCUITS } from './track.js';
 import { TEAMS, DRIVERS, teamById } from './teams.js';
 import { lobby, pendingRejoin } from './net.js';
 import { studio } from './studio.js';
+import { seasonHub, seasonSummary } from './season/hub.js';
+import { loadSeason, wantsOpen, openOnReload } from './season/store.js';
+import { applyToGame } from './season/state.js';
 
 const SETTINGS = 'ngp-settings-v1';
 const WX = [['random', 'Sorpresa'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['wet', 'Lluvia']];
 const LAPS = [6, 10, 15, 20, 30], PRACTICE = [15, 30, 60];
 const sessions = ['FP', 'FP2', 'Q1', 'Q2', 'Q3', 'RACE'];
 const MODES = {
+  season: ['Temporada', 'Un equipo, un presupuesto y seis grandes premios.', 'M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4q0 5 4 5m9-5h3q0 5-4 5'],
   quick: ['Carrera rápida', 'Dos pilotos a tu cargo. Directo a parrilla.', 'M3 21V4m0 1 4-2 5 2 5-2 4 2v10l-4-2-5 2-5-2-4 2M8 4v9m8-9v9M4 10l3-1 5 1 5-1 4 1'],
   weekend: ['Fin de semana', 'Libres, clasificación y carrera.', 'M3 18h18M4 14V8h4v6m2 0V4h4v10m2 0v-4h4v4'],
   watch: ['Espectador', 'Sigue a las 22 IA con realización automática.', 'M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M10 9l5 3-5 3Z'],
@@ -82,6 +86,8 @@ function defaults(params, cfg) {
 }
 
 export function configureGame(Sim, T, choice) {
+  // temporada: coches y pilotos como estén en la partida guardada
+  if (choice.season) { const S = loadSeason(); if (S) applyToGame(S); }
   const sim = new Sim(T, { raceLaps: choice.raceLaps, seed: choice.mp?.seed ?? choice.seed, noShuffle: choice.mode === 'mgr' });
   if (choice.direct && !choice.mp) {
     // Clasificación breve y reproducible para no colocar a compañeros en fila por orden del fichero.
@@ -107,7 +113,7 @@ export async function startScreen(params) {
       seed: params.has('seed') ? +params.get('seed') >>> 0 : nonce() };
   }
   const retry = pendingRejoin();
-  let active = 'home', viewing = 'RACE', showCar = null, inLobby = false;
+  let active = 'home', viewing = 'RACE', showCar = null, inLobby = false, hub = null;
   const root = document.createElement('main');
   root.id = 'paddock';
   root.innerHTML = `<canvas id="studio" aria-hidden="true"></canvas><div class="dimmer"></div>
@@ -130,7 +136,7 @@ export async function startScreen(params) {
     paint('home', `<div class="homeWrap">
       <div class="hqTitle">${emblem}<p>22 pilotos que aprenden en pista.<br>Tú decides desde el muro.</p></div>
       <nav class="modes" aria-label="Modos de juego">${Object.entries(MODES).map(([id, [name, desc, glyph]]) =>
-        `<button data-mode="${id}">${icon(glyph)}<span><b>${name}</b><small>${desc}</small></span>${arrow}</button>`).join('')}</nav>
+        `<button data-mode="${id}">${icon(glyph)}<span><b>${name}</b><small>${id === 'season' ? seasonSummary() || desc : desc}</small></span>${arrow}</button>`).join('')}</nav>
       <div class="homeQuality"><span>Gráficos</span>${segment('quality', [['high', 'Alta'], ['low', 'Baja']], opt.quality)}</div>
       <div class="carSelector"><button data-spin="-1" aria-label="Equipo anterior">${arrow}</button><div class="carLabel" aria-live="polite">${carLabel()}</div>
         <button data-spin="1" aria-label="Equipo siguiente">${arrow}</button></div>
@@ -209,14 +215,22 @@ export async function startScreen(params) {
         lockLeft: on => { $('.st-l').inert = on; $('.st-l').classList.toggle('locked', on); },
       }, { role, name, addr, retry: rejoin }).then(leave, () => location.reload());
     }
-    const back = () => { if (inLobby) $('.mpBack')?.click(); else home(); };
+    const back = () => { if (inLobby) $('.mpBack')?.click(); else toHome(); };
+    const toHome = () => { page.onclick = null; home(); };
+    function season() {
+      hub ||= seasonHub({ host: page, paint: (html) => paint('season', html), leave, home: toHome, quality: () => opt.quality,
+        showCar: (t) => showCar?.select(t), circuitCard });
+      page.onclick = hub.click;
+      hub.render();
+    }
     function onKey(e) { if (e.key === 'Escape' && active !== 'home') back(); }
     window.addEventListener('keydown', onKey);
     root.onclick = e => {
       const b = e.target.closest('button');
-      if (!b || b.disabled) return;
+      if (!b || b.disabled || active === 'season') return;   // (la temporada atiende sus propios botones)
       const d = b.dataset, k = b.closest('[data-for]')?.dataset.for;
       if (b.hasAttribute('data-back')) back();
+      else if (d.mode === 'season') season();
       else if (d.mode) configure(d.mode);
       else if (d.spin) {
         const i = TEAMS.indexOf(teamById[opt.team]);
@@ -242,7 +256,10 @@ export async function startScreen(params) {
       else if (b.id === 'mpJoin') connect('join');
     };
     if (retry) { configure('mp'); connect(retry.role, true); return; }
-    home();
+    // al volver de un gran premio de la temporada se abre su paddock
+    const reopen = wantsOpen() && loadSeason();
+    openOnReload(false);
+    if (reopen) { opt.team = reopen.team; season(); } else home();
     requestAnimationFrame(() => {
       if (!root.isConnected) return;
       try { showCar = studio($('#studio'), opt.team); }
