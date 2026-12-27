@@ -6,8 +6,9 @@ import { CAM_TYPES, CAM_LABEL } from './director.js';
 import { degSlope, buildLine } from './brain.js';
 import { theoLap } from './theo.js';
 import { forecast, rainWord } from './wall/intel.js';
-import { prefs, teamColor, settingsHTML, bindSettings } from './settings.js';
-import { keysHTML } from './hud/keys.js';
+import { prefs, setPref, teamColor } from './settings.js';
+import { openPrefs } from './hud/prefs.js';
+import { keysHTML, kbd } from './hud/keys.js';
 
 const MODES = ['interval', 'leader', 'last'], MODE_L = { interval: 'Intervalo', leader: 'Al líder', last: 'Última vuelta' };
 
@@ -27,7 +28,7 @@ const numCol = (t) => (t.c2 === '#FFFFFF' || lum(t.c1) > lum(t.c2) ? t.c1 : t.c2
 export class UI {
   constructor(app) {
     this.app = app; this.sim = app.sim; this.T = app.T; this.dir = app.director;
-    this.mode = 'interval'; this.acc = 0; this.accCard = 0;
+    this.mode = prefs().towerMode; this.acc = 0; this.accCard = 0;
     this.buildControls();
     this.buildMap();
     $('towerHead').onclick = () => this.nextMode();
@@ -39,7 +40,7 @@ export class UI {
     this.sim.on((e) => this.recordTheo(e));
   }
 
-  nextMode() { this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]; this.acc = 1; }
+  nextMode() { setPref('towerMode', MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]); }
 
   // lo que la interfaz sabe de la partida, para poder cerrar y seguir otro día (js/save.js)
   saveState() {
@@ -81,12 +82,12 @@ export class UI {
     const speed = (v) => `<button data-speed="${v}" class="${v >= 8 ? 'opt' : ''}" title="Velocidad ${v}× (+ y −)">${v}×</button>`;
     c.innerHTML = `
       <div class="grp" id="speeds"><button data-speed="0" class="ic" title="Pausa (espacio)" aria-label="Pausa">${pauseIcon}</button>${[1, 2, 4, 8, 16].map(speed).join('')}<button id="bTV" title="Va más despacio cuando pasa algo y más deprisa cuando no">Auto</button></div>
-      <div class="grp" id="advGrp"><button id="bAdv" title="Corre hasta que haya una decisión o pase algo con tus coches">Avanzar<kbd>N</kbd></button><button id="bSkip" class="opt" title="Simular la sesión hasta el final">Terminar</button></div>
-      <div class="grp"><button id="bCam" title="Cámara, repetición y foto" aria-haspopup="true">Cámara</button><button id="bLearn" class="opt" title="Lo que ha aprendido cada piloto (L)">Aprendizaje</button><button id="bMenu" title="Menú (Esc)">Menú</button></div>
+      <div class="grp" id="advGrp"><button id="bAdv" title="Corre hasta que haya una decisión o pase algo con tus coches">Avanzar${kbd('n')}</button><button id="bSkip" class="opt" title="Simular la sesión hasta el final">Terminar</button></div>
+      <div class="grp"><button id="bCam" title="Cámara, repetición y foto" aria-haspopup="true">Cámara</button><button id="bLearn" class="opt" title="Lo que ha aprendido cada piloto">Aprendizaje</button><button id="bMenu" title="Menú (Esc)">Menú</button></div>
       <div id="camMenu" class="hidden">
-        <button id="bAuto" class="wide on">Realización automática<kbd>A</kbd></button><button id="bAutoD" class="wide">Automática en el piloto elegido<kbd>P</kbd></button>
+        <button id="bAuto" class="wide on">Realización automática${kbd('a')}</button><button id="bAutoD" class="wide">Automática en el piloto elegido${kbd('p')}</button>
         <div class="nav"><button id="bPrev" title="Piloto anterior (←)" aria-label="Piloto anterior">‹</button><span id="focusLbl">–</span><button id="bNext" title="Piloto siguiente (→)" aria-label="Piloto siguiente">›</button></div>${camBtns}
-        <button id="bReplay" class="wide">Repetir los últimos 12 segundos<kbd>R</kbd></button><button id="bPhoto" class="wide">Modo foto<kbd>F</kbd></button><button id="bSound" class="wide">Sonido</button></div>`;
+        <button id="bReplay" class="wide">Repetir los últimos 12 segundos${kbd('r')}</button><button id="bPhoto" class="wide">Modo foto${kbd('f')}</button><button id="bSound" class="wide">Sonido</button></div>`;
     c.querySelectorAll('[data-cam]').forEach((b) => (b.onclick = () => this.dir.setType(b.dataset.cam)));
     c.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => { this.setTV(false); this.app.reqSpeed(+b.dataset.speed); }));
     const menu = $('camMenu');
@@ -132,6 +133,7 @@ export class UI {
       else if (k === 'l') this.showLearning();
       else if (k === 'n') { if (!e.repeat && !document.querySelector('.modal')) this.app.adv?.toggle(); }
       else if (k === 'i') this.nextMode();
+      else if (k === 'k') { if (!e.repeat) setPref('fps', prefs().fps === 'no' ? 'fps' : 'no'); }
       else if (k === '?') this.help();
       else if (k === 'f') this.app.photo?.open();
       else if (k === 'r') { const R = this.app.replay; if (R?.active) R.stop(); else R?.replayLast(); }
@@ -157,8 +159,8 @@ export class UI {
   syncButtons() {
     $('bAuto').classList.toggle('on', this.dir.auto && !this.dir.lockFocus);
     $('bAutoD').classList.toggle('on', !!this.dir.lockFocus);
-    if (this.sndOn !== !!this.app.audio?.on) { this.sndOn = !!this.app.audio?.on; $('bSound').innerHTML = `${this.sndOn ? 'Quitar el sonido' : 'Poner el sonido'}<kbd>M</kbd>`; }
-    const adv = !!this.app.adv?.on; if (this.advOn !== adv) { this.advOn = adv; $('bAdv').innerHTML = `${adv ? 'Parar' : 'Avanzar'}<kbd>N</kbd>`; $('bAdv').classList.toggle('run', adv); }
+    if (this.sndOn !== !!this.app.audio?.on) { this.sndOn = !!this.app.audio?.on; $('bSound').innerHTML = `${this.sndOn ? 'Quitar el sonido' : 'Poner el sonido'}${kbd('m')}`; }
+    const adv = !!this.app.adv?.on; if (this.advOn !== adv) { this.advOn = adv; $('bAdv').innerHTML = `${adv ? 'Parar' : 'Avanzar'}${kbd('n')}`; $('bAdv').classList.toggle('run', adv); }
     $('bCam').textContent = this.dir.auto && !this.dir.lockFocus ? 'Cámara' : `Cámara: ${CAM_LABEL[this.dir.type]}`;
     document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === this.dir.type));
     document.body.dataset.cam = this.dir.type;   // (la T-cam tiene el volante abajo, donde van las tarjetas de sectores)
@@ -303,10 +305,10 @@ export class UI {
 
   tele() {
     const car = this.dir.focus; if (!car) return;
-    const kmh = Math.round(car.v * 3.6);
+    const kmh = Math.round(car.v * (prefs().unit === 'mph' ? 2.23694 : 3.6));
     const drs = car.drs ? 'on' : car.drsOk ? 'ok' : '';
     $('tele').innerHTML = `
-      <div class="spd"><b>${kmh}</b><span>km/h</span><div class="gear">${car.gear < 0.5 ? 'N' : Math.round(car.gear)}</div></div>
+      <div class="spd"><b>${kmh}</b><span>${prefs().unit === 'mph' ? 'mph' : 'km/h'}</span><div class="gear">${car.gear < 0.5 ? 'N' : Math.round(car.gear)}</div></div>
       <div class="rpm"><i style="clip-path: inset(0 ${100 - Math.max(0, Math.min(100, (car.rpm - 6500) / 58))}% 0 0)"></i></div>
       <div class="pedals"><span>Gas</span><div class="ped thr"><i style="width:${Math.round(car.throttle * 100)}%"></i></div><span>Freno</span><div class="ped brk"><i style="width:${Math.round(car.brake * 100)}%"></i></div></div>
       <div class="row"><span class="pill ${drs}">DRS</span>${car.inPit ? '<span class="pill pit">Limitador</span>' : ''}<span class="pill">Goma de ${car.tyre.age} v</span><span class="pill">${Math.round(car.fuel)} kg</span></div>`;
@@ -365,7 +367,7 @@ export class UI {
     const d = document.createElement('div'); d.className = `note ${cls}`; d.innerHTML = `${tag ? `<span class="t">${tag}</span>` : ''}${html}`;
     feed.prepend(d);
     while (feed.children.length > 4) feed.lastChild.remove();   // (debajo va la radio)
-    setTimeout(() => d.remove(), ms);
+    setTimeout(() => d.remove(), ms * prefs().noteT);
   }
   onEvent(e) {
     const sim = this.sim, race = sim.session?.id === 'RACE';
@@ -548,7 +550,7 @@ export class UI {
   pauseMenu() {
     const was = this.app.speed, sim = this.sim, ss = sim.session, app = this.app, S = app.saver;
     const what = ss ? `${SESSIONS[ss.id].label}${ss.id === 'RACE' ? `, vuelta ${Math.min(sim.raceLaps, Math.max(1, (sim.raceOrder?.[0]?.lap ?? 0) + 1))} de ${sim.raceLaps}` : ''}` : '';
-    const li = (id, l, k = '', cls = '') => `<button class="li ${cls}" id="${id}">${l}${k ? `<kbd>${k}</kbd>` : ''}</button>`;
+    const li = (id, l, k = '', cls = '') => `<button class="li ${cls}" id="${id}">${l}${k ? k.length > 1 || k === '?' ? `<kbd>${k}</kbd>` : kbd(k.toLowerCase()) : ''}</button>`;
     const m = this.modal(`<div class="pause">
         <div class="ph"><b>${esc(this.T.meta.name)}</b><span>${what}</span></div>
         <button class="btn big" id="pGo">Seguir</button>
@@ -585,7 +587,7 @@ export class UI {
   }
   settings() {
     const host = this.app.prefHost;
-    bindSettings(this.panel('Ajustes', settingsHTML(host)), host);
+    openPrefs(this.panel('Ajustes', '').querySelector('.body'), host);
   }
   help() { this.panel('Teclas', keysHTML(!!this.app.manager)); }
   modal(html) {

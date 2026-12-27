@@ -5,6 +5,7 @@ import { isFP } from '../sim.js';
 import { trait, trustWord } from '../wall/pilots.js';
 import { rejoin, tyreLaps } from '../wall/intel.js';
 import { prefs } from '../settings.js';
+import { kbd } from './keys.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
@@ -17,7 +18,6 @@ const LEVERS = [
 ];
 // tecla de cada opción (la pelea va con una sola, que pasa a la siguiente)
 const KEY = { pace: ['Q', 'W', 'E'], ers: ['T', 'Y', 'U'], fight: ['V', '', ''] };
-const kbd = (k) => (k ? `<kbd>${k}</kbd>` : '');
 // en libres: en qué se fija cada uno (lo demás lo sigue probando, menos a menudo)
 const FOCUS = [['', 'Todo', 'Aprende de todo'], ['frenada', 'Frenar', 'Insiste en apurar la frenada'], ['paso', 'Curva', 'Insiste en entrar más deprisa en las curvas'], ['gas', 'Gas', 'Insiste en abrir gas antes a la salida'], ['trazada', 'Línea', 'Busca una trazada mejor']];
 // lo que está probando el piloto, dicho como lo diría un ingeniero
@@ -124,7 +124,7 @@ export class Dock {
         <span class="tw" title="Goma que queda${laps != null ? ` y vueltas antes de que caiga el agarre` : ''}">${tyre(c.tyre.c)}<b class="${col}">${left} %</b>${laps != null ? `<small>${laps} v</small>` : ''}</span>
         <span class="bt ${c.ers < 0.2 ? 'low' : ''}" title="Batería"><i><u style="width:${bat}%"></u></i><b>${bat} %</b></span>
       </header>`;
-    const lever = ([key, label, opts]) => `<div class="lv l-${key}"><span>${label}${KEY[key].map(kbd).join('')}</span><div class="seg">${opts.map(([v, l, cost]) => {
+    const lever = ([key, label, opts]) => `<div class="lv l-${key}"><span>${label}${KEY[key].map((k) => kbd(k.toLowerCase())).join('')}</span><div class="seg">${opts.map(([v, l, cost]) => {
       const pend = m.pend?.k === key && m.pend.v === v;
       return `<button data-a="lev" data-k="${key}" data-v="${v}" data-i="${c.i}" class="${v} ${m[key] === v ? 'on' : ''} ${pend ? 'pend' : ''}" ${off ? 'disabled' : ''} title="${pend ? 'Aún no hace caso. Pulsa otra vez para insistir' : cost}">${l}</button>`;
     }).join('')}</div></div>`;
@@ -181,18 +181,18 @@ export class Dock {
       const R = rejoin(sim, c), wet = (sim.wx?.line ?? 0) > 0.08 || (sim.wx?.target ?? 0) > 0.1;
       const chips = ['S', 'M', 'H', ...(wet || COMPOUNDS[c.tyre.c].wet ? ['I', 'W'] : [])].map((x) => `<button class="ch ${x === comp ? 'on' : ''}" style="--tc:${COMPOUNDS[x].color}" data-comp="${x}" data-i="${c.i}" title="Poner el ${COMPOUNDS[x].name.toLowerCase()} en la próxima parada">${x}</button>`).join('');
       const sub = m.stopNow ? 'pulsa para cancelar' : R ? `saldría ${R.pos}.º${R.traffic ? ', con tráfico' : R.ahead ? `, ${R.ahead.car.code} a ${nf(R.ahead.gap)}` : ''}` : '';
-      return `<div class="action"><button data-a="stopc" data-i="${c.i}" class="box ${m.stopNow ? 'on' : due ? 'due' : ''}"><b>${m.stopNow ? 'Entra esta vuelta' : 'Box'} ${tyre(comp)}</b><small>${sub}</small>${kbd('B')}</button><div class="chips">${chips}</div></div>`;
+      return `<div class="action"><button data-a="stopc" data-i="${c.i}" class="box ${m.stopNow ? 'on' : due ? 'due' : ''}"><b>${m.stopNow ? 'Entra esta vuelta' : 'Box'} ${tyre(comp)}</b><small>${sub}</small>${kbd('b')}</button><div class="chips">${chips}</div></div>`;
     }
     if (ss.phase !== 'run' && c.state === 'garage') return '';
     if (c.state === 'garage') {
       const n = m.next, prog = n.kind === 'free' ? 'hasta que le llames' : n.kind === 'quali' ? `${Math.max(1, n.laps || 1)} ${(n.laps || 1) === 1 ? 'lanzada' : 'lanzadas'}` : `tanda de ${n.laps}`;
-      return `<div class="action"><button data-a="go" data-i="${c.i}" class="box go"><b>Salir a pista ${tyre(n.c)}</b><small>${prog}${n.test && isFP(ss.id) ? ', consistente' : ''}</small>${kbd('B')}</button><button data-a="garagec" data-i="${c.i}" class="mini">Programa y reglaje</button></div>`;
+      return `<div class="action"><button data-a="go" data-i="${c.i}" class="box go"><b>Salir a pista ${tyre(n.c)}</b><small>${prog}${n.test && isFP(ss.id) ? ', consistente' : ''}</small>${kbd('b')}</button><button data-a="garagec" data-i="${c.i}" class="mini">Programa y reglaje</button></div>`;
     }
     if (c.inPit) return '';
     const back = m.boxReq || c.lapKind === 'in';
     const nextK = m.nextLap || (c.lapKind === 'push' && c.run?.kind === 'quali' && c.run?.cool !== false ? 'cool' : 'push');
     const prog = c.run?.laps ? `lanzadas ${c.pushN || 0}/${c.run.laps}` : `${c.pushN || 0} ${c.pushN === 1 ? 'vuelta' : 'vueltas'}`;
-    return `<div class="action"><button data-a="box" data-i="${c.i}" class="box ${back ? 'on' : ''}"><b>${back ? 'Vuelve a boxes' : 'Box esta vuelta'}</b><small>${back ? (m.boxReq ? 'pulsa para cancelar' : 'fin del programa') : prog}</small>${kbd('B')}</button>
+    return `<div class="action"><button data-a="box" data-i="${c.i}" class="box ${back ? 'on' : ''}"><b>${back ? 'Vuelve a boxes' : 'Box esta vuelta'}</b><small>${back ? (m.boxReq ? 'pulsa para cancelar' : 'fin del programa') : prog}</small>${kbd('b')}</button>
       ${back ? '' : `<div class="seg nl">${[['push', 'Lanzada'], ['cool', 'Enfriar']].map(([v, l]) => `<button data-a="nextlap" data-v="${v}" data-i="${c.i}" class="${nextK === v ? 'on' : ''}">${l}</button>`).join('')}</div>`}</div>`;
   }
 
@@ -213,7 +213,7 @@ export class Dock {
       orders = `<div class="ord">${[['free', 'Pueden pelear', 'Tus pilotos pueden atacarse entre ellos'], ['hold', 'Mantener orden', 'No se atacan entre ellos'], ['swap', `Pasa ${trail.code}`, `${lead.code} deja pasar a ${trail.code}`]].map(([v, l, t]) => `<button data-a="order" data-v="${v}" class="${cur === v ? 'on' : ''}" title="${t}" ${v === 'swap' && cur === 'swap' ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
     }
     const start = M.onGrid() ? (mine ? `<button class="start" disabled>Listo ${ready}/${n}</button>` : `<button data-a="start" class="start">${n > 1 ? `Listo ${ready}/${n}` : 'Dar la salida'}</button>`) : '';
-    return `<button data-a="garage" class="garage ${M.gOpen ? 'on' : ''}" title="Estrategia, reglaje, rendimiento y radar">Garaje<kbd>G</kbd></button>${orders}${start}${isFP(sim.session.id) ? this.fpPlan() : ''}`;
+    return `<button data-a="garage" class="garage ${M.gOpen ? 'on' : ''}" title="Estrategia, reglaje, rendimiento y radar">Garaje${kbd('g')}</button>${orders}${start}${isFP(sim.session.id) ? this.fpPlan() : ''}`;
   }
 
   // plan de libres: tres cosas que sirven para luego, con lo que llevas de cada una
@@ -242,7 +242,7 @@ export class Dock {
         n = document.createElement('article'); n.className = `call tone-${a.tone || 'info'} ${a.urgent ? 'urgent' : ''}`; n.dataset.id = a.id;
         n.style.setProperty('--team', a.car.team.c1);
         n.innerHTML = `<header data-a="focus" data-i="${a.car.i}"><i></i><b>${a.car.drv.last}</b><span>${a.title}</span>${a.ttl < 1e7 ? `<u class="tm"><u style="animation-duration:${a.ttl}ms;animation-delay:-${Math.round(now - a.born)}ms"></u></u>` : ''}</header>
-          <p>${a.text}</p><div class="acts">${a.acts.map((x, k) => `<button data-a="al" data-v="${a.id}" data-k="${k}" class="${x.kind || ''}"><b>${x.l}</b>${x.s ? `<small>${x.s}</small>` : ''}<kbd>${'ZXC'[k] || ''}</kbd></button>`).join('')}</div>`;
+          <p>${a.text}</p><div class="acts">${a.acts.map((x, k) => `<button data-a="al" data-v="${a.id}" data-k="${k}" class="${x.kind || ''}"><b>${x.l}</b>${x.s ? `<small>${x.s}</small>` : ''}${'zxc'[k] ? kbd('zxc'[k]) : ''}</button>`).join('')}</div>`;
         if (prev) prev.after(n); else box.prepend(n);
       }
       prev = n;

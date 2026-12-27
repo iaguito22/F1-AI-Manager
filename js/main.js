@@ -34,6 +34,8 @@ import { Advance } from './hud/advance.js';
 import { Saver, loadResume, dropResume } from './save.js';
 import { prefs, applyPrefs, paintTeam, onPref } from './settings.js';
 import { saveQuality } from './paddock.js';
+import { Display } from './display.js';
+import { Fps } from './hud/fps.js';
 
 const msg = (t) => { const el = document.getElementById('loadMsg'); if (el) el.textContent = t; };
 // (con la ventana en segundo plano no hay requestAnimationFrame: el temporizador hace que la carga siga igual)
@@ -54,7 +56,7 @@ async function main(choice) {
   paintTeam(choice.mode === 'watch' ? null : TEAMS.find((t) => t.id === (choice.mode === 'mp' ? choice.mp.players.find((p) => p.id === choice.mp.myId)?.team : choice.team)));
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('ngp-brains')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
   const canvas = document.getElementById('view');
-  const RR = createRenderer(canvas, quality), renderer = RR.renderer;
+  const RR = createRenderer(canvas, quality), renderer = RR.renderer, base = RR.Q; RR.Q = { ...base };
   // (el tamaño sale del propio lienzo: en vertical solo ocupa la parte de arriba, ver body.portrait)
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
   TX.setAnisotropy(Math.min(RR.Q.aniso, renderer.capabilities.getMaxAnisotropy()));
@@ -108,6 +110,7 @@ async function main(choice) {
     for (const o of hidden) o.visible = false;
     for (const o of hiddenPool) o.visible = true;
   }
+  const display = new Display(renderer, R3, base), fps = new Fps();
   lp.totalMs = +(performance.now() - _lt0).toFixed(0);
   window.__loadProf = lp;
   const app = {
@@ -152,14 +155,15 @@ async function main(choice) {
       startSession(nx);
     },
   };
-  app.prefHost = { quality, setQuality: saveQuality, note: 'Se aplica al volver a entrar en un circuito' };
+  app.prefHost = { quality, setQuality: (v) => { app.prefHost.quality = v; saveQuality(v); }, note: 'Se aplica al volver a entrar en un circuito', lacks: (k) => display.lacks(k) };
   const ui = app.ui = new UI(app);
   const radio = app.radio = new Radio(sim, director, app);
   const replay = app.replay = new Replay(app, sim, director);
   app.fx = fx;
   app.adv = new Advance(app); app.saver = new Saver(app);
   replay.auto = prefs().replays;
-  onPref((k, v) => { if (k === 'replays') replay.auto = v; else if (k === 'sound' && app.audio.on !== v) { app.audio.toggle(); ui.syncButtons(); } });
+  const freeCam = () => { director.controls.rotateSpeed = prefs().rot; director.controls.zoomSpeed = prefs().zoom; }; freeCam();
+  onPref((k, v) => { if (k === 'rot' || k === 'zoom') freeCam(); else if (k === 'replays') replay.auto = v; else if (k === 'towerMode') { ui.mode = v; ui.acc = 1; } else if (k === 'sound' && app.audio.on !== v) { app.audio.toggle(); ui.syncButtons(); } });
 
   const challenge = choice.challenge && challengeById(choice.challenge);
   function startSession(id) {
@@ -170,6 +174,7 @@ async function main(choice) {
     // (con muro, el primer plano es el de tu piloto)
     if (id === 'RACE') { director.focus = app.manager?.car || sim.raceOrder[0]; director.type = 'heli'; director.first = true; }
     else { director.focus = app.manager?.car || sim.cars[0]; director.type = 'track'; }
+    const cs = prefs().camStart; if (cs === 'mine') director.setAutoDriver(true); else if (cs !== 'auto') director.setType(cs);
   }
 
   sim.on((e) => {
@@ -245,11 +250,13 @@ async function main(choice) {
   window.addEventListener('resize', fit); window.addEventListener('portrait', fit);
   let last = performance.now(), acc = 0, skipFrame = 0;
   const focusPos = new THREE.Vector3();
-  let lastFrame = performance.now(), lastCut = null;
+  let lastFrame = performance.now(), lastCut = null, due = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     lastFrame = performance.now();
-    try { tick(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
+    // límite elegido: se salta el fotograma si aún no toca (el margen absorbe el baile del reloj de la pantalla)
+    const cap = app.skipping ? 0 : prefs().cap; if (cap) { if (now < due - 2) return; due = Math.max(due + 1000 / cap, now - 1000 / cap); }
+    try { if (tick(now) !== false) fps.frame(now); } catch (e) { console.error(e); } finally { replay.restore(); }   // (lo grabado solo dura lo que se tarda en dibujar)
   }
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -281,7 +288,7 @@ async function main(choice) {
     if (!app.skipping && !replay.active && !photo.on) replay.record(); else if ((replay.active || photo.on) && app.mp) replay.record();   // (en red la carrera sigue por debajo)
     const replaying = photo.update(dt) || replay.update(dt);
     simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
-    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
+    if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return false; }
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt));
     safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
     director.update(dt);
@@ -295,7 +302,7 @@ async function main(choice) {
     world.update(dt, sim, focusPos, camera.position);
     scenery.update(dt, focusPos, camera.position);
     nature?.update(dt, camera, focusPos, sim);
-    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; if (photo.on) R3.post.exposure *= photo.k; R3.tunnel = world.tunnelDim ?? 1;   // (túnel: ver coast.js)
+    R3.post.exposure = world.exposureK ? Math.sqrt(world.exposureK) : 1; if (photo.on) R3.post.exposure *= photo.k; R3.tunnel = world.tunnelDim ?? 1; display.frame();   // (túnel: ver coast.js)
     app.audio.tunnel = world.tunnelK || 0;
     app.audio.update(director.focus, director.type, camera, focusPos, app.skipping ? 99 : replaying ? 1 : app.speed, sim, visuals);
     radio.update(dt, app.skipping ? 99 : app.speed);
@@ -362,7 +369,7 @@ async function main(choice) {
   } else if (!params.get('autostart')) startSession(choice.start || 'FP');
   if (params.get('autostart')) { ui.closeModal(); startSession(params.get('autostart')); }
   requestAnimationFrame(loop);
-  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx;
+  window.__app = app; window.__vis = visuals; window.__world = world; window.__sim = sim; window.__dir = director; window.__scene = scene; window.__THREE = THREE; window.__renderer = renderer; window.__render = R3; window.__fx = fx; window.__fps = fps; window.__display = display;
 }
 
 applyPrefs();

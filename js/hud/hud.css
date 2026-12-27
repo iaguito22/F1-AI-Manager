@@ -3,6 +3,10 @@
 .hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; --dockh: 0px; --tw: 226px; --mw: 178px; }
 .hud > * { pointer-events: auto; }
 .hud > #top, .hud > #calls, .hud > #dock { pointer-events: none; }
+#fps { align-self: center; padding: 7px 8px; background: var(--panel); border-radius: var(--r-md); color: var(--soft-ink); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none !important; } #fps b { display: inline-block; min-width: 2ch; text-align: right; color: var(--ink); } #fps span { display: inline-block; margin-left: 8px; }
+#fps.free { position: fixed; z-index: 30; right: 8px; bottom: 8px; zoom: var(--z); }
+body.noTower:not(.portrait) #tower, body.noMap:not(.portrait) #map, body.noTitles #story { display: none !important; }
+body.noTower:not(.portrait) .hud { --tw: 0px; }
 #top > *, #calls > *, #dock > * { pointer-events: auto; }
 #tower, #top, #map, #dock, #calls, #feed, #card, #tele, #qlive, #battle, #undo, #lapPop, #nextBar, #replayBar, #skipBar, #skipAsk, #story, #mpBar, #mpVote, #mpToasts { zoom: var(--z); }
 #tower, #map, #sessionBar, #wx, .grp, #card, #tele, #feed .note, .call, .dc, .dm > *, #qlive .ql, #battle, #undo, #lapPop, #nextBar, #replayBar, #skipBar, #skipAsk, #story, #radio { background: var(--panel); border-radius: var(--r-md); }

@@ -228,7 +228,7 @@ export class Radio {
     m.lines.forEach(([w, t], k) => {
       const u = new SpeechSynthesisUtterance(t);
       u.lang = 'es-ES'; if (v.length) u.voice = v[(w === 'd' ? 1 : 0) % v.length];
-      u.rate = w === 'd' ? 1.15 : 1.05; u.pitch = w === 'd' ? 1.1 : 0.8; u.volume = 0.9;
+      u.rate = w === 'd' ? 1.15 : 1.05; u.pitch = w === 'd' ? 1.1 : 0.8; u.volume = Math.min(1, 0.9 * prefs().vol * prefs().volRadio); u.rate *= prefs().voiceRate;
       if (k === m.lines.length - 1) u.onend = () => this.beep(0.7);
       ss.speak(u);
     });

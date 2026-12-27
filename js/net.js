@@ -181,7 +181,7 @@ export function lobby(ui, { role, name, addr, retry }) {
         <h3>Tu equipo</h3>
         <div class="teams mpTeams">${TEAMS.map((t) => { const o = taken.get(t.id), mine = o && o.id === myId; return `<button data-team="${t.id}" class="${mine ? 'on' : ''}" ${o && !mine ? 'disabled' : ''} title="${esc(t.name)}${o && !mine ? ', ' + esc(o.name) : ''}"><i class="sw" style="--one:${t.c1};--two:${t.c2}"></i><span>${o && !mine ? esc(o.name) : t.short}</span></button>`; }).join('')}<button data-team="" class="${myTeam ? '' : 'on'}"><span>Espectador</span></button></div>
         ${host ? `<h3>Tiempo</h3>${seg('mpWx', Object.entries(WX_N), s.weather)}<h3>Vueltas de carrera</h3>${seg('mpLaps', [10, 15, 20, 30].map((l) => [l, l]), s.raceLaps)}` : ''}
-        <h3>Calidad gráfica (solo en tu equipo)</h3>${seg('mpQ', [['high', 'Alta'], ['low', 'Baja']], quality)}
+        <h3>Calidad gráfica (solo en tu equipo)</h3>${seg('mpQ', [['low', 'Baja'], ['medium', 'Media'], ['high', 'Alta'], ['ultra', 'Ultra']], quality)}
         ${host ? `<button class="btn go mpGo" ${allReady ? '' : 'disabled'}>${allReady ? 'Empezar el fin de semana' : 'Falta gente por estar lista'}</button>`
           : `<button class="btn go mpReady ${myReady ? 'ghost' : ''}">${myReady ? 'Listo. Pulsa para cancelar' : 'Estoy listo'}</button>`}
         <p class="hint mpStatus"></p>

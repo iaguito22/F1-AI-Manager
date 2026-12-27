@@ -10,7 +10,8 @@ import { applyToGame } from './season/state.js';
 import { CHALLENGES, challengeById, gridFor, weatherModeFor } from './challenges.js';
 import { coached } from './hud/coach.js';
 import { resumeInfo, seasonAt, loadResume, dropResume } from './save.js';
-import { settingsHTML, bindSettings, paintTeam } from './settings.js';
+import { paintTeam } from './settings.js';
+import { openPrefs } from './hud/prefs.js';
 import { keysHTML } from './hud/keys.js';
 import { SESSIONS } from './sim.js';
 
@@ -92,7 +93,7 @@ function defaults(params, cfg) {
     track: pick(Object.keys(CIRCUITS), params.get('track'), cfg.track),
     raceLaps: Number.isInteger(raceLaps) && raceLaps >= 3 && raceLaps <= 100 ? raceLaps : pick(LAPS, +cfg.raceLaps, 10),
     weather: pick(WX.map(([x]) => x), params.get('wx'), cfg.weather),
-    quality: pick(['high', 'low'], params.get('q'), cfg.quality),
+    quality: pick(['high', 'low', 'medium', 'ultra'], params.get('q'), cfg.quality),
     team: pick(TEAMS.map(t => t.id), params.get('team'), cfg.team, 'tan'),
     fpMin: pick(PRACTICE, +cfg.fpMin),
   };
@@ -184,7 +185,7 @@ export async function startScreen(params) {
   function sheet(where, title, html) { paint(where, `<div class="pSheet">${head(title)}${html}</div>`); }
   function prefsPage() {
     const host = { quality: opt.quality, setQuality: (v) => { opt.quality = v; saveQuality(v); } };
-    sheet('prefs', 'Ajustes', settingsHTML(host)); bindSettings($('.prefs'), host);
+    sheet('prefs', 'Ajustes', '<div id="prefHost"></div>'); openPrefs($('#prefHost'), host);
   }
   const head = name => `<header class="pHead"><button data-back class="backBtn">Volver</button><h1>${name}</h1>${emblem}</header>`;
   function multiplayer() {
