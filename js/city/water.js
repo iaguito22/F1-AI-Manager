@@ -25,7 +25,7 @@ export class Water {
   // ground(x, z): altura del fondo; box: [x0, z0, x1, z1] donde se conoce; amp: altura de ola (m); shore: fuerza de la espuma de orilla
   constructor(scene, renderer, { y = 0, ground, box, res = 512, amp = 0.05, chop = 1, shore = 1, deep = '#03202b', mid = '#0c4a55', shallow = '#3fa39a', sun, sunCol = '#fff1d8', sky = ['#a9c4dc', '#3f6fae'], reflect = 0.5, clar = 5, active = null }) {
     const g = new THREE.BufferGeometry(), NA = 128, NR = 90, p = new Float32Array((NA + 1) * (NR + 1) * 3), ix = [];
-    for (let j = 0; j <= NR; j++) { const r = j ? 0.8 * Math.pow(1.107, j) : 0; for (let i = 0; i <= NA; i++) { const a = (i / NA) * 6.283185, o = (j * (NA + 1) + i) * 3; p[o] = Math.cos(a) * r; p[o + 2] = Math.sin(a) * r; if (i && j) { const k = j * (NA + 1) + i; ix.push(k - 1, k, k - NA - 2, k, k - NA - 1, k - NA - 2); } } }
+    for (let j = 0; j <= NR; j++) { const r = j ? 0.8 * Math.pow(1.107, j) : 0; for (let i = 0; i <= NA; i++) { const a = (i / NA) * 6.283185, o = (j * (NA + 1) + i) * 3; p[o] = Math.cos(a) * r; p[o + 2] = Math.sin(a) * r; if (i && j) { const k = j * (NA + 1) + i; ix.push(k - 1, k - NA - 2, k, k, k - NA - 2, k - NA - 1); } } }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(ix);
     const D = new Float32Array(res * res); if (ground) for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) D[j * res + i] = y - ground(box[0] + (box[2] - box[0]) * (i + 0.5) / res, box[1] + (box[3] - box[1]) * (j + 0.5) / res);
     const half = new Uint16Array(res * res); for (let k = 0; k < half.length; k++) half[k] = THREE.DataUtils.toHalfFloat(Math.max(-20, Math.min(60, D[k])));

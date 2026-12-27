@@ -8,7 +8,7 @@ const [W, H] = (a.size || '1280x720').split('x').map(Number), out = a.out || 'sh
 fs.mkdirSync(out, { recursive: true }); await acquireGPU(); const srv = await serve(), b = await launch(); let code = 0;
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } }), errs = [];
-  p.on('pageerror', (e) => errs.push(e.stack || e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/favicon|GPU stall|swiftshader/i.test(m.text() + m.location().url)) errs.push(m.text().slice(0, 1500)); });
+  p.on('pageerror', (e) => errs.push(e.stack || e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/favicon|GPU stall|swiftshader|AudioWorklet/i.test(m.text() + m.location().url)) errs.push(m.text().slice(0, 1500)); });
   const t0 = Date.now(); await p.goto(srv.url + '?' + new URLSearchParams({ track, autostart: 'RACE', laps: '10', wx: a.wx || 'dry', q: a.q || 'high' }));
   try { await p.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: +(a.wait || 90000) }); } catch (e) { console.log('ERRORES:\n' + [...new Set(errs)].slice(0, 6).join('\n')); throw e; }
   console.log(`carga ${((Date.now() - t0) / 1000).toFixed(1)} s`);

@@ -161,6 +161,29 @@ def('a_mash', 3.2, 3.6, (g, w, h) => {                // mirador de celosía de 
 def('a_arcade', 3.2, 4.8, (g, w, h) => { const o = arch(-1.2, 0.02, 1.2, 4.0, 1.1, 12, 1); g.use(W()).wall(-w / 2, 0, w / 2, h, [o], 0.55, W()); surround(g, o, 0.16, 0.06, T()); g.use(M('#c9ab7c', { l: 'smooth', r: 0.9 })).box(-w / 2, 0, -2.6, w / 2, 4.4, -2.55, 'F'); g.use(M('#ffc777', { k: 'glow' })).box(-0.14, 3.0, -1.2, 0.14, 3.4, -0.95); g.use(M('#3a2616', { r: 0.7 })).box(-0.6, 0.02, -2.55, 0.6, 2.5, -2.5, 'FLRU'); g.use(M('#8d7450', { r: 0.9 })).quad([-w / 2, 0.02, -0.55], [w / 2, 0.02, -0.55], [w / 2, 0.02, -2.6], [-w / 2, 0.02, -2.6], [0, 1, 0]); g.use(T()).profile([[0, h - 0.3], [0.14, h - 0.15], [0.14, h], [0, h]], -w / 2, w / 2); });
 
 // ------------------------------------------------------------------ estilos: qué módulos salen en planta baja (4), en medio (8: 4 columnas x 2 variantes) y arriba (4)
+// ------------------------------------------------------------------ galerías: miradores corridos de madera blanca y cristal, la seña de Puerto Alba
+const jw = 3.0, jh = 3.4, gz = 0.85;
+const galeria = (g, w, h, { open = false, arco = false } = {}) => {
+  const P = () => M('#ffffff', { s: 'trim', l: 'smooth', r: 0.5 }), a = 0.82, b = h - 0.42; g.use(P());
+  g.quad([-w / 2, 0, gz], [w / 2, 0, gz], [w / 2, a, gz], [-w / 2, a, gz], [0, 0, 1]); g.quad([-w / 2, b, gz], [w / 2, b, gz], [w / 2, h, gz], [-w / 2, h, gz], [0, 0, 1]); for (const s of [-1, 1]) g.quad(...(s < 0 ? [[-w / 2, 0, 0], [-w / 2, 0, gz], [-w / 2, h, gz], [-w / 2, h, 0]] : [[w / 2, 0, gz], [w / 2, 0, 0], [w / 2, h, 0], [w / 2, h, gz]])); g.quad([-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, 0, gz], [-w / 2, 0, gz], [0, -1, 0]);
+  g.profile([[gz, h - 0.34], [gz + 0.07, h - 0.3], [gz + 0.1, h - 0.18], [gz + 0.1, h - 0.1], [gz, h - 0.06]], -w / 2, w / 2); g.profile([[gz, 0.0], [gz + 0.06, 0.03], [gz + 0.06, 0.12], [gz, 0.16]], -w / 2, w / 2); g.box(-w / 2, a - 0.05, gz, w / 2, a + 0.03, gz + 0.09, 'FUD');
+  for (let k = 0; k < 4; k++) { const x = -w / 2 + w * (k + 0.5) / 4; g.use(M('#eceae4', { s: 'trim', l: 'smooth', r: 0.6 })).box(x - 0.27, 0.24, gz, x + 0.27, 0.7, gz + 0.03); }
+  g.use(GL()).quad([-w / 2, a, gz - 0.05], [w / 2, a, gz - 0.05], [w / 2, b, gz - 0.05], [-w / 2, b, gz - 0.05], [0, 0, 1]); g.use(P());
+  for (let k = 0; k <= 4; k++) { const x = -w / 2 + w * k / 4, t = k % 4 === 0 ? 0.075 : k === 2 ? 0.05 : 0.035; g.box(Math.max(-w / 2, x - t), a, gz - 0.05, Math.min(w / 2, x + t), b, gz + (k % 4 === 0 ? 0.07 : 0.03), 'FLR'); }
+  for (const y of [0.36, 0.72]) g.box(-w / 2, a + (b - a) * y - 0.022, gz - 0.05, w / 2, a + (b - a) * y + 0.022, gz + 0.015, 'FUD'); for (let k = 0; k < 4; k++) { const x = -w / 2 + w * (k + 0.5) / 4; g.box(x - 0.012, a, gz - 0.05, x + 0.012, b, gz + 0.005, 'FLR'); }
+  if (arco) for (let k = 0; k < 4; k++) { const x0 = -w / 2 + w * k / 4, r = w / 8, c = x0 + r; for (let j = 0; j < 4; j++) { const p = j * 0.785, q = p + 0.785; g.quad([c + Math.cos(q) * r, b - r + Math.sin(q) * r, gz + 0.012], [c + Math.cos(p) * r, b - r + Math.sin(p) * r, gz + 0.012], [c + Math.cos(p) * r, b, gz + 0.012], [c + Math.cos(q) * r, b, gz + 0.012], [0, 0, 1]); } }
+  if (open) { const y0 = a + 0.05, y1 = a + (b - a) * 0.7; for (const s of [-1, 1]) { g.at(s * w / 8 * 1.0 + w / 8, 0, gz, s * -1.0); g.use(P()).box(s > 0 ? 0 : -0.6, y0, 0, s > 0 ? 0.6 : 0, y0 + 0.07, 0.04).box(s > 0 ? 0 : -0.6, y1 - 0.07, 0, s > 0 ? 0.6 : 0, y1, 0.04); g.box(s > 0 ? 0.53 : -0.6, y0, 0, s > 0 ? 0.6 : -0.53, y1, 0.04); g.reset(); } }
+};
+def('g_gal', jw, jh, (g, w, h) => galeria(g, w, h));
+def('g_arco', jw, jh, (g, w, h) => galeria(g, w, h, { arco: true }));
+def('g_open', jw, jh, (g, w, h) => galeria(g, w, h, { open: true }));
+def('g_soportal', jw, 4.4, (g, w, h) => {              // soportal de piedra: arco, pilar con zócalo y comercio al fondo
+  const o = arch(-1.12, 0.02, 1.12, 3.7, 0.9, 12); g.use(T()).wall(-w / 2, 0, w / 2, h, [o], 0.6, T(), 0.3); surround(g, o, 0.16, 0.36, M('#f2eee4', { s: 'trim', l: 'ashlar', r: 0.75 })); g.use(ST()).box(-w / 2, 0, 0.3, -1.12, 0.6, 0.42).box(1.12, 0, 0.3, w / 2, 0.6, 0.42);
+  g.use(M('#3a3026', { r: 0.9 })).quad([-w / 2, 0, -2.4], [w / 2, 0, -2.4], [w / 2, h, -2.4], [-w / 2, h, -2.4], [0, 0, 1]); goods(g, -1.1, 1.0, 0.5, -2.2, 5); g.use(GL()).quad([-1.2, 0.4, -1.95], [1.2, 0.4, -1.95], [1.2, 3, -1.95], [-1.2, 3, -1.95], [0, 0, 1]); g.use(M('#ffe2b0', { k: 'glow' })).lathe(0, -0.9, [[0.02, 3.1], [0.17, 3.2], [0.14, 3.5], [0.02, 3.56]], 6); g.use(IR()).bar([0, 3.56, -0.9], [0, 4.2, -0.9], 0.012);
+  g.use(T()).profile([[0.3, h - 0.42], [0.42, h - 0.34], [0.5, h - 0.16], [0.5, h - 0.04], [0.3, h]], -w / 2, w / 2);
+});
+def('g_atico', jw, 3.0, (g, w, h) => { const o = rect(-0.5, 0.6, 0.5, 2.2); oldFrame(g, o, 0.6, w, h); sash(g, o, -0.2, { bars: [0.5] }); g.use(T()).box(-0.7, 0.46, 0, 0.7, 0.58, 0.12); });
+
 const id = (l) => l.split(/ +/).map((n) => { if (MOD[n] == null) throw new Error('módulo ' + n); return MOD[n]; });
 export const STYLES = {
   viejo: { bay: 2.9, fl: 3.3, g: 4.1, rule: id('p_shop p_door p_arch p_cafe  p_balc p_balcopen p_win p_shut p_balc p_balc p_win p_winflow  p_win p_att p_win p_win'), cornice: 1 },
@@ -175,6 +198,7 @@ export const STYLES = {
   nave: { bay: 4.0, fl: 4.2, g: 4.8, rule: id('b_gate b_win b_gate b_win  b_win b_win b_win b_win b_win b_win b_win b_win  b_win b_win b_win b_win'), cornice: 1 },
   pueblo: { bay: 3.3, fl: 2.9, g: 3.2, rule: id('v_door v_shop v_win v_door  v_win v_flow v_shut v_win v_balc v_balc v_win v_shut  v_small v_win v_win v_shut'), cornice: 0 },
   medina: { bay: 3.2, fl: 3.5, g: 4.6, rule: id('a_arcade a_arcade a_arcade a_arcade  a_win a_win a_mash a_win a_win a_win a_mash a_mash  a_win a_win a_win a_win'), cornice: 1 },
+  galeria: { bay: 3.0, fl: 3.4, g: 4.6, rule: id('g_soportal g_soportal g_soportal g_soportal  g_gal g_gal g_gal g_open g_arco g_arco g_gal g_gal  g_atico g_atico g_atico g_atico'), cornice: 1 },
   ciega: { bay: 3.4, fl: 3.1, g: 3.6, rule: id('blank blank blankpipe blank  blank blank blankac blankac blank blankpipe blank blank  blank blankpipe blank blank'), cornice: 0 },
 };
 Object.values(STYLES).forEach((s, k) => { s.id = k; if (s.rule.length !== 16) throw new Error('regla ' + k); });

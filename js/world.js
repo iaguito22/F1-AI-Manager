@@ -6,7 +6,7 @@ import * as TX from './textures.js';
 import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { coastTerrain } from './coast.js';
-import { portoTerrain } from './city/porto.js';
+import { albaTerrain } from './city/alba.js';
 
 const HW = HALF_W;
 
@@ -460,7 +460,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
   // costa: acantilados, calas, puerto y fondo del mar (coast.js); el resto, colinas que se funden con la pista
   const CT = coast ? coastTerrain(T) : null;
   if (CT) { world.hills = CT.land; world.isSea = CT.isSea; world.coastSD = CT.sd; world.coastBeach = CT.beachW; world.coastHarbour = CT.inHarbour; world.coastCorridor = CT.corridor; }
-  const PT = world.porto = urban ? portoTerrain(T) : null;   // Porto Cidade: muelles, ladera y otra orilla (city/porto.js)
+  const PT = world.alba = urban ? albaTerrain(T) : null;   // Puerto Alba: muelles, playa, laderas e isla (city/alba.js)
   const groundY = (x, z) => {
     if (CT) return CT.G(x, z);
     if (PT) return PT.G(x, z);
@@ -960,9 +960,11 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
     }
     stands.push({ s0, len, side, depth, h: 1.5 + H + (roof ? 6.5 : 1) });
   };
-  grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
+  const own = T.meta.stands;                               // gradas propias del circuito [s, largo, lado, filas, techo]
+  if (own) own.forEach(([s, len, side, rows, roof], k) => grandstand(T.wrap(s), len, side, rows, roof, k + 1));
+  else grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
   const cT = (i) => T.corners[i % T.corners.length];
-  grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
+  if (!own) grandstand(T.wrap(cT(0).sIn - 120), 260, -Math.sign(cT(0).dir) || 1, 16, true, 2);
   // (en el bosque, el público de las curvas está en los taludes, estilo rally: ver buildForest en decor.js)
   if (coast) {
     // costa: en la horquilla sobre el mar, en la chicane del túnel, en la horquilla del faro, en la 15 y en la última
@@ -971,7 +973,7 @@ export function buildWorld(T, scene, renderer, quality = 'high') {
     grandstand(T.wrap(cT(10).sIn - 90), 170, -Math.sign(cT(10).dir) || 1, 14, false, 5);
     grandstand(T.wrap(cT(14).sIn - 70), 140, -Math.sign(cT(14).dir) || 1, 12, true, 6);
     grandstand(T.wrap(cT(17).sIn - 20), 200, -Math.sign(cT(17).dir) || 1, 16, true, 2);
-  } else if (!autumn) {
+  } else if (!autumn && !own) {
     grandstand(T.wrap(cT(4).sIn - 80), 200, -Math.sign(cT(4).dir) || 1, 14, true, 3);
     grandstand(T.wrap(cT(7).sIn - 150), 240, -Math.sign(cT(7).dir) || 1, 16, false, 4);
     grandstand(T.wrap(cT(11).sIn - 60), 260, -Math.sign(cT(11).dir) || 1, 16, true, 5);

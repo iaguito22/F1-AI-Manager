@@ -16,7 +16,7 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vecto
 export function buildScenery(T, scene, world, quality, sunDir) {
   const r = rng(4242);
   const occ = [];
-  const G = (x, z) => (world.coast || world.porto ? world.meshY(x, z) : world.groundY(x, z));
+  const G = (x, z) => (world.coast || world.alba ? world.meshY(x, z) : world.groundY(x, z));
   const maxB = (s) => Math.max(world.barrier(s, 1), world.barrier(s, -1));
   const clearOfTrack = (x, z, rad) => {
     const n = world.nearest(x, z, 6);
