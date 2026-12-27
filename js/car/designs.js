@@ -42,7 +42,27 @@ export const podRows = d => [
   [-1.29,d.tail*0.72,0.091,0.19,0.016,0],[-1.53,0.327,0.106,0.166,0,0],[-1.76,0.19,0.131,0.152,0,0]
 ];
 
+// El casco conserva la paleta original incluso si cambia la pintura del chasis.
+const original = {
+  aur: '#233d87',
+  ros: '#d91020',
+  ste: '#b9c9d4',
+  tan: '#ff740a',
+  eme: '#087156',
+  ble: '#096ede',
+  oxf: '#13366e',
+  stl: '#e9ebed',
+  nov: '#4168ea',
+  kin: '#20232b',
+  lib: '#efece2',
+};
+
 export function design(team) {
   const id = DESIGNS[team.id] ? team.id : 'aur';
-  return { ...DESIGNS[id], ...SCHEMES[id], id: team.id, name: team.short };
+  const base = { ...DESIGNS[id], id, name: team.short, helmetA: original[id], helmetB: team.c2 };
+  if (SCHEMES[id]) return { ...base, ...SCHEMES[id] };
+  const light = id === 'ste' || id === 'tan';
+  const a = original[id], b = id === 'kin' ? '#189d41' : team.c2;
+  return { ...base, classic: true, a, b, c: team.c3, light, ink: light ? '#141923' : '#f6f7fa',
+    flaps: [a, b], fin: a, slant: 0.15 };
 }

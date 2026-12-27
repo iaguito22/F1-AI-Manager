@@ -283,82 +283,50 @@ function podPrint(g, d, P, right) {
   for (let i = 0; i < 6; i++) { g.fillStyle = '#00000059'; g.beginPath(); g.arc(P.x(0.615), 26 + i * 40, 1.3, 0, 7); g.fill(); }
 }
 
-// Bandas vistas desde arriba. Cada tramo se estrecha en los extremos.
-// Coordenadas del atlas en media cubierta, desde el eje hacia el hombro.
-function deckPaint(g, d, pod) {
-  const band = (color, start, end, a, b, c, width) => {
-    const mid = (start + end) / 2;
+// El color se apoya en el borde del monocasco. La anchura se expresa en
+// píxeles de la media cubierta y deja libre el centro para la rotulación.
+function shoulder(g, d) {
+  const edge = (color, front, waist, rear, seam) => {
     g.beginPath();
-    g.moveTo(start, a);
-    g.quadraticCurveTo(mid, b - width, end, c);
-    g.quadraticCurveTo(mid, b + width, start, a);
-    g.fillStyle = color;
-    g.fill();
-  };
-  if (pod) {
-    switch (d.id) {
-      case 'aur':
-        band(d.b, -120, 460, 8, 24, 110, 37);
-        band(d.c, -120, 460, 8, 72, 110, 6); break;
-      case 'ros':
-        band('#780813', -80, 410, 4, 8, 94, 40);
-        band('#fff5df', -80, 410, 4, 54, 94, 7); break;
-      case 'ste':
-        band('#17252c', -140, 470, 0, 6, 90, 46);
-        band(d.c, -140, 470, 0, 62, 90, 12); break;
-      case 'tan':
-        poly(g, '#1b1f27', 0, 0, 390, 0, 360, 88, 110, 31, 0, 24);
-        line(g, d.c, 4, 0, 24, 110, 31, 360, 88); break;
-      case 'eme':
-        band(d.c, -55, 500, 15, 5, 96, 12);
-        band('#d3e9c9', -55, 500, 15, 28, 96, 3); break;
-      case 'ble':
-        band(d.b, -150, 490, 0, 26, 108, 42);
-        band('#101e45', -150, 490, 0, 80, 108, 10); break;
-      case 'oxf':
-        for (let i = 0; i < 4; i++) band(d.b, -60 + i * 36, 370 + i * 24, 2, 6 + i * 24, 56 + i * 18, 19 - i * 3);
-        break;
-      case 'stl':
-        poly(g, d.b, 0, 0, 90, 0, 355, 95, 55, 32, 0, 32); break;
-      case 'nov':
-        band(d.b, -110, 510, 0, 32, 70, 37); break;
-      case 'kin':
-        for (const [i, w] of [[0, 5], [1, 15], [2, 4]]) band(d.b, -50, 440, 2, 8 + i * 22, 68 + i * 14, w);
-        break;
-      case 'lib':
-        band(d.b, -130, 520, 0, 0, 96, 62);
-        band(d.c, -130, 520, 0, 74, 96, 7); break;
+    g.moveTo(0, front);
+    g.bezierCurveTo(235, front, 370, waist, 525, waist);
+    g.bezierCurveTo(630, waist, 690, rear, 896, rear);
+    if (seam) {
+      g.strokeStyle = seam; g.lineWidth = 3; g.stroke();
     }
-    return;
-  }
+    g.lineTo(896, 96); g.lineTo(0, 96); g.closePath();
+    g.fillStyle = color; g.fill();
+  };
   switch (d.id) {
     case 'aur':
-      band(d.b, 140, 798, 77, 50, 88, 32);
-      band(d.c, 140, 798, 77, 10, 88, 5); break;
-    case 'ros':
-      band('#810714', 180, 740, 83, 54, 82, 29);
-      band(d.c, 310, 708, 72, 32, 82, 4); break;
-    case 'ste':
-      band('#233038', 70, 790, 79, 74, 72, 38);
-      band(d.c, 70, 790, 79, 26, 72, 8); break;
-    case 'tan':
-      band('#1b1f27', 195, 750, 86, 60, 75, 38);
-      band(d.c, 195, 750, 86, 15, 75, 4); break;
-    case 'eme': band(d.c, 98, 775, 80, 34, 86, 6); break;
-    case 'ble':
-      band('#0a1734', 100, 750, 89, 61, 75, 40);
-      band(d.b, 100, 750, 89, 12, 75, 9); break;
+      edge('#1d324b', 60, 53, 42, d.c);
+      poly(g, d.b, 315, 61, 511, 57, 693, 51, 553, 65, 404, 67); break;
+    case 'oxf': edge('#264664', 84, 42, 66); break;
+    case 'stl': edge('#282c30', 88, 70, 54); break;
+    case 'lib': edge(d.b, 52, 65, 56, d.c); break;
+  }
+}
+
+// Paneles superiores independientes del flanco. El límite exterior queda
+// por encima del rótulo lateral y el interior sigue la entrada de aire.
+function podDeck(g, d) {
+  const inset = (color, lip, bend, end, seam) => {
+    g.beginPath(); g.moveTo(0, lip);
+    g.bezierCurveTo(112, lip, end * 0.57, bend, end, 0);
+    if (seam) { g.strokeStyle = seam; g.lineWidth = 4; g.stroke(); }
+    g.lineTo(0, 0); g.closePath(); g.fillStyle = color; g.fill();
+  };
+  switch (d.id) {
+    case 'aur':
+      inset('#1d324b', 78, 54, 405, d.c);
+      poly(g, d.b, 0, 0, 0, 34, 112, 27, 205, 0); break;
     case 'oxf':
-      for (let i = 0; i < 3; i++) band(d.b, 120 + i * 84, 748, 86, 10 + i * 32, 85, 7 + i * 5);
-      break;
-    case 'stl': band(d.b, 250, 660, 96, 6, 88, 17); break;
-    case 'nov': band('#14286c', 170, 735, 82, 21, 86, 9); break;
-    case 'kin':
-      for (const [i, w] of [[0, 3], [1, 8], [2, 3]]) band(d.b, 80, 790, 74, 12 + i * 24, 82, w);
-      break;
-    case 'lib':
-      band(d.b, 0, 820, 88, 62, 86, 38);
-      band(d.c, 0, 820, 88, 15, 86, 5); break;
+      poly(g, '#264664', 0, 0, 0, 86, 307, 0);
+      poly(g, '#548da9', 0, 0, 0, 32, 215, 0); break;
+    case 'stl':
+      poly(g, '#282c30', 0, 0, 0, 50, 258, 0);
+      poly(g, d.b, 0, 56, 0, 65, 275, 0, 258, 0); break;
+    case 'lib': inset(d.b, 74, 38, 374, d.c); break;
   }
 }
 
@@ -371,7 +339,11 @@ function nosePrint(g, d, P, num) {
   print(g, d.small[1], { ...deck(2.13), h: 26, max: 170, turn: front, ink, face: 'light', track: 0.06 });
   print(g, d.sponsor, { ...deck(1.93), max: 215, turn: front, ink, ...d.type, h: 36 });
   print(g, d.name, { ...deck(1.36), h: 34, max: 260, turn: back, ink, track: 0.16 });
-  print(g, d.partner, { ...deck(0.86), h: 40, max: 330, turn: back, ink, face: 'sans', track: 0.05 });
+  // El soporte central del halo divide el campo visual del piloto.
+  const badge = deck(0.89);
+  for (const side of [-1, 1]) {
+    mark(g, d, badge.x, badge.y + side * badge.sy * 0.116, badge.sx, badge.sy, 65, ink, back);
+  }
   for (const s of [-1, 1]) {
     // Flanco del monocasco, bajo el borde del habitáculo.
     const z = 1.22, [, , y, t] = rowAt(rows, z), sy = 312 * 0.13 / (0.46 * (t - y));
@@ -380,6 +352,178 @@ function nosePrint(g, d, P, num) {
     for (const q of [1.6, 1.64]) for (const k of [16, 32, 48]) {
       g.fillStyle = '#00000066'; g.beginPath(); g.arc(P.x(q), 160 + s * k, 1.2, 0, 7); g.fill();
     }
+  }
+}
+
+function classicNumber(g, d, n, x, y, w, h) {
+  const ink = d.light ? '#101520' : '#f7f8fc';
+  const size = String(n).length === 1 ? w * 0.58 : w;
+  word(g, String(n), ink, x + 3, y + 3, size, h, 0.15, d.b);
+  word(g, String(n), ink, x, y, size, h, 0.15, d.light ? '#f3f5f7' : '#101520');
+}
+
+function pod(g, d, right) {
+  const { a, b, c, ink } = d;
+  const dark = '#111520';
+  g.fillStyle = a; g.fillRect(0, 0, 896, 384);
+  if (right) { g.translate(896, 0); g.scale(-1, 1); }
+  // Las líneas continúan por el hombro y salen hacia la cintura del fondo.
+  switch (d.id) {
+    case 'ros':
+      poly(g, dark, 0, 300, 460, 276, 825, 147, 896, 149, 896, 384, 0, 384);
+      line(g, c, 23, 280, 0, 543, 95, 896, 108);
+      line(g, b, 6, 330, 0, 544, 82, 896, 95);
+      line(g, '#fff0d9', 7, 0, 300, 460, 274, 896, 123);
+      break;
+    case 'ste':
+      poly(g, c, 0, 0, 896, 0, 896, 195, 687, 118, 0, 39);
+      poly(g, c, 0, 294, 402, 272, 896, 194, 896, 384, 0, 384);
+      line(g, b, 16, 0, 293, 402, 271, 896, 193);
+      for (let i = 0; i < 9; i++) line(g, '#38d6bd66', 4, 528 + i * 33, 2, 728 + i * 24, 170);
+      break;
+    case 'tan':
+      poly(g, b, 0, 0, 230, 0, 896, 284, 896, 384, 734, 384, 514, 136, 0, 40);
+      poly(g, b, 0, 254, 134, 310, 708, 268, 896, 325, 896, 384, 0, 384);
+      poly(g, c, 3, 258, 143, 302, 703, 267, 140, 318);
+      break;
+    case 'eme':
+      g.beginPath(); g.moveTo(0, 36); g.bezierCurveTo(295, 148, 666, 20, 896, 274);
+      g.strokeStyle = b; g.lineWidth = 13; g.stroke();
+      g.beginPath(); g.moveTo(0, 17); g.bezierCurveTo(290, 129, 664, 1, 896, 246);
+      g.strokeStyle = '#ede0a4'; g.lineWidth = 4; g.stroke();
+      poly(g, dark, 0, 304, 896, 231, 896, 384, 0, 384);
+      line(g, b, 5, 0, 304, 896, 231);
+      break;
+    case 'ble':
+      g.fillStyle = b; g.beginPath(); g.moveTo(0, 0); g.lineTo(896, 0); g.lineTo(896, 384); g.lineTo(635, 384);
+      g.bezierCurveTo(795, 105, 450, 68, 0, 85); g.fill();
+      g.beginPath(); g.moveTo(0, 91); g.bezierCurveTo(444, 75, 734, 113, 603, 384);
+      g.strokeStyle = c; g.lineWidth = 25; g.stroke();
+      break;
+    case 'nov':
+      poly(g, b, 0, 0, 896, 0, 896, 196, 625, 74, 0, 133);
+      poly(g, c, 0, 301, 537, 261, 811, 106, 896, 153, 896, 384, 0, 384);
+      for (let j = 0; j < 20; j++) {
+        const x = 440 + j * 19;
+        poly(g, '#eaf2ff88', x, 146, x + 37, 102, x + 53, 96, x + 11, 144);
+      }
+      break;
+    case 'kin':
+      poly(g, b, 0, 0, 896, 0, 896, 112, 518, 30, 237, 77, 132, 45, 0, 21);
+      poly(g, b, 0, 317, 529, 253, 470, 328, 896, 156, 896, 384, 0, 384);
+      for (let j = 0; j < 8; j++) line(g, '#93f69266', 3, 472 + j * 41, 133, 619 + j * 41, 90);
+      break;
+  }
+  // Impresión en los dos sentidos, con el mismo origen físico sobre la jaula de control.
+  function lettering(x, y, paint) {
+    g.save(); g.translate(x, y); if (right) g.scale(-1, 1); paint(); g.restore();
+  }
+  lettering(290, 202, () => {
+    emblem(g, d, -156, 0, 56, ink);
+    word(g, d.sponsor, ink, 28, 0, 286, 49, 0.11);
+  });
+  lettering(288, d.id === 'kin' ? 45 : 68, () => {
+    const fg = ['ble', 'kin', 'nov'].includes(d.id) ? '#111520' : '#f5f7ff';
+    word(g, d.partner, fg, 0, 0, 157, 21, 0.05, '#00000040');
+  });
+  const grad = g.createLinearGradient(0, 218, 0, 364);
+  grad.addColorStop(0, '#00000000'); grad.addColorStop(0.55, '#080d1845'); grad.addColorStop(1, '#080b12ba');
+  g.fillStyle = grad; g.fillRect(0, 218, 896, 166);
+  line(g, '#090e1f87', 1.6, 66, 0, 70, 87, 62, 165, 103, 302);
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = '#00000070'; g.beginPath(); g.arc(70 + 7 * Math.max(0, i - 3), 24 + i * 45, 1.7, 0, 7); g.fill();
+  }
+}
+
+function nose(g, d, num) {
+  const { a, b, c, ink } = d;
+  g.fillStyle = a; g.fillRect(0, 0, 896, 320);
+  const center = ['ros', 'ste', 'eme'].includes(d.id);
+  for (const side of [-1, 1]) {
+    g.save(); g.translate(0, 160); g.scale(1, side);
+    const y = d.id === 'kin' ? 75 : d.id === 'ble' ? 70 : 84;
+    if (center) {
+      poly(g, b, 0, 0, 0, 13, 406, 7, 780, 16, 896, 6, 896, 0);
+      line(g, c, 4, 0, 20, 406, 13, 855, 21);
+      poly(g, '#151822', 0, 119, 570, 101, 896, 45, 896, 161, 0, 161);
+    } else {
+      poly(g, b, 0, y * 0.48, 424, y, 635, y * 0.63, 896, 50, 896, 150, 557, 109, 0, 160);
+      line(g, c, 6, 0, y * 0.47, 425, y, 630, y * 0.63, 896, 50);
+    }
+    line(g, '#12151a99', 1.6, 434, 0, 434, 75, 455, 131, 470, 160);
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = '#0a0c13aa'; g.beginPath(); g.arc(443, 24 + i * 19, 2, 0, 7); g.fill();
+    }
+    g.restore();
+  }
+  function axial(x, fn) { g.save(); g.translate(x, 160); g.rotate(Math.PI / 2); fn(); g.restore(); }
+  axial(73, () => emblem(g, d, 0, 0, 53, ink));
+  axial(188, () => classicNumber(g, d, num, 0, 0, 94, 80));
+  axial(301, () => word(g, d.sponsor, ink, 0, 0, 117, 24, 0.1, '#10132750'));
+  axial(363, () => word(g, d.partner, ink, 0, 0, 94, 16, 0.07, '#10132750'));
+  axial(566, () => {
+    g.rotate(Math.PI);
+    word(g, d.name, ink, 0, 0, 88, 17, 0.1, '#1013274d');
+  });
+  axial(762,()=>{
+    g.rotate(Math.PI);
+    word(g,d.partner,ink,0,0,84,17,.05,'#0b0c1655');
+  });
+  for(const side of [-1,1]){
+    g.save();g.translate(0,160);g.scale(1,side);
+    line(g,'#0f111877',1.3,592,42,726,49,783,69,892,74);
+    line(g,c,2,606,38,729,45,787,65,892,70);
+    for(const x of [607,675,741,824]){
+      g.fillStyle='#1a1d23';g.beginPath();g.arc(x,x<740?35:54,1.9,0,7);g.fill();
+    }
+    g.restore();
+  }
+  for (const x of [248, 694]) {
+    g.strokeStyle = '#090c185e'; g.lineWidth = 2; g.beginPath();
+    g.roundRect(x, 125, 29, 70, 7); g.stroke();
+  }
+}
+
+function cover(g, d, right) {
+  const { a, b, c } = d;
+  if (right) { g.translate(896, 0); g.scale(-1, 1); }
+  g.fillStyle = a; g.fillRect(0, 0, 896, 256);
+  const h = ['ste', 'eme'].includes(d.id) ? 96 : d.id === 'ros' ? 118 : 142;
+  poly(g, b, 0, 0, 896, 191, 896, 256, 677, 256, 381, h, 0, 55);
+  line(g, c, 6, 0, 56, 382, h + 1, 803, 246);
+  poly(g, '#090c114a', 0, 203, 852, 180, 896, 256, 0, 256);
+  for (let i = 0; i < 6; i++) line(g, '#ffffff1d', 2, 124 + i * 10, 14, 260 + i * 46, 115);
+  const textInk = d.id === 'tan' ? '#ffffff' : '#121620';
+  g.save(); g.translate(259, 86); g.rotate(0.18); if (right) g.scale(-1, 1);
+  word(g, d.name, textInk, 0, 0, 233, 34, 0.09, '#0f142034');
+  g.restore();
+  line(g, '#090a1590', 2, 131, 0, 103, 48, 109, 127, 124, 166);
+}
+
+function classicPanel(g, d, id, num, w, h) {
+  if (id.startsWith('pod')) pod(g, d, id.endsWith('R'));
+  if (id.startsWith('engine')) cover(g, d, id.endsWith('R'));
+  if (id.startsWith('nose')) nose(g, d, num);
+  if (id === 'rear') {
+    g.fillStyle = d.id === 'ros' || d.id === 'kin' ? d.a : d.b;
+    g.fillRect(0, 0, w, h);
+    const ink = ['ste','ble','eme','nov'].includes(d.id) ? '#101421' : '#ffffff';
+    word(g, d.name, ink, 448, 63, 668, 76, 0.12);
+    for (const x of [34, 844]) line(g, d.c, 10, x, h, x + 22, 0);
+  }
+  if (id === 'plate') {
+    poly(g, d.b, 0, 180, 256, 130, 256, 256, 0, 256);
+    line(g, d.c, 9, 0, 186, 256, 136);
+    emblem(g, d, 127, 99, 104, d.ink);
+  }
+  if (id === 'halo') {
+    g.fillStyle = '#262930'; g.fillRect(0, 0, w, h);
+    word(g, d.partner, '#f4f6fb', 128, 64, 224, 63, 0.06);
+  }
+  if (id === 'label') {
+    g.fillStyle = '#0c1118'; g.fillRect(0, 0, w, h);
+    word(g, d.name, '#f8faff', 80, 41, 135, 30, 0.1);
+    word(g, 'GP', d.b, 80, 89, 60, 29, 0.14);
   }
 }
 
@@ -400,8 +544,13 @@ export function livery(d) {
       g.fillStyle = id === 'cam1' ? '#ffde14' : '#262930';
       g.fillRect(0, 0, w, h);
     }
+    if (d.classic && !id.startsWith('tail')) {
+      classicPanel(g, d, id, num, w, h);
+      g.restore();
+      continue;
+    }
     if (right) { g.translate(w, 0); g.scale(-1, 1); }
-    if (id.startsWith('pod')) { paintScheme(brush(g, P.pod), d, 'pod'); deckPaint(g, d, true); podPrint(g, d, P.pod, right); }
+    if (id.startsWith('pod')) { paintScheme(brush(g, P.pod), d, 'pod'); podDeck(g, d); podPrint(g, d, P.pod, right); }
     if (id.startsWith('engine')) {
       paintScheme(brush(g, P.engine), d, 'engine');
       print(g, d.name, { x: P.engine.x(-0.66), y: 4 + 248 * (1.04 - 0.853) / 0.82, sx: P.engine.sx, sy: 302, flip: right,
@@ -416,7 +565,7 @@ export function livery(d) {
         const half = { ...P.nose, h: 320, heights: P.nose.heights };
         g.translate(0, -4);
         paintScheme(brush(g, half), d, 'nose');
-        deckPaint(g, d, false);
+        shoulder(g, d);
         g.restore();
       }
       nosePrint(g, d, P.nose, num);

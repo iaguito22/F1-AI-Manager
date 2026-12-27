@@ -7,6 +7,8 @@ import { v3, Batch, CF, DARK, BLACK, STEEL, TI, box, rod, plate, remap, tube, ba
 // Secciones transversales abiertas por el habitáculo. El interior queda por debajo de las manos.
 function monocoque(b, d, level) {
   const shape = noseRows(d);
+  const span = d.reach - (d.classic ? 0.48 : NOSE_END);
+  const across = d.classic ? u => u < 0.2 ? u : 0.2 + (u - 0.2) * 0.42 : noseV;
   // Techo plano y hombro biselado entre el habitáculo y el eje delantero.
   // El radio crece hacia el extremo del morro y detrás de la abertura.
   for (const sign of [-1,1]) {
@@ -20,7 +22,7 @@ function monocoque(b, d, level) {
         [x(1),t-h*0.26,z],[sign*w*0.995,y+h*0.28,z],[sign*w*0.82,y,z],[sign*w*0.45,y,z],[0,y,z]];
     });
     b.add(skin(net,[20,10,7][level],[46,24,16][level], {flip:sign<0,
-      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/(d.reach-NOSE_END),0.5+sign*noseV(u))
+      uv:([x,y,z],u)=> panel('nose0',(d.reach-z)/span,0.5+sign*across(u))
     }),0xffffff,'paint',true, (x,y)=>0.44+0.56*smooth(0.09,0.35,y));
     b.add(skin(net.map(r=>[r[0],[r[0][0]*0.89,0.31,r[0][2]]]).slice(8,15),1,12),DARK,'rubber');
   }
@@ -47,7 +49,7 @@ function pod(b,d,s,l) {
   });
   const lip=rows[0], shrink=(k,z)=>lip.map(([x,y,a])=>[mix(0.48*s,x,k),mix(0.574-d.aperture/2,y,k),a-z]);
   const wrapU=true, flip=s<0, n=[36,20,12][l];
-  b.add(skin(rows,n,[30,16,10][l],{wrapU,flip,uv:([x,y,z],u)=>panel(s>0?'podL':'podR',s>0?(0.95-z)/2.78:1-(0.95-z)/2.78,podV(u))}),
+  b.add(skin(rows,n,[30,16,10][l],{wrapU,flip,uv:([x,y,z],u)=>panel(s>0?'podL':'podR',s>0?(0.95-z)/2.78:1-(0.95-z)/2.78,d.classic?u*1.08:podV(u))}),
     0xffffff,'paint',true,(x,y)=>0.46+0.54*smooth(0.11,0.33,y));
   b.add(skin([shrink(0.86,0.026),shrink(0.92,-0.015),lip],n,l?2:6,{wrapU,flip}),d.a,'paint');
   b.add(skin([shrink(0,0.16),shrink(0.82,0.132),shrink(0.86,0.026)],n,l?2:4,{wrapU,flip}),BLACK,'void');
