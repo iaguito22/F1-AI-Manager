@@ -61,3 +61,12 @@ Cámaras (`tools/cams.mjs`, forest y night, 150 s): ningún plano de menos de 2 
 Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61): sin fallos. `e2e mode=mgr` en night: 74 bien y un fallo, que es C2. `e2e mode=quick` a 390×844: se corta porque en el móvil «Terminar» está en el menú y la prueba busca el botón de la barra.
 
 **Pausa de las correcciones:** la cuenta de Astra llegó a su límite de uso a las 4:22; se repone a las 6:03. C1, C2 y C3 esperan a esa hora.
+
+## Más comprobaciones sobre lo integrado
+
+- 12 carreras de 20 vueltas (6 circuitos, s71 con lluvia y s72 en seco, con copia de partida): sin fallos.
+- Retos: los seis terminan con todas las estrategias del banco; ninguna saca tres estrellas.
+- Multijugador: `mpsync.mjs 5 night` dos veces, mismas huellas.
+- Rendimiento, coast en alta, por parejas con `73753b2` (FPS en chase y track, dos vueltas): antes 113/103 y 142/119; ahora 144/133 y 112/86. La diferencia entre repeticiones es mayor que entre versiones: no se aprecia pérdida.
+- Túnel de coast: captura a 286 km/h sin calima visible (B4).
+- `v2-duelos` (`dfad992`): un conflicto con esta rama, en `js/sim/driving.js`, junto a `sameLane`; se conservan los dos lados.
