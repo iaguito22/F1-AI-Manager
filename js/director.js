@@ -323,6 +323,13 @@ export class Director {
   // plano para una historia: una vuelta lanzada alterna fuera (pista) y dentro (cockpit, T-cam, morro)
   sessionShot(st) {
     const r = Math.random(), n = this.shotN || 0;
+    // Clasificación: seguir la trazada a bordo y reservar la meta para la cámara de pista.
+    if (/^Q[123]$/.test(this.sim.session?.id)) {
+      if (st?.kind === 'mistake') return 'track';
+      const flying = st?.kind === 'hotlap' || st?.kind === 'finish';
+      if (flying && st.toLine < 400) return 'track';
+      return r < (flying ? .85 : .7) ? 'tcam' : 'track';
+    }
     // vistas amplias: el circuito y lo que lo rodea (en libres, a menudo; en clasificación, alguna; nunca en el final de vuelta)
     const fp = isFP(this.sim.session?.id), calm = !st || ['filler', 'traffic', 'pitexit'].includes(st.kind) || (st.kind === 'hotlap' && st.toLine > 1500);
     if (calm && this.type !== 'wide' && Math.random() < (fp ? 0.3 : 0.08)) return 'wide';
@@ -347,6 +354,11 @@ export class Director {
     if (this.wantLine && this.qHold && this.sim.t < this.qHold) return;   // viendo el tiempo: no cortar
     const st = cur || { kind: this.story?.kind || 'filler', toLine: 1e9 };
     let t = this.sessionShot(st);
+    // Si vuelve a salir T-Cam, prolonga el plano sin reiniciar la cámara.
+    if (t === 'tcam' && this.type === t && /^Q[123]$/.test(this.sim.session?.id)) {
+      this.shotT = 0;
+      return;
+    }
     if (t === this.type && t !== 'track') t = 'track';
     this.cutTo(t, st.kind === 'filler' ? 6 + Math.random() * 5 : 5 + Math.random() * 4);
   }
