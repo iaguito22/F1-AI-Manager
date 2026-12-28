@@ -72,3 +72,14 @@ Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61
 - `v2-duelos` (`dfad992`): un conflicto con esta rama, en `js/sim/driving.js`, junto a `sameLane`; se conservan los dos lados.
 - 24 carreras de 10 vueltas con dos equipos del muro (6 circuitos, s81 a s84, con copia de partida): un solo aviso, C5.
 - **C5.** gp s84: ANT pasa 25 s en su box porque desfilan seis coches por el carril rápido (592 a 617 s). Es una espera real, pero a quien entra (`pitPhase === 'in'`) se le guardan 110 m (5 s) aunque llegar al carril cuesta unos 4 s. Prioridad baja; revisar el margen junto con C1.
+
+## Tanda 3 (mientras vuelve Astra)
+
+`tools/azar.mjs` da órdenes al azar al muro (solo las que permite la interfaz; `malas=1` añade las imposibles) y comprueba que la simulación sea coherente. En los 6 circuitos no hay números rotos, tiempos imposibles ni clasificaciones incoherentes. Fallos encontrados, todos sin encargar:
+
+- **D1 (importante).** La IA pasa de largo por boxes con lisos y mucha agua. La goma de lluvia (`wxTyre`, `js/sim/weather.js`) solo se mira al cruzar la meta o al neutralizarse la carrera; si el agua sube durante la vuelta, nadie lo vuelve a mirar antes de la entrada. Con agua real > 0,4 y sabiéndolo: gp s1, 10 pasos; gp s25, 3; urban s2 y s23, 7 cada una; forest s11, 15; forest s22, 7; coast s11, 12 (y 8 al revés, con goma de agua en seco); coast s21, 17; mount, ninguno.
+- **D2.** «Box» sin más paradas en el plan añade una tanda que se solapa con la actual (`mgrStopNow`, `js/sim/strategy.js`: no recorta el `to`), y al cancelar la parada se queda puesta. Sale en todas las pasadas de `azar.mjs`.
+- **D3 (robustez).** Solo con órdenes mal formadas, que la interfaz no da pero podrían llegar por red: un coche inexistente lanza una excepción en `exec`, y una goma desconocida en `stopNow` o `stop` acaba rompiendo la simulación en `mountTyre`.
+- **D4 (leve).** Temporada: la fiabilidad pasa de 1, donde la probabilidad de avería ya es 0. A un equipo grande le basta una mejora; las siguientes se cobran (desde 5 M), prometen «−3 % de averías» y no hacen nada.
+
+Temporadas al azar: 160 partidas de hasta 10 años (mejoras, prácticas y fichajes sin criterio, con ida y vuelta por el guardado): mismas cuentas siempre, puntos de pilotos y equipos cuadran, dos coches por equipo.
