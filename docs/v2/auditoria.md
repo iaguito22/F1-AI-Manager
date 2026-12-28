@@ -50,7 +50,7 @@ en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo.
 
 36 carreras de 8 vueltas (6 circuitos, semillas 11, 12, 13, 41, 42 y 43; seco, chubascos y lluvia; con copia de partida): un solo fallo.
 
-- **C1.** forest s13, con SC: ALO sale de boxes, acelera hasta 179 km/h por el carril de salida, llega demasiado rápido a la altura de GAS, que ya va por la pista, y lo pasa (t = 455 s). En corrección (`v2-aud-salida`).
+- **C1.** forest s13, con SC: ALO sale de boxes, acelera hasta 179 km/h por el carril de salida, llega demasiado rápido a la altura de GAS, que ya va por la pista, y lo pasa (t = 455 s). Corregido en la tanda 3.
 
 Cámaras (`tools/cams.mjs`, forest y night, 150 s): ningún plano de menos de 2 s, 0 % fuera de cuadro y 0,13 % tapado como mucho. El banco no avanzaba porque `R3.busy()` espera a la tarjeta; ajustado en `ed66533`.
 
@@ -75,7 +75,7 @@ Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61
 
 ## Tanda 3 (mientras vuelve Astra)
 
-`tools/azar.mjs` da órdenes al azar al muro (solo las que permite la interfaz; `malas=1` añade las imposibles) y comprueba que la simulación sea coherente. En los 6 circuitos no hay números rotos, tiempos imposibles ni clasificaciones incoherentes. Fallos encontrados, todos sin encargar:
+`tools/azar.mjs` da órdenes al azar al muro (solo las que permite la interfaz; `malas=1` añade las imposibles) y comprueba que la simulación sea coherente. En los 6 circuitos no hay números rotos, tiempos imposibles ni clasificaciones incoherentes. Fallos encontrados, corregidos todos más abajo:
 
 - **D1 (importante).** La IA pasa de largo por boxes con lisos y mucha agua. La goma de lluvia (`wxTyre`, `js/sim/weather.js`) solo se mira al cruzar la meta o al neutralizarse la carrera; si el agua sube durante la vuelta, nadie lo vuelve a mirar antes de la entrada. Con agua real > 0,4 y sabiéndolo: gp s1, 10 pasos; gp s25, 3; urban s2 y s23, 7 cada una; forest s11, 15; forest s22, 7; coast s11, 12 (y 8 al revés, con goma de agua en seco); coast s21, 17; mount, ninguno.
 - **D2.** «Box» sin más paradas en el plan añade una tanda que se solapa con la actual (`mgrStopNow`, `js/sim/strategy.js`: no recorta el `to`), y al cancelar la parada se queda puesta. Sale en todas las pasadas de `azar.mjs`.
@@ -91,3 +91,15 @@ Temporadas al azar: 160 partidas de hasta 10 años (mejoras, prácticas y fichaj
 - 12 carreras de 6 vueltas, el mínimo de la portada (6 circuitos; 9 en seco y 3 con chubascos): ningún descalificado, una parada por coche y ninguna en la última vuelta.
 - Navegador: `e2e` mgr en urban (75), watch en gp (60), season en forest (13) e `interfaz.mjs` en night (20): sin fallos.
 - `azar.mjs` en gp Q1, coast Q2 y mount Q3 con otros equipos: sin fallos.
+
+## Tanda 3: corregido e integrado
+
+Base: `v2` en `001647c` (con duelos). Tres hilos de Astra low con archivos separados.
+
+- **C1 y C5** (`v2-aud-salida`, `e014894` y `2b67e1f`). Al salir de boxes con SC o VSC el coche ve ya la fila de pista y no pasa de 108 km/h (antes 179, y adelantaba a GAS). La reserva fija de 110 m para quien entra es ahora una previsión de 4 s con 10 m de margen. La espera de 25 s de gp s84 no se repitió con duelos dentro: el ahorro en ese caso no está medido.
+- **D3, D2, D5, C3 y D4** (`v2-aud-muro`, `15ea010`, `d0c67f4`, `7ba18d1`, `3f1b014`, `c4af534`). La primera versión de D2 perdía la goma pedida en la última vuelta (H en vez de M, y descalificado); visto en la revisión, corregido en `751ed73`.
+- **D1 y C2** (`v2-aud-agua`, `d8c1913` y `47b5695`; texto en pantalla, `029068e`). La IA revisa la goma 80 m antes de la entrada. Con agua > 0,4 y lisos: gp s1 y s25, urban s2 y s23, forest s11 y s22, coast s11 y s21, 0 pasos en mi medida. Clasificación con lluvia en night s3, forest s14, mount s5 y coast s11: 12 sesiones, nadie sin tiempo.
+
+Pruebas nuevas: `tools/{agua,muro,temporada}.test.mjs` y casos en banderas y boxes. Las 50 pruebas de node pasan. 18 carreras de 8 vueltas (6 circuitos, s13, s14 y s84, dos equipos del muro, con copia de partida): sin fallos ni esperas de más de 25 s.
+
+**Posible ajuste, no es un fallo:** en mount s4 y s7 y night s4 y s7 varios coches siguen con lisos con agua 0,4–0,5 a 4 o 5 vueltas del final, porque la cuenta dice que parar (37–39 s) no compensa. `waterLoss` calcula unos 7 s por vuelta con agua 0,45. En mount s7, con el agua ya en 0,24, la vuelta 9 mediana fue de 124 s con lisos y 100 s con intermedios, aunque el tráfico y las paradas también influyen. Convendría medirlo con pista libre antes de tocarlo.
