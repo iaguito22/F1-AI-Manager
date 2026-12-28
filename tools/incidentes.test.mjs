@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { buildTrack } from '../js/track.js';
+import { Sim } from '../js/sim.js';
+import { Replay } from '../js/replay.js';
+
+const sim = new Sim(buildTrack('gp'), { seed: 17, raceLaps: 6 });
+sim.startSession('RACE');
+const car = sim.cars[0];
+const replay = Object.assign(Object.create(Replay.prototype), { sim, app: {}, moments: [], auto: false });
+sim.on(e => { if (e.type === 'slideSave') replay.onEvent(e); });
+Object.assign(car, { v: 40, beta: 0.18, state: 'track', inPit: false });
+sim.t = 60;
+sim.slideWatch(car, null, 0);
+assert.equal(car.slideOn, true);
+car.beta = 0.04;
+sim.slideWatch(car, null, 0);
+assert.equal(replay.moments[0].kind, 'save');
+assert.equal(car.mistake, null);
+sim.t += 15;
+car.beta = 0.9;
+assert.ok(sim.slideWatch(car, null, 0));
+assert.equal(car.mistake.type, 'spin');
+assert.equal(car.slideOn, false);
+car.finished = true;
+sim.retire(car, 'daños');
+assert.equal(car.retired, false);
+
+// Un alcance sin margen de maniobra se resuelve en longitudinal.
+const [back, front] = sim.cars.slice(1, 3);
+sim.session.phase = 'green';
+sim.flag = 'GREEN';
+Object.assign(back, { state: 'track', inPit: false, s: 140, d: 0, v: 61.5, nb: [{ o: front, rel: 5.4 }] });
+Object.assign(front, { state: 'track', inPit: false, s: 145.4, d: 0, v: 57 });
+let hit = false;
+sim.on(e => { if (e.type === 'contact' && e.car === back && e.other === front) hit = true; });
+sim.lateralLimits(back, 0);
+assert.equal(back.d, 0);
+sim.collide();
+assert.ok(hit);
+assert.ok(back.v < front.v);

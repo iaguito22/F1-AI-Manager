@@ -26,7 +26,7 @@ export class Contacts {
   }
 
   retire(car, why) {
-    if (car.retired) return;
+    if (car.retired || car.finished) return;
     car.retired = true; car.retiredWhy = why; car.retiredT = this.t; if (why !== 'avería') car.v *= 0.3; car.drs = false; car.vs = car.v; car.beta = 0;
     this.emit({ type: 'retire', car, why });
     if (this.session.id === 'RACE' && !car.inPit) this.neutralize(car, why);
@@ -149,7 +149,10 @@ export class Contacts {
     this.emit({ type: 'contact', car: back, other: front, sev });
     if (sev > 3) { this.damage(back, 'fw', sev > 7 ? 0.5 + sev * 0.02 : sev * 0.04); this.damage(front, 'rw', sev > 9 ? sev * 0.03 : 0); }
     // empuja la zaga del de delante hacia el lado contrario del golpe: si es fuerte, lo cruza
-    front.yawRate += (Math.sign(back.d - front.d) || 1) * Math.min(1.6, sev * 0.11 * Math.min(1, 0.25 + Math.abs(back.d - front.d)));
+    const offset = back.d - front.d;
+    // Un alcance centrado apenas hace girar el coche. En la esquina trasera
+    // el mismo impulso tiene más brazo y puede superar el contravolante.
+    front.yawRate += Math.sign(offset) * Math.min(2.2, sev * 0.17 * Math.min(1, Math.abs(offset)));
     if (sev > 5 && r < sev * 0.02) this.cutTyre(front, back.d > front.d ? 2 : 3);
     // un golpe serio puede partir una suspensión: normalmente se rompe el que llega por detrás
     if (this.session.id === 'RACE' ? r > 1 - (sev - 5) * 0.07 : sev > 16 && r < 0.25) this.retire(this.rng() < 0.7 ? back : front, 'daños');

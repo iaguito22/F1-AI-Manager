@@ -21,7 +21,7 @@ export class Sessions {
       car.finishT = car.finishPos = 0; car.timedOut = false; car.passedT = -99;
       car.best = Infinity; car.bestSec = [Infinity, Infinity, Infinity]; car.laps = []; car.lastLap = 0;
       car.cpt = []; car.hist = []; car.finished = false; car.dsq = false; car.stops = 0; car.passedBy = null; car.wary.fill(0); car.failP = null; car.giveWay = null; car.duelT = 0; car.feint = null; car.feintT = -99; car.cover = 0; car.move = null; car.attacker = null; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
-      car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
+      car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.rush = car.rushTime = 0; car.slideOn = false; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
       car.wetEst = this.wx.wet; car.wxC = null; car.wxPit = false; car.wxBias = null; this.pickKB(car);
       car.sector = 0; car.sectorStart = this.t; car.curSectors = [0, 0, 0]; car.prevSectors = []; car.secCol = []; car.prevSecCol = []; car.delta = null; car.deltaOwn = null; car.bestCP = null; car.lapCP = []; car.cpK = -1;   // (antes arrastraba los sectores de la sesión anterior: S1 negativo)
       car.ers = 1; car.ersMode = 'normal'; car.ersWhy = ''; car.ersPlan = null; car.stuckT = 0; car.fedT = 0; car.lunge = 0; car.stuckO = null; car.pressT = 0; car.stress = 0; car.nerve = 1; car.lastContact = -9; car.lapW0 = 0;

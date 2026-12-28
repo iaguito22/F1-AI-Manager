@@ -158,7 +158,9 @@ export class Driving {
     // si no le da para el giro que necesita, levanta y frena hasta la velocidad a la que sí
     if (kAbs > 1e-4 && !pit) { const vF = Math.sqrt(capP / kAbs) * 1.01; if (vF < target) target = vF; }
     // se le va el morro (o la trasera): lo nota y levanta hasta que vuelve a agarrar
-    if (car.tyreSlip > 0.12 && !pit && v > 12) target = Math.min(target, v * (1 - Math.min(0.05, 0.04 * car.tyreSlip)));
+    const exitRisk = race && z >= 0 && z === car.zoneIn && !pit && !car.finished && !car.mistake && this.flag === 'GREEN' ? car.rush || 0 : 0;
+    const lateLift = exitRisk > 0.5 && car.rushTime > 0 && car.rushTime < 0.21 * exitRisk;
+    if (car.tyreSlip > 0.12 && !pit && v > 12 && !lateLift) target = Math.min(target, v * (1 - Math.min(0.05, 0.04 * car.tyreSlip)));
     let ayCmd = v2 * kCmd;
     if (Math.abs(ayCmd) > capP) ayCmd = Math.sign(ayCmd) * capP;   // no pide más giro del que cree que hay
     // si llega pasado de velocidad, sacrifica giro para poder frenar (cuanto más pasado, más prioridad al freno)
@@ -169,6 +171,15 @@ export class Driving {
     }
     const rl = Math.min(1, Math.abs(ayCmd) / capP);
 
+    // Al abrir gas aún con apoyo lateral puede sobreestimar la tracción.
+    // Hasta que siente el patinaje, modula el pedal con el agarre que esperaba.
+    let rush = 0;
+    if (exitRisk && car.rushTime < 0.36 &&
+        T.ahead(T.corners[z].apex, car.s) < T.ahead(T.corners[z].apex, T.zones[z].b)) {
+      if (car.rushTime > 0 || (v < target && rl > 0.3 && v > 16)) car.rushTime += DT;
+      if (car.rushTime > 0) rush = exitRisk * clamp((0.36 - car.rushTime) / 0.12, 0, 1);
+    }
+    car.reactionLag = rush;
     // --- pedales
     const drag = CD * this.dragK(car) * (car.drs ? (race ? DRS_RACE : 0.8) : 1) * car.towK, res = (drag * v2 + ROLL) / mass;
     const slope = pit ? 0 : G * road.grade[i];
@@ -177,11 +188,11 @@ export class Driving {
       const pw = car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car) / (mass * Math.max(v, 8));
       const launch = race && car.lap < 0 && this.t - this.raceStart < 4 ? car.launch : 1;
       const gas = pit ? 0.42 : this.gasAt(car, z) * (z >= 0 && z === car.zoneIn ? car.gasExec || 1 : 1);
-      axT = Math.min(launch * gas * capP * ellipse(rl) * (1 - car.throttleLift), pw, (target - v) / DT + res + slope);
+      axT = Math.min(launch * gas * capP * ellipse(rl * (1 - rush)) * (1 + rush) * (1 - car.throttleLift * (1 - rush)), pw, (target - v) / DT + res + slope);
       if (I.followAccel < Infinity) axT = Math.min(axT, Math.max(0, I.followAccel + res + slope));
       // el pedal no es un interruptor: se pisa en rampa (más despacio saliendo de curva y en mojado; los finos, más suave)
       const want = Math.min(1, Math.max(0.08, axT / pw));
-      const rate = (1.8 + 2.4 * (1 - rl)) * (1 - 0.4 * Math.min(1, wx.wet * 3)) * (0.85 + 0.3 * car.drv.cons);
+      const rate = 4 * rush + (1.8 + 2.4 * (1 - rl)) * (1 - 0.4 * Math.min(1, wx.wet * 3)) * (0.85 + 0.3 * car.drv.cons);
       const thr = Math.min(want, (car.throttle || 0) + rate * DT);
       if (thr < want) axT = Math.min(axT, thr * pw);
       car.throttle = thr; car.brake = 0;
@@ -471,7 +482,10 @@ export class Driving {
         const g = DT * 0.0025 * (0.5 + car.drv.learn), a = wm > 0.5 ? 'w' : 'd', o = a === 'w' ? 'd' : 'w';
         F[a] = Math.min(1, F[a] + g * (1 - F[a])); F[o] = Math.min(1, F[o] + g * 0.25 * (1 - F[o]));
       }
-    } else if (car.slideOn && b < 0.06) { car.slideOn = false; this.lstat(car).catches++; this.learnNote(car, 'caza', car.zoneIn, 0); }
+    } else if (car.slideOn && b < 0.06) {
+      car.slideOn = false; this.lstat(car).catches++; this.learnNote(car, 'caza', car.zoneIn, 0);
+      if (this.session.id === 'RACE' && !car.finished && car.v > 14) this.emit({ type: 'slideSave', car });
+    }
     if (b > 0.55 && car.v > 6 && (b > 0.85 || car.beta * (car.yawRate - car.ay / Math.max(8, car.v)) > 0)) { car.slideOn = false; this.startSpin(car); return true; }
     if (b > 0.55) car.beta *= 1 - DT * 2;
     return false;
@@ -536,8 +550,10 @@ export class Driving {
       if (o.inPit || o.state === 'grid') continue;
       if (Math.abs(rel) > LEN + 0.6) continue;
       const sgn = Math.sign(prevD - o.d) || (car.i < o.i ? 1 : -1);
-      // (si el otro ya estaba encima, p. ej. al llegarle por detrás solapado, salta de lado hasta 2 m en un paso: la IA
-      // cuenta con ello para no chocar; el dibujo lo suaviza, ver visD en main.js)
+      // En un alcance por detrás, deja que collide resuelva el impacto longitudinal.
+      // Separarlos de lado aquí hacía que se esquivaran hasta sin tiempo de girar.
+      if (this.session.id === 'RACE' && this.flag === 'GREEN' && !car.finished && !o.finished && Math.abs(rel) > LEN * 0.8 &&
+          Math.abs(d - o.d) < 1.7 && Math.sign(rel) * (car.v - o.v) > 4) continue;
       if ((sgn > 0 ? o.d + SEP - d : d - o.d + SEP) > 0) this.touch(car, o, rel, sgn);
       if (sgn > 0 && d < o.d + SEP) { car.jumpD = (car.jumpD || 0) + o.d + SEP - d; d = o.d + SEP; if (car.psi < 0) car.psi *= 0.3; }
       if (sgn < 0 && d > o.d - SEP) { car.jumpD = (car.jumpD || 0) + o.d - SEP - d; d = o.d - SEP; if (car.psi > 0) car.psi *= 0.3; }
@@ -594,6 +610,7 @@ export class Driving {
   // Trompo: la trasera se ha ido del todo. El giro sigue con la velocidad que ya llevaba
   startSpin(car, w0 = 0) {
     if (car.mistake?.type === 'spin' || car.retired) return;
+    car.slideOn = false;
     car.mistake = { type: 'spin', t: 0, slow: 1, out: -Math.sign(car.beta || 1), phase: 'slide', stopT: 0 };
     if (w0) car.yawRate = w0;
     car.lapClean = false; car.zoneMist = true; car.brain.mistakes++; this.lstat(car).mist++;

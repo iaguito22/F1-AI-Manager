@@ -67,7 +67,7 @@ function steer(car, ax, ay, limitF, limitR, mass, dt, feel) {
   const lateralR = limitR * Math.sqrt(Math.max(0.1, 1 - usageR * usageR));
   const lateralF = limitF * Math.sqrt(Math.max(0.1, 1 - usageF * usageF));
   const rear = PEAK_R * inverse(turn * (1 - FRONT) / lateralR) - B * r0 / v;
-  const rec = 0.62 + 0.26 * car.drv.cons + 0.22 * feel;
+  const rec = (0.62 + 0.26 * car.drv.cons + 0.22 * feel) * (1 - 0.55 * (car.reactionLag || 0));
   const correction = (INERTIA / A) * (7.5 * (r0 - car.yawRate) + 32 * (rear - car.beta)) * rec;
   // con la trasera ya ida deja de pedir curva y se dedica a cazarla
   const gone = Math.abs(rear - car.beta) - 0.09, keep = gone > 0 ? Math.max(0, 1 - gone * 5) : 1;
@@ -76,7 +76,7 @@ function steer(car, ax, ay, limitF, limitR, mass, dt, feel) {
   const goal = clamp(alpha - car.beta + A * car.yawRate / v, -0.46, 0.46);
   const maxStep = dt * (1.45 + rec);
   // brazos y columna: el volante tiene inercia, no salta a donde lo pide la cabeza
-  car.deltaSteer += clamp((goal - car.deltaSteer) * Math.min(1, dt / 0.035), -maxStep, maxStep);
+  car.deltaSteer += clamp((goal - car.deltaSteer) * Math.min(1, dt / (0.035 + 0.085 * (car.reactionLag || 0))), -maxStep, maxStep);
   return car.deltaSteer;
 }
 

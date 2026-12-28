@@ -276,7 +276,14 @@ export class Learning {
     car.exec = 1 + gauss(this.rng) * EXEC_SD * 0.8 * sd + hot;
     const calm = ss.id === 'RACE' && car.mode === 'free' ? 0.62 : 1;                     // solo, en carrera, no se la juega frenando
     car.brkLate = clamp(gauss(this.rng) * 4.2 * calm * sd + hot * 260, -9, 11);           // metros que se pasa (o se queda corto) al frenar
-    car.gasExec = 1 + gauss(this.rng) * 0.075 * sd + hot;                             // lo brusco que abre gas esta vez
+    const pedal = gauss(this.rng);
+    car.gasExec = 1 + pedal * 0.075 * sd + hot;
+    // Si abre gas con demasiada brusquedad, también tarda en reconocer el error.
+    // Con presión, goma gastada o agua es más fácil pedir potencia demasiado pronto.
+    const risk = (1 - car.drv.cons) * 0.8 + press * 35 + 0.22 * car.tyre.wear + 0.18 * (wetSd - 1) + 0.3 * (sdM - 1);
+    car.rush = !car.finished && ss.id === 'RACE' && car.lap >= 0 && !car.inPit && this.flag === 'GREEN'
+      ? clamp((pedal + risk - 2.65) * 1.6, 0, 1) : 0;
+    car.rushTime = 0;
     car.zoneV0 = car.v;
     const c = car.candNext;
     if (c && c.z === z) {

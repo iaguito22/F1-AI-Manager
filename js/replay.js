@@ -96,6 +96,7 @@ export class Replay {
       const side = this.sideBySide(e.car, e.other, key);
       m = { kind: 'overtake', car: e.car, other: e.other, key, t0: key - 6, t1: Math.max(t, key + 3.5), v: up(e.pos) + Math.min(3, side) - (side < 0.2 ? 4 : 0) + (e.where === 'curva' ? 1 : 0) + mine(e.car) + mine(e.other) - (t - sim.raceStart < 25 ? 2.5 : 0) - (e.how === 'error' ? 1 : 0), text: `${surname(e.car)} pasa a ${surname(e.other)} por P${e.pos}`, sub: corner };
     } else if (e.type === 'mistake' && e.kind === 'spin') m = { kind: 'spin', car: e.car, key: t + 0.6, t0: t - 4, t1: t + 5, v: 4 + up(e.car.pos) * 0.6 + mine(e.car), text: `Trompo de ${surname(e.car)}` };
+    else if (e.type === 'slideSave') m = { kind: 'save', car: e.car, key: t - 0.4, t0: t - 3.5, t1: t + 2, v: 3.8 + up(e.car.pos) * 0.6 + mine(e.car), text: `${surname(e.car)} recupera el control` };
     else if (e.type === 'retire') m = { kind: 'crash', car: e.car, key: t, t0: t - 6, t1: t + 4, v: e.why === 'accidente' ? 8 + mine(e.car) : 2, text: e.why === 'accidente' ? `Accidente de ${surname(e.car)}` : `Abandona ${surname(e.car)}` };
     else if (e.type === 'contact' && e.sev > (e.wall ? 9 : 7)) m = { kind: 'crash', car: e.car, other: e.other, key: t, t0: t - 5, t1: t + 4, v: 4 + Math.min(3, e.sev / 6) + mine(e.car), text: e.other ? `Toque entre ${surname(e.car)} y ${surname(e.other)}` : `${surname(e.car)} contra el muro` };
     else if (e.type === 'finish' && race && e.pos === 1) m = { kind: 'finish', car: e.car, key: t, t0: t - 6.5, t1: t + 4, v: 10, text: `Victoria de ${surname(e.car)}` };
@@ -131,6 +132,7 @@ export class Replay {
         L[1].car = L[1].type === 'rear' ? m.other : m.car; L[1].other = L[1].type === 'rear' ? m.car : m.other;
         { const t = this.reach(m.car, m.other, k, L[1].type === 'rear' ? 4.4 : -0.5, src || this.ring); L[1].t1 = Math.min(L[1].t1, t + 0.12); L[1].t0 = Math.max(m.t0, L[1].t1 - 2.7); L[1].key = t - 0.5; if (k - t > 4) L.splice(1, 1); }
         break;
+      case 'save': L = [S('track', -2.7, 2, 1, 0.5), S('tcam', -2, 1.8, 0.8, 0.45)]; break;
       case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
       case 'crash': {
         // la cámara se queda con el que sale peor parado; a bordo, con el otro, que lo ve de cerca
