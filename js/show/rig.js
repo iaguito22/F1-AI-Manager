@@ -147,9 +147,9 @@ export class CameraRig {
 
   // El coche de seguridad saliendo a pista: cámara fija en la valla, delante de él; pasa y se va.
   safetyShot() {
-    const S = this.d.sim.sc, T = this.T, at = this.scPos ||= this.centre.clone(), i = T.idx(S.s), W = this.d.world;
+    const S = this.d.scPose || this.d.sim.sc, T = this.T, at = this.scPos ||= this.centre.clone(), W = this.d.world;
     this.other = null; this.car = Object.assign(this.scCar ||= {}, { v: S.v, s: S.s, d: S.d });
-    this.point(S.s, S.d, .75, this.centre); this.pos = this.centre; this.front.set(T.tx[i], 0, T.tz[i]);
+    this.point(S.s, S.d, .75, this.centre); this.pos = this.centre; this.front.set(T.lerp(T.tx, S.s), 0, T.lerp(T.tz, S.s));
     if (this.snap || T.rel(this.scAt, S.s) > 32) {
       const far = -Math.sign(S.d || T.pit.d) || 1;
       for (let k = 0; k < 6; k++) {

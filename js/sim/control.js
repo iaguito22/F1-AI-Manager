@@ -104,12 +104,12 @@ export class Control {
       if (toExit < 45 || toExit > T.L / 2) { S.v = Math.min(S.v, 4); if (lead > 2600) this.scService(L); else if (lead > 90) { S.phase = 'pista'; S.from = L.lap; this.emit({ type: 'scOut' }); } else if (toExit > T.L / 2) S.v = 0; }
       this.scMove(S.v, p.laneD(S.s)); return;
     }
-    const i = T.idx(S.s), prof = L.vprof[i];
+    const prof = T.lerp(L.vprof, S.s), line = T.lerp(L.line, S.s);
     if (S.phase === 'pista') {
       // si el líder está lejos, le espera; con la fila ya hecha, más ligero
       if ((S.n = (S.n || 0) + 1) % 30 === 0) S.row = gap < 130 && this.bunched(L);
       const pace = (S.row ? Math.min(62, 12 + prof * 0.6) : Math.min(50, 10 + prof * 0.44)) * (gap > 130 ? 0.55 : gap < 25 ? 1.1 : 1);
-      this.scMove(S.v + Math.max(-14 * DT, Math.min(6 * DT, pace - S.v)), L.line[i]);
+      this.scMove(S.v + Math.max(-14 * DT, Math.min(6 * DT, pace - S.v)), line);
       // agrupados, pista limpia y al menos una vuelta: se avisa y se va al llegar a boxes
       if (L.lap < this.raceLaps - 1 && this.t > S.crane && gap < 130 && T.ahead(S.s, p.decide) > 500 && T.ahead(S.s, p.decide) < T.L * 0.7 && (S.row || this.t - S.t0 > 170)) {
         S.phase = 'entra'; S.lights = false;
@@ -122,7 +122,7 @@ export class Control {
     // se va por la entrada de boxes; el líder lleva al grupo a su ritmo y tira cuando quiere
     const inLane = T.ahead(p.decide, S.s) < T.ahead(p.decide, p.exitB);
     if (!S.off) {
-      const d = inLane ? p.laneD(S.s) * Math.min(1, T.ahead(p.decide, S.s) / Math.max(1, T.ahead(p.decide, p.entryA))) + L.line[i] * Math.max(0, 1 - T.ahead(p.decide, S.s) / Math.max(1, T.ahead(p.decide, p.entryA))) : L.line[i];
+      const d = inLane ? p.laneD(S.s) * Math.min(1, T.ahead(p.decide, S.s) / Math.max(1, T.ahead(p.decide, p.entryA))) + line * Math.max(0, 1 - T.ahead(p.decide, S.s) / Math.max(1, T.ahead(p.decide, p.entryA))) : line;
       const past = inLane && T.ahead(p.decide, S.s) > T.ahead(p.decide, p.limitA);
       const pace = past ? 21 : Math.min(66, 14 + prof * 0.6);
       this.scMove(S.v + Math.max(-14 * DT, Math.min(7 * DT, pace - S.v)), d);
@@ -134,9 +134,15 @@ export class Control {
     if (L.lap > S.lineLap && (S.launched || S.off)) { this.drsLap = L.lap + 1; this.scGone(); }
   }
   scMove(v, d) {
-    const S = this.sc, T = this.T, dd = Math.max(-4 * DT, Math.min(4 * DT, d - S.d));
-    S.v = Math.max(0, v); const ds = S.v * DT / Math.max(0.3, 1 - T.k[T.idx(S.s)] * S.d);
-    S.s = T.wrap(S.s + ds); S.dist += ds; S.d += dd; S.yaw = S.v > 1 ? Math.atan2(dd / DT, S.v) : 0;
+    const S = this.sc, T = this.T;
+    S.v = Math.max(0, v);
+    // Limita el ángulo de incorporación y la aceleración lateral, también al salir de boxes.
+    const limit = Math.min(4, S.v * .22), lateral = S.lateral || 0;
+    const demand = Math.max(-limit, Math.min(limit, (d - S.d) * 4));
+    S.lateral = Math.max(-limit, Math.min(limit, lateral + Math.max(-6 * DT, Math.min(6 * DT, (demand - lateral) * 10 * DT))));
+    const ds = S.v * DT / Math.max(0.3, 1 - T.lerp(T.k, S.s) * S.d);
+    S.s = T.wrap(S.s + ds); S.dist += ds; S.d += S.lateral * DT;
+    S.yaw += (Math.atan2(S.lateral, Math.max(1, S.v)) - S.yaw) * (1 - Math.exp(-12 * DT));
   }
   scGone() {
     this.sc = null; if (this.flag !== 'SC') return;

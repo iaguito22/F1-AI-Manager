@@ -209,7 +209,7 @@ export class Replay {
     this.saved = sim.cars.map((c) => { const o = { w: c.w?.map((w) => WNUM.map((f) => w[f])) }; for (const f of NUM) o[f] = c[f]; return Object.assign(o, { drs: c.drs, state: c.state, inPit: c.inPit, pitPhase: c.pitPhase, mistake: c.mistake, out: c.out, tc: c.tyre.c, parts: c.parts, retired: c.retired, finished: c.finished, parked: c.parked }); });
     const j = this.find(t, R), i0 = (R.head - R.count + j + R.cap) % R.cap, last = j + 1 >= R.count, i1 = last ? i0 : (i0 + 1) % R.cap, ta = R.ts[i0], tb = R.ts[i1], u = tb > ta ? clamp((t - ta) / (tb - ta)) : 0, B = R.buf;
     const p = i0 * 5, q = i1 * 5, C = R.sc; this.savedSC = sim.sc;
-    sim.sc = C[p] ? { s: C[q] ? T.wrap(C[p + 1] + T.rel(C[p + 1], C[q + 1]) * u) : C[p + 1], d: C[q] ? C[p + 2] + (C[q + 2] - C[p + 2]) * u : C[p + 2], v: C[p + 3], yaw: C[p + 4], lights: C[p] > 1.5 } : null;
+    sim.sc = C[p] ? { s: C[q] ? T.wrap(C[p + 1] + T.rel(C[p + 1], C[q + 1]) * u) : C[p + 1], d: C[q] ? C[p + 2] + (C[q + 2] - C[p + 2]) * u : C[p + 2], v: C[q] ? C[p + 3] + (C[q + 3] - C[p + 3]) * u : C[p + 3], yaw: C[q] ? C[p + 4] + (C[q + 4] - C[p + 4]) * u : C[p + 4], lights: C[p] > 1.5 } : null;
     for (let i = 0; i < this.n; i++) {
       const c = sim.cars[i]; let a = i0 * this.n * F + i * F, b = i1 * this.n * F + i * F;
       for (const f of NUM) { const A = B[a++], Z = B[b++]; c[f] = STEP.has(f) || Math.abs(Z - A) > 3 && f !== 's' && f !== 'v' && f !== 'vs' && f !== 'rpm' ? A : f === 's' ? T.wrap(A + T.rel(A, Z) * u) : A + (Z - A) * u; }

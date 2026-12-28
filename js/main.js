@@ -138,6 +138,7 @@ async function main(choice) {
     // un paso de simulación (y lo que los muros revisan en cada paso)
     stepOnce() {
       poseSession = sim.session;
+      safety.capture(sim.sc);
       for (const car of sim.cars) {
         const p = previous[car.i];
         p.s = car.s; p.d = car.d; p.v = car.v;
@@ -218,7 +219,6 @@ async function main(choice) {
 
   // --- colocación de los coches cada frame
   const P = [0, 0, 0], P2 = [0, 0, 0];
-  let simLead = 0;
   const camWorld = new THREE.Vector3();
   function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
@@ -331,13 +331,12 @@ async function main(choice) {
     }
     if (!app.skipping && !replay.active && !photo.on) replay.record(); else if ((replay.active || photo.on) && app.mp) replay.record();   // (en red la carrera sigue por debajo)
     const replaying = photo.update(dt) || replay.update(dt);
-    simLead = replaying || app.skipping || !sim.session || sim.session.done || (app.mp && app.speed === 0) ? 0 : Math.max(0, Math.min(DT, acc));
     if (app.skipping && skipFrame !== 0) { replay.restore(); ui.update(dt); return; }
     const interpolate = !replaying && !app.skipping && !!poseSession && poseSession === sim.session && !sim.session.done;
     const alpha = interpolate ? Math.max(0, Math.min(1, acc / DT)) : 1;
     director.renderTime = sim.t - (1 - alpha) * DT;
     sim.cars.forEach((car, k) => place(car, visuals[k], dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), dt, alpha));
-    safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, simLead);
+    director.scPose = safety.update(dt * (photo.on ? 0 : replaying ? replay.rate : app.speed || 0), sim, alpha);
     director.update(dt);
     photo.frame(dt, visuals); title.update(); ghost.update(dt);
     // en un corte el detalle se vuelve a elegir con la cámara nueva: con la anterior, el primer fotograma sacaba el coche lejano
