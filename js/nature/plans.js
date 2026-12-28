@@ -1,7 +1,8 @@
 // Ajustes de cada mapa natural: capas del terreno, umbrales, viaductos, especies…
 // orden de capas: hierba, hierba seca/alta, suelo de bosque, tierra, roca, pedrera, nieve, peñas con hierba
+import { costa, MAR as DUNA_MAR } from './dunaMap.js';
 import { RIVERS, PARK, fieldEdge } from './layout.js';
-import { noise2 } from './noise.js';
+import { noise2, sstep } from './noise.js';
 import { MAR, GALERIA } from '../city/serena.js';
 export const PLANS = {
   mount: {
@@ -93,6 +94,30 @@ export const PLANS = {
       mix: (o) => { const op = 1 - Math.min(1, o.d * 1.5), wild = Math.min(1, Math.max(0, o.n * 1.6 + 0.35)), k = op * (0.35 + 0.65 * wild) + 0.05; return [k * 0.95, k * (0.05 + 0.18 * wild), k * (0.02 + o.dry * 0.16), k * (o.n > 0.05 ? 0.26 : 0.05)]; },
       bushes: [{ leaf: ['bush'], bark: 'barkPine' }, { leaf: ['oakG', 'bush'], bark: 'barkPine', H: 2.6, R: 1.6, cards: 44, card: 1.0 }], ferns: ['fern'],
       big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.4) * 1.6; return { roca: 0.004 + (o.n > 0.3 ? 0.012 : 0), rs: 0.8, mata: 0.004 + 0.12 * Math.max(0, ed) * (o.n > -0.1 ? 1 : 0.2), helecho: f * (o.n > 0 ? 0.4 : 0.06), tronco: f * 0.018, tocon: f * 0.016 }; },
+    },
+  },
+  // Duna Brava: arena, barrón y hierba corta; matas bajas y pinos torcidos por el viento en los valles de dentro
+  duna: {
+    dunas: true, wind: [0.84, -0.54, 1.35, 0], cut: 0.55, fill: 0.5, ditch: 0.35, water: { lake: DUNA_MAR },
+    layers: [
+      { tex: 'meadow', scale: 3.0, tint: [0.86, 0.98, 0.70], rough: 0.96 }, { tex: 'secano', scale: 3.4, tint: [0.84, 1.12, 1.0], rough: 0.96 },
+      { tex: 'needles', scale: 2.4, tint: [0.80, 0.74, 0.58], rough: 0.97 }, { tex: 'arena', scale: 3.2, tint: [2.9, 3.0, 3.0], rough: 0.94 },
+      { tex: 'caliza', scale: 13, tint: [0.80, 0.74, 0.64], rough: 0.9, nrm: 1.4 }, { tex: 'scree', scale: 3.6, tint: [0.92, 0.86, 0.74], rough: 0.93 },
+      { tex: 'arena', scale: 4.5, tint: [3.1, 3.25, 3.25], rough: 0.92, nrm: 0.9 }, { tex: 'crag', scale: 9, tint: [0.86, 0.82, 0.66], rough: 0.94, nrm: 1.2 }],
+    rock: [4, 5, 4, 5], snow: [5000, 6000, 620, 0], alt: [900, 1500, 0.9, DUNA_MAR], litter: 0.4,
+    leaves: ['pine', 'maquia', 'retama', 'olivo', 'grassA', 'grassB', 'grassDry', 'flowers', 'barkPine', 'barkBeech', 'rocaMusgoA', 'rocaMusgoB', 'troncoA', 'troncoB', 'toconA', 'toconB'],
+    species: {
+      pino: { gen: 'broadleaf', H: 8.5, R: 3.9, y0: 0.34, limbs: 12, first: 0.36, lead: 0.7, cards: 230, card: 1.6, leaf: ['pine'], bark: 'barkPine', trunk: 0.24, rise: 0.5, sag: -0.02, lump: 0.2, wob: 0.5 },
+      espino: { gen: 'broadleaf', H: 2.6, R: 2.0, y0: 0.0, limbs: 8, first: 0.03, lead: 0.4, cards: 100, card: 0.9, leaf: ['olivo', 'maquia'], bark: 'barkPine', trunk: 0.05, rise: 0.4, sag: 0.02, lump: 0.22 },
+    },
+    forest: { space: 7.4, steep: 0.7, treeline: 900, clear: [0.16, 0.42], slope: 0, hollow: 0, canopy: 4, edge: 22, seed: 13,
+      bias: (x, z) => 0.5 * sstep(300, 900, costa(x, z)) - 0.42, mix: (x, z, y, d) => ({ pino: d > 0.45 ? 0.9 : 0.25, espino: d > 0.45 ? 0.35 : 1 }) },
+    cover: {
+      dens: 3.6, ice: 235, tufts: [{ leaf: 'grassDry', w: 1.1, h: 0.72 }, { leaf: 'grassB', w: 1.15, h: 0.8 }, { leaf: 'grassA', w: 0.95, h: 0.34 }, { leaf: 'flowers', w: 0.9, h: 0.45 }],
+      // en la arena, barrón a manchas; en el resto, hierba alta y seca
+      mix: (o) => { const op = 1 - Math.min(1, o.d * 1.3), a = o.ice / 255, k = op * (0.62 + 0.45 * o.n) * (1 - a), m = a > 0.2 ? Math.max(0, o.n * 1.5 - 0.05) * (1 - 0.55 * a) : 0; return [k * (0.2 + 0.3 * o.dry) + m * 0.4, k * 0.62 * (1 - o.dry * 0.4) + m * 0.55, k * 0.34 * (1 - o.dry * 0.7), k * (o.n > 0.15 ? 0.1 : 0.01)]; },
+      bushes: [{ leaf: ['maquia'], bark: 'barkPine', H: 0.8, R: 0.95, cards: 44, card: 0.6 }, { leaf: ['retama'], bark: 'barkPine', H: 1.2, R: 0.8, cards: 34, card: 0.8, rise: 1.3 }, { leaf: ['olivo'], bark: 'barkPine', H: 1.0, R: 1.1, cards: 44, card: 0.6 }], ferns: [], rocks: [],
+      big: (o) => ({ roca: 0, rs: 1, mata: 0.035 + 0.13 * Math.max(0, o.n) , helecho: 0, tronco: 0.0006, tocon: 0 }),
     },
   },
   // Punta Serena: pinar de copa ancha, cipreses, olivar en bancales, maquia y retama; caliza y arena a la orilla del mar
