@@ -30,7 +30,7 @@ const hash = (a, b) => {
 };
 export const rainWord = (r) => (r > 0.6 ? 'fuerte' : r > 0.3 ? 'moderada' : 'débil');
 
-// parte meteorológico: acierta más cuanto menos falta. A veces anuncia un chubasco que no llega.
+// parte meteorológico: acierta más cuanto menos falta.
 export function forecast(sim, horizon = 15 * 60) {
   const W = sim.wx; if (!W?.ev) return null;
   const t = sim.t, k = W.ev.findIndex((e) => e.t > t);
@@ -43,14 +43,6 @@ export function forecast(sim, horizon = 15 * 60) {
     const kind = e.rain > prev + 0.05 ? (prev < 0.05 ? 'rain' : 'more') : e.rain < 0.05 ? 'stop' : 'less';
     const prob = Math.round((0.96 - blur * (0.2 + u * 0.18)) * 20) * 5;
     return { kind, mins, rain, prob, real: true };
-  }
-  // falsa alarma: en algunas franjas de 6 minutos el radar ve una nube que luego no descarga
-  if (W.target < 0.05 && W.line < 0.05 && W.kind !== 'dry' || (W.kind === 'dry' && W.target < 0.05)) {
-    const slot = Math.floor(t / 360), u = hash(sim.seed + 101, slot);
-    if (u < (W.kind === 'dry' ? 0.12 : 0.22)) {
-      const eta = (slot + 1) * 360 - t + 60;
-      return { kind: 'rain', mins: Math.max(1, Math.round(eta / 60)), rain: 0.2 + hash(sim.seed + 5, slot) * 0.4, prob: Math.round((0.25 + u) * 20) * 5, real: false };
-    }
   }
   return null;
 }
