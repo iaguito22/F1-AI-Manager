@@ -88,3 +88,4 @@ Temporadas al azar: 160 partidas de hasta 10 años (mejoras, prácticas y fichaj
 - `errors.mjs` en seco: Q3 sin errores y carreras sin solapes en gp, coast, urban y forest.
 - Observación, no se corrige: 72 salidas (6 circuitos, s1 a s12) dan 2 montoneras de 3 o más abandonos (gp s11, mount s5); coast s1 con parrilla de Q3 da otra de 5. Los golpes son coherentes (llegan a 160–200 km/h a un coche parado en la frenada).
 - **D5.** «A saco» o «Limpia» en la salida, y las órdenes de relanzamiento, borran al vencer lo que se haya pedido después: con ritmo «ahorrar» y pelea «tranquila» pedidos a mano en la primera vuelta, al cruzar la meta vuelven los dos a «normal» (`tickLogic`, `js/manager.js`). Al vencer solo debería volver lo que puso esa orden y nadie ha tocado desde entonces.
+- 12 carreras de 6 vueltas, el mínimo de la portada (6 circuitos; 9 en seco y 3 con chubascos): ningún descalificado, una parada por coche y ninguna en la última vuelta.
