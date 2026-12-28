@@ -33,7 +33,7 @@ export class Learning {
     }
     const mass = MASS + car.fuel;
     this.mRoad = roadData(T);
-    this.mAero = AEROP * this.aeroK(car);
+    this.mAero = AEROP * this.aeroM(car);
     this.mDrag = CD * this.dragK(car) / mass;
     this.mPw = car.team.power * 1000 * POWER / mass;
     this.mRoll = ROLL / mass;
@@ -276,6 +276,7 @@ export class Learning {
     car.exec = 1 + gauss(this.rng) * EXEC_SD * 0.8 * sd + hot;
     const calm = ss.id === 'RACE' && car.mode === 'free' ? 0.62 : 1;                     // solo, en carrera, no se la juega frenando
     car.brkLate = clamp(gauss(this.rng) * 4.2 * calm * sd + hot * 260, -9, 11);           // metros que se pasa (o se queda corto) al frenar
+    car.brkExec = 1 + Math.max(0, car.brkLate) * 0.024;      // el que llega pasado pisa más fuerte: de ahí salen los bloqueos
     const pedal = gauss(this.rng);
     car.gasExec = 1 + pedal * 0.075 * sd + hot;
     // Si abre gas con demasiada brusquedad, también tarda en reconocer el error.

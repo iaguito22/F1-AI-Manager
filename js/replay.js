@@ -6,10 +6,11 @@
 //   · Con R (o el botón) se repite lo último del coche enfocado, y el modo foto (show/photo.js) usa esta misma grabación.
 import { SHOW } from './show/signals.js';
 
-const NUM = ['s', 'd', 'dPrev', 'vs', 'v', 'yaw', 'steer', 'slide', 'pitch', 'roll', 'lock', 'beta', 'gear', 'rpm', 'throttle', 'brake', 'a', 'alat', 'dev', 'pitT', 'stopTime', 'stint'];
-const STEP = new Set(['gear', 'stopTime', 'stint']);                                    // no se interpolan
+const NUM = ['s', 'd', 'dPrev', 'vs', 'v', 'yaw', 'steer', 'slide', 'pitch', 'roll', 'lock', 'beta', 'gear', 'rpm', 'throttle', 'brake', 'a', 'alat', 'dev', 'pitT', 'stopTime', 'stint',
+  'lost', 'fly', 'qx', 'qy', 'qz', 'qw', 'grind', 'dentF', 'dentB', 'dentL', 'dentR'];   // accidente (sim/crash.js)
+const STEP = new Set(['gear', 'stopTime', 'stint', 'lost']);                                    // no se interpolan
 const STATES = ['track', 'grid', 'garage'], PHASES = ['', 'in', 'stop', 'out', 'box'], TYRES = ['S', 'M', 'H', 'I', 'W'];
-const WNUM = ['load', 'slip', 'ang', 'lock', 'susp', 'surf', 'omega', 'wear'];
+const WNUM = ['load', 'slip', 'ang', 'lock', 'susp', 'surf', 'omega', 'wear', 'grain', 'blister', 'flat'];
 const F = NUM.length + 10 + WNUM.length * 4;                              // + drs, estado, boxes, fase, trompo, fuera, goma, tres piezas y las ruedas
 const HZ = 40, KEEP = 90, MAXCLIPS = 14;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -84,7 +85,7 @@ export class Replay {
   // ---------------------------------------------------------------- qué merece la pena
   onEvent(e) {
     const sim = this.sim, race = sim.session?.id === 'RACE';
-    if (!this.app.skipping && (e.type === 'debris' || e.type === 'contact' || e.type === 'barrier')) {
+    if (!this.app.skipping && (e.type === 'debris' || e.type === 'contact' || e.type === 'barrier' || e.type === 'wheelOff')) {
       this.evs.push({ ...e, t: sim.t }); while (this.evs.length && this.evs[0].t < sim.t - KEEP) this.evs.shift();
     }
     if (this.app.skipping) return;

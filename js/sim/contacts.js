@@ -11,7 +11,7 @@ export class Contacts {
     car.dmg = Math.max(car.dmg, P.fw * 0.7, P.rw * 0.8, P.susp);
     const broken = before < 0.5 && P[part] >= 0.5;
     if (car.work) this.rebuildProfile(car);
-    this.emit({ type: 'debris', car, part, sev: P[part] - before, broken, s: car.s, d: car.d });
+    this.emit({ type: 'debris', car, part, sev: P[part] - before, broken, gone: before < 0.92 && P[part] >= 0.92, s: car.s, d: car.d });
     // trozos grandes en mitad de la pista: a veces hay que neutralizar para recogerlos
     if (broken && part !== 'susp' && this.session.id === 'RACE' && this.flag === 'GREEN' && !car.inPit && Math.abs(car.d) < this.T.hwAt(car.s) && this.rng() < 0.16) this.neutralize(car, 'restos');
     // libres y clasificación: con una pieza rota vuelve al garaje a cambiarla (el del mánager, si se lo dice: aviso)
@@ -25,9 +25,11 @@ export class Contacts {
     this.emit({ type: 'barrier', ...h });
   }
 
-  retire(car, why) {
+  // kick: cómo sale despedido si es un accidente (ver startWreck)
+  retire(car, why, kick) {
     if (car.retired || car.finished) return;
-    car.retired = true; car.retiredWhy = why; car.retiredT = this.t; if (why !== 'avería') car.v *= 0.3; car.drs = false; car.vs = car.v; car.beta = 0;
+    car.retired = true; car.retiredWhy = why; car.retiredT = this.t; car.drs = false;
+    if (why === 'accidente' || why === 'daños') this.startWreck(car, kick); else { car.vs = car.v; car.beta = 0; }
     this.emit({ type: 'retire', car, why });
     if (this.session.id === 'RACE' && !car.inPit) this.neutralize(car, why);
   }
@@ -58,7 +60,11 @@ export class Contacts {
     const wheels = Math.abs(rel) > 1.8 && Math.abs(rel) < 5.2;              // ruedas a la altura de las del otro
     if (Math.abs(rel) > 2.5) this.damage(back, 'fw', (hit - 3) * 0.06);
     if (wheels && hit > 5.5) { this.damage(back, 'susp', (hit - 5) * 0.05); this.damage(front, 'susp', (hit - 5) * 0.04); }
-    if (wheels && this.session.id === 'RACE' && this.rng() < (hit - 5) * 0.06) { this.retire(this.rng() < 0.5 ? back : front, 'daños'); return; }
+    if (wheels && this.session.id === 'RACE' && this.rng() < (hit - 5) * 0.06) {
+      // rueda contra rueda: la del que llega trepa por la otra, y lo levanta por ese lado
+      const v = this.rng() < 0.5 ? back : front, left = v === front ? n < 0 : n > 0;
+      this.retire(v, 'daños', { wheel: (v === back ? 0 : 2) + (left ? 0 : 1), up: Math.min(3.5, hit * 0.24), roll: (left ? 1 : -1) * Math.min(2.6, hit * 0.2) }); return;
+    }
     if (wheels && this.rng() < (hit - 3) * 0.05) { const v = this.rng() < 0.6 ? front : back; this.cutTyre(v, v === front ? (n > 0 ? 3 : 2) : (n > 0 ? 0 : 1)); }
   }
   // pinchazo: la rueda pierde casi todo el agarre y vuelve a boxes a rastras (o hasta la meta si ya no queda carrera)
@@ -155,7 +161,10 @@ export class Contacts {
     front.yawRate += Math.sign(offset) * Math.min(2.2, sev * 0.17 * Math.min(1, Math.abs(offset)));
     if (sev > 5 && r < sev * 0.02) this.cutTyre(front, back.d > front.d ? 2 : 3);
     // un golpe serio puede partir una suspensión: normalmente se rompe el que llega por detrás
-    if (this.session.id === 'RACE' ? r > 1 - (sev - 5) * 0.07 : sev > 16 && r < 0.25) this.retire(this.rng() < 0.7 ? back : front, 'daños');
+    if (this.session.id === 'RACE' ? r > 1 - (sev - 5) * 0.07 : sev > 16 && r < 0.25) {
+      const v = this.rng() < 0.7 ? back : front, left = (v === back ? front.d - back.d : back.d - front.d) > 0, k = Math.min(1, sev / 22);
+      this.retire(v, 'daños', { wheel: (v === back ? 0 : 2) + (left ? 0 : 1), up: k * 3.4, roll: (left ? 1 : -1) * k * 2.4 });
+    }
     if (back.dmg > 0.42 && this.session.id === 'RACE' && !this.mgrHand(back) && back.lap < this.raceLaps - 1) back.pitReq = true;
   }
 }

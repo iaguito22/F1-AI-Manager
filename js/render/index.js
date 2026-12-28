@@ -1,7 +1,7 @@
 // Montaje del render: motor, sol con cascadas, cielo + entorno y posprocesado. API corta y ejemplos en docs/v2/luz.md.
 import * as THREE from 'three';
 import { ATM, SSR, SHOT, setNight } from './chunks.js';
-import { QUALITY } from './quality.js';
+import { QUALITY, taaOf } from './quality.js';
 import { Sun, CAR_LAYER } from './light.js';
 import { PROFILES } from './profiles.js';
 import { createSky } from './sky.js';
@@ -32,7 +32,7 @@ export function createRenderer(canvas, quality) {
   // En Windows, Chrome y Edge dibujan sobre Direct3D, que toma los valores «flat» del primer vértice del triángulo; WebGL, del último, y para
   // imitarlo mete un paso de geometría que en City costaba más que toda la escena. Los nuestros valen lo mismo en los tres vértices.
   { const gl = renderer.getContext(), pv = gl.getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL); }
-  if (Q.taa && prefs().aa === 'auto') finePixels(renderer, Q.taa);
+  { const t = taaOf(Q, prefs().aa); if (t) finePixels(renderer, t); }
   setAnisotropy(Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy()));
   return { renderer, Q };
 }

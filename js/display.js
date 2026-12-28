@@ -1,6 +1,7 @@
 // Ajustes gráficos que se cambian sin volver a cargar. Solo toca los parámetros públicos del render (R.Q, R.post, R.sun): la calidad
 // elegida al cargar es el punto de partida y aquí se quita, se pone o se escala lo que pida el jugador.
 import { prefs, onPref } from './settings.js';
+import { taaOf } from './render/quality.js';
 const LIVE = { ao: 'ao', mb: 'mb', ssr: 'ssr', rays: 'vol' };   // ajuste -> parámetro de la calidad
 export class Display {
   constructor(renderer, R, base) {
@@ -14,8 +15,8 @@ export class Display {
     if (has(...Object.keys(LIVE))) for (const [o, x] of Object.entries(LIVE)) { const v = P[o] ? base[x] : 0; if (Q[x] !== v) { Q[x] = v; rebuild = true; } }
     if (has('ao') && base.ao) this.define(post.mRes, 'AO', P.ao);
     if (has('aa')) {
-      const n = P.aa === 'auto' ? base.msaa : +P.aa || 0, t = P.aa === 'auto' ? base.taa : 0; if (Q.msaa !== n || Q.taa !== t) { Q.msaa = n; Q.taa = t; rebuild = true; }
-      this.define(post.mEnd, 'FXAA', P.aa === 'auto' ? base.fxaa && !base.taa : P.aa !== 'off'); this.define(post.mEnd, 'NITIDO', Q.taa > 0);
+      const n = P.aa === 'auto' ? base.msaa : +P.aa || 0, t = taaOf(base, P.aa); if (Q.msaa !== n || Q.taa !== t) { Q.msaa = n; Q.taa = t; rebuild = true; }
+      this.define(post.mEnd, 'FXAA', !Q.taa && (P.aa === 'auto' ? base.fxaa : P.aa !== 'off')); this.define(post.mEnd, 'NITIDO', Q.taa > 0);
     }
     if (has('shadows')) this.shadows(P.shadows === 'auto' ? base.shadow : [+P.shadows, +P.shadows, +P.shadows]);
     if (has('bloom')) post.mOut.uniforms.uBloom.value = this.bloom * P.bloom;
