@@ -116,7 +116,7 @@ export class Dock {
     const job = M.jobs.get(c);
     const state = c.retired ? 'Abandono' : c.out ? 'Eliminado' : c.finished ? 'Bandera a cuadros'
       : c.state === 'garage' ? (job ? `Simulador ${job.done}/${job.target}` : 'En el garaje') : c.inPit ? (c.pitPhase === 'stop' ? 'Parada' : c.pitPhase === 'in' ? 'Entrando' : 'Saliendo')
-      : race ? '' : { push: 'Vuelta lanzada', out: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[c.lapKind] || '';
+      : race ? '' : { push: 'Vuelta lanzada', out: 'Vuelta de salida', outFast: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[c.lapKind] || '';
     const off = c.retired || c.out || c.finished || ss.done;
     const bat = Math.round(c.ers * 100);
     const head = `<header data-a="focus" data-i="${c.i}" title="Ver su coche">

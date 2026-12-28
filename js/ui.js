@@ -270,7 +270,7 @@ export class UI {
     else if (car.mode === 'defend') mode = `Defendiendo de ${car.attacker?.code || ''}`;
     else if (car.mode === 'yield') mode = 'Dejando pasar';
     else if (car.cand) mode = `Probando trazada en ${this.T.zones[car.cand.z].corner.name}`;
-    else mode = race ? (car.finished ? 'Bandera a cuadros' : 'Ritmo de carrera') : { push: 'Vuelta rápida', out: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[car.lapKind] || '';
+    else mode = race ? (car.finished ? 'Bandera a cuadros' : 'Ritmo de carrera') : { push: 'Vuelta rápida', out: 'Vuelta de salida', outFast: 'Vuelta de salida', in: 'Vuelta de entrada', cool: 'Enfriando' }[car.lapKind] || '';
     $('card').innerHTML = `
       <div class="top"><div class="pos">${race || isFinite(car.best) ? p + 1 : '–'}</div><div class="stripe" style="background:${car.team.c1}"></div>
         <div class="who"><span class="n">${esc(car.team.name)}</span><span class="ln">${esc(car.drv.first)} ${esc(car.drv.last)}</span></div>

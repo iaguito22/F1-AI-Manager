@@ -205,8 +205,9 @@ export class Director {
       return { kind: toLine < 1100 && good ? 'finish' : 'hotlap', v, p, toLine, good };
     }
     // sin vuelta lanzada: vuelta de salida, tanda larga, enfriando
-    let v = car.lapKind === 'out' ? 1.6 : car.lapKind === 'race' || car.lapKind === 'push' ? 1.4 : 0.6;
-    v += ctx.pace(car) + (car.lapKind === 'out' ? 1.5 * danger : 0);
+    const outLap = car.lapKind === 'out' || car.lapKind === 'outFast';
+    let v = outLap ? 1.6 : car.lapKind === 'race' || car.lapKind === 'push' ? 1.4 : 0.6;
+    v += ctx.pace(car) + (outLap ? 1.5 * danger : 0);
     return { kind: 'filler', v };
   }
 
