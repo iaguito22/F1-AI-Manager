@@ -160,7 +160,7 @@ export class RaceStories {
     if (t < 5.4 || step.n === 0 && d.type === 'heli' && d.reason === 'start' && this.age < 2.6) { if (d.type !== 'heli' || d.reason !== 'start') this.shoot('heli', lead, 'start'); return true; }
     if (step.n === 0) { step.n = 1; const mid = sim.raceOrder[4 + Math.floor(Math.random() * 5)] || lead; if (br.t > 5) this.shoot('tcam', this.d.mine()[0] || mid, 'start'); return true; }
     if (step.n === 1 && (br.t < 2.8 || t > 11)) { step.n = 2; this.shoot('track', lead, 'start', { s: br.s }); return true; }
-    if (step.n === 2 && d.rig.age > 5.5) { step.n = 3; const pack = sim.raceOrder[7] || lead; this.shoot(Math.random() < 0.5 ? 'aerial' : 'heli', pack, 'start'); return true; }
+    if (step.n === 2 && d.rig.age > 5.5) { step.n = 3; const pack = sim.raceOrder[7] || lead; this.shoot(Math.random() < 0.5 ? 'aerial' : 'tcam', pack, 'start'); return true; }
     if (step.n === 3 && d.rig.age > 6) { step.n = 4; return false; }
     return step.n < 4;
   }
@@ -200,8 +200,8 @@ export class RaceStories {
   pick(W) {
     const h = this.hist, last = h[h.length - 1], prev = h[h.length - 2], boards = h.slice(-2).filter((x) => BOARD.has(x)).length;
     let sum = 0; const L = [];
-    for (const [k, w0] of Object.entries(W)) { let w = w0; if (this.noTower && (k === 'track' || k === 'kerb') || this.noKerb && k === 'kerb') continue; if (k === last) w *= k === 'track' ? 0.45 : 0.04; else if (k === prev) w *= 0.45; if (BOARD.has(k) && boards === 2) w *= 0.15; if (w > 0) { L.push([k, w]); sum += w; } }
-    let r = Math.random() * sum; for (const [k, w] of L) if ((r -= w) <= 0) return k; return L[0]?.[0] || (this.noTower ? 'heli' : 'track');
+    for (const [k, w0] of Object.entries(W)) { let w = w0 * (k === 'heli' ? .05 : k === 'tcam' ? 2 : k === 'track' ? 1.65 : 1); if (this.noTower && (k === 'track' || k === 'kerb') || this.noKerb && k === 'kerb') continue; if (k === last) w *= k === 'track' ? 0.45 : 0.04; else if (k === prev) w *= 0.45; if (BOARD.has(k) && boards === 2) w *= 0.15; if (w > 0) { L.push([k, w]); sum += w; } }
+    let r = Math.random() * sum; for (const [k, w] of L) if ((r -= w) <= 0) return k; return L[0]?.[0] || (this.noTower ? 'tcam' : 'track');
   }
   next(S, ph) {
     const d = this.d, a = S.a, b = S.b, br = this.nextBrake(a), aim = br.t < 5 ? { s: br.s } : null, behind = !!d.chaser(a, 24) && !(this.sim.wx?.wet > 0.3);
@@ -217,7 +217,7 @@ export class RaceStories {
       case 'hunt': return this.shoot(this.pick({ track: 3, tcam: 2.6, aerial: 2.4, heli: 1.4, kerb: 0.8 }), a, 'chase', aim);
       case 'climb': return this.shoot(this.pick({ tcam: 3, track: 3, heli: 1.8, cockpit: 0.8, kerb: 1, aerial: 1 }), a, 'fast', aim);
       case 'trouble': return this.shoot(this.pick({ track: 3, heli: 3, chase: 2.4, tcam: 1 }), a, 'mistake');
-      case 'incident': return this.shoot(this.pick({ track: 4, heli: 3 }), a, 'crash');
+      case 'incident': return this.shoot(this.pick({ track: 4, tcam: 1, heli: 3 }), a, 'crash');
       case 'pit': this.pitPhase = S.phase; return this.shoot(S.phase === 'stop' ? 'track' : S.phase === 'out' ? this.pick({ tcam: 3, track: 2, heli: 1.5 }) : this.pick({ track: 2, tcam: 2, heli: 1 }), a, 'pit');
       case 'safety': if (S.out) return this.shoot('track', a, 'scOut'); return this.shoot(this.pick({ tcam: 3, heli: 2.4, aerial: 2.6, track: 2 }), a, 'sc');
       case 'restart': { const k = this.stage; if (k === 0) { this.shoot('heli', a, 'restart'); d.pack = true; return; } if (k === 1) return this.shoot('tcam', b || a, 'restart'); return this.shoot(k === 2 ? 'track' : 'aerial', a, 'restart', { s: br.s }); }
@@ -241,9 +241,9 @@ export class RaceStories {
   // la torre (o la del piano) pierde al coche y la siguiente solo lo vería left segundos. true: ya hay otro plano puesto
   stationLost(left) {
     const d = this.d, S = this.story, onlyShort = left < minShot();
-    if (d.wantLine && S?.kind === 'flag' && S.a === d.focus) { this.shoot('heli', S.a, 'meta'); return true; }      // vuelta de honor
+    if (d.wantLine && S?.kind === 'flag' && S.a === d.focus) { this.shoot('tcam', S.a, 'meta'); return true; }      // vuelta de honor
     // salida: la torre de la primera curva los pierde; en vez de otra torre para un segundo, el plano aéreo que tocaba
-    if (d.reason === 'start' && d.type === 'track' && this.open?.n === 2 && d.rig.age > 0) { this.open.n = 3; this.shoot('heli', this.sim.raceOrder[7] || d.focus, 'start'); return true; }
+    if (d.reason === 'start' && d.type === 'track' && this.open?.n === 2 && d.rig.age > 0) { this.open.n = 3; this.shoot('tcam', this.sim.raceOrder[7] || d.focus, 'start'); return true; }
     if (!S || this.sess !== this.sim.session || d.wantLine || this.sim.session.phase !== 'green' && this.sim.session.phase !== 'flag') return false;
     if (S.kind === 'pit' || S.kind === 'restart' || S.kind === 'incident' || S.kind === 'safety' && S.out || !onlyShort && d.rig.age < 3.2 && d.type === 'track') return false;
     const t = d.type; this.noTower = onlyShort || t === 'kerb' && left < 3; this.noKerb = true; this.next(S, this.phase(S)); this.noTower = this.noKerb = false; return true;

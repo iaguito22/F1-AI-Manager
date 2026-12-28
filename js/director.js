@@ -326,15 +326,15 @@ export class Director {
     // vistas amplias: el circuito y lo que lo rodea (en libres, a menudo; en clasificación, alguna; nunca en el final de vuelta)
     const fp = isFP(this.sim.session?.id), calm = !st || ['filler', 'traffic', 'pitexit'].includes(st.kind) || (st.kind === 'hotlap' && st.toLine > 1500);
     if (calm && this.type !== 'wide' && Math.random() < (fp ? 0.3 : 0.08)) return 'wide';
-    const calmT = () => (r < 0.36 ? 'track' : r < 0.6 ? 'tcam' : r < 0.72 ? 'aerial' : r < 0.84 ? 'kerb' : r < 0.95 ? 'heli' : 'chase');
+    const calmT = () => (r < 0.42 ? 'track' : r < 0.75 ? 'tcam' : r < 0.85 ? 'aerial' : r < 0.94 ? 'kerb' : r < 0.95 ? 'heli' : 'chase');
     if (!st) return calmT();
     switch (st.kind) {
-      case 'mistake': return r < 0.7 ? 'track' : 'heli';
-      case 'pitexit': return r < 0.45 ? 'track' : r < 0.7 ? 'tcam' : 'heli';
-      case 'traffic': return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.9 ? (this.focus && this.chasedBy(this.focus) ? 'rear' : 'heli') : 'chase';
+      case 'mistake': return r < 0.8 ? 'track' : 'tcam';
+      case 'pitexit': return r < 0.52 ? 'track' : r < 0.99 ? 'tcam' : 'heli';
+      case 'traffic': return r < 0.45 ? 'track' : r < 0.8 ? 'tcam' : r < 0.9 ? (this.focus && this.chasedBy(this.focus) ? 'rear' : 'tcam') : 'chase';
       case 'finish': case 'hotlap': {
         if (st.toLine < 400) return 'track';
-        if (n % 2 === 0) return r < 0.6 ? 'track' : r < 0.78 ? 'kerb' : r < 0.9 ? 'heli' : 'aerial';
+        if (n % 2 === 0) return r < 0.72 ? 'track' : r < 0.8 ? 'kerb' : r < 0.9 ? 'tcam' : 'aerial';
         // dentro del coche: la T-cam es la preferida
         return r < 0.7 ? 'tcam' : r < 0.85 ? 'cockpit' : r < 0.93 ? 'nose' : 'chase';
       }

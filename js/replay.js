@@ -127,20 +127,20 @@ export class Replay {
     const k = m.key, S = (type, a, b, r0, r1, car = m.car, other = m.other) => ({ type, car, other, t0: Math.max(m.t0, k + a), t1: Math.min(m.t1, k + b), r0, r1, key: k, m, src });
     let L;
     switch (m.kind) {
-      case 'overtake': L = [S('track', -4.2, 1.6, 1, 0.7), Math.random() < 0.5 ? S('rear', -3.4, 0.35, 0.8, 0.4) : S('tcam', -3, 0.55, 0.8, 0.4), S('heli', -2.0, 2.2, 0.8, 0.35)];
+      case 'overtake': L = [S('track', -4.2, 1.6, 1, 0.7), Math.random() < 0.5 ? S('rear', -3.4, 0.35, 0.8, 0.4) : S('tcam', -3, 0.55, 0.8, 0.4), S('track', -2.0, 2.2, 0.8, 0.35)];
         // a bordo: del que ataca hacia delante, o del que se defiende mirando hacia atrás
         L[1].car = L[1].type === 'rear' ? m.other : m.car; L[1].other = L[1].type === 'rear' ? m.car : m.other;
         { const t = this.reach(m.car, m.other, k, L[1].type === 'rear' ? 4.4 : -0.5, src || this.ring); L[1].t1 = Math.min(L[1].t1, t + 0.12); L[1].t0 = Math.max(m.t0, L[1].t1 - 2.7); L[1].key = t - 0.5; if (k - t > 4) L.splice(1, 1); }
         break;
       case 'save': L = [S('track', -2.7, 2, 1, 0.5), S('tcam', -2, 1.8, 0.8, 0.45)]; break;
-      case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('heli', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
+      case 'spin': L = [S('track', -3, 3.6, 1, 0.6), S('aerial', -1, 3.2, 0.6, 0.35), S('tcam', -1.6, 2.2, 0.7, 0.45)]; break;
       case 'crash': {
         // la cámara se queda con el que sale peor parado; a bordo, con el otro, que lo ve de cerca
         const R = src || this.ring, v = (c) => this.value(c, 'v', Math.min(k + 1.6, this.newest(R)), R), [A, B] = m.other && v(m.other) < v(m.car) ? [m.other, m.car] : [m.car, m.other];
-        L = [S('track', -3.4, 2.4, 1, 0.55, A, B), S('heli', -1.6, 2.4, 0.6, 0.28, A, B), S('tcam', -2.4, 1, 0.8, 0.4, B || A, B ? A : null)]; break;
+        L = [S('track', -3.4, 2.4, 1, 0.55, A, B), S('aerial', -1.6, 2.4, 0.6, 0.28, A, B), S('tcam', -2.4, 1, 0.8, 0.4, B || A, B ? A : null)]; break;
       }
       case 'start': L = [S('heli', -3.6, 1.6, 1, 1), S('tcam', -1.2, 3.6, 1, 1, m.mid || m.car), S('track', 3, 7.5, 1, 0.8)]; break;
-      case 'finish': L = [S('track', -3.9, 1.2, 1, 0.45), S('heli', -1.5, 3, 0.8, 0.5)]; break;
+      case 'finish': L = [S('track', -3.9, 1.2, 1, 0.45), S('tcam', -1.5, 3, 0.8, 0.5)]; break;
       default: L = [S('track', -8, -3, 1, 1), S('heli', -4, 3, 0.7, 0.45)];
     }
     if (short) L = L.slice(0, m.kind === 'start' ? 2 : m.v >= 7 ? 2 : 1).map((x, i) => (i ? x : { ...x, r1: Math.min(x.r1, 0.5) }));
