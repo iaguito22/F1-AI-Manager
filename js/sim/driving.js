@@ -466,7 +466,7 @@ export class Driving {
       const qMax = 40 + car.v * 1.3;
       for (let q = 15; safe && q < qMax; q += 15) if (vCorner(car.kl[fastIdx(car.s + q, L, dsT, N)], muNow, aero) < vLim) safe = false;
     }
-    if (car.drs && !safe) car.drs = false;
+    if (car.drs && (!allowed || car.inPit || !safe)) car.drs = false;
     else if (dz && car.drsOk && allowed && car.brake === 0 && !car.inPit && safe) car.drs = true;
     else if (car.drs && (car.brake > 0 || !dz)) { car.drs = false; if (!dz) car.drsOk = false; }
     if (fastAhead(prevS, car.s, L) < 50) {

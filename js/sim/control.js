@@ -17,6 +17,8 @@ export class Control {
 
   // coche parado: ¿virtual o coche de seguridad? Según dónde y cómo se ha quedado y lo que falta de carrera
   neutralize(car, why) {
+    // El incidente también puede ocurrir después de actualizar el DRS de otros coches.
+    for (const c of this.cars) c.drs = false;
     const left = this.raceLaps - Math.max(0, this.raceOrder?.[0]?.lap ?? 0), dur = (why === 'restos' ? 35 : 55) + this.rng() * 25;
     if (this.flag === 'SC' && this.sc) { this.sc.crane = Math.max(this.sc.crane, this.t + 45); return; }
     const bad = why === 'accidente' || why === 'daños';
