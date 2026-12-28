@@ -22,7 +22,19 @@ export class Pit {
       target = 0; car.v = 0; car.pitT += DT;
       if (car.pitT >= car.stopTime) {
         // suelta segura: no salir si viene alguien por el carril rápido
-        const busy = this.cars.some((o) => o !== car && o.team !== car.team && o.inPit && live(o) && o.v > 5 && (o.pitPhase === 'in' || o.pitPhase === 'out') && T.rel(car.s, o.s) < 4 && T.rel(car.s, o.s) > -110);   // (45 m no daba: tarda ~4 s en llegar al carril y el otro llega antes)
+        // En unos 4 s llega al carril rápido. Quien se detiene antes no cruza su salida.
+        const busy = this.cars.some((o) => {
+          if (o.team === car.team || !o.inPit || !live(o) || o.v <= 5) return false;
+          const gap = T.rel(car.s, o.s);
+          if (gap >= 4 || gap <= -110) return false;
+          if (o.pitPhase === 'out') {
+            // El carril se alcanza a 30 m del box. Quien pasa en el primer
+            // segundo ya habrá despejado la incorporación cuando lleguemos.
+            if (o.v >= p.speed * 0.95 && gap > -o.v) return false;
+            return gap + 4 * Math.max(p.speed, o.v) > 30 - 10;   // margen de 10 m
+          }
+          return o.pitPhase === 'in' && T.rel(box.s, p.boxes[TEAMS.indexOf(o.team)].s) > 0;
+        });
         if (!busy) this.endStop(car);
       }
     } else if (car.pitPhase === 'out') {
@@ -56,7 +68,8 @@ export class Pit {
     else {
       // salida
       const box = T.pit.boxes[TEAMS.indexOf(car.team)];
-      const fromBox = T.ahead(box.s, car.s);
+      // Puede quedar hasta 0,8 m antes de la marca al detenerse.
+      const fromBox = Math.max(0, T.rel(box.s, car.s));
       d = fromBox < 30 ? boxD + (fast - boxD) * (fromBox / 30) : fast;
       if (between(T, car.s, p.exitA, p.exitB)) d = p.laneD(car.s);
       if (between(T, car.s, p.exitB, T.wrap(p.exitB + 40))) d = p.edgeD;
