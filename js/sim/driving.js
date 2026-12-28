@@ -301,6 +301,12 @@ export class Driving {
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
+      // En la escapatoria un retirado puede seguir encajonado sin llegar a aparcar.
+      // Avanza al paso para poder girar. Los contactos mantienen la separación.
+      if (o.retired && o.v < 1 && !car.inPit && rel < LEN + 2 && lat < SEP + 1.5 && Math.abs(car.d) > T.hw[i]) {
+        target = Math.min(target, 3);
+        continue;
+      }
       const sameLane = lat < SEP + 0.1;
       let merging = latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o;
       if (straight && !sameLane && merging) {
