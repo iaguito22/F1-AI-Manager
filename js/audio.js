@@ -345,9 +345,9 @@ export class EngineAudio {
       this.venue.src.stop(t + .5);
       this.venue = null;
     }
-    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(id)) return;
+    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount', 'neon'].includes(id)) return;
     try {
-      const b = await sample(this.ctx, id);
+      const b = await sample(this.ctx, id === 'neon' ? 'urban' : id);
       if (this.venueId === id) this.venue = loop(this.ctx, this.amb, b);
     } catch (e) { console.warn('Sin ambiente local', id, e); }
   }
@@ -776,7 +776,7 @@ export class EngineAudio {
       const level = onboard ? .034 : fixed ? .18 : .095;
       set(this.venue.level, level * (1 - tunnel) * (1 - rain * .65), t, .26);
     }
-    const stands = id === 'gp' ? 1.3 : id === 'urban' ? 1.1 : id === 'forest' ? .4 : .8;
+    const stands = id === 'gp' ? 1.3 : id === 'urban' || id === 'neon' ? 1.1 : id === 'forest' ? .4 : .8;
     const crowd = (onboard ? .03 : fixed ? .16 : .085) * stands * (1 - tunnel);
     if (this.layers.grada) set(this.layers.grada.level, crowd, t, .32);
     for (const b of this.crowd) if (t >= b.next) {
@@ -794,7 +794,7 @@ export class EngineAudio {
       set(drops.level, fall * (onboard ? .43 : .65), t, .13);
       set(drops.rate, .86 + rain * .18 + (onboard ? v * .002 : 0), t, .29);
     }
-    set(this.tail, .035 + (id === 'urban' ? .105 : id === 'mount' ? .08 : .02) + tunnel * .37, t, .09);
+    set(this.tail, .035 + (id === 'urban' || id === 'neon' ? .105 : id === 'mount' ? .08 : .02) + tunnel * .37, t, .09);
   }
 
   update(c, cam, camera, pos, speed = 1, sim = {}, visuals) {

@@ -3,6 +3,7 @@
 
 export const HALF_W = 9;          // pista de 18 m: ancha, para adelantar
 import { IDEAL_NODES } from './idealNodes.js';
+import { NEON } from './tracks/neon.js';
 export const CAR_HALF = 1.0;      // medio ancho del coche
 export const PIT_D = -24;         // eje del pit lane (a la derecha de la recta)
 export const PIT_WALL_D = -13;    // muro que separa pista y pit lane
@@ -87,6 +88,7 @@ export const CIRCUITS = {
     narrow: [[1250, 1640, 6.2], [3480, 4040, 6.5]],    // estrecha en Eau Rouge-Les Combes y en Stavelot
     // donde más se salían y golpeaban (medido): más escapatoria (de grava: con asfalto llegaban más rápido al muro)
     runoff: [[4, 10], [6, 9], [8, 10], [13, 8], [16, 8], [17, 9], [18, 9], [20, 10], [22, 14]] },
+  neon: NEON,                                               // js/tracks/neon.js
   coast: { id: 'coast', name: 'Punta Serena', place: 'Costa · a mediodía', coast: true, poly: COAST, yProf: COAST_Y, land: COAST_LAND, pitK: 0.8, cornerKerbs: true,
     tunnel: [2040, 2460],                                   // túnel bajo el pueblo (s)
     quay: [1795, 2040, 22],                                 // muelle: borde del agua a 22 m del borde de la pista
@@ -225,6 +227,13 @@ export function buildTrack(id = 'gp') {
     }
     y.set(smoothArr(y, 25, 2));
   }
+  // tramo elevado (meta.over: [s0, s1]): `yb` es la altura del suelo de debajo, que es de donde sale el terreno y la ciudad
+  // (en el resto del circuito, la de la pista)
+  const yb = y.slice(), over = new Uint8Array(N);
+  if (meta.over) {
+    const [a, b] = meta.over.map((s) => Math.round(s / ds));
+    for (let i = a; i <= b; i++) { over[i] = 1; yb[i] = y[a] + (y[b] - y[a]) * (i - a) / (b - a); }
+  }
   // banking suave en curvas rápidas (radianes, positivo = inclina hacia el interior)
   const bank = new Float64Array(N);
   const bk = meta.urban ? 0.3 : 1; // en la ciudad las calles apenas tienen peralte
@@ -244,7 +253,7 @@ export function buildTrack(id = 'gp') {
     }
   }
   const T = {
-    N, L: N * ds, ds, x, z, y, tx, tz, lx, lz, k, bank: bankS, hw,
+    N, L: N * ds, ds, x, z, y, yb, over, tx, tz, lx, lz, k, bank: bankS, hw,
     halfW: HALF_W, id: meta.id, meta,
   };
   T.hwAt = (s) => hw[T.idx(s)];
@@ -271,7 +280,7 @@ export function buildTrack(id = 'gp') {
   detectCorners(T);
   buildZones(T);
   T.ideal = storedIdeal(T) || idealLine(T);
-  T.sectors = [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
+  T.sectors = meta.sectors || [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
   buildPit(T);
   buildDRS(T);
   buildRunoff(T);
@@ -344,7 +353,7 @@ function buildZones(T) {
 
 // Trazada ideal optimizada por tiempo de vuelta (tools/ideal.mjs), si corresponde a este trazado
 function storedIdeal(T) {
-  const st = IDEAL_NODES[T.id];
+  const st = T.meta.ideal || IDEAL_NODES[T.id];
   if (!st || Math.abs(st.L - T.L) > 0.5) return null;
   const P = st.nodes, n = P.length, step = T.L / n, out = new Float64Array(T.N);
   for (let i = 0; i < T.N; i++) {   // Catmull-Rom uniforme, igual que las trazadas de los pilotos
@@ -472,6 +481,11 @@ function buildRunoff(T) {
       arr[i] += extra * w; if (ty != null && w > 0.3) types[i] = ty;
     }
   }
+  // sitio por dentro de las curvas lentas para comerse el piano sin dar en el muro (meta.inner: metros desde el borde)
+  if (T.meta.inner) for (const c of T.corners) if (c.radius < 40) {
+    const arr = c.dir > 0 ? BL : BR, a = T.wrap(c.sIn - 30), span = T.ahead(a, c.sOut) + 25;
+    for (let i = 0; i < M; i++) if (T.ahead(a, i * STEP) < span) arr[i] = Math.max(arr[i], T.hwAt(i * STEP) + T.meta.inner);
+  }
   // muros pegados a la pista (meta.walls: [s0, s1, izquierda, derecha], metros desde el borde), con 30 m de transición;
   // tipo 4 = muro de calle (sin escapatoria ni tecpro)
   for (const [a, b, wl, wr] of T.meta.walls || []) {
@@ -489,18 +503,27 @@ function buildRunoff(T) {
   const cell = 40, grid = new Map();
   const key = (x, z) => Math.floor(x / cell) * 100003 + Math.floor(z / cell);
   for (let i = 0; i < T.N; i += 4) { const k = key(T.x[i], T.z[i]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
-  const nearest = (x, z, maxR = 6) => {
+  const scan = (x, z, maxR, skip) => {
     const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
     let best = 1e9, bi = -1;
     for (let r = 0; r <= maxR; r++) {
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
         if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
         const lst = grid.get((cx + a) * 100003 + cz + b); if (!lst) continue;
-        for (const i of lst) { const dd = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (dd < best) { best = dd; bi = i; } }
+        for (const i of lst) { if (skip === T.over[i]) continue; const dd = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (dd < best) { best = dd; bi = i; } }
       }
       if (bi >= 0 && Math.sqrt(best) < (r - 1) * cell) break;
     }
     return { i: bi, d: Math.sqrt(best) };
+  };
+  // con dos niveles: si se da la altura `y`, el tramo de encima solo cuenta para lo que está a su altura (y dentro de su
+  // ancho), y el de debajo para lo demás; sin `y`, el más cercano en planta
+  const nearest = (x, z, maxR = 6, y) => {
+    if (y === undefined || !T.meta.over) return scan(x, z, maxR);
+    const up = scan(x, z, Math.min(maxR, 2), 0);
+    if (up.i >= 0 && y > T.y[up.i] - 1.5 && up.d < T.hw[up.i] + 7) return up;
+    const low = scan(x, z, maxR, 1);
+    return low.i >= 0 && (y < T.y[up.i] - 1.5 || low.d < up.d || up.i < 0) ? low : up;
   };
   T.nearest = nearest;
   for (let i = 0; i < M; i++) {
@@ -511,7 +534,7 @@ function buildRunoff(T) {
       for (let d = Math.min(W + 4, arr[i]); d < arr[i] + 8; d += 3) {
         T.pos(s, side * d, P);
         const n = nearest(P[0], P[2], 2);
-        if (n.i >= 0 && Math.abs(T.rel(s, n.i * T.ds)) > 120 && n.d < T.hw[n.i] + 10 + (d - W) * 0.3) { arr[i] = Math.max(Math.min(arr[i], W + 4), (d - W) * 0.5 + W); break; }
+        if (n.i >= 0 && Math.abs(T.rel(s, n.i * T.ds)) > 120 && T.over[n.i] === T.over[T.idx(s)] && n.d < T.hw[n.i] + 10 + (d - W) * 0.3) { arr[i] = Math.max(Math.min(arr[i], W + 4), (d - W) * 0.5 + W); break; }
       }
     }
   }

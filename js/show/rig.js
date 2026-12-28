@@ -338,7 +338,7 @@ export class CameraRig {
       this.goal.y = Math.max(this.goal.y, world.groundY(this.goal.x, this.goal.z) + 3);
       if (wide || heli) return;
       // el dron vuela sobre la calzada; si el giro lo saca de ella, sube por encima de vallas y pianos
-      const n = world.nearest(this.goal.x, this.goal.z, 4), out = n.i >= 0 ? n.d - T.hw[n.i] - 2 : 8;
+      const n = world.nearest(this.goal.x, this.goal.z, 4, this.goal.y), out = n.i >= 0 ? n.d - T.hw[n.i] - 2 : 8;
       if (out > 0) this.goal.y = Math.max(this.goal.y, target.y + h + Math.min(7, out * 1.1));
     };
     this.check -= this.dt;

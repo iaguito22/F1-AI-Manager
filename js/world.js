@@ -6,6 +6,7 @@ import { HALF_W, between } from './track.js';
 import { TEAMS } from './teams.js';
 import { albaTerrain } from './city/alba.js';
 import { noorTerrain } from './city/noor.js';
+import { neonTerrain } from './city/neonMap.js';
 import { surface, surf, SURF } from './render/materials.js';
 import { bakeStatic } from './render/static.js';
 import { setFloods, bakeNight } from './render/floods.js';
@@ -68,7 +69,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   const world = { update: () => {}, screens: [], lights: [], marshal: [], crews: [], overheads: [] };
   world.T = T; world.scene = scene; world.render = render; world.sunDir = render.sunDir; world.renderer = renderer; world.nature = nature;   // (nature: mapas naturales con terreno y hierba propios, js/nature)
   const meta = T.meta || {}, night = !!meta.night, urban = !!meta.urban, sunset = !!meta.sunset, autumn = !!meta.autumn, coast = !!meta.coast;
-  world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
+  world.neon = !!meta.neon; world.night = night; world.urban = urban; world.sunset = sunset; world.autumn = autumn; world.coast = coast;
   const first = scene.children.length;
   const STEP = 2;
   const M = Math.floor(T.L / STEP);
@@ -212,8 +213,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
 
   // ---------- muros, tecpro y vallas (y sus segmentos en planta, para saber si tapan un plano)
   const WC = 16, wallGrid = new Map();
-  const addWall = (ax, az, ay, bx, bz, by, top) => {
-    const seg = { ax, az, ay, bx, bz, by, top };
+  const addWall = (ax, az, ay, bx, bz, by, top, low = -1e9) => {   // low: por debajo de esto no tapa (pretil de un viaducto)
+    const seg = { ax, az, ay, bx, bz, by, top, low };
     for (let cx = Math.floor(Math.min(ax, bx) / WC); cx <= Math.floor(Math.max(ax, bx) / WC); cx++) for (let cz = Math.floor(Math.min(az, bz) / WC); cz <= Math.floor(Math.max(az, bz) / WC); cz++) {
       const k = cx * 100003 + cz; let l = wallGrid.get(k); if (!l) wallGrid.set(k, l = []); l.push(seg);
     }
@@ -256,7 +257,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
       + Math.max(0, r - 1250) * 0.11 * (0.7 + 0.3 * Math.sin(Math.atan2(z - ccz, x - ccx) * 5));
   };
   world.hills = hills;
-  const PT = world.alba = urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
+  const PT = world.alba = world.neon ? neonTerrain(T) : urban ? albaTerrain(T) : night ? noorTerrain(T) : null;   // Puerto Alba (city/alba.js) y Al Noor (city/noor.js)
   const groundY = (x, z) => {
     if (PT) return PT.G(x, z);
     const n = nearest(x, z, 6);
@@ -511,7 +512,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
         const t = ((sg.ax - a.x) * ez - (sg.az - a.z) * ex) / den, u = ((sg.ax - a.x) * dz - (sg.az - a.z) * dx) / den;
         if (t <= 0 || t >= 1 || u < 0 || u > 1 || (1 - t) * L < 2.5) continue;
         const y = a.y + (b.y - a.y) * t, base = sg.ay + (sg.by - sg.ay) * u;
-        if (y < base + sg.top) return true;
+        if (y < base + sg.top && y > base + sg.low) return true;
       }
     }
     return false;
@@ -598,10 +599,10 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     for (let k = 1; k < n; k++) {
       const f = k / n; const x = a.x + dx * f, y = a.y + dy * f, z = a.z + dz * f;
       if (Math.hypot(x - b.x, z - b.z) < 3) break;               // el propio coche
-      const nr = nearest(x, z, 2); if (nr.i < 0) continue;
+      const nr = nearest(x, z, 2, y); if (nr.i < 0) continue;
       const i = nr.i, s = i * T.ds;
       const d = (x - T.x[i]) * T.lx[i] + (z - T.z[i]) * T.lz[i];
-      const gy = T.y[i];
+      const gy = T.over[i] && (y < T.y[i] - 1.9 || Math.abs(d) > world.barrier(s, d) + 1) ? T.yb[i] : T.y[i];   // (bajo un tramo elevado, el suelo es el de la calle)
       const h = y - gy;
       if (Math.abs(d) > T.hw[i] + 1) {
         const side = d > 0 ? 1 : -1, B = world.barrier(s, side), ad = Math.abs(d);

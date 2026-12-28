@@ -21,7 +21,7 @@ const gp = (track) => `Gran Premio de ${CIRCUITS[track].name}`;
 const seg = (name, opts, value) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(value) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 
 export function seasonHub({ host, paint, leave, home, quality, showCar, circuitCard }) {
-  let S = loadSeason(), tab = 'gp', format = 'race', draft = { team: 'tan', races: 6, laps: 12 }, confirmNew = false;
+  let S = loadSeason(), tab = 'gp', format = 'race', draft = { team: 'tan', races: LENGTHS[0], laps: 12 }, confirmNew = false;
 
   const save = () => saveSeason(S);
   const head = (title, sub) => `<header class="sHead"><button class="backBtn" data-hub="home">Volver</button>

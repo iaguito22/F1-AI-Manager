@@ -1,7 +1,7 @@
 // Temporada: el estado y sus reglas (puntos, dinero, mejoras, pilotos, rivalidades, objetivos y fichajes).
 // Todo puro y sembrado: lo mismo en el navegador que en node (tools/season.mjs). Ni Math.random ni reloj.
 import { TEAMS, DRIVERS } from '../teams.js';
-import { CALENDAR, PTS, RAIN_P, TIERS, TEAM_TIER, AREAS, MAX_LEVEL, FAIL_P, RISK_GAIN, FOCUS, STAT_NAME } from './data.js';
+import { CALENDAR, CAL6, PTS, RAIN_P, TIERS, TEAM_TIER, AREAS, MAX_LEVEL, FAIL_P, RISK_GAIN, FOCUS, STAT_NAME } from './data.js';
 
 const CAR_KEYS = ['power', 'aero', 'grip', 'drag', 'crew', 'rel'];
 const DRV_KEYS = ['pace', 'craft', 'agg', 'cons', 'tyre', 'learn', 'know'];
@@ -25,13 +25,13 @@ export function rngFor(S, salt) {
 export const driversOf = (S, team) => Object.keys(S.drivers).filter((c) => S.drivers[c].team === team);
 export const mine = (S) => driversOf(S, S.team);
 export const tier = (S, team = S.team) => TIERS[TEAM_TIER[team]];
-export const trackOf = (S, round = S.round) => CALENDAR[round % CALENDAR.length];
+export const trackOf = (S, round = S.round) => { const C = S.cal || CAL6; return C[round % C.length]; };
 export const over = (S) => S.round >= S.races || S.fired;
 
 // ---------------------------------------------------------------- nueva temporada
-export function newSeason({ team, seed = 1, races = 6, laps = 12 }) {
+export function newSeason({ team, seed = 1, races = CALENDAR.length, laps = 12 }) {
   const S = {
-    v: 1, seed: seed >>> 0, year: 1, round: 0, races, laps, team,
+    v: 1, seed: seed >>> 0, year: 1, round: 0, races, laps, team, cal: CALENDAR.slice(),
     money: TIERS[TEAM_TIER[team]].money, confidence: 60, fired: false,
     cars: {}, drivers: {}, teams: {}, dev: [], rivals: {}, history: [], news: [], goals: null, debrief: null, champions: [],
   };
@@ -292,6 +292,7 @@ export function nextSeason(S) {
   S.money = r2(S.money + V.prize);
   S.confidence = clamp(S.confidence + (V.ok ? 25 : -20), 10, 100);
   news(S, `Campeonato ${S.year}: ${V.champion} campeón. Tu equipo acaba ${V.pos}.º y cobra ${V.prize} M.`);
+  if (!S.cal) { S.cal = CALENDAR.slice(); S.races = S.races > 6 ? CALENDAR.length * 2 : CALENDAR.length; }
   S.year++; S.round = 0; S.debrief = null; S.dev = [];
   // reglamento nuevo: cada coche conserva el 60 % de lo que mejoró
   for (const t of TEAMS) {

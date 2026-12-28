@@ -13,6 +13,7 @@ export const ROAD = {
   coast: { tone: [0.108, 0.107, 0.107], age: 0.5, dust: [0.36, 0.315, 0.23], grass: [0.092, 0.122, 0.036], stone: [0.47, 0.42, 0.335] },
   mount: { tone: [0.095, 0.095, 0.1], age: 0.6, dust: [0.22, 0.2, 0.16], grass: [0.07, 0.098, 0.034], stone: [0.34, 0.33, 0.31] },
   forest: { tone: [0.09, 0.091, 0.094], age: 0.55, dust: [0.18, 0.15, 0.1], grass: [0.075, 0.094, 0.034], stone: [0.36, 0.32, 0.26] },
+  neon: { tone: [0.07, 0.071, 0.076], age: 0.6, dust: [0.2, 0.19, 0.18], grass: [0.06, 0.09, 0.034], stone: [0.36, 0.35, 0.34] },
   night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.46, 0.305, 0.175], grass: [0.45, 0.285, 0.155], stone: [0.47, 0.36, 0.25] },
 };
 
@@ -165,7 +166,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
   const U = { tDet: { value: t.map }, tDetN: { value: t.nr }, uTone: { value: v(kind === 'grass' ? R.grass : R.tone) }, uMean: { value: v(SURF[name].mean) }, uDust: { value: v(R.dust) }, uAge: { value: R.age }, uSize: { value: SURF[name].size },
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
-  const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
+  const lamps = (id === 'night' || id === 'neon') && kind !== 'grass' && kind !== 'gravel';
   m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);

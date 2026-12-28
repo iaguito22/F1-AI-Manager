@@ -433,6 +433,9 @@ export class UI {
     const path = new Path2D();
     for (let i = 0; i <= T.N; i += 4) { const [x, y] = this.mapXY(T.x[i % T.N], T.z[i % T.N]); i ? path.lineTo(x, y) : path.moveTo(x, y); }
     path.closePath(); this.mapPath = path;
+    // tramo elevado: se repinta encima, para que en el cruce se vea cuál pasa por arriba
+    this.mapOver = null;
+    if (T.meta.over) { const q = this.mapOver = new Path2D(), [a, b] = T.meta.over.map((s) => T.idx(s)); for (let i = a; i <= b; i += 4) { const [x, y] = this.mapXY(T.x[i], T.z[i]); i > a ? q.lineTo(x, y) : q.moveTo(x, y); } }
     // número de cada curva, por fuera del vértice
     const A = [0, 0, 0], B = [0, 0, 0];
     this.mapTurns = T.corners.map((c, n) => {
@@ -448,6 +451,7 @@ export class UI {
     g.lineJoin = 'round';
     g.strokeStyle = 'rgba(8,12,16,0.8)'; g.lineWidth = 13; g.stroke(this.mapPath);
     g.strokeStyle = '#e8e8ee'; g.lineWidth = 6; g.stroke(this.mapPath);
+    if (this.mapOver) { g.strokeStyle = 'rgba(8,12,16,0.95)'; g.lineWidth = 13; g.stroke(this.mapOver); g.strokeStyle = '#e8e8ee'; g.lineWidth = 6; g.stroke(this.mapOver); }
     g.font = '700 19px Archivo, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(255,255,255,0.8)';
     g.strokeStyle = '#121519'; g.lineWidth = 5;

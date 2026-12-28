@@ -75,6 +75,9 @@ for (const id of (process.argv[2] || 'gp,urban,night').split(',')) {
   let { nodes, t: best, t0 } = MODE === 'bend' ? { ...mc, t: time(mc.nodes), t0: time(new Float64Array(n)) } : optimise(mc.nodes, (x) => time(x) + LAM * bend(x));
   console.log(id, 'tiempo puro', time(nodes).toFixed(2), 'curvatura', bend(nodes).toFixed(1));
   console.log(id, 'mejor arranque', t0.toFixed(2), '-> ideal', best.toFixed(2), `(${((Date.now() - w0) / 1000).toFixed(0)} s)`);
-  out[id] = { L: +T.L.toFixed(1), nodes: Array.from(nodes, (x) => +x.toFixed(2)) };
+  const own = { L: +T.L.toFixed(1), nodes: Array.from(nodes, (x) => +x.toFixed(2)) };
+  // circuitos con archivo propio (js/tracks): su trazada va al lado, no en la lista común
+  if ('ideal' in T.meta) fs.writeFileSync(new URL(`../js/tracks/${id}Ideal.js`, import.meta.url), `// generado por tools/ideal.mjs ${id}: trazada ideal (m desde el centro) cada 10 m\nexport const ${id.toUpperCase()}_IDEAL = ${JSON.stringify(own)};\n`);
+  else out[id] = own;
 }
-fs.writeFileSync(new URL('../js/idealNodes.js', import.meta.url), '// generado por tools/ideal.mjs: trazada ideal (m desde el centro) cada 10 m, por circuito\nexport const IDEAL_NODES = ' + JSON.stringify(out) + ';\n');
+if (JSON.stringify(out) !== JSON.stringify(IDEAL_NODES)) fs.writeFileSync(new URL('../js/idealNodes.js', import.meta.url), '// generado por tools/ideal.mjs: trazada ideal (m desde el centro) cada 10 m, por circuito\nexport const IDEAL_NODES = ' + JSON.stringify(out) + ';\n');
