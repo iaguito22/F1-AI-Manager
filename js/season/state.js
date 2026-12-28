@@ -79,16 +79,17 @@ export function failures(S) {
 }
 
 // ---------------------------------------------------------------- objetivos del gran premio
+const classified = (x) => !x.retired && !x.dsq;
 export const GOALS = {
   win: { text: 'Ganar la carrera', check: (R, my) => my.some((x) => x.pos === 1) },
-  podium: { text: 'Un coche en el podio', check: (R, my) => my.some((x) => !x.retired && x.pos <= 3) },
-  both10: { text: 'Los dos coches en los puntos', check: (R, my) => my.every((x) => !x.retired && x.pos <= 10) },
-  top8: { text: 'Un coche entre los 8 primeros', check: (R, my) => my.some((x) => !x.retired && x.pos <= 8) },
-  points: { text: 'Puntuar con un coche', check: (R, my) => my.some((x) => !x.retired && x.pos <= 10) },
-  top13: { text: 'Un coche entre los 13 primeros', check: (R, my) => my.some((x) => !x.retired && x.pos <= 13) },
-  both: { text: 'Los dos coches en la meta', check: (R, my) => my.every((x) => !x.retired) },
-  gain3: { text: 'Ganar 3 puestos con un piloto', check: (R, my) => my.some((x) => !x.retired && x.grid - x.pos >= 3) },
-  gain5: { text: 'Ganar 5 puestos con un piloto', check: (R, my) => my.some((x) => !x.retired && x.grid - x.pos >= 5) },
+  podium: { text: 'Un coche en el podio', check: (R, my) => my.some((x) => classified(x) && x.pos <= 3) },
+  both10: { text: 'Los dos coches en los puntos', check: (R, my) => my.every((x) => classified(x) && x.pos <= 10) },
+  top8: { text: 'Un coche entre los 8 primeros', check: (R, my) => my.some((x) => classified(x) && x.pos <= 8) },
+  points: { text: 'Puntuar con un coche', check: (R, my) => my.some((x) => classified(x) && x.pos <= 10) },
+  top13: { text: 'Un coche entre los 13 primeros', check: (R, my) => my.some((x) => classified(x) && x.pos <= 13) },
+  both: { text: 'Los dos coches en la meta', check: (R, my) => my.every((x) => classified(x)) },
+  gain3: { text: 'Ganar 3 puestos con un piloto', check: (R, my) => my.some((x) => classified(x) && x.grid - x.pos >= 3) },
+  gain5: { text: 'Ganar 5 puestos con un piloto', check: (R, my) => my.some((x) => classified(x) && x.grid - x.pos >= 5) },
   fast: { text: 'Marcar la vuelta rápida', check: (R, my) => my.some((x) => x.code === R.fastest) },
 };
 const POOL = {
@@ -179,9 +180,9 @@ function evolve(S, R, lines) {
     } else d.pace = clamp(d.pace + (r() - 0.46) * 0.004 + (d.learn > 0.88 ? 0.0012 : 0), 0.6, 0.99);
     // ánimo: comparado con lo que se esperaba de su coche y de él
     const exp = order.indexOf(code) + 1;
-    let dm = x.retired ? -0.07 : clamp((exp - x.pos) * 0.012, -0.08, 0.09);
+    let dm = !classified(x) ? -0.07 : clamp((exp - x.pos) * 0.012, -0.08, 0.09);
     const mate = driversOf(S, d.team).find((c) => c !== code);
-    if (mate && pos[mate] && !x.retired) dm += x.pos < pos[mate].pos ? 0.015 : -0.015;
+    if (mate && pos[mate] && classified(x)) dm += x.pos < pos[mate].pos ? 0.015 : -0.015;
     if (R.yields?.includes(code)) dm -= 0.06;
     d.morale = clamp(d.morale + dm + (0.65 - d.morale) * 0.05, 0.15, 1);
     if (own) {
@@ -199,12 +200,12 @@ function rivalries(S, R, lines) {
   for (const [a, b] of R.contacts || []) if (mineNow.includes(a) || mineNow.includes(b)) heat(a, b, 22);
   for (const [a, b] of R.overtakes || []) if (mineNow.includes(a) || mineNow.includes(b)) heat(a, b, 7);
   const by = [...R.results].sort((a, b) => a.pos - b.pos);
-  for (const c of mineNow) { const i = by.findIndex((x) => x.code === c); for (const j of [i - 1, i + 1]) if (by[j] && !by[i].retired && !by[j].retired && S.drivers[by[j].code].team !== S.team) heat(c, by[j].code, 4); }
+  for (const c of mineNow) { const i = by.findIndex((x) => x.code === c); for (const j of [i - 1, i + 1]) if (by[j] && classified(by[i]) && classified(by[j]) && S.drivers[by[j].code].team !== S.team) heat(c, by[j].code, 4); }
   for (const c of mineNow) {
     const rv = rivalOf(S, c); if (!rv) continue;
     const me = R.results.find((x) => x.code === c), him = R.results.find((x) => x.code === rv.code);
-    if (me && him && !me.retired) {
-      const won = him.retired || me.pos < him.pos;
+    if (me && him && classified(me)) {
+      const won = !classified(him) || me.pos < him.pos;
       S.drivers[c].morale = clamp(S.drivers[c].morale + (won ? 0.04 : -0.03), 0.15, 1);
       lines.push({ code: c, rival: rv.code, won, heat: rv.heat });
     }
@@ -219,10 +220,10 @@ export function processRace(S, R) {
   const track = trackOf(S), D = { round: S.round, track, money: [], goals: [], upgrades: [], drivers: [], rivals: [], results: null };
   const results = [...R.results].sort((a, b) => a.pos - b.pos);
   for (const x of results) {
-    const pts = x.retired ? 0 : PTS[x.pos - 1] || 0;
+    const pts = !classified(x) ? 0 : PTS[x.pos - 1] || 0;
     x.pts = pts;
-    const d = S.drivers[x.code]; d.pts += pts; if (x.pos === 1 && !x.retired) d.wins++; if (x.pos <= 3 && !x.retired) d.podiums++;
-    S.teams[d.team].pts += pts; if (x.pos === 1 && !x.retired) S.teams[d.team].wins++;
+    const d = S.drivers[x.code]; d.pts += pts; if (x.pos === 1 && classified(x)) d.wins++; if (x.pos <= 3 && classified(x)) d.podiums++;
+    S.teams[d.team].pts += pts; if (x.pos === 1 && classified(x)) S.teams[d.team].wins++;
   }
   D.results = results.map((x) => ({ code: x.code, pos: x.pos, grid: x.grid, retired: !!x.retired, dsq: !!x.dsq, pts: x.pts, team: S.drivers[x.code].team }));
   const my = results.filter((x) => S.drivers[x.code].team === S.team);
@@ -245,7 +246,7 @@ export function processRace(S, R) {
 
   rivalries(S, R, D.rivals);
   evolve(S, R, D.drivers);
-  S.history.push({ y: S.year, r: S.round, track, my: my.map((x) => [x.code, x.retired ? 0 : x.pos]), pts, winner: results[0].code });
+  S.history.push({ y: S.year, r: S.round, track, my: my.map((x) => [x.code, !classified(x) ? 0 : x.pos]), pts, winner: results[0].code });
   S.round++;
   deliver(S, D.upgrades);
   aiDevelop(S);

@@ -122,7 +122,7 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
   // el titular de la carrera: lo más gordo que ha pasado (con tu equipo), y cómo queda el mundial
   function headline(D, my) {
     const where = CIRCUITS[D.track].name, name = (c) => drv(c).last, t = team(S.team).name, pts = my.reduce((a, x) => a + x.pts, 0);
-    const best = [...my].filter((x) => !x.retired).sort((a, b) => a.pos - b.pos)[0], dsq = my.find((x) => x.dsq), won = D.results[0];
+    const best = [...my].filter((x) => !x.retired && !x.dsq).sort((a, b) => a.pos - b.pos)[0], dsq = my.find((x) => x.dsq), won = D.results[0];
     let h;
     if (best?.pos === 1) h = `${name(best.code)} gana en ${where}`;
     else if (best && best.pos <= 3) h = `${name(best.code)} sube al podio en ${where}`;
@@ -141,7 +141,7 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
   // ------------------------------------------------------------ el parte después de cada carrera
   function debrief() {
     const D = S.debrief, my = D.results.filter((x) => x.team === S.team);
-    const big = my.map((x) => `<div class="res ${x.retired ? 'dnf' : x.pos <= 3 ? 'pod' : ''}"><b>${x.dsq ? 'Descal.' : x.retired ? 'Aband.' : ordinal(x.pos)}</b><span>${drv(x.code).last}</span><small>${x.retired || x.dsq ? '' : `salía ${ordinal(x.grid)}, ${x.pts} ${x.pts === 1 ? 'punto' : 'puntos'}`}</small></div>`).join('');
+    const big = my.map((x) => `<div class="res ${x.retired || x.dsq ? 'dnf' : x.pos <= 3 ? 'pod' : ''}"><b>${x.dsq ? 'Descal.' : x.retired ? 'Aband.' : ordinal(x.pos)}</b><span>${drv(x.code).last}</span><small>${x.retired || x.dsq ? '' : `salía ${ordinal(x.grid)}, ${x.pts} ${x.pts === 1 ? 'punto' : 'puntos'}`}</small></div>`).join('');
     const total = D.money.reduce((a, m) => a + m.v, 0);
     const mon = D.money.map((m) => `<li><span>${m.label}</span><b class="${m.v < 0 ? 'neg' : ''}">${m.v > 0 ? '+' : ''}${money(m.v)}</b></li>`).join('');
     const goals = D.goals.map((g) => `<li class="${g.ok ? 'ok' : 'no'}"><i>${g.ok ? '✓' : '✗'}</i><span><b>${g.text}</b><small>${g.kind === 'board' ? 'La directiva' : 'El patrocinador'}</small></span></li>`).join('');
