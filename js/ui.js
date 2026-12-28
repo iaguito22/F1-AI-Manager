@@ -391,6 +391,7 @@ export class UI {
       case 'start': this.go('¡Salen!'); break;
       case 'weather': {
         const W = { rainStart: ['Empieza a llover', 'La pista se va a mojar'], rainMore: ['Llueve más', 'Más agua en la pista'], rainLess: ['Llueve menos', 'La lluvia afloja'], rainStop: ['Deja de llover', 'La trazada empezará a secarse'], drsOff: ['Sin DRS', 'Pista mojada'], drsOn: ['DRS activado', 'La pista se ha secado'] }[e.what];
+        if (sim.zonas && sim.wx.kind === 'mixed') { if (e.what === 'rainStart') W.splice(0, 2, 'Chaparrón en el barrio viejo', 'El resto de la pista apenas se moja'); else if (e.what === 'rainStop') W.splice(0, 2, 'Pasa el chaparrón', 'El viaducto se seca antes; el barrio viejo tardará'); }
         if (W) this.note(e.what === 'drsOn' || e.what === 'rainStop' ? 'green' : 'blue', W[0], W[1], 7000);
         break;
       }

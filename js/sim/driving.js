@@ -449,7 +449,7 @@ export class Driving {
       car.cell = c;
       const a = laneOf(car.d + 0.8), b = laneOf(car.d - 0.8);
       car.la = a; car.lb = b;
-      if (Math.abs(car.d) < T.hwAt(car.s) + 0.5 && car.v > 15) layRubber(g, c, a, b, 0.7 + 3 * Math.min(1, car.tyreSlip || 0), this.wx.rain > 0.03 ? 0.004 : 0.011);
+      if (Math.abs(car.d) < T.hwAt(car.s) + 0.5 && car.v > 15) layRubber(g, c, a, b, 0.7 + 3 * Math.min(1, car.tyreSlip || 0), (this.wx.rain > 0.03 ? 0.004 : 0.011) * (this.zonas ? this.zonas.dry[c] : 1));
     } else if ((car.idx & 3) === 0) { car.la = laneOf(car.d + 0.8); car.lb = laneOf(car.d - 0.8); }
   }
 

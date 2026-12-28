@@ -4,6 +4,7 @@ import { gauss, ensureWet } from '../brain.js';
 import { waterLoss, pitCost } from './goma.js';
 import { DT, SESSIONS, wetGrip, CROSS } from './const.js';
 import { RUBBER } from '../physics/tyres.js';
+import { zonasChaparron, guionChaparron } from './chaparron.js';
 import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
 
 // aire y asfalto (°C) de cada circuito a su hora
@@ -16,7 +17,7 @@ export class Weather {
     const r = this.rng, mode = this.weatherMode || 'random';
     const dur = id === 'RACE' ? this.raceLaps * 95 : SESSIONS[id].dur;
     let kind = mode;
-    if (mode === 'random') { const x = r(), dry = this.T.meta?.autumn ? 0.6 : this.T.meta?.coast ? 0.9 : 0.82; kind = x < dry ? 'dry' : x < dry + (1 - dry) * 0.72 ? 'mixed' : 'wet'; }
+    if (mode === 'random') { const x = r(), dry = this.T.meta?.autumn ? 0.6 : this.T.meta?.neon ? 0.55 : this.T.meta?.coast ? 0.9 : 0.82; kind = x < dry ? 'dry' : x < dry + (1 - dry) * 0.72 ? 'mixed' : 'wet'; }
     // en el bosque el chubasco no cubre todo el circuito: un núcleo que se desplaza despacio a lo largo de la vuelta
     this.cell = this.T.meta?.autumn ? { s0: r() * this.T.L, v: (r() < 0.5 ? -1 : 1) * this.T.L / (1500 + r() * 1500) } : null;
     const ev = [];
@@ -27,6 +28,9 @@ export class Weather {
       const a = dur * (0.12 + r() * 0.4);
       ev.push({ t: 0, rain: 0 }, { t: a, rain: 0.3 + r() * 0.65 }, { t: a + dur * (0.18 + r() * 0.3), rain: r() < 0.6 ? 0 : 0.12 });
     } else ev.push({ t: 0, rain: 0 });
+    // Bahía Neón: chaparrón corto e intenso sobre una parte de la ciudad (sim/chaparron.js)
+    this.zonas = this.T.meta?.neon ? zonasChaparron(this.T, r, kind) : null;
+    if (this.zonas && kind === 'mixed') ev.splice(0, ev.length, ...guionChaparron(r, dur));
     const w0 = kind === 'wet' ? Math.min(1, ev[0].rain * 1.1) : 0;
     // temperatura del aire y del asfalto: la del sitio y la hora, algo distinta cada sesión; al llover baja
     const base = CLIMA[this.T.meta?.id] || [24, 36], dT = (r() - 0.5) * 8;
@@ -53,7 +57,7 @@ export class Weather {
     if (W.rain > 0.004 || g.meanOff > 0) {
       const rFn = this._rainCellFn || (this._rainCellFn = (s) => this.rainCell(s));
       const pFn = this._puddleFn || (this._puddleFn = (s) => this.puddle(s));
-      weatherSlice(this.T, g, DT, 5, W.rain, 1 / 420, rFn, pFn);
+      weatherSlice(this.T, g, DT, 5, W.rain, this.zonas ? this.zonas.rateAt : 1 / 420, rFn, pFn);
     }
     else if ((g.cur = (g.cur + 1) % g.n) === 0) summarize(g);
     W.wet = g.meanOff; W.line = g.meanLine;
@@ -77,6 +81,7 @@ export class Weather {
   // cuánta agua hay en s respecto a la media de la vuelta (1 en todos los circuitos menos el bosque): entre 0,5 y 1,8,
   // con media ~1, así que el piloto (que estima por la media) llega al núcleo del chubasco con más agarre del que hay
   rainCell(s) {
+    if (this.zonas) return this.zonas.rainAt(s);
     const C = this.cell; if (!C) return 1;
     const L = this.T.L, c = ((C.s0 + C.v * this.t) % L + L) % L;
     let d = Math.abs(s - c); d = Math.min(d, L - d);
