@@ -33,7 +33,7 @@ export function makeV6(sr, seed = 1, opt = {}) {
   const comb = new Float32Array(Math.round(sr * 0.01)); let cw = 0;
   let combLp = 0;
   // Presi?n desigual en el colector y vibraci?n transmitida al chasis.
-  // El ciclo completo sigue dos vueltas del cig?e?al, incluso durante reducciones.
+  // El ciclo completo sigue dos vueltas del cigüeñal, incluso durante reducciones.
   let firing = 1, pressure = 1, body = 0, rasp = 0;
   const bodyRate = 1 - Math.exp(-2 * Math.PI * 330 / sr);
   let phase = 0, env = 0, nEnv = 0, lp = 0, last = 0, dc = 0, next = 0;
