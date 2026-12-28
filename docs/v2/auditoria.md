@@ -37,3 +37,8 @@ en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo.
 - **B4.** `js/show/photo.js`: hay una condición que quedó dentro de un comentario y no se ejecuta. Por revisar.
 - **B5.** Tiempos a cero en la tabla final si la carrera acaba por plazo (depende de A9).
 - **B6.** Muchos coches de la IA paran en la última vuelta (relacionado con A2).
+
+## Integrado
+
+- **A1, A3, A5, A7 y A8** (`v2-aud-banderas`, `9240c33`; integrado en `aa05085`). Repetidas forest s12 en seco y coast s11 en mojado a 8 vueltas, con copia de partida: sin fallos. Pasan los 13 `node --test`, cinco de ellos nuevos (`tools/banderas.test.mjs`).
+- Navegador antes de integrar: `e2e` quick, season, mgr y watch sin fallos; `mpshot` (sala y libres en red) sin fallos.
