@@ -153,6 +153,6 @@ export class Contacts {
     if (sev > 5 && r < sev * 0.02) this.cutTyre(front, back.d > front.d ? 2 : 3);
     // un golpe serio puede partir una suspensión: normalmente se rompe el que llega por detrás
     if (this.session.id === 'RACE' ? r > 1 - (sev - 5) * 0.07 : sev > 16 && r < 0.25) this.retire(this.rng() < 0.7 ? back : front, 'daños');
-    if (back.dmg > 0.42 && this.session.id === 'RACE') back.pitReq = true;
+    if (back.dmg > 0.42 && this.session.id === 'RACE' && !this.mgrHand(back) && back.lap < this.raceLaps - 1) back.pitReq = true;
   }
 }
