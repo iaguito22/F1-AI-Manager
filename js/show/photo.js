@@ -21,7 +21,8 @@ export class Photo {
     cv.addEventListener('pointerup', (e) => { if (this.on && this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) < 5) this.aim(e); });
   }
   key(e, down) {
-    if (!this.on) return; if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (!this.on || (down && document.querySelector('.modal'))) return;
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
     const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey || k === 'f5' || k === 'f11' || k === 'f12') return;
     if (k === 'tab') return; e.stopImmediatePropagation(); if ('wasdqe'.includes(k) || k === 'shift') { if (down) this.keys.add(k); else this.keys.delete(k); return; }
     if (k.startsWith('arrow') && e.target.type === 'range') return; if (!down) return;
@@ -80,7 +81,8 @@ export class Photo {
   // aire caliente: el del asfalto depende del sol y del agua; el de los escapes, de los cuatro coches más cercanos
   air(dt, visuals) {
     const F = this.dof, C = this.camera, v = this.move; F.time = (F.time + (this.on ? 0 : dt * SHOW.now.rate)) % 500; F.ex.length = 0; if (!this.R3.Q.mb) { F.heat = 0; return; }
-    F.heat = Math.max(0, 1 - ATM[16] * 4) * (ATM[20] > 0.5 ? 0.3 : 0.35 + 0.65 * ATM[22]); F.air = ATM[20] < -0.01 && this.R3.Q.ao ? 0 : 1;      // (con sol, el aire que tiembla a lo lejos ya lo pone post.js: aquí, solo el escape) if (ATM[21] < 0.9) F.heat = 0;
+    F.heat = Math.max(0, 1 - ATM[16] * 4) * (ATM[20] > 0.5 ? 0.3 : 0.35 + 0.65 * ATM[22]); F.air = ATM[20] < -0.01 && this.R3.Q.ao ? 0 : 1;      // (con sol, el aire que tiembla a lo lejos ya lo pone post.js: aquí, solo el escape)
+    if (ATM[21] < 0.9) F.heat = 0;
     C.updateMatrixWorld(); const L = [];
     for (const c of this.sim.cars) { if (c.out || c.state === 'garage') continue; const r = visuals[c.i].root, d = r.position.distanceTo(C.position) * Math.tan(C.fov * RAD / 2); if (d < 26) L.push([d, c, r]); }
     L.sort((a, b) => a[0] - b[0]);

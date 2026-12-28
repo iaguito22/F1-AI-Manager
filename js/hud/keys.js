@@ -8,6 +8,14 @@ export const ACTIONS = [
   [' ', 'Pausa', GAME], ['n', 'Avanzar', GAME], ['r', 'Repetición', GAME], ['l', 'Aprendizaje', GAME], ['m', 'Sonido', GAME],
   ['a', 'Realización automática', VIEW], ['p', 'Automática en el piloto elegido', VIEW], ['f', 'Modo foto', VIEW], ['i', 'Datos de la clasificación', VIEW], ['h', 'Ocultar la interfaz', VIEW], ['k', 'Contador de FPS', VIEW],
 ];
+// Dentro de una ventana solo se atienden los atajos de cierre y ayuda.
+export function gameKey(e) {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return null;
+  const k = e.key.toLowerCase();
+  if (k !== 'escape' && k !== '?' && document.querySelector('.modal')) return null;
+  return k;
+}
+
 const IDS = new Set(ACTIONS.map((a) => a[0]));
 export const keyOf = (id) => prefs().binds[id] ?? id;
 export const keyName = (id) => { const k = keyOf(id); return k === ' ' ? 'Espacio' : k.toUpperCase(); };
@@ -27,7 +35,7 @@ if (typeof window !== 'undefined') {
   // en el modo foto las teclas son otras y no se traducen
   window.addEventListener('keydown', (e) => {
     const B = prefs().binds; if (mine.has(e) || !Object.keys(B).length || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || document.body.classList.contains('photo') || document.querySelector('.keyBtn.wait')) return;
+    if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || document.body.classList.contains('photo') || document.querySelector('.modal, .keyBtn.wait')) return;
     const k = e.key.toLowerCase(), id = [...IDS].find((a) => keyOf(a) === k); if (id === k || (!id && !IDS.has(k))) return;
     e.stopImmediatePropagation(); e.preventDefault(); if (!id) return;
     const n = new KeyboardEvent('keydown', { key: id, bubbles: true, cancelable: true, repeat: e.repeat, shiftKey: e.shiftKey }); mine.add(n); e.target.dispatchEvent(n);
