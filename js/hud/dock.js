@@ -1,6 +1,7 @@
 // El muro en pantalla: una franja por piloto abajo (con todo lo que se le puede pedir a un clic o una tecla), las órdenes
 // de equipo en medio y las decisiones a la derecha. Lee el estado del Manager y le manda los clics (data-a).
 import { COMPOUNDS } from '../teams.js';
+import { CLIFF } from '../sim/goma.js';
 import { isFP } from '../sim.js';
 import { trait, trustWord } from '../wall/pilots.js';
 import { rejoin, tyreLaps } from '../wall/intel.js';
@@ -109,7 +110,7 @@ export class Dock {
 
   card(c, k) {
     const M = this.M, sim = M.sim, m = c.mgr, race = M.race(), ss = sim.session;
-    const wear = c.tyre.wear, left = Math.max(0, Math.round((1 - wear) * 100)), col = wear > 0.72 ? 'bad' : wear > 0.55 ? 'warn' : '';
+    const wear = c.tyre.wear, left = Math.max(0, Math.round((1 - wear) * 100)), col = wear > CLIFF ? 'bad' : wear > 0.55 ? 'warn' : '';
     const pos = M.posOf(c), tr = trait(c.drv), trust = m.trust ?? 0.7;
     const laps = race && !c.retired && !c.finished ? Math.round(tyreLaps(c, M.wpl(c, c.tyre.c))) : null;
     const job = M.jobs.get(c);

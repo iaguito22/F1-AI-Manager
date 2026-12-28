@@ -7,7 +7,7 @@
 import { COMPOUNDS } from './teams.js';
 import { MGR, idealTyre, isFP } from './sim.js';
 import { WEAR_LAPS } from './sim/const.js';
-import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from './sim/goma.js';
+import { CLIFF, CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from './sim/goma.js';
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
@@ -430,7 +430,7 @@ export class Manager {
   afterEdit(car, what) {
     const P = this.plan(car); this.fixPlan(car, P);
     // en la parrilla, la goma de salida se monta ya
-    if (P.live && this.onGrid() && car.tyre.c !== P.st[0].c) { car.tyre = { c: P.st[0].c, wear: 0, temp: 0.75, age: 0, used: new Set([P.st[0].c]) }; this.sim.rebuildProfile(car); }
+    if (P.live && this.onGrid() && car.tyre.c !== P.st[0].c) { car.tyre = { c: P.st[0].c, wear: 0, temp: 0.75, age: 0, used: new Set([P.st[0].c]) }; car.mgr.plan0Wear = car.tyre.wear; this.sim.rebuildProfile(car); }
     if (P.live && !this.onGrid()) this.note(car, `${what}, ${P.st.slice(car.stint).map((x, k) => (k ? `V${x.from} ` : '') + x.c).join(' → ')}`);
   }
   setCompound(car, k, c) { const P = this.plan(car); if (!P.st[k] || !this.canComp(car, P, k)) return; P.st[k].c = c; this.afterEdit(car, 'Cambia goma'); }
@@ -487,28 +487,40 @@ export class Manager {
     return ks.length >= 3 ? med(ks.slice(-14)) : siteWear(this.sim.T, c);
   }
   wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c)) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
+  // car.lap cuenta pasos por meta. El box puede estar justo antes de la línea.
+  planState(car, racePlan) {
+    const live = racePlan && !this.onGrid();
+    const wx = this.sim.wx;
+    const initial = racePlan ? car.mgr.plan0Wear ?? car.tyre.wear : (idealTyre((wx?.wet ?? 0) + (wx?.target > 0.3 ? 0.08 : 0)) ? 0 : 0.03);
+    const from = live ? Math.max(0, car.lap, car.mgr.stopsLog.at(-1)?.lap ?? 0) : 0;
+    const fraction = live && car.lap === from ? Math.max(0, Math.min(1, car.s / this.sim.T.L)) : 0;
+    return { from, fraction, initial, wear: live ? car.tyre.wear : initial };
+  }
   // desgaste al final de cada vuelta: lo real hasta ahora y lo previsto después
   project(car, P) {
     const N = this.sim.raceLaps, st = P.st, out = new Array(N + 1).fill(null), real = new Map();
     if (P.live) for (const l of car.mgr.laps) if (l.s === 'RACE') real.set(l.lap, l.w1);
-    const now = P.live && !this.onGrid() ? car.lap : -1, rates = this.rates(car, Math.max(0, now));
+    if (P.live) for (const stop of car.mgr.stopsLog) real.set(stop.lap, stop.wear);
+    const { from: now, fraction, initial } = this.planState(car, P.live);
+    const rates = this.rates(car, now, fraction);
     st.forEach((s, k) => {
-      let w = k === 0 ? (P.live ? car.mgr.plan0Wear ?? 0.05 : 0.05) : 0;
+      let w = k === 0 ? initial : 0;
       const rate = rates[s.c];
       for (let l = s.from + 1; l <= s.to; l++) {
         const r = rate[l];
         if (l <= now) { w = real.get(l) ?? w + r; out[l] = { w, c: s.c, k, real: true }; continue; }
-        if (l === now + 1 && k === car.stint) w = car.tyre.wear;
-        w += r; out[l] = { w, c: s.c, k, real: false };
+        if (P.live && l === now + 1 && k === car.stint) w = car.tyre.wear;
+        w += l === now + 1 ? r * rates.remaining : r;
+        out[l] = { w, c: s.c, k, real: false };
       }
     });
     return out;
   }
   // tiempo que cuesta un plan (goma, desgaste, precipicio, paradas), relativo: sirve para comparar planes
   // (con agua, la que se espera en cada vuelta: si ha parado de llover se seca y si arrecia sube)
-  rates(car, from = 0) {
-    const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat };
-    for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w = waterNext(w, W?.target ?? 0); }
+  rates(car, from = 0, fraction = 0) {
+    const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat, remaining: 1 - fraction };
+    for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w += (waterNext(w, W?.target ?? 0) - w) * (l === from + 1 ? R.remaining : 1); }
     for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k)); }
     return R;
   }
@@ -516,7 +528,12 @@ export class Manager {
     let t = 0;
     st.forEach((s, k) => {
       let w = k === 0 ? w0 : 0;
-      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) { const r = R[s.c][l]; t += lapLoss(this.sim.T, s.c, w + r / 2, R.wat[l]); w += r; }
+      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) {
+        const part = l === from + 1 ? R.remaining : 1;
+        const r = R[s.c][l] * part;
+        t += part * lapLoss(this.sim.T, s.c, w + r / 2, R.wat[l]);
+        w += r;
+      }
       if (k > 0) t += pitCost(this.sim.T) + WARM[s.c];
     });
     return t;
@@ -524,10 +541,11 @@ export class Manager {
   // el mejor plan de 0, 1 o 2 paradas desde aquí (con la regla de usar dos compuestos de seco si la carrera es en seco)
   suggest(car, draft = false) {
     const sim = this.sim, N = sim.raceLaps, wl = sim.wx?.line ?? 0;
-    const live = !draft && this.race() && car.strategy && !this.onGrid();
-    const from = live ? car.lap : 0, R = this.rates(car, from), key = [car.code, live, live ? car.lap : -1, live ? car.tyre.c : '', Math.round(wl * 20), Math.round((sim.wx?.target ?? 0) * 10), ...DRY.map((c) => R[c][N].toFixed(4))].join('|');
+    const racePlan = !draft && this.race() && !!car.strategy, live = racePlan && !this.onGrid();
+    const { from, fraction, wear: w0 } = this.planState(car, racePlan);
+    const R = this.rates(car, from, fraction), key = [car.code, live, from, fraction, w0, live ? car.tyre.c : '', Math.round(wl * 20), Math.round((sim.wx?.target ?? 0) * 10), ...DRY.map((c) => R[c][N].toFixed(4))].join('|');
     if (this.sugMemo?.key === key) return this.sugMemo.v && { t: this.sugMemo.v.t, st: this.sugMemo.v.st.map((x) => ({ ...x })) };
-    const w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
+    const used = live ? car.tyre.used : new Set();
     const damp = R.wat.some((w) => w > CROSS), cands = damp ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
     const legal = (cs) => cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
     let best = null; const seqs = new Map();
@@ -695,10 +713,11 @@ export class Manager {
   stratHTML(c) {
     const sim = this.sim, N = sim.raceLaps, P = this.plan(c), st = P.st, proj = this.project(c, P);
     const W = 720, H = 236, x0 = 34, xw = W - 50, X = (l) => x0 + (l / N) * xw, yT = 40, yH = 160, Y = (w) => yT + yH * (1 - Math.min(1.1, w) / 1.1);
-    const now = P.live && !this.onGrid() ? c.lap : null;
+    const { from, fraction, initial, wear } = this.planState(c, P.live);
+    const now = P.live && !this.onGrid() ? from + fraction : null;
     let svg = `<svg viewBox="0 0 ${W} ${H}" class="stc">`;
     // precipicio y rejilla
-    svg += `<rect x="${x0}" y="${Y(1.1)}" width="${xw}" height="${Y(0.72) - Y(1.1)}" class="cliff"/><text x="${x0 + 4}" y="${Y(0.72) - 4}" class="cl">caída de agarre (+72 %)</text>`;
+    svg += `<rect x="${x0}" y="${Y(1.1)}" width="${xw}" height="${Y(CLIFF) - Y(1.1)}" class="cliff"/><text x="${x0 + 4}" y="${Y(CLIFF) - 4}" class="cl">caída de agarre (+${Math.round(CLIFF * 100)} %)</text>`;
     for (const w of [0, 0.25, 0.5, 0.75, 1]) svg += `<line x1="${x0}" x2="${x0 + xw}" y1="${Y(w)}" y2="${Y(w)}" class="gl"/><text x="${x0 - 6}" y="${Y(w) + 3}" class="ax" text-anchor="end">${w * 100}</text>`;
     const step = N > 20 ? 5 : 2;
     for (let l = 0; l <= N; l += step) svg += `<text x="${X(l)}" y="${H - 6}" class="ax" text-anchor="middle">${l}</text>`;
@@ -712,13 +731,17 @@ export class Manager {
       for (let l = s.from + 1; l <= s.to; l++) {
         const p = proj[l]; if (!p) continue;
         const pt = `${X(l).toFixed(1)},${Y(p.w).toFixed(1)}`;
-        if (p.real) dr += (dr ? 'L' : `M${X(l - 1).toFixed(1)},${Y(prev ?? (k === 0 ? 0.05 : 0)).toFixed(1)}L`) + pt;
-        else d += (d ? 'L' : `M${X(l - 1).toFixed(1)},${Y(prev ?? (l - 1 === now ? c.tyre.wear : k === 0 ? 0.05 : 0)).toFixed(1)}L`) + pt;
+        if (p.real) dr += (dr ? 'L' : `M${X(l - 1).toFixed(1)},${Y(prev ?? (k === 0 ? initial : 0)).toFixed(1)}L`) + pt;
+        else if (now != null && l === from + 1 && k === c.stint) {
+          const here = `${X(now).toFixed(1)},${Y(wear).toFixed(1)}`;
+          if (fraction > 0) dr += (dr ? 'L' : `M${X(from)},${Y(k === 0 ? initial : 0)}L`) + here;
+          d = `M${here}L${pt}`;
+        } else d += (d ? 'L' : `M${X(l - 1).toFixed(1)},${Y(prev ?? (k === 0 ? initial : 0)).toFixed(1)}L`) + pt;
         prev = p.w;
       }
       if (dr) svg += `<path d="${dr}" stroke="${col}" class="wr"/>`;
       if (d) svg += `<path d="${d}" stroke="${col}" class="we"/>`;
-      const end = proj[s.to]; if (end) svg += `<text x="${X(s.to) - 4}" y="${Y(end.w) - 6}" class="wl ${end.w > 0.85 ? 'bad' : end.w > 0.72 ? 'warn' : ''}" text-anchor="end">${Math.round(end.w * 100)}%</text>`;
+      const end = proj[s.to]; if (end) svg += `<text x="${X(s.to) - 4}" y="${Y(end.w) - 6}" class="wl ${end.w > 0.85 ? 'bad' : end.w > CLIFF ? 'warn' : ''}" text-anchor="end">${Math.round(end.w * 100)}%</text>`;
     });
     // paradas (se arrastran)
     st.slice(0, -1).forEach((s, k) => {
@@ -732,7 +755,7 @@ export class Manager {
     // controles
     const k = this.stSel != null && st[this.stSel] ? this.stSel : null;
     const canC = k != null && this.canComp(c, P, k);
-    const sug = this.suggest(c), cur = this.cost(c, P.live && !this.onGrid() ? st.slice(c.stint).map((x, i) => (i ? x : { ...x })) : st, P.live && !this.onGrid() ? c.tyre.wear : 0.05, P.live && !this.onGrid() ? c.lap : 0);
+    const sug = this.suggest(c), cur = this.cost(c, now != null ? st.slice(c.stint) : st, wear, from, this.rates(c, from, fraction));
     const diff = sug ? cur - sug.t : 0;
     const maxW = Math.max(...proj.filter(Boolean).filter((p) => !p.real).map((p) => p.w), 0);
     const dryUsed = new Set(st.map((x) => x.c).filter((x) => !COMPOUNDS[x].wet)), wetRace = st.some((x) => COMPOUNDS[x.c].wet) || (sim.wx?.line ?? 0) > 0.2;
@@ -744,11 +767,11 @@ export class Manager {
     </div>`;
     const info = `<div class="sinfo">
       <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'}, ${st.map((x) => x.c).join(' → ')}</span>
-      <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > 0.72 ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
+      <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > CLIFF ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
       <span>${sug ? (Math.abs(diff) < 0.3 ? '<b>Igual que el sugerido</b>' : `<b class="${diff > 3 ? 'warn' : ''}">≈ ${diff > 0 ? '+' : '−'}${nf(Math.abs(diff))} s</b> frente al sugerido (${sug.st.map((x) => x.c).join('-')})`) : ''}</span>
       ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
-    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last}, antes de la salida` : `Plan de carrera de ${c.drv.last}, vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last}, ${N} vueltas`;
+    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last}, antes de la salida` : `Plan de carrera de ${c.drv.last}, vuelta ${Math.min(N, Math.max(1, c.lap + 1))}/${N}`) : `Borrador del plan de carrera de ${c.drv.last}, ${N} vueltas`;
     const note = P.live ? (this.onGrid() ? 'Arrastra una parada para moverla. Sale con la goma de la primera tanda.' : 'Arrastra una parada para moverla. El coche solo entra cuando se lo pides. Línea continua, desgaste real; discontinua, previsto.')
       : 'Se usará en la carrera. El desgaste sale de las vueltas que haga tu equipo.';
     return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.plansHTML(c, P, N, cur)}${this.aroundHTML(c, N)}${this.onGrid() ? this.startBtn() : ''}`;
@@ -844,7 +867,7 @@ export class Manager {
     for (let k = 0; k <= 4; k++) { const t = tMin + ((tMax - tMin) * k) / 4; svg += `<line x1="${x0}" x2="${x0 + xw}" y1="${Y(t)}" y2="${Y(t)}" class="gl"/><text x="${x0 - 6}" y="${Y(t) + 3}" class="ax" text-anchor="end">${fmt(t)}</text>`; }
     for (let w = 0; w <= wMax; w += 0.1) svg += `<text x="${X(w)}" y="${H - 14}" class="ax" text-anchor="middle">${Math.round(w * 100)}%</text>`;
     svg += `<text x="${x0 + xw}" y="${H - 2}" class="ax" text-anchor="end">desgaste al empezar la vuelta →</text>`;
-    if (0.72 < wMax) svg += `<rect x="${X(0.72)}" y="${yT}" width="${X(wMax) - X(0.72)}" height="${yH}" class="cliff"/>`;
+    if (CLIFF < wMax) svg += `<rect x="${X(CLIFF)}" y="${yT}" width="${X(wMax) - X(CLIFF)}" height="${yH}" class="cliff"/>`;
     const rows = [];
     for (const c of TYRES) {
       const L = laps.filter((l) => l.c === c); if (!L.length) continue;
@@ -860,14 +883,14 @@ export class Manager {
           svg += `<line x1="${X(a0)}" x2="${X(a1)}" y1="${Y(b0 + sl * a0)}" y2="${Y(b0 + sl * a1)}" stroke="${col}" class="fit"/>`;
         }
       }
-      const wl = this.wpl(this.car, c), life = Math.floor(0.72 / wl);
+      const wl = this.wpl(this.car, c), life = Math.floor(CLIFF / wl);
       const fresh = L.filter((l) => l.w0 < 0.2).map((l) => l.tf);
       rows.push(`<tr><td>${tyre(c)} ${COMPOUNDS[c].name}</td><td class="num">${L.length}</td><td class="num">${fmt(Math.min(...L.map((l) => l.tf)))}</td><td class="num">${fresh.length ? fmt(med(fresh)) : '—'}</td>
         <td class="num">${isFinite(sl) ? `${sl / 10 >= 0 ? '+' : '−'}${nf(Math.abs(sl / 10), 2)} s` : '—'}</td><td class="num">${COMPOUNDS[c].wet ? '—' : `${nf(wl * 100)} %`}</td><td class="num">${COMPOUNDS[c].wet ? '—' : `${life} v`}</td></tr>`);
     }
     svg += '</svg>';
-    const tbl = `<table class="pt"><thead><tr><th>Goma</th><th class="num">Vueltas</th><th class="num">Mejor</th><th class="num">Media nueva</th><th class="num">Por cada 10 %</th><th class="num">Desgaste/v en carrera</th><th class="num">Hasta el 72 %</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
-    return head + svg + '<p class="leg">Puntos rellenos: libres y clasificación. Huecos: carrera. En rojo, más del 72 % de desgaste.</p>' + tbl;
+    const tbl = `<table class="pt"><thead><tr><th>Goma</th><th class="num">Vueltas</th><th class="num">Mejor</th><th class="num">Media nueva</th><th class="num">Por cada 10 %</th><th class="num">Desgaste/v en carrera</th><th class="num">Hasta el ${Math.round(CLIFF * 100)} %</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    return head + svg + `<p class="leg">Puntos rellenos: libres y clasificación. Huecos: carrera. En rojo, más del ${Math.round(CLIFF * 100)} % de desgaste.</p>` + tbl;
   }
 
   // desgaste de la vuelta pasado a «vuelta de carrera» (en libres y clasificación la goma se gasta a ritmo de 20 vueltas)
