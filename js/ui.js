@@ -616,14 +616,15 @@ export class UI {
   modal(html, learning = false) {
     // Aprendizaje conserva el menú o los resultados, incluso al cambiar de piloto o condición.
     const current = document.querySelector('.modal');
-    const previous = learning && current ? current.previousPanel || current : null;
-    if (previous) current.remove();
+    const previous = current?.isLearning ? current.previousPanel : current;
+    if (learning && current) current.remove();
     else {
       if (current) current.previousPanel = null;
       this.closeModal();
     }
     const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="sheet">${html}</div>`;
-    m.previousPanel = previous;
+    m.isLearning = learning;
+    m.previousPanel = learning ? previous : null;
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); });
     document.body.appendChild(m); return m;
   }

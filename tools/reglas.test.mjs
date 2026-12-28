@@ -110,20 +110,31 @@ test('A15 Aprendizaje conserva la pausa y devuelve el panel anterior', async t =
   let actual;
   globalThis.document = {
     querySelector: () => actual, querySelectorAll: () => actual ? [actual] : [],
-    createElement: () => ({ addEventListener() {}, remove() { actual = null; }, replaceWith(m) { actual = m; } }),
+    createElement: () => ({ addEventListener(tipo, fn) { this[tipo] = fn; }, remove() { actual = null; }, replaceWith(m) { actual = m; } }),
     body: { appendChild(m) { actual = m; } },
   };
   const ui = Object.create(UI.prototype);
   ui.app = { speed: 0, setSpeed(v) { this.speed = v; } };
+  for (const velocidad of [4, 0]) {
+    ui.app.speed = velocidad;
+    ui.modal('Aprendizaje', true);
+    ui.modal('Mojado', true);
+    ui.modal('Otro piloto', true);
+    ui.closeModal();
+    assert.equal(actual, null);
+    assert.equal(ui.app.speed, velocidad);
+  }
   for (const previa of [4, 0, null]) {
     const panel = ui.modal('Menú o resultados');
     ui.pausedSpeed = previa;
     ui.modal('Aprendizaje', true);
     ui.modal('Mojado', true);
-    ui.closeModal();
+    if (previa === null) actual.click({ target: actual });
+    else ui.closeModal();
     assert.equal(ui.app.speed, 0);
     assert.equal(actual, panel);
     ui.closeModal();
+    assert.equal(actual, null);
     assert.equal(ui.app.speed, previa ?? 0);
     ui.app.speed = 0;
   }
