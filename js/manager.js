@@ -11,6 +11,7 @@ import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from '
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
+import { SetupLab, progress } from './hud/setupLab.js';
 import { Dock } from './hud/dock.js';
 import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
 import { forecast, rainWord } from './wall/intel.js';
@@ -73,6 +74,7 @@ export class Manager {
     this.alerts = []; this.log = []; this.sel = 0; this.gOpen = false; this.gTab = 'setup'; this.stSel = null; this.pf = 'all'; this.pv = 'chart'; this.ps = 'all'; this.pg = 'setup'; this.po = 'order'; this.pt = 'all'; this.pw = 'dry';
     this.undo = null; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
     if (this.headless) { sim.on((e) => this.onEvent(e)); return; }
+    this.lab = new SetupLab();
     this.calls = new Calls(this); this.outcomes = new Outcomes(this);
     // las repeticiones solas no interrumpen una decisión y, con muro, solo saltan por tus coches o algo gordo
     if (app) app.replayOk = (P) => !this.alerts.some((a) => a.tone !== 'start') && (this.cars.includes(P.car) || P.why === 'retire' || (P.why === 'overtake' && P.car.pos === 1));
@@ -123,6 +125,12 @@ export class Manager {
       case 'garage': this.toggleGarage(); break;
       case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
+      case 'labTab': this.lab.key = v; break;
+      case 'labPick': this.lab.select(this.lab.key, +v); break;
+      case 'trim': case 'susp':
+        this.lab.key = a;
+        if (progress(this.cars)[a][v] === 3) this.lab.select(a, +v);
+        this.cmd({ a, v, i: car.i }); break;
       case 'gtab': this.gTab = v; break;
       case 'undo': this.undoLast(); return;
       case 'stuse': { const p = this.plans(car)[+v]; if (p) this.cmd({ a: 'stset', i: car.i, v: p.st.map(({ c, from, to }) => ({ c, from, to })) }); break; }
@@ -768,11 +776,17 @@ export class Manager {
   setupHTML(c) {
     const sim = this.sim, ok = this.canSetup(c), M = c.mgr, race = this.race();
     const lock = ok ? '' : `<p class="lock">${race ? 'Durante la carrera el reglaje no se toca: solo en la parrilla, antes de la salida.' : c.out ? 'Eliminado: el coche ya no sale.' : 'El reglaje solo se cambia con el coche en el garaje. Llámalo a boxes.'}</p>`;
-    const seg = (a, opts, cur) => `<div class="row seg">${opts.map(([v, l]) => `<button data-a="${a}" data-v="${v}" data-i="${c.i}" class="${cur === v ? 'on' : ''}" ${ok ? '' : 'disabled'}><b>${l}</b></button>`).join('')}</div>`;
+    const count = progress(this.cars), showLab = isFP(sim.session?.id) || Object.keys(count.trim).length > 0;
+    const seg = (a, opts, cur) => `<div class="row seg">${opts.map(([v, l]) => {
+      const n = count[a][v] || 0;
+      const badge = showLab ? `<small>${n === 3 ? 'Aprendido' : n + '/3'}</small>` : '';
+      return `<button data-a="${a}" data-v="${v}" data-i="${c.i}" class="${cur === v ? 'on' : ''}" ${ok ? '' : 'disabled'}><b>${l}</b>${badge}</button>`;
+    }).join('')}</div>`;
     const tr = c.trim || 0, su = c.susp || 0;
-    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Pruébalo en pista y mira el resultado en Rendimiento.'}</span></div>${lock}
+    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Las vueltas reales se guardan en Rendimiento.'}</span></div>${lock}
       <div class="sset"><div class="sh"><b>Alerón</b><span>${tr > 0 ? `Más carga: +${nf(tr * 7, 1)} % de apoyo en curva, −${nf(tr * 18, 0)} km/h de punta (cuesta adelantar)` : tr < 0 ? `Menos carga: +${nf(-tr * 16, 0)} km/h de punta (adelanta y defiende mejor), −${nf(-tr * 7, 1)} % de apoyo en curva` : 'Equilibrado'}</span></div>${seg('trim', TRIMS, tr)}</div>
-      <div class="sset"><div class="sh"><b>Suspensión</b><span>${su > 0 ? 'Dura: +5 % de carga en las rápidas y −1 % de agarre mecánico. Más rápida (≈ −0,5 s/v), pero gasta un 10 % más de goma' : su < 0 ? 'Blanda: +1 % de agarre mecánico y −5 % de carga. Más lenta (≈ +0,6 s/v), pero gasta un 10 % menos de goma' : 'Media'}</span></div>${seg('susp', SUSPS, su)}</div>`;
+      <div class="sset"><div class="sh"><b>Suspensión</b><span>${su > 0 ? 'Dura: +5 % de carga en las rápidas y −1 % de agarre mecánico. Gasta un 10 % más de goma' : su < 0 ? 'Blanda: +1 % de agarre mecánico y −5 % de carga. Gasta un 10 % menos de goma' : 'Media'}</span></div>${seg('susp', SUSPS, su)}</div>`;
+    if (showLab) html += this.lab.html(sim.T, c, count, this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (!race) {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
       const used = c.tyre.c === M.next.c && c.tyre.wear > 0;
@@ -816,7 +830,7 @@ export class Manager {
     const grp = (k, html) => `<div class="pgr"><span class="k">${k}</span>${html}</div>`;
     const filt = `<div class="pview">${seg('pv', this.pv, [['chart', 'Gráfica'], ['cmp', 'Comparar'], ['laps', 'Vueltas']])}</div>
       ${all.length ? `<div class="pfil">${grp('Piloto', seg('pf', this.pf, [['all', 'Los dos'], ...this.cars.map((c) => [c.code, c.code])]))}${sess.length > 2 ? grp('Sesión', seg('ps', this.ps, sess)) : ''}${this.pv !== 'laps' && wetToo ? grp('Pista', seg('pw', this.pw, [['dry', 'Seco'], ['wet', 'Mojado']])) : ''}</div>` : ''}`;
-    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Cada piloto por separado: qué reglaje, goma o ritmo le va mejor.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).' }[this.pv];
+    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Vueltas reales de cada piloto. Para comparar en las mismas condiciones, abre el mapa en Reglaje.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).' }[this.pv];
     const head = `<div class="gtitle"><b>Rendimiento real</b><span>${sub} Tiempos corregidos por gasolina y por la goma que va dejando la pista.</span></div>${filt}`;
     if (this.pv === 'laps') return head + this.lapsTable();
     if (this.pv === 'cmp') return head + this.compareTable();
