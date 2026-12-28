@@ -1,5 +1,6 @@
 // Estrategia y decisiones de parada.
-import { COMPOUNDS } from '../teams.js';
+import { owesCompound } from './timing.js';
+import { COMPOUNDS, TEAMS } from '../teams.js';
 import { gauss, degSlope } from '../brain.js';
 import { pitCost, WARM, stintTable, slickFor, siteWear, wearPerLap, lapLoss } from './goma.js';
 
@@ -126,8 +127,16 @@ export class Strategy {
     const lapsLeft = this.raceLaps - car.lap;
     const st = car.strategy.stints[car.stint];
     if (!st) return;
-    const needNew = car.tyre.used.size < 2 && !car.tyre.used.has('I') && !car.tyre.used.has('W');
+    const needNew = owesCompound(car);
     if (this.mgrHand(car)) return this.mgrPit(car);
+    // Puede quedar una orden por pinchazo o golpe tras pasar la entrada en la vuelta anterior.
+    if (lapsLeft <= 1) {
+      if (car.inPit && car.pitPhase === 'in') return;
+      car.pitReq = false;
+      car.wxC = null;
+      const p = T.pit, box = p.boxes[TEAMS.indexOf(car.team)];
+      if (lapsLeft < 1 || !needNew || T.ahead(p.decide, box.s) >= T.ahead(p.decide, 0)) return;
+    }
     let want = false;
     if (car.stint < car.strategy.stints.length - 1 && car.lap + 1 >= st.to) want = true;
     // Entra al final de esta vuelta. Solo recupera el coste en las vueltas posteriores.
@@ -149,9 +158,9 @@ export class Strategy {
     if (needNew && lapsLeft <= 3) want = true;
     const wx = this.wxTyre(car);
     if (wx && lapsLeft > 0) { car.pitReq = true; car.wxC = wx; return; }
-    // empieza a llover y va con lisos: la parada prevista se aguanta hasta la de gomas de agua (salvo gomas muertas)
+    // empieza a llover y va con lisos: la parada prevista se aguanta hasta la de gomas de agua (salvo si debe compuesto o lleva las gomas muertas)
     const W = this.wx;
-    if (want && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.42 && !car.puncture) want = false;
+    if (want && !needNew && !COMPOUNDS[car.tyre.c].wet && (W.rain > 0.08 || W.target > 0.25) && car.tyre.wear < 0.85 && car.dmg <= 0.42 && !car.puncture) want = false;
     if (want && lapsLeft > 0) {
       car.pitReq = true;
       if (!car.strategy.stints[car.stint + 1]) {

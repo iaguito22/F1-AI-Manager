@@ -113,6 +113,9 @@ export class Timing {
       if (race && clean && !car.lapFlag && car.tyre.age > 1 && this.wx.wet < 0.05) addDeg(car.brain, car.tyre.c, car.tyre.age, lapT - car.fuel * 0.03);
       this.emit({ type: 'lap', car, time: lapT, best: lapT === car.best });
       if (race) this.reliability(car);
+    } else if (race && car.lap > 0) {
+      // La vuelta cuenta para las averías aunque no tenga tiempo válido (meta por boxes).
+      this.emit({ type: 'untimedLap', car });
     }
     car.prevSectors = car.curSectors.slice(); car.prevSecCol = (car.secCol || []).slice();
     car.lapStart = this.t; car.sectorStart = this.t; car.sector = 0; car.lapClean = true; car.lapFlag = false; car.trafT = 0; car.yieldT = 0; car.secCol = [];
@@ -197,7 +200,7 @@ export class Timing {
     for (let i = 0; i < all.length; i++) {
       const c = all[i];
       if (!c.out) {
-        c._ordKey = c.retired ? -1e9 + c.dist : c.dsq ? -5e8 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
+        c._ordKey = c.retired ? -1e9 + c.dist : c.dsq ? -5e8 + c.dist : c.finished && !c.timedOut ? c.lap * 1e7 + (1e6 - c.finishT) : c.lap * 1e7 + 5e6 + T0(c.s, L) * 1e6;
         cars.push(c);
       }
     }

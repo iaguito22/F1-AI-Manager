@@ -10,7 +10,7 @@ export const CHALLENGES = [
     id: 'tormenta', title: 'La tormenta que viene', team: 'tan', track: 'gp', laps: 9, seed: 4021,
     text: 'Relanzada tras bandera roja. NOR sale primero con medios ya gastados y el radar anuncia lluvia. ¿Cambias a tiempo sin regalar el liderato?',
     grid: { NOR: 1, PIA: 6 }, tyres: { NOR: ['M', 0.4], PIA: ['H', 0.15] }, rain: [[0, 0], [190, 0.55], [520, 0.15]],
-    metric: 'best', stars: [8, 4, 1], goal: ['Puntuar con un coche entre los 8 primeros', 'Un coche entre los 4 primeros', 'Ganar la carrera'],
+    metric: 'best', stars: [8, 4, 1], goal: ['Acabar con un coche entre los 8 primeros', 'Un coche entre los 4 primeros', 'Ganar la carrera'],
   },
   {
     id: 'remontada', title: 'Desde el fondo', team: 'ros', track: 'coast', laps: 12, seed: 917,
@@ -40,7 +40,7 @@ export const CHALLENGES = [
     id: 'montana', title: 'Duelo en Monte Alto', team: 'eme', track: 'mount', laps: 10, seed: 1303,
     text: 'ALO contra los mejores, en el circuito que menos perdona. Sale octavo con duros: paciencia al principio y golpe al final.',
     grid: { ALO: 8, STR: 15 }, tyres: { ALO: ['H', 0.05], STR: ['S', 0.05] },
-    metric: 'driver', driver: 'ALO', stars: [8, 4, 2], goal: ['ALO puntúa (entre los 8 primeros)', 'ALO entre los 4 primeros', 'ALO entre los 2 primeros'],
+    metric: 'driver', driver: 'ALO', stars: [8, 4, 2], goal: ['ALO acaba entre los 8 primeros', 'ALO entre los 4 primeros', 'ALO entre los 2 primeros'],
   },
 ];
 export const challengeById = (id) => CHALLENGES.find((c) => c.id === id);
@@ -77,7 +77,7 @@ export function applyChallenge(sim, ch) {
 
 // estrellas conseguidas (0-3) y lo que se ha medido
 export function judge(ch, cls, teamId) {
-  const mine = cls.map((c, i) => ({ c, pos: i + 1 })).filter((x) => x.c.team.id === teamId);
+  const mine = cls.map((c, i) => ({ c, pos: i + 1 })).filter((x) => x.c.team.id === teamId && !x.c.dsq);
   const best = Math.min(...mine.map((x) => (x.c.retired ? 99 : x.pos)));
   const points = mine.reduce((a, x) => a + (x.c.retired ? 0 : PTS[x.pos - 1] || 0), 0);
   const drv = ch.driver ? mine.find((x) => x.c.code === ch.driver) : null;

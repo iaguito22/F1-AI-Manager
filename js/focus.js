@@ -1,4 +1,4 @@
-// La pausa autom?tica no modifica la velocidad ni las preferencias de sonido.
+// La pausa automática no modifica la velocidad ni las preferencias de sonido.
 const doc = globalThis.document, watchers = new Set();
 export const presence = {
   away: !!(doc?.hidden || doc?.hasFocus?.() === false),

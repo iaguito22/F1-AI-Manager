@@ -269,6 +269,7 @@ export async function startScreen(params) {
       hub.render();
     }
     function onKey(e) {
+      if (document.querySelector('.modal')) return;
       if (e.key === 'Escape' && active !== 'home') back();
       // en la portada, flechas para cambiar de equipo
       else if (active === 'home' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) $(`[data-spin="${e.key === 'ArrowLeft' ? -1 : 1}"]`).click();

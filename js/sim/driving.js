@@ -303,12 +303,20 @@ export class Driving {
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
       // neutralizado: prohibido adelantar; llega a la cola con suavidad vaya por el carril que vaya
       if (this.flag !== 'GREEN' && rel > 0 && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4) {
-        const room = rel - LEN - 5, cap = room > 0 ? o.v + Math.sqrt(2 * 5 * room) - 1.2 : o.v + room * 0.8;
+        // Deja tiempo para reaccionar a la frenada de la fila, sobre todo con agua.
+        const room = rel - LEN - 5 - car.v * (0.18 + 0.35 * this.wx.wet);
+        const cap = o.v + (room > 0 ? Math.min(room * 0.7, Math.sqrt(10 * room)) : room * 0.8);
         if (cap < target) target = Math.max(0, cap);
       }
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
+      // En la escapatoria un retirado puede seguir encajonado sin llegar a aparcar.
+      // Avanza al paso para poder girar. Los contactos mantienen la separación.
+      if (o.retired && o.v < 1 && !car.inPit && rel < LEN + 2 && lat < SEP + 1.5 && Math.abs(car.d) > T.hw[i]) {
+        target = Math.min(target, 3);
+        continue;
+      }
       // (en recta, a 2,05 m de lado ya cabe: el que se ha abierto no frena por el que lleva al costado)
       const sameLane = lat < (straight ? SEP - 0.1 : SEP + 0.1), beside = straight && rel < 3.5 && lat > SEP - 0.25;
       let merging = latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o;
@@ -477,7 +485,7 @@ export class Driving {
       const qMax = 40 + car.v * 1.3;
       for (let q = 15; safe && q < qMax; q += 15) if (vCorner(car.kl[fastIdx(car.s + q, L, dsT, N)], muNow, aero) < vLim) safe = false;
     }
-    if (car.drs && !safe) car.drs = false;
+    if (car.drs && (!allowed || car.inPit || !safe)) car.drs = false;
     else if (dz && car.drsOk && allowed && car.brake === 0 && !car.inPit && safe) car.drs = true;
     else if (car.drs && (car.brake > 0 || !dz)) { car.drs = false; if (!dz) car.drsOk = false; }
     if (fastAhead(prevS, car.s, L) < 50) {

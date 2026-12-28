@@ -8,7 +8,7 @@ import { theoLap } from './theo.js';
 import { forecast, rainWord } from './wall/intel.js';
 import { prefs, setPref, teamColor } from './settings.js';
 import { openPrefs } from './hud/prefs.js';
-import { keysHTML, kbd } from './hud/keys.js';
+import { gameKey, keysHTML, kbd } from './hud/keys.js';
 
 const MODES = ['interval', 'leader', 'last'], MODE_L = { interval: 'Intervalo', leader: 'Al líder', last: 'Última vuelta' };
 
@@ -122,8 +122,8 @@ export class UI {
       requestAnimationFrame(() => this.setTab(null));
     }
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key.toLowerCase();
+      const k = gameKey(e);
+      if (!k) return;
       if (k === 'a') this.dir.setAuto(!(this.dir.auto && !this.dir.lockFocus));
       else if (k === 'p') this.dir.setAutoDriver(!this.dir.lockFocus);
       else if (k >= '1' && k <= '9') this.dir.setType(CAM_TYPES[+k - 1]);
@@ -133,7 +133,7 @@ export class UI {
       else if (k === '+' || k === '=') { this.setTV(false); this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2))); }
       else if (k === '-') { this.setTV(false); this.app.reqSpeed(Math.max(1, this.app.speed / 2)); }
       else if (k === 'l') this.showLearning();
-      else if (k === 'n') { if (!e.repeat && !document.querySelector('.modal')) this.app.adv?.toggle(); }
+      else if (k === 'n') { if (!e.repeat) this.app.adv?.toggle(); }
       else if (k === 'i') this.nextMode();
       else if (k === 'k') { if (!e.repeat) setPref('fps', prefs().fps === 'no' ? 'fps' : 'no'); }
       else if (k === '?') this.help();
@@ -561,6 +561,12 @@ export class UI {
   // en multijugador pasar de sesión se vota (y tras la carrera se vuelve a la sala)
   nextLabel(id) { if (this.app.choice?.challenge) return 'Volver a los retos'; if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
   closeModal() {
+    const current = document.querySelector('.modal');
+    if (current?.previousPanel) {
+      current.replaceWith(current.previousPanel);
+      this.learnPick = null;
+      return;
+    }
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     if (this.pausedSpeed != null) { this.app.setSpeed(this.pausedSpeed); this.pausedSpeed = null; }
   }
@@ -607,9 +613,18 @@ export class UI {
     openPrefs(this.panel('Ajustes', '').querySelector('.body'), host);
   }
   help() { this.panel('Teclas', keysHTML(!!this.app.manager)); }
-  modal(html) {
-    this.closeModal();
+  modal(html, learning = false) {
+    // Aprendizaje conserva el menú o los resultados, incluso al cambiar de piloto o condición.
+    const current = document.querySelector('.modal');
+    const previous = current?.isLearning ? current.previousPanel : current;
+    if (learning && current) current.remove();
+    else {
+      if (current) current.previousPanel = null;
+      this.closeModal();
+    }
     const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="sheet">${html}</div>`;
+    m.isLearning = learning;
+    m.previousPanel = learning ? previous : null;
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); });
     document.body.appendChild(m); return m;
   }
@@ -886,7 +901,7 @@ export class UI {
           ${!showDeg ? '' : '<th class="num" title="Degradación de neumático estimada en s/vuelta para Blando (S) / Medio (M) / Duro (H)">Degradación S/M/H</th>'}
           ${!showOt ? '' : '<th class="num" title="Adelantamientos aprendidos con éxito frente a intentos ensayados">Adelantamientos</th>'}
         </tr></thead><tbody>${rows}</tbody></table></div>
-      </div>`);
+      </div>`, true);
 
     const sheet = m.querySelector('.sheet');
     if (sheet) sheet.classList.add('learnSheet');
@@ -900,10 +915,7 @@ export class UI {
       }
     };
     const back = m.querySelector('#mBack');
-    if (back) back.onclick = () => {
-      const e = sim.events.slice().reverse().find((x) => x.type === 'sessionEnd');
-      if (e) this.results(e.id, e.cls);
-    };
+    if (back) back.onclick = () => this.closeModal();
     m.querySelector('tbody').onclick = (e) => {
       const tr = e.target.closest('tr');
       if (tr && tr.dataset.i != null) {

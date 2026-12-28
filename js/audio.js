@@ -122,7 +122,7 @@ function follow(away) {
   const ctx = current?.ctx || menu?.ctx, gate = current?.gate || menu?.gate;
   if (!ctx) return;
   gate.gain.value = away ? 0 : 1;
-  if (away) ctx.suspend().catch(() => {}); // aunque falle, la salida ya est? cerrada
+  if (away) ctx.suspend().catch(() => {}); // aunque falle, la salida ya está cerrada
   else wake(ctx);
 }
 presence.onChange(follow);

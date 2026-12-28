@@ -17,8 +17,20 @@ export class Control {
 
   // coche parado: ¿virtual o coche de seguridad? Según dónde y cómo se ha quedado y lo que falta de carrera
   neutralize(car, why) {
+    // El incidente también puede ocurrir después de actualizar el DRS de otros coches.
+    for (const c of this.cars) c.drs = false;
     const left = this.raceLaps - Math.max(0, this.raceOrder?.[0]?.lap ?? 0), dur = (why === 'restos' ? 35 : 55) + this.rng() * 25;
-    if (this.flag === 'SC' && this.sc) { this.sc.crane = Math.max(this.sc.crane, this.t + 45); return; }
+    if (this.flag === 'SC' && this.sc) {
+      const S = this.sc, T = this.T, p = T.pit;
+      S.crane = Math.max(S.crane, this.t + 45);
+      if (S.phase === 'entra' && this.session.phase === 'green') {
+        // Si ya tomó el carril de entrada, vuelve a salir sin cruzar la pista.
+        if (S.off || T.ahead(p.decide, S.s) < T.ahead(p.decide, p.exitB)) return this.callSC(S.crane - this.t);
+        S.phase = 'pista'; S.lights = true; S.lineLap = null; S.go = 0;
+        this.emit({ type: 'flag', flag: 'SC' });
+      }
+      return;
+    }
     const bad = why === 'accidente' || why === 'daños';
     if (left > 2.5 && this.session.phase === 'green' && this.rng() < (bad ? 0.75 : why === 'restos' ? 0.3 : 0.4)) return this.callSC(dur);
     if (this.flag === 'GREEN') { this.flag = 'VSC'; this.vscT = dur; this.vscEnd = false; this.emit({ type: 'flag', flag: 'VSC' }); this.cheapStops(); }
@@ -80,7 +92,10 @@ export class Control {
 
   safetyCar() {
     const T = this.T, S = this.sc, p = T.pit, L = this.scLeader();
-    if (!L || this.session.phase !== 'green') { this.scGone(); return; }
+    // Tras la bandera a cuadros se conserva la fila hasta el último clasificado.
+    if (this.session.phase === 'flag' || this.session.done) { S.off = true; S.launched = false; return; }
+    if (this.session.phase !== 'green') { this.scGone(); return; }
+    if (!L) return;
     const gap = T.ahead(L.s, S.s);                       // metros del líder al SC
     if (S.phase === 'espera') {
       // rueda despacio hasta el final del pit lane y sale justo por delante del líder
@@ -96,7 +111,7 @@ export class Control {
       const pace = (S.row ? Math.min(62, 12 + prof * 0.6) : Math.min(50, 10 + prof * 0.44)) * (gap > 130 ? 0.55 : gap < 25 ? 1.1 : 1);
       this.scMove(S.v + Math.max(-14 * DT, Math.min(6 * DT, pace - S.v)), L.line[i]);
       // agrupados, pista limpia y al menos una vuelta: se avisa y se va al llegar a boxes
-      if (this.t > S.crane && gap < 130 && T.ahead(S.s, p.decide) > 500 && T.ahead(S.s, p.decide) < T.L * 0.7 && (S.row || this.t - S.t0 > 170)) {
+      if (L.lap < this.raceLaps - 1 && this.t > S.crane && gap < 130 && T.ahead(S.s, p.decide) > 500 && T.ahead(S.s, p.decide) < T.L * 0.7 && (S.row || this.t - S.t0 > 170)) {
         S.phase = 'entra'; S.lights = false;
         // dónde lanza la carrera: los lanzados, pronto; los finos esperan a la última recta para no dar rebufo
         S.go = 170 + 420 * L.drv.agg * (0.5 + 0.5 * this.rng());
@@ -139,7 +154,7 @@ export class Control {
   // velocidad con la carrera neutralizada
   neutralSpeed(car, i) {
     const v = car.vprof[i];
-    if (this.flag !== 'SC') return Math.min(v * 0.55, 18 + v * 0.3);
+    if (this.flag !== 'SC' || this.session.phase === 'flag') return Math.min(v * 0.55, 18 + v * 0.3);
     const S = this.sc, T = this.T, L = this.scLeader();
     if (car === L) {
       if (S.phase === 'espera' || (S.phase === 'pista' && T.ahead(car.s, S.s) > 400)) return Math.min(v * 0.55, 18 + v * 0.3);
