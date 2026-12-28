@@ -122,19 +122,24 @@ export class Weather {
     if (car.wxBias == null) car.wxBias = gauss(this.rng) * 0.11 + (((car.team.id || '').charCodeAt(1) % 5) - 2) * 0.04;
     // y cada muro lee el radar a su manera: cuánto pesa lo que viene (más lluvia o que pare) frente a lo que hay ya
     if (car.wxRead == null) car.wxRead = 0.1 + 0.5 * this.rng();
-    const est = car.wetEst + (W.target - W.rain) * car.wxRead;
+    const race = this.session.id === 'RACE', left = race ? this.raceLaps - car.lap : 99;
+    // Con la trazada ya inundada no basta que el radar anuncie una tregua.
+    const flooded = race && !wet && car.wetEst >= 0.38 && W.line >= 0.38;
+    const forecast = (W.target - W.rain) * car.wxRead;
+    const est = car.wetEst + (flooded ? Math.max(0, forecast) : forecast);
+    // Tras parar, no deshacer el cambio por una oscilación cerca del cruce.
+    if (race && car.stops && car.tyre.age <= 1 && !flooded && !(wet && W.line < 0.07 && W.target < 0.1)) return null;
     // (acotado: con un sesgo grande el umbral salía negativo y en seco pedía intermedios tras la vuelta de salida)
     const brave = Math.max(-1.2, Math.min(1.2, car.drv.agg - 0.7 + car.wxBias / 0.1));
     // a gomas de agua: con poca agua la decisión es dudosa y los umbrales se separan más (unos paran a la primera, otros
     // aguantan con lisos si creen que para); antes casi todos entraban en la misma vuelta
     const easing = W.target < W.rain - 0.05 ? 0.08 * Math.max(0, brave) : 0;
-    const race = this.session.id === 'RACE', left = race ? this.raceLaps - car.lap : 99;
     // (una parada son más de treinta segundos: con la bandera cerca solo si de verdad se recuperan)
     const pays = (loss) => !race || loss * left > pitCost(this.T);
-    if (!wet && est > Math.max(0.12, Math.min(0.5, 0.26 + 0.17 * brave + easing)) && pays(waterLoss(c, Math.max(est, Math.min(0.9, W.target * 0.8))))) return est > 0.85 ? 'W' : 'I';
+    if (!wet && (flooded || est > Math.max(0.12, Math.min(0.5, 0.26 + 0.17 * brave + easing))) && pays(waterLoss(c, Math.max(est, Math.min(0.9, W.target * 0.8))))) return est > 0.85 ? 'W' : 'I';
     // de intermedio a lluvia (y vuelta) cuesta una parada: solo si queda carrera para amortizarla, y muchos aguantan
     if (c === 'I' && est > 0.9 + 0.1 * brave && left > 6) return 'W';
-    if (c === 'W' && est < 0.6 - 0.08 * brave && left > 3) return 'I';
+    if (c === 'W' && est < 0.6 - 0.08 * brave && left > 3 && (!race || W.line >= CROSS || W.target >= 0.1)) return 'I';
     // a lisos: en el cruce, antes o después según lo valiente. Con la goma de agua cocida o acabada ya no se espera
     const cooked = Math.max(0, Math.min(1, car.tyre.temp * 68 + 30 - RUBBER[c].cook + 8) / 16) + Math.max(0, car.tyre.wear - 0.5);
     if (wet && est < CROSS + 0.05 * brave + 0.03 * cooked && W.target < 0.1 && pays(waterLoss(c, est * 0.4) + 1)) return 'slick';
