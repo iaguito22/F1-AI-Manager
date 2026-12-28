@@ -7,10 +7,10 @@ export const DEFAULTS = {
   // sonido
   sound: true, vol: 1, volCar: 1, volAmb: 1, volRadio: 1, volMus: 1, voice: true, voiceRate: 1, bgMute: true,
   // interfaz
-  scale: '1', alpha: 1, tower: true, towerMode: 'interval', map: true, mapTurns: false, mapSize: 'normal', mapBg: 'soft', titles: true, unit: 'kmh', keys: true,
+  scale: '1', alpha: 1, tower: true, towerMode: 'interval', map: true, mapTurns: true, mapSize: 'large', mapBg: 'none', titles: true, unit: 'kmh', keys: true,
   nOver: true, nPits: true, nFast: true, nErr: true, noteT: 1,
   // carrera
-  pauseOn: 'no', slow: true, undo: true,
+  pauseOn: 'urgent', slow: true, undo: true,
   // cámaras
   camStart: 'auto', replays: true, shake: 1, wide: 0, hold: 1, rot: 1, zoom: 1,
   // accesibilidad y teclas (binds: tecla de serie -> la elegida)
