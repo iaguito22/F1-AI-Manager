@@ -11,6 +11,7 @@ import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from '
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
+import { SetupLab, progress } from './hud/setupLab.js';
 import { Dock } from './hud/dock.js';
 import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
 import { forecast, rainWord } from './wall/intel.js';
@@ -19,7 +20,7 @@ import { prefs } from './settings.js';
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
 const LEVERS = [
   ['pace', 'Ritmo', [['save', 'Cuidar'], ['normal', 'Normal'], ['push', 'Atacar']]],
-  ['ers', 'Motor', [['charge', 'Recargar'], ['normal', 'Normal'], ['boost', 'Ataque']]],
+  ['ers', 'Batería', [['charge', 'Recargar'], ['normal', 'Normal'], ['boost', 'Ataque']]],
   ['fight', 'Pelea', [['calm', 'Prudente'], ['normal', 'Normal'], ['hard', 'Agresivo']]],
 ];
 // lo que cuesta cada opción (medido solo en pista y sin aprender, media de 4 circuitos): [en el botón, debajo al elegirla]
@@ -42,7 +43,7 @@ const SUSPS = [[-1, 'Blanda'], [0, 'Media'], [1, 'Dura']];
 const TRIM_N = { '-1': 'Poca', '-0.5': 'Media−', 0: 'Media', 0.5: 'Media+', 1: 'Mucha' };
 const SUSP_N = { '-1': 'Blanda', 0: 'Media', 1: 'Dura' };
 const PACE_N = { save: 'Cuidar', normal: 'Normal', push: 'Atacar' }, ERS_N = { charge: 'Recargar', normal: 'Normal', boost: 'Ataque' };
-const LEV_N = { pace: 'ritmo', ers: 'motor', fight: 'pelea' };
+const LEV_N = { pace: 'ritmo', ers: 'batería', fight: 'pelea' };
 const VAL_N = { push: 'atacar', normal: 'normal', save: 'cuidar', boost: 'ataque', charge: 'recargar', calm: 'prudente', hard: 'agresiva' };
 const WHY = { pelea: 'está en plena pelea', goma: 'no le quedan gomas', orden: 'no quiere ceder' };
 // agua en la trazada en esa vuelta y condición: seco (< 20 %) o mojado; la vuelta vale si la goma era la de esa agua
@@ -73,6 +74,7 @@ export class Manager {
     this.alerts = []; this.log = []; this.sel = 0; this.gOpen = false; this.gTab = 'setup'; this.stSel = null; this.pf = 'all'; this.pv = 'chart'; this.ps = 'all'; this.pg = 'setup'; this.po = 'order'; this.pt = 'all'; this.pw = 'dry';
     this.undo = null; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
     if (this.headless) { sim.on((e) => this.onEvent(e)); return; }
+    this.lab = new SetupLab();
     this.calls = new Calls(this); this.outcomes = new Outcomes(this);
     // las repeticiones solas no interrumpen una decisión y, con muro, solo saltan por tus coches o algo gordo
     if (app) app.replayOk = (P) => !this.alerts.some((a) => a.tone !== 'start') && (this.cars.includes(P.car) || P.why === 'retire' || (P.why === 'overtake' && P.car.pos === 1));
@@ -123,6 +125,12 @@ export class Manager {
       case 'garage': this.toggleGarage(); break;
       case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
+      case 'labTab': this.lab.key = v; break;
+      case 'labPick': this.lab.select(this.lab.key, +v); break;
+      case 'trim': case 'susp':
+        this.lab.key = a;
+        if (progress(this.cars)[a][v] === 3) this.lab.select(a, +v);
+        this.cmd({ a, v, i: car.i }); break;
       case 'gtab': this.gTab = v; break;
       case 'undo': this.undoLast(); return;
       case 'stuse': { const p = this.plans(car)[+v]; if (p) this.cmd({ a: 'stset', i: car.i, v: p.st.map(({ c, from, to }) => ({ c, from, to })) }); break; }
@@ -768,11 +776,17 @@ export class Manager {
   setupHTML(c) {
     const sim = this.sim, ok = this.canSetup(c), M = c.mgr, race = this.race();
     const lock = ok ? '' : `<p class="lock">${race ? 'Durante la carrera el reglaje no se toca: solo en la parrilla, antes de la salida.' : c.out ? 'Eliminado: el coche ya no sale.' : 'El reglaje solo se cambia con el coche en el garaje. Llámalo a boxes.'}</p>`;
-    const seg = (a, opts, cur) => `<div class="row seg">${opts.map(([v, l]) => `<button data-a="${a}" data-v="${v}" data-i="${c.i}" class="${cur === v ? 'on' : ''}" ${ok ? '' : 'disabled'}><b>${l}</b></button>`).join('')}</div>`;
+    const count = progress(this.cars), showLab = isFP(sim.session?.id) || Object.keys(count.trim).length > 0;
+    const seg = (a, opts, cur) => `<div class="row seg">${opts.map(([v, l]) => {
+      const n = count[a][v] || 0;
+      const badge = showLab ? `<small>${n === 3 ? 'Aprendido' : n + '/3'}</small>` : '';
+      return `<button data-a="${a}" data-v="${v}" data-i="${c.i}" class="${cur === v ? 'on' : ''}" ${ok ? '' : 'disabled'}><b>${l}</b>${badge}</button>`;
+    }).join('')}</div>`;
     const tr = c.trim || 0, su = c.susp || 0;
-    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Pruébalo en pista y mira el resultado en Rendimiento.'}</span></div>${lock}
+    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Las vueltas reales se guardan en Rendimiento.'}</span></div>${lock}
       <div class="sset"><div class="sh"><b>Alerón</b><span>${tr > 0 ? `Más carga: +${nf(tr * 7, 1)} % de apoyo en curva, −${nf(tr * 18, 0)} km/h de punta (cuesta adelantar)` : tr < 0 ? `Menos carga: +${nf(-tr * 16, 0)} km/h de punta (adelanta y defiende mejor), −${nf(-tr * 7, 1)} % de apoyo en curva` : 'Equilibrado'}</span></div>${seg('trim', TRIMS, tr)}</div>
-      <div class="sset"><div class="sh"><b>Suspensión</b><span>${su > 0 ? 'Dura: +5 % de carga en las rápidas y −1 % de agarre mecánico. Más rápida (≈ −0,5 s/v), pero gasta un 10 % más de goma' : su < 0 ? 'Blanda: +1 % de agarre mecánico y −5 % de carga. Más lenta (≈ +0,6 s/v), pero gasta un 10 % menos de goma' : 'Media'}</span></div>${seg('susp', SUSPS, su)}</div>`;
+      <div class="sset"><div class="sh"><b>Suspensión</b><span>${su > 0 ? 'Dura: +5 % de carga en las rápidas y −1 % de agarre mecánico. Gasta un 10 % más de goma' : su < 0 ? 'Blanda: +1 % de agarre mecánico y −5 % de carga. Gasta un 10 % menos de goma' : 'Media'}</span></div>${seg('susp', SUSPS, su)}</div>`;
+    if (showLab) html += this.lab.html(sim.T, c, count, this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (!race) {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
       const used = c.tyre.c === M.next.c && c.tyre.wear > 0;
@@ -816,7 +830,7 @@ export class Manager {
     const grp = (k, html) => `<div class="pgr"><span class="k">${k}</span>${html}</div>`;
     const filt = `<div class="pview">${seg('pv', this.pv, [['chart', 'Gráfica'], ['cmp', 'Comparar'], ['laps', 'Vueltas']])}</div>
       ${all.length ? `<div class="pfil">${grp('Piloto', seg('pf', this.pf, [['all', 'Los dos'], ...this.cars.map((c) => [c.code, c.code])]))}${sess.length > 2 ? grp('Sesión', seg('ps', this.ps, sess)) : ''}${this.pv !== 'laps' && wetToo ? grp('Pista', seg('pw', this.pw, [['dry', 'Seco'], ['wet', 'Mojado']])) : ''}</div>` : ''}`;
-    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Cada piloto por separado: qué reglaje, goma o ritmo le va mejor.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).' }[this.pv];
+    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Vueltas reales de cada piloto. Para comparar en las mismas condiciones, abre el mapa en Reglaje.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).' }[this.pv];
     const head = `<div class="gtitle"><b>Rendimiento real</b><span>${sub} Tiempos corregidos por gasolina y por la goma que va dejando la pista.</span></div>${filt}`;
     if (this.pv === 'laps') return head + this.lapsTable();
     if (this.pv === 'cmp') return head + this.compareTable();
@@ -863,7 +877,7 @@ export class Manager {
   // una fila por opción con cada vuelta como un punto en un eje de tiempo común (marca grande: media de sus 3 mejores)
   compareTable() {
     const laps = this.perfLaps();
-    const DIM = { setup: 'Reglaje', c: 'Goma', pace: 'Ritmo', ers: 'Motor', all: 'Todo junto' };
+    const DIM = { setup: 'Reglaje', c: 'Goma', pace: 'Ritmo', ers: 'Batería', all: 'Todo junto' };
     const ctl = `<div class="cmpctl"><span class="k">Comparar por</span><div class="row seg mini">${Object.entries(DIM).map(([v, l]) => `<button data-a="pg" data-v="${v}" class="${this.pg === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div>
       <div class="row seg mini">${[['all', 'Todas las vueltas'], ['test', 'Solo consistentes']].map(([v, l]) => `<button data-a="pt" data-v="${v}" class="${this.pt === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>`;
     if (!laps.length) return ctl + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro.</p>`;
@@ -918,7 +932,7 @@ export class Manager {
           <td class="num">${fmt(l.t)}</td><td class="num"><b>${fmt(l.tf)}</b></td><td class="why">${l.test ? '<small class="tst">consist.</small> ' : ''}${!l.ok ? l.why || 'no cuenta' : !rightTyre(l) ? 'goma equivocada' : isBest ? 'mejor' : ''}${condOf(l) === 'wet' && ok ? ' <small class="wetc">mojado</small>' : ''}</td></tr>`;
       }).join('');
       return `<div class="lblk" style="--tcol:${car.team.c1}"><div class="cmph"><span class="bar" style="background:${car.team.c1}"></span><b>${esc(car.drv.last)}</b><span class="k">${CL.length} vueltas, mejor ${best ? fmt(best.tf) : '—'}</span></div>
-        <div class="ltw"><table class="pt lt"><thead><tr>${this.po === 'fast' ? '<th>Sesión</th>' : ''}<th class="num">V</th><th>Goma</th><th class="num">Agua</th><th class="num">Desg.</th><th class="num">Gas.</th><th>Alerón</th><th>Susp.</th><th>Ritmo</th><th>Motor</th><th class="num">S1</th><th class="num">S2</th><th class="num">S3</th><th class="num">Tiempo</th><th class="num">Corregido</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+        <div class="ltw"><table class="pt lt"><thead><tr>${this.po === 'fast' ? '<th>Sesión</th>' : ''}<th class="num">V</th><th>Goma</th><th class="num">Agua</th><th class="num">Desg.</th><th class="num">Gas.</th><th>Alerón</th><th>Susp.</th><th>Ritmo</th><th>Batería</th><th class="num">S1</th><th class="num">S2</th><th class="num">S3</th><th class="num">Tiempo</th><th class="num">Corregido</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
     };
     return seg + this.cars.map(block).join('') + '<p class="leg">Morado: su mejor sector. Verde: su mejor vuelta. En gris, las que no cuentan (error, tráfico, bandera, paso por boxes, salida o goma equivocada para el agua que había). Las de mojado con la goma buena cuentan, pero se comparan aparte (filtro Seco/Mojado).</p>';
   }

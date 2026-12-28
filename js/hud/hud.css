@@ -1,6 +1,6 @@
 /* HUD de carrera. Tiempos a la izquierda, controles arriba, mapa y decisiones a la derecha, tus dos pilotos abajo.
    --dockh: alto real de la franja de abajo, medido en dock.js. */
-.hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; --dockh: 0px; --tw: 226px; --mw: 178px; }
+.hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; --dockh: 0px; --tw: 226px; --mw: calc(178px * var(--mapScale, 1.25)); }
 .hud > * { pointer-events: auto; }
 .hud > #top, .hud > #calls, .hud > #dock { pointer-events: none; }
 #fps { align-self: center; padding: 7px 8px; background: var(--panel); border-radius: var(--r-md); color: var(--soft-ink); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none !important; } #fps b { display: inline-block; min-width: 2ch; text-align: right; color: var(--ink); } #fps span { display: inline-block; margin-left: 8px; }
@@ -69,7 +69,7 @@ body.noTower:not(.portrait) .hud { --tw: 0px; }
 #camMenu .nav { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; font-size: 13px; }
 #camMenu .nav button { width: 44px; font-size: 16px; }
 #camLabel { display: none; }
-#map { position: absolute; right: 8px; top: 8px; width: var(--mw); height: calc(var(--mw) * .688); }
+#map { background: var(--mapBg, transparent); position: absolute; right: 8px; top: 8px; width: var(--mw); height: calc(var(--mw) * .688); }
 
 /* ---------- avisos de carrera */
 #feed { position: absolute; left: calc(var(--tw) + 16px); bottom: calc(var(--dockh) + 16px); max-width: 400px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 3px; pointer-events: none; }
@@ -152,9 +152,19 @@ body.mgr #qlive { display: none; } @media (min-height: 900px) { body.mgr #qlive 
 .dc .gaps > span { display: inline-flex; align-items: center; gap: 4px; } .dc .gaps > .pl { gap: 5px; } .dc .gaps em { display: inline-flex; align-items: center; } .dc .gaps b { color: var(--ink); font-weight: 650; } .dc .gaps b.warn { color: var(--yellow); } .dc .gaps i { font-weight: 650; font-size: 12px; } .dc .gaps em { margin-left: 3px; color: var(--muted); font-size: 11.5px; }
 .dc .gaps .ty { width: 14px; height: 14px; font-size: 7.5px; border-width: 2px; margin-right: 3px; } .dc .gaps .pl { margin-left: auto; } .dc .gaps .pl .ty { margin: 0 0 0 2px; }
 .dc .levers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.dc .levers:has(.fc) { grid-template-columns: 1.55fr 1.05fr 1.25fr; }
+.dc .levers:has(.fc) { grid-template-columns: .94fr 1fr 1.06fr; grid-auto-flow: row; gap: 5px 8px; }
+.dc .fc { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.dc .fc .seg { flex: 1; }
+.dc .fc .seg button { height: 22px; }
+.dc .gaps .lapDelta b.gain { color: var(--green); }
+.dc .gaps .lapDelta b.loss { color: #ff847b; }
+.dc .practiceGaps { gap: clamp(6px, 2cqw, 16px); }
+@container (max-width: 535px) { .dc .practiceGaps:has(.lapDelta) .lapCount { display:none; } }
+@container (max-width: 435px) { .dc .practiceGaps:has(.lapDelta) .lastLap { display:none; } .dc .raceGaps:has(.lapDelta) .pl { display:none; } }
+@container (max-width: 340px) { .dc .practiceGaps:has(.lapDelta) > span:not(.lapDelta) { display:none; } }
 .dc .lv > span { display: flex; align-items: center; gap: 3px; font-size: 11.5px; line-height: 13px; margin-bottom: 2px; color: var(--muted); } .dc .lv > span kbd:first-of-type { margin-left: 3px; }
 .dc .seg button { height: 25px; padding: 0 3px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.dc .l-ers .charge { flex: 1.22; }
 .dc .seg button.on { background: #55595c; color: #fff; }
 .dc .seg button.push.on, .dc .seg button.boost.on, .dc .seg button.hard.on { background: var(--red); color: #fff; }
 .dc .seg button.save.on, .dc .seg button.charge.on, .dc .seg button.calm.on { background: var(--green); color: var(--green-ink); }
@@ -208,8 +218,8 @@ body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed, body.gara
 @keyframes callIn { from { opacity: 0; transform: translateX(12px); } }
 
 /* ---------- menos sitio */
-@media (max-width: 1450px) { #wx .l:has(~ .f) { display: none; } .hud { --tw: 218px; --mw: 168px; } #calls { width: 276px; } .grp button { padding: 0 7px; } }
-@media (max-width: 1250px) { .grp button.opt, #wx .f { display: none; } .hud { --tw: 202px; --mw: 150px; } #dock { grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1fr); } #calls { width: 260px; } }
+@media (max-width: 1450px) { #wx .l:has(~ .f) { display: none; } .hud { --tw: 218px; --mw: calc(168px * var(--mapScale, 1.25)); } #calls { width: 276px; } .grp button { padding: 0 7px; } }
+@media (max-width: 1250px) { .grp button.opt, #wx .f { display: none; } .hud { --tw: 202px; --mw: calc(150px * var(--mapScale, 1.25)); } #dock { grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1fr); } #calls { width: 260px; } }
 
 /* móvil tumbado */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {

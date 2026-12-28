@@ -446,16 +446,19 @@ export class UI {
     const cv = $('map'), g = cv.getContext('2d'), T = this.T, P = [0, 0, 0];
     g.clearRect(0, 0, cv.width, cv.height);
     g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 14; g.stroke(this.mapPath);
-    g.strokeStyle = '#e8e8ee'; g.lineWidth = 5; g.stroke(this.mapPath);
+    g.strokeStyle = 'rgba(8,12,16,0.8)'; g.lineWidth = 13; g.stroke(this.mapPath);
+    g.strokeStyle = '#e8e8ee'; g.lineWidth = 6; g.stroke(this.mapPath);
     g.font = '700 19px Archivo, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = 'rgba(255,255,255,0.8)';
-    for (const [x, y, t] of this.mapTurns) g.fillText(t, x, y);
+    g.strokeStyle = '#121519'; g.lineWidth = 5;
+    if (prefs().mapTurns) for (const [x, y, t] of this.mapTurns) { g.strokeText(t, x, y); g.fillText(t, x, y); }
     g.textAlign = 'start'; g.textBaseline = 'alphabetic';
     // sectores
     const cols = ['#ff4b45', '#3d8bff', '#ffd23f'];
     T.sectors.forEach((s, k) => { T.pos(s, 0, P); const [x, y] = this.mapXY(P[0], P[2]); g.fillStyle = cols[k]; g.fillRect(x - 3, y - 3, 6, 6); });
-    const order = this.order().slice().reverse();
+    const priority = c => c === this.dir.focus ? 2 : this.app.manager?.cars.includes(c) ? 1 : 0;
+    const order = this.order().slice().reverse().sort((a,b) => priority(a) - priority(b));
+    const labels = [];
     for (const car of order) {
       if (car.out || car.state === 'garage') continue;
       T.pos(car.s, car.d, P); const [x, y] = this.mapXY(P[0], P[2]);
@@ -463,7 +466,19 @@ export class UI {
       const own = this.app.manager?.cars.includes(car);
       g.beginPath(); g.arc(x, y, f ? 10 : own ? 9 : 6, 0, 7); g.fillStyle = car.team.c1; g.fill();
       g.lineWidth = f ? 3 : 1.5; g.strokeStyle = f ? '#fff' : 'rgba(255,255,255,0.7)'; g.stroke();
-      if (f || own) { g.font = '800 20px Archivo, Arial'; g.fillStyle = '#fff'; g.fillText(car.code, x + 12, y - 8); }
+      if (f || own) labels.push({ x, y, code: car.code });
+    }
+    // Dibujar al final para que los coches del pelotón no tapen las siglas.
+    g.font = '700 24px Archivo, Arial'; g.textBaseline = 'middle';
+    const used = [];
+    for (const { x, y, code } of labels.reverse()) {
+      const w = g.measureText(code).width;
+      const left = x + w + 20 > cv.width ? x - w - 13 : x + 13;
+      const top = [-16, 16, -44, 44, 72, -72].map(d => y + d).find(t =>
+        t > 14 && t < cv.height - 14 && used.every(b => Math.abs(b.top - t) > 25 || left > b.right || left + w < b.left)) ?? y;
+      used.push({ left, right: left + w, top });
+      g.strokeStyle = '#0c1116'; g.lineWidth = 7; g.strokeText(code, left, top);
+      g.fillStyle = '#fff'; g.fillText(code, left, top);
     }
   }
 

@@ -27,7 +27,9 @@ export const CATS = [
   ['hud', 'Interfaz', [
     ['Tamaño', [seg('scale', 'Tamaño de la interfaz', [['0.88', 'Pequeña'], ['1', 'Normal'], ['1.12', 'Grande'], ['1.25', 'Enorme']]), range('alpha', 'Fondo de los paneles', .5, 1, .05)]],
     ['En pantalla', [
-      yes('tower', 'Clasificación'), seg('towerMode', 'Datos de la clasificación', [['interval', 'Intervalo'], ['leader', 'Al líder'], ['last', 'Última vuelta']]), yes('map', 'Mapa'),
+      yes('tower', 'Clasificación'), seg('towerMode', 'Datos de la clasificación', [['interval', 'Intervalo'], ['leader', 'Al líder'], ['last', 'Última vuelta']]), yes('map', 'Mapa'), yes('mapTurns', 'Números de curva en el minimapa'),
+      seg('mapSize', 'Tamaño del minimapa', [['small', 'Pequeño'], ['normal', 'Medio'], ['large', 'Grande']]),
+      seg('mapBg', 'Fondo del minimapa', [['none', 'Sin fondo'], ['soft', 'Suave'], ['panel', 'Panel']]),
       yes('titles', 'Rótulos de la realización'), seg('unit', 'Velocidad', [['kmh', 'km/h'], ['mph', 'mph']]), yes('keys', 'Teclas en los botones'),
     ]],
     ['Avisos de los rivales', [yes('nOver', 'Adelantamientos'), yes('nPits', 'Paradas en boxes'), yes('nFast', 'Vueltas rápidas'), yes('nErr', 'Errores y toques'), seg('noteT', 'Duración de los avisos', [[.6, 'Corta'], [1, 'Normal'], [1.8, 'Larga']])]],

@@ -42,13 +42,15 @@ export class Timing {
         if (c >= 0) car.cpt[c] = this.t - DT + DT * frac;
       }
     }
-    // libres/clasificación: tiempo en cada punto de la vuelta lanzada y diferencia en vivo con la mejor de la sesión
-    if (!race && car.lapKind === 'push' && !car.inPit) {
+    // En carrera el muro también compara cada punto con la mejor vuelta personal.
+    if ((race ? car.mgr && car.lapKind === 'race' : car.lapKind === 'push') && !car.inPit) {
       const k1 = Math.floor(car.s / CP_STEP);
       if (k1 !== car.cpK && car.s > prevS && T.ahead(prevS, car.s) < 30) {
-        car.cpK = k1; car.lapCP[k1] = this.t - car.lapStart;
+        car.cpK = k1;
+        const fraction = (car.s - k1 * CP_STEP) / (car.s - prevS);
+        car.lapCP[k1] = this.t - car.lapStart - DT * Math.min(1, fraction);
         const ref = this.bestCP; car.delta = ref && ref[k1] != null && car.lapClean ? car.lapCP[k1] - ref[k1] : null;
-        const own = car.bestCP; car.deltaOwn = own && own[k1] != null && car.lapClean ? car.lapCP[k1] - own[k1] : null;   // con su mejor vuelta
+        const own = car.bestCP; car.deltaOwn = own && own[k1] != null && (race || car.lapClean) ? car.lapCP[k1] - own[k1] : null;   // con su mejor vuelta
       }
     }
     // línea de meta
@@ -82,7 +84,7 @@ export class Timing {
     if (valid) {
       car.lastLap = lapT; car.laps.push(lapT);
       const clean = car.lapClean;
-      if (lapT < car.best && (clean || race)) { car.best = lapT; if (!race) car.bestCP = car.lapCP.slice(); }
+      if (lapT < car.best && (clean || race)) { car.best = lapT; if (!race || car.mgr) car.bestCP = car.lapCP.slice(); }
       if (clean) car.runGood = true;
       if (clean || race) {
         if (!this.fastest || lapT < this.fastest.t) {

@@ -3,7 +3,7 @@
 import { prefs, setPref, onPref } from '../settings.js';
 const TEAM = 'Tu equipo', GAME = 'Partida', VIEW = 'Cámara y pantalla';
 export const ACTIONS = [
-  ['q', 'Ritmo: cuidar', TEAM], ['w', 'Ritmo: normal', TEAM], ['e', 'Ritmo: atacar', TEAM], ['t', 'Motor: recargar', TEAM], ['y', 'Motor: normal', TEAM], ['u', 'Motor: ataque', TEAM],
+  ['q', 'Ritmo: cuidar', TEAM], ['w', 'Ritmo: normal', TEAM], ['e', 'Ritmo: atacar', TEAM], ['t', 'Batería: recargar', TEAM], ['y', 'Batería: normal', TEAM], ['u', 'Batería: ataque', TEAM],
   ['v', 'Cambiar la pelea', TEAM], ['b', 'Box', TEAM], ['z', 'Decisión: primera respuesta', TEAM], ['x', 'Decisión: segunda respuesta', TEAM], ['c', 'Decisión: tercera respuesta', TEAM], ['g', 'Garaje', TEAM],
   [' ', 'Pausa', GAME], ['n', 'Avanzar', GAME], ['r', 'Repetición', GAME], ['l', 'Aprendizaje', GAME], ['m', 'Sonido', GAME],
   ['a', 'Realización automática', VIEW], ['p', 'Automática en el piloto elegido', VIEW], ['f', 'Modo foto', VIEW], ['i', 'Datos de la clasificación', VIEW], ['h', 'Ocultar la interfaz', VIEW], ['k', 'Contador de FPS', VIEW],
@@ -37,7 +37,7 @@ if (typeof window !== 'undefined') {
 
 const KEYS = [
   [TEAM, [
-    ['Tab', 'Cambiar entre tus dos pilotos'], ['*q *w *e', 'Ritmo: cuidar, normal, atacar'], ['*t *y *u', 'Motor: recargar, normal, ataque'],
+    ['Tab', 'Cambiar entre tus dos pilotos'], ['*q *w *e', 'Ritmo: cuidar, normal, atacar'], ['*t *y *u', 'Batería: recargar, normal, ataque'],
     ['*v', 'Pelea: prudente, normal, agresivo'], ['*b', 'Box esta vuelta, o cancelarlo'], ['*z *x *c', 'Responder a la primera decisión'],
     ['Ctrl+Z', 'Deshacer la última orden'], ['*g', 'Garaje: estrategia y reglaje'],
   ], 'mgr'],
