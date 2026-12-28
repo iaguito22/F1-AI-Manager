@@ -197,7 +197,7 @@ export class Timing {
     for (let i = 0; i < all.length; i++) {
       const c = all[i];
       if (!c.out) {
-        c._ordKey = c.retired ? -1e9 + c.dist : c.dsq ? -5e8 + c.dist : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
+        c._ordKey = c.retired ? -1e9 + c.dist : c.dsq ? -5e8 + c.dist : c.timedOut ? 5e6 + c.dist / L * 1e7 : c.finished ? c.lap * 1e7 + (1e6 - c.finishT) : (c.lap + 1) * 1e7 - 5e6 + T0(c.s, L) * 1e6;
         cars.push(c);
       }
     }
