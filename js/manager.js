@@ -404,7 +404,6 @@ export class Manager {
 
   // ------------------------------------------------------------------ plan de paradas
   plan(car) {
-    if (this.drag?.car === car) return this.drag.P;   // arrastrando una parada: copia local hasta soltarla
     if (this.race() && car.strategy) return { st: car.strategy.stints, k0: this.onGrid() ? 0 : car.stint, live: true };
     const M = car.mgr;
     if (!M.draft || M.draft[M.draft.length - 1].to !== this.sim.raceLaps) {
@@ -461,7 +460,7 @@ export class Manager {
     const P0 = this.plan(car), to0 = P0.st[k]?.to;
     this.drag = { car, P: { ...P0, st: P0.st.map((x) => ({ ...x })) } };
     const move = (ev) => {
-      const P = this.plan(car); if (!P.st[k + 1]) return;
+      const P = this.drag.P; if (!P.st[k + 1]) return;
       const x = ((ev.clientX - r.left) / r.width) * vb.width, lap = Math.round(((x - 34) / (vb.width - 50)) * N);
       const [lo, hi] = this.stopRange(car, P, k), l = Math.max(lo, Math.min(hi, lap));
       if (l !== P.st[k].to) { P.st[k].to = l; this.fixPlan(car, P); this.gHTML = null; this.renderGarage(true); }
@@ -711,7 +710,7 @@ export class Manager {
   }
 
   stratHTML(c) {
-    const sim = this.sim, N = sim.raceLaps, P = this.plan(c), st = P.st, proj = this.project(c, P);
+    const sim = this.sim, N = sim.raceLaps, P = this.drag?.car === c ? this.drag.P : this.plan(c), st = P.st, proj = this.project(c, P);
     const W = 720, H = 236, x0 = 34, xw = W - 50, X = (l) => x0 + (l / N) * xw, yT = 40, yH = 160, Y = (w) => yT + yH * (1 - Math.min(1.1, w) / 1.1);
     const { from, fraction, initial, wear } = this.planState(c, P.live);
     const now = P.live && !this.onGrid() ? from + fraction : null;
@@ -979,8 +978,8 @@ export class Manager {
 
   // ------------------------------------------------------------------ resumen al acabar la carrera
   summaryHTML(cls) {
-    const sim = this.sim, N = sim.raceLaps, pts = (c) => { const p = cls.indexOf(c); return c.retired || p < 0 || p > 9 ? 0 : PTS[p]; };
-    const teamPts = new Map(); cls.forEach((c, p) => { if (!c.retired && p < 10) teamPts.set(c.team.id, (teamPts.get(c.team.id) || 0) + PTS[p]); });
+    const sim = this.sim, N = sim.raceLaps, pts = (c) => { const p = cls.indexOf(c); return c.retired || c.dsq || p < 0 || p > 9 ? 0 : PTS[p]; };
+    const teamPts = new Map(); cls.forEach((c, p) => { if (!c.retired && !c.dsq && p < 10) teamPts.set(c.team.id, (teamPts.get(c.team.id) || 0) + PTS[p]); });
     const ranking = [...new Set(sim.cars.map((c) => c.team.id))].map((id) => [id, teamPts.get(id) || 0]).sort((a, b) => b[1] - a[1]);
     const myPts = this.cars.reduce((a, c) => a + pts(c), 0), myRank = ranking.findIndex(([id]) => id === this.teamId) + 1;
     const bar = (st) => `<div class="sbar">${st.map((s) => `<i style="flex:${Math.max(1, s.to - s.from)};background:${COMPOUNDS[s.c].color}" title="${COMPOUNDS[s.c].name} V${s.from}–${s.to}">${s.c}</i>`).join('')}</div>`;
@@ -990,7 +989,7 @@ export class Manager {
       const dec = (this.outcomes?.done || []).filter((d) => d.car === c).sort((a, b) => a.lap - b.lap).map((d) =>
         `<li class="${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : ''}"><i>${d.delta > 0 ? '▲' : d.delta < 0 ? '▼' : '•'}</i>${esc(d.text)}</li>`).join('');
       const pitT = M.stopsLog.reduce((a, s) => a + s.time, 0);
-      return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.retired ? 'Abandono' : `${p}.º`}</span><span class="k">salía ${c.gridPos}.º, ${pts(c)} puntos</span></div>
+      return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.dsq ? 'Descalificado' : c.retired ? 'Abandono' : `${p}.º`}</span><span class="k">salía ${c.gridPos}.º, ${pts(c)} puntos</span></div>
         <div class="srow"><span class="k">Plan inicial</span>${bar(M.plan0 || [])}</div><div class="srow"><span class="k">Lo que hizo</span>${bar(real)}</div>
         <div class="sst"><span>Paradas <b>${M.stopsLog.length}</b>${M.stopsLog.length ? ` (${M.stopsLog.map((s) => `V${s.lap} ${s.from}→${s.c} ${nf(s.time)} s`).join(', ')})` : ''}</span><span>En boxes <b>${nf(pitT)} s</b></span>
           <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando, <b>${pc('normal')} %</b> normal, <b>${pc('save')} %</b> cuidando</span></div>

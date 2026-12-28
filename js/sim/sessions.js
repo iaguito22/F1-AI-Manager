@@ -11,12 +11,14 @@ export class Sessions {
     const T = this.T;
     this.session = { id, ...SESSIONS[id], phase: 'run', t0: 0, done: false };
     if (isFP(id) && this.fpDur) this.session.dur = this.fpDur;   // libres más cortas (opción de la portada)
+    this.pairsArr = null; this.finishCount = 0;
     this.gravel = []; this.barrierHits = [];
     this.autoMgr = false;   // «Saltar»: los equipos del mánager los lleva la IA hasta el final de la sesión (ver mgrHand)
     this.t = 0; this.restartT = -99; this.resetControl(); this.initWeather(id); this.fastest = null; this.sessionBestSec = null; this.zoneBest = null; this.bestCP = null;
     const isRace = id === 'RACE';
     const active = this.activeCars(id);
     for (const car of this.cars) {
+      car.finishT = car.finishPos = 0; car.timedOut = false; car.passedT = -99;
       car.best = Infinity; car.bestSec = [Infinity, Infinity, Infinity]; car.laps = []; car.lastLap = 0;
       car.cpt = []; car.hist = []; car.finished = false; car.dsq = false; car.stops = 0; car.passedBy = null; car.wary.fill(0); car.failP = null; car.giveWay = null; car.duelT = 0; car.feint = null; car.feintT = -99; car.cover = 0; car.move = null; car.attacker = null; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.mistake = null; car.off = 0;
       car.zoneIn = -1; car.planned = -1; car.mode = 'free'; car.drs = false; car.slide = 0; car.v = 0; car.dev = 0; car.devV = 0; car.psi = 0; car.beta = 0; car.excursion = false;
@@ -211,8 +213,19 @@ export class Sessions {
     }
     if (ss.phase === 'green' || ss.phase === 'flag') {
       const running = this.cars.filter((c) => !c.out && !c.retired && !c.finished);
-      if (ss.phase === 'flag' && running.length === 0) this.endSession();
-      if (ss.phase === 'flag' && this.t - this.flagT > 150) { for (const c of running) c.finished = true; this.endSession(); }
+      if (ss.phase === 'flag' && (!running.length || this.t - this.flagT > 150)) {
+        // Al agotar el plazo se conserva la distancia recorrida, sin sumar otra vuelta.
+        running.sort((a, b) => b.lap - a.lap || b.dist - a.dist);
+        for (const c of running) {
+          c.timedOut = true;
+          this.finishRace(c, ++this.finishCount);
+        }
+        if (running.length) {
+          this.updateOrder();
+          for (const c of running) c.finishPos = c.pos;
+        }
+        this.endSession();
+      }
     }
   }
 }

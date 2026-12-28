@@ -77,7 +77,7 @@ export function applyChallenge(sim, ch) {
 
 // estrellas conseguidas (0-3) y lo que se ha medido
 export function judge(ch, cls, teamId) {
-  const mine = cls.map((c, i) => ({ c, pos: i + 1 })).filter((x) => x.c.team.id === teamId);
+  const mine = cls.map((c, i) => ({ c, pos: i + 1 })).filter((x) => x.c.team.id === teamId && !x.c.dsq);
   const best = Math.min(...mine.map((x) => (x.c.retired ? 99 : x.pos)));
   const points = mine.reduce((a, x) => a + (x.c.retired ? 0 : PTS[x.pos - 1] || 0), 0);
   const drv = ch.driver ? mine.find((x) => x.c.code === ch.driver) : null;

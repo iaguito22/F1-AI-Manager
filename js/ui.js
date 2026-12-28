@@ -561,6 +561,12 @@ export class UI {
   // en multijugador pasar de sesión se vota (y tras la carrera se vuelve a la sala)
   nextLabel(id) { if (this.app.choice?.challenge) return 'Volver a los retos'; if (this.app.choice?.season && id === 'RACE') return 'Volver al paddock'; return this.app.mp ? (id === 'RACE' ? 'Proponer volver a la sala' : 'Proponer ' + NEXT_LABEL[id].replace(/^Ir/, 'ir')) : NEXT_LABEL[id]; }
   closeModal() {
+    const current = document.querySelector('.modal');
+    if (current?.previousPanel) {
+      current.replaceWith(current.previousPanel);
+      this.learnPick = null;
+      return;
+    }
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     if (this.pausedSpeed != null) { this.app.setSpeed(this.pausedSpeed); this.pausedSpeed = null; }
   }
@@ -607,9 +613,17 @@ export class UI {
     openPrefs(this.panel('Ajustes', '').querySelector('.body'), host);
   }
   help() { this.panel('Teclas', keysHTML(!!this.app.manager)); }
-  modal(html) {
-    this.closeModal();
+  modal(html, learning = false) {
+    // Aprendizaje conserva el menú o los resultados, incluso al cambiar de piloto o condición.
+    const current = document.querySelector('.modal');
+    const previous = learning && current ? current.previousPanel || current : null;
+    if (previous) current.remove();
+    else {
+      if (current) current.previousPanel = null;
+      this.closeModal();
+    }
     const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="sheet">${html}</div>`;
+    m.previousPanel = previous;
     m.addEventListener('click', (e) => { if (e.target === m) this.closeModal(); });
     document.body.appendChild(m); return m;
   }
@@ -886,7 +900,7 @@ export class UI {
           ${!showDeg ? '' : '<th class="num" title="Degradación de neumático estimada en s/vuelta para Blando (S) / Medio (M) / Duro (H)">Degradación S/M/H</th>'}
           ${!showOt ? '' : '<th class="num" title="Adelantamientos aprendidos con éxito frente a intentos ensayados">Adelantamientos</th>'}
         </tr></thead><tbody>${rows}</tbody></table></div>
-      </div>`);
+      </div>`, true);
 
     const sheet = m.querySelector('.sheet');
     if (sheet) sheet.classList.add('learnSheet');
@@ -900,10 +914,7 @@ export class UI {
       }
     };
     const back = m.querySelector('#mBack');
-    if (back) back.onclick = () => {
-      const e = sim.events.slice().reverse().find((x) => x.type === 'sessionEnd');
-      if (e) this.results(e.id, e.cls);
-    };
+    if (back) back.onclick = () => this.closeModal();
     m.querySelector('tbody').onclick = (e) => {
       const tr = e.target.closest('tr');
       if (tr && tr.dataset.i != null) {

@@ -20,7 +20,7 @@ export function watchRace(S, sim) {
   const inRace = () => sim.session?.id === 'RACE';
   sim.on((e) => {
     const c = e.car;
-    if (e.type === 'lap') {
+    if (e.type === 'lap' || e.type === 'untimedLap') {
       if (!inRace()) { if (myCodes.includes(c.code) && sim.session.id.startsWith('FP')) practice[c.code] = (practice[c.code] || 0) + 1; return; }
       const f = fails.find((x) => x.code === c.code && x.lap === c.lap);
       if (f && !c.retired && !c.finished) { fails.splice(fails.indexOf(f), 1); sim.retire(c, 'avería'); }
@@ -43,7 +43,7 @@ export function watchRace(S, sim) {
       const trust = {};
       for (const c of manager?.cars || []) trust[c.code] = c.mgr.trust;
       return {
-        results: cls.map((c, i) => ({ code: c.code, pos: i + 1, grid: c.gridPos, retired: !!c.retired || !!c.dsq, dsq: !!c.dsq, dmg: dmg[c.code] || 0 })),
+        results: cls.map((c, i) => ({ code: c.code, pos: i + 1, grid: c.gridPos, retired: !!c.retired, dsq: !!c.dsq, dmg: dmg[c.code] || 0 })),
         fastest: sim.fastest?.car?.code || null, contacts, overtakes, yields: [...yields], practice, trust,
       };
     },
