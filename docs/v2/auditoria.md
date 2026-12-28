@@ -28,3 +28,12 @@ en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo.
 | A14 | L. Un descalificado cuenta como clasificado en retos y suma puntos en el resumen | `challenges.js`, resumen | abierto |
 | A15 | L. Cerrar el panel de aprendizaje reanuda una partida que estaba en pausa | `closeModal()` | abierto |
 | A16 | L. La tarjeta de daños dice que arreglar cuesta 7 s más, y no cuesta nada | `wall/calls.js` | abierto |
+
+## Tanda 2 (hallazgos por corregir)
+
+- **B1.** Con un menú o una ventana abiertos siguen actuando las teclas de carrera (espacio, `+`, `-`, números, `R`, `L`, `G`…): espacio reanuda la carrera detrás del menú de pausa. Encontrado leyendo `js/ui.js` y `js/manager.js`; confirmado con `tools/interfaz.mjs` (3 s de carrera corren detrás del menú y arranca una repetición).
+- **B2.** Retos: «puntúa (entre los 8 primeros)» confunde puntuar (hasta el 10.º) con acabar entre los 8 primeros.
+- **B3.** Aprendizaje, «Volver al resultado»: depende de que el final de la sesión siga entre los últimos 400 avisos.
+- **B4.** `js/show/photo.js`: hay una condición que quedó dentro de un comentario y no se ejecuta. Por revisar.
+- **B5.** Tiempos a cero en la tabla final si la carrera acaba por plazo (depende de A9).
+- **B6.** Muchos coches de la IA paran en la última vuelta (relacionado con A2).
