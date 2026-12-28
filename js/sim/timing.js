@@ -9,6 +9,13 @@ export class Timing {
   // ---------------------------------------------------------------- cronometraje
   timing(car, prevS, prevDist, i) {
     const T = this.T, ss = this.session, race = ss.id === 'RACE';
+    // Una sola lectura en la aproximación, sin repetir el sorteo de undercut.
+    if (race && !car.inPit && !car.pitReq && !car.finished && !car.retired && ss.phase === 'green' &&
+        car.lap < this.raceLaps - 1 && (this.wx.line > 0.01 || car.tyre.c === 'I' || car.tyre.c === 'W') &&
+        between(T, T.wrap(T.pit.decide - 80), prevS, car.s) && T.ahead(prevS, car.s) < 50 && !this.mgrHand(car)) {
+      const wx = this.wxTyre(car);
+      if (wx) { car.wxC = wx; car.pitReq = true; }
+    }
     this.checkPitEntry(car, prevS);
     // zonas de aprendizaje
     const z = T.zoneOf[car.idx];
