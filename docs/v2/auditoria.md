@@ -83,3 +83,8 @@ Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61
 - **D4 (leve).** Temporada: la fiabilidad pasa de 1, donde la probabilidad de avería ya es 0. A un equipo grande le basta una mejora; las siguientes se cobran (desde 5 M), prometen «−3 % de averías» y no hacen nada.
 
 Temporadas al azar: 160 partidas de hasta 10 años (mejoras, prácticas y fichajes sin criterio, con ida y vuelta por el guardado): mismas cuentas siempre, puntos de pilotos y equipos cuadran, dos coches por equipo.
+- Guardar y seguir con órdenes al azar (gp, forest y night en carrera; coast en Q1, urban en libres): 33 copias; tras cada una, la partida recargada sigue idéntica a la original durante 45 s.
+- `ajustes.mjs` y `comodidad.mjs` en navegador: todo bien. Parar en la última vuelta (gp, coast, mount, night): se cruza la meta por el pit lane y se clasifica bien.
+- `errors.mjs` en seco: Q3 sin errores y carreras sin solapes en gp, coast, urban y forest.
+- Observación, no se corrige: 72 salidas (6 circuitos, s1 a s12) dan 2 montoneras de 3 o más abandonos (gp s11, mount s5); coast s1 con parrilla de Q3 da otra de 5. Los golpes son coherentes (llegan a 160–200 km/h a un coche parado en la frenada).
+- **D5.** «A saco» o «Limpia» en la salida, y las órdenes de relanzamiento, borran al vencer lo que se haya pedido después: con ritmo «ahorrar» y pelea «tranquila» pedidos a mano en la primera vuelta, al cruzar la meta vuelven los dos a «normal» (`tickLogic`, `js/manager.js`). Al vencer solo debería volver lo que puso esa orden y nadie ha tocado desde entonces.
