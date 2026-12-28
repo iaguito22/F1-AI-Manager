@@ -212,7 +212,7 @@ async function run() {
   await click('#replayBar button[data-a="live"]'); await p.waitForTimeout(800); check('volver al directo', await ev(() => !window.__app.replay.active));
 
   // --- fin de semana entero con «Saltar»
-  for (const want of ['FP', 'FP2', 'Q1', 'Q2', 'Q3', 'RACE']) {
+  for (const want of ['FP', 'FP2', 'FP3', 'Q1', 'Q2', 'Q3', 'RACE']) {
     const cur = await ev(() => window.__sim.session?.id);
     check(`sesión ${want}`, cur === want, cur);
     if (mode === 'mgr' && want === 'RACE') {

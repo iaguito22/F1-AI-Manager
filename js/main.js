@@ -43,7 +43,7 @@ const msg = (t) => { const el = document.getElementById('loadMsg'); if (el) el.t
 const frame = () => new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 100); });
 
 const params = new URLSearchParams(location.search);
-const DEFAULT_SPEED = { FP: 1, FP2: 1, Q1: 1, Q2: 1, Q3: 1, RACE: 1 };
+const DEFAULT_SPEED = { FP: 1, FP2: 1, FP3: 1, Q1: 1, Q2: 1, Q3: 1, RACE: 1 };
 
 // vertical (móvil de pie o pantalla dividida): el 3D arriba y la interfaz debajo, en pestañas (ver body.portrait en el CSS)
 {

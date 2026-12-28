@@ -893,7 +893,7 @@ export class Manager {
     // (antes cuatro filas de botones sin nombre: arriba la vista; debajo los filtros con su etiqueta, y solo las sesiones
     // que ya tienen vueltas y «Mojado» si las hay)
     const all = this.cars.flatMap((c) => c.mgr.laps), has = (f) => all.some(f);
-    const sess = [['all', 'Todas'], ['FP', 'Libres 1'], ['FP2', 'Libres 2'], ['Q', 'Clasif.'], ['RACE', 'Carrera']].filter(([v]) => v === 'all' || has((l) => (v === 'Q' ? l.s[0] === 'Q' : l.s === v)));
+    const sess = [['all', 'Todas'], ['FP', 'Libres 1'], ['FP2', 'Libres 2'], ['FP3', 'Libres 3'], ['Q', 'Clasif.'], ['RACE', 'Carrera']].filter(([v]) => v === 'all' || has((l) => (v === 'Q' ? l.s[0] === 'Q' : l.s === v)));
     if (!sess.some(([v]) => v === this.ps)) this.ps = 'all';
     const wetToo = has((l) => condOf(l) === 'wet'); if (!wetToo) this.pw = 'dry';
     const grp = (k, html) => `<div class="pgr"><span class="k">${k}</span>${html}</div>`;
@@ -985,7 +985,7 @@ export class Manager {
     const L = this.perfLaps(true);
     const seg = `<div class="row seg mini pg">${[['order', 'En orden'], ['fast', 'Más rápidas']].map(([v, l]) => `<button data-a="po" data-v="${v}" class="${this.po === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}<span class="k">${L.length} vueltas</span></div>`;
     if (!L.length) return seg + '<p class="lock">Aún no hay vueltas con este filtro.</p>';
-    const sesN = (s) => ({ FP: 'Libres 1', FP2: 'Libres 2', RACE: 'Carrera' }[s] || s);
+    const sesN = (s) => ({ FP: 'Libres 1', FP2: 'Libres 2', FP3: 'Libres 3', RACE: 'Carrera' }[s] || s);
     const block = (car) => {
       const CL = L.filter((l) => l.car === car); if (!CL.length) return '';
       let best = null; const b = [Infinity, Infinity, Infinity];

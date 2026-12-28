@@ -63,10 +63,11 @@ export const MGR = {
 // 17 ya se gasta por vuelta rodada y entran las dos paradas. En libres y clasificación, como repartido entre 30.
 export const WEAR_LAPS = (laps, race) => (race ? Math.min(laps, 17.4) : 30);
 
-export const isFP = (id) => id === 'FP' || id === 'FP2';
+export const isFP = (id) => id === 'FP' || id === 'FP2' || id === 'FP3';
 export const SESSIONS = {
   FP: { label: 'Entrenamientos 1', short: 'FP', dur: 60 * 60 },
   FP2: { label: 'Entrenamientos 2', short: 'FP2', dur: 60 * 60 },
+  FP3: { label: 'Entrenamientos 3', short: 'FP3', dur: 60 * 60 },
   Q1: { label: 'Clasificación · Q1', short: 'Q1', dur: 12 * 60, cut: 16 },
   Q2: { label: 'Clasificación · Q2', short: 'Q2', dur: 10 * 60, cut: 10 },
   Q3: { label: 'Clasificación · Q3', short: 'Q3', dur: 9 * 60, cut: 0 },

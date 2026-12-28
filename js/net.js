@@ -14,7 +14,7 @@ import { copyText } from './settings.js';
 const HASH_EVERY = 300;          // cada 5 s de simulación se comprueba que todos llevan lo mismo
 const VOTE_MS = 30000;
 const SNAP_CHUNK = 256 * 1024;
-const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Volver a la sala' };
+const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a Libres 3', FP3: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Volver a la sala' };
 const WX_N = { random: 'Aleatorio', dry: 'Seco', mixed: 'Chubascos', wet: 'Lluvia' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const teamOf = (id) => TEAMS.find((t) => t.id === id);

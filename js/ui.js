@@ -18,8 +18,8 @@ export const fmtLap = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t
 const fmtGap = (t) => (t < 60 ? `+${t.toFixed(3)}` : `+${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 const tyreHTML = (c, age) => `<span class="tyre ${c}" title="${COMPOUNDS[c].name}${age != null ? ', ' + age + ' vueltas' : ''}"><i>${c}</i></span>`;
 const PLAN = { inside: 'por dentro', outside: 'por fuera', cutback: 'cruce a la salida', exit: 'rebufo a la salida' };
-const NEXT = { FP: 'FP2', FP2: 'Q1', Q1: 'Q2', Q2: 'Q3', Q3: 'RACE' };
-const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Volver al inicio' };
+const NEXT = { FP: 'FP2', FP2: 'FP3', FP3: 'Q1', Q1: 'Q2', Q2: 'Q3', Q3: 'RACE' };
+const NEXT_LABEL = { FP: 'Ir a Libres 2', FP2: 'Ir a Libres 3', FP3: 'Ir a la clasificación', Q1: 'Ir a la Q2', Q2: 'Ir a la Q3', Q3: 'Ir a la carrera', RACE: 'Volver al inicio' };
 
 // color del dorsal en la ficha: el más luminoso de los dos del equipo (con el c2 oscuro, p. ej. azul marino, no se leía)
 const lum = (h) => { const n = parseInt(h.slice(1), 16); return 0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255); };
@@ -187,7 +187,7 @@ export class UI {
     const sim = this.sim, ss = sim.session; if (!ss) return;
     const race = ss.id === 'RACE';
     const order = this.order();
-    $('sessName').textContent = race ? 'Carrera' : ss.short === 'FP' ? 'Libres 1' : ss.short === 'FP2' ? 'Libres 2' : ss.short;
+    $('sessName').textContent = race ? 'Carrera' : ss.short === 'FP' ? 'Libres 1' : ss.short === 'FP2' ? 'Libres 2' : ss.short === 'FP3' ? 'Libres 3' : ss.short;
     $('sessSub').textContent = this.mode === 'last' ? MODE_L.last : race ? MODE_L[this.mode] : 'Diferencia';
     const cut = SESSIONS[ss.id]?.cut;
     const best = order.find((c) => isFinite(c.best))?.best;
@@ -854,7 +854,7 @@ export class UI {
       const cornerStr = e.corner ? e.corner : 'curva';
       const at = `en ${esc(cornerStr)}`, won = e.gain > 0.005;
       const what = { frenada: 'mejora la frenada', gas: 'da gas mejor', limite: won ? 'frena más tarde' : 'apura más el agarre al frenar', trazada: won ? 'mejora la trazada' : 'cambia la trazada', copia: 'copia la trazada de otro', caza: 'salva un derrape', prudente: 'deja más margen al frenar' }[e.kind] || 'prueba otra cosa';
-      return `<li class="learn-feed-item ${isMe ? 'me' : ''}"><span class="learn-feed-time">${({ FP: 'L1', FP2: 'L2', RACE: 'C' })[e.sess || 'FP'] || e.sess} ${m}:${sec}</span><span class="bar" style="background:${cAcc}"></span><span class="learn-feed-desc"><b>${c.code}</b> ${what} ${at}</span>${won ? `<span class="learn-feed-gain">−${e.gain.toFixed(2).replace('.', ',')} s</span>` : ''}</li>`;
+      return `<li class="learn-feed-item ${isMe ? 'me' : ''}"><span class="learn-feed-time">${({ FP: 'L1', FP2: 'L2', FP3: 'L3', RACE: 'C' })[e.sess || 'FP'] || e.sess} ${m}:${sec}</span><span class="bar" style="background:${cAcc}"></span><span class="learn-feed-desc"><b>${c.code}</b> ${what} ${at}</span>${won ? `<span class="learn-feed-gain">−${e.gain.toFixed(2).replace('.', ',')} s</span>` : ''}</li>`;
     }).join('') || `<li class="learn-feed-empty">Aún no han aprendido nada en ${wetC ? 'mojado' : 'seco'}.</li>`;
 
     const noWet = wetC && !sim.cars.some((c) => c.brain.wet && c.brain.wet.laps > 0);

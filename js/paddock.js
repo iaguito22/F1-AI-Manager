@@ -19,7 +19,7 @@ import { SESSIONS } from './sim.js';
 const SETTINGS = 'ngp-settings-v1';
 const WX = [['random', 'Al azar'], ['dry', 'Seco'], ['mixed', 'Chubascos'], ['wet', 'Lluvia']];
 const LAPS = [6, 10, 15, 20, 30], PRACTICE = [15, 30, 60];
-const sessions = ['FP', 'FP2', 'Q1', 'Q2', 'Q3', 'RACE'];
+const sessions = ['FP', 'FP2', 'FP3', 'Q1', 'Q2', 'Q3', 'RACE'];
 const MODES = {
   season: ['Temporada', 'Dirige un equipo durante varios grandes premios', 'M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0ZM7 6H4q0 5 4 5m9-5h3q0 5-4 5'],
   quick: ['Carrera rápida', 'Directo a la parrilla', 'M3 21V4m0 1 4-2 5 2 5-2 4 2v10l-4-2-5 2-5-2-4 2M8 4v9m8-9v9M4 10l3-1 5 1 5-1 4 1'],
@@ -208,7 +208,7 @@ export async function startScreen(params) {
     if ($('.fpLength')) $('.fpLength').hidden = active === 'watch' && viewing !== 'FP';
     const id = session();
     $('#programme').innerHTML = `<b>${CIRCUITS[opt.track].name}</b>
-      <span>${id === 'FP' ? 'Dos sesiones de libres, clasificación y carrera' : id === 'RACE' ? 'Solo la carrera' : 'Clasificación y carrera'}, ${opt.raceLaps} vueltas</span>`;
+      <span>${id === 'FP' ? 'Tres sesiones de libres, clasificación y carrera' : id === 'RACE' ? 'Solo la carrera' : 'Clasificación y carrera'}, ${opt.raceLaps} vueltas</span>`;
   }
   function track(id) {
     if (!Object.hasOwn(CIRCUITS, id)) return;
