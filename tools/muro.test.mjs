@@ -6,6 +6,8 @@ import { Manager } from '../js/manager.js';
 
 import { snapshot, restore } from '../js/snapshot.js';
 
+import { Calls } from '../js/wall/calls.js';
+
 const track = buildTrack('gp');
 function muro(id = 'RACE') {
   const sim = new Sim(track, { seed: 21, raceLaps: 8 });
@@ -85,4 +87,19 @@ test('salida limpia y relanzamiento prudente solo afectan a la pelea', () => {
   assert.equal(c.mgr.fight, 'normal');
   assert.equal(c.mgr.pace, 'push');
   assert.equal(c.mgr.ers, 'charge');
+});
+
+for (const id of ['RACE', 'FP', 'Q1']) test(id + ' ofrece parar tras un pinchazo hasta entrar en boxes', () => {
+  const { M, c, sim } = muro(id);
+  M.calls = new Calls(M);
+  let card;
+  M.alert = (car, key, title, text, acts, opts) => { card = { car, acts, opts }; };
+  Object.assign(c, { state: 'track', inPit: false, puncture: true });
+  sim.emit({ type: 'puncture', car: c, wheel: 0 });
+  assert.ok(card?.car === c);
+  assert.ok(card.opts.urgent && card.opts.valid());
+  M.runOp(card.acts[0].op);
+  assert.ok(c.pitReq && (id === 'RACE' ? c.mgr.stopNow : c.mgr.boxReq));
+  c.inPit = true;
+  assert.ok(!card.opts.valid());
 });

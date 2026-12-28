@@ -34,6 +34,15 @@ export class Calls {
   onEvent(e) {
     const M = this.M, sim = this.sim, race = M.race(), c = e.car, mine = c && M.cars.includes(c);
     if (e.type === 'session') { this.reset(); return; }
+    if (e.type === 'puncture' && mine) {
+      const valid = () => c.state === 'track' && c.puncture && !c.inPit && !c.retired && !c.finished;
+      if (!valid()) return;
+      const box = race ? this.stop(c, null, 'Box ya', 'cambiar neumáticos')
+        : { l: 'Box ya', op: ['boxNow', c.i], reply: 'Vuelve a boxes con cuidado.' };
+      return this.card(c, 'puncture', 'Pinchazo', `${c.code} ha pinchado. Tiene que volver despacio a boxes.`,
+        [box, { l: 'Seguir', s: 'con cuidado', reply: 'Seguimos. Con mucho cuidado.' }],
+        { urgent: true, tone: 'damage', ttl: Infinity, valid });
+    }
     if (e.type === 'start') { M.alerts = M.alerts.filter((a) => !a.key.endsWith('salida')); return; }
     if (e.type === 'flag' && race && e.flag !== 'GREEN') {
       for (const m of M.cars) {
