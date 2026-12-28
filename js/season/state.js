@@ -113,10 +113,12 @@ export function frontier(S, team, area) {
   const ahead = TEAMS.filter((t) => t.id !== team && S.cars[t.id][A.key] * sign > mine).length;
   return ahead === 0 ? 0.55 : ahead <= 2 ? 0.8 : ahead >= 7 ? 1.3 : 1;
 }
+export const reliabilityMax = (C, area) => area === 'fiab' && C.rel >= 1;
+export const devGain = (C, area, gain) => area === 'fiab' ? Math.min(gain, Math.max(0, 1 - C.rel)) : gain;
 export const devBusy = (S, area) => S.dev.some((d) => d.area === area);
 export function canDevelop(S, area, risky) {
   const A = AREAS[area], lv = S.cars[S.team].lv[area];
-  return !!A && lv < MAX_LEVEL && !devBusy(S, area) && S.dev.length < 2 && S.money >= devCost(S, area, risky);
+  return !!A && !reliabilityMax(S.cars[S.team], area) && lv < MAX_LEVEL && !devBusy(S, area) && S.dev.length < 2 && S.money >= devCost(S, area, risky);
 }
 export const devCost = (S, area, risky) => r2(AREAS[area].cost * (1 + S.cars[S.team].lv[area] * 0.25) * (risky ? 1.1 : 1));
 export function develop(S, area, risky) {
@@ -132,7 +134,8 @@ function deliver(S, lines) {
     if (d.ready > S.round) continue;
     S.dev.splice(S.dev.indexOf(d), 1);
     const A = AREAS[d.area], C = S.cars[S.team];
-    const ok = !d.risky || r() > FAIL_P, gain = A.step * frontier(S, S.team, d.area) * (d.risky ? (ok ? RISK_GAIN : 0.15) : 1);
+    const ok = !d.risky || r() > FAIL_P;
+    const gain = devGain(C, d.area, A.step * frontier(S, S.team, d.area) * (d.risky ? (ok ? RISK_GAIN : 0.15) : 1));
     C[A.key] += gain; C.lv[d.area]++;
     const t = `${A.name}: ${ok ? (d.risky ? '¡la apuesta sale bien!' : 'llega la mejora') : 'la pieza no funciona como prometía'} (${A.unit(gain)}).`;
     lines.push({ ok, text: t }); news(S, t);
@@ -146,12 +149,12 @@ function aiDevelop(S) {
     // los grandes llegan con algo cada gran premio (y a veces con dos cosas)
     const tr = TEAM_TIER[t.id], n = tr === 'top' ? (r() < (chased ? 0.8 : 0.35) ? 2 : 1) : r() < (tr === 'mid' ? 0.65 : 0.4) ? 1 : 0;
     for (let k = 0; k < n; k++) {
-      const areas = Object.keys(AREAS).filter((a) => S.cars[t.id].lv[a] < MAX_LEVEL); if (!areas.length) break;
+      const areas = Object.keys(AREAS).filter((a) => S.cars[t.id].lv[a] < MAX_LEVEL && !reliabilityMax(S.cars[t.id], a)); if (!areas.length) break;
       // primero donde más flojo van
       const w = areas.map((a) => (frontier(S, t.id, a) > 0.9 ? 2 : 1)), tot = w.reduce((x, y) => x + y, 0);
       let pick = r() * tot, i = 0; while ((pick -= w[i]) > 0) i++;
       const a = areas[i], A = AREAS[a];
-      S.cars[t.id][A.key] += A.step * frontier(S, t.id, a) * (0.8 + r() * 0.5); S.cars[t.id].lv[a]++;
+      S.cars[t.id][A.key] += devGain(S.cars[t.id], a, A.step * frontier(S, t.id, a) * (0.8 + r() * 0.5)); S.cars[t.id].lv[a]++;
     }
   }
 }

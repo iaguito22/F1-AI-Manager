@@ -3,7 +3,14 @@ const KEY = 'ngp-season-v1', OPEN = 'ngp-season-open';
 let memory = null;
 
 export function loadSeason() {
-  try { const S = JSON.parse(localStorage.getItem(KEY)); return S?.v === 1 ? S : memory; } catch { return memory; }
+  let S = memory;
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved?.v === 1) S = saved;
+  } catch { /* sin almacenamiento: se usa la copia en memoria */ }
+  // Las partidas anteriores podían acumular fiabilidad por encima del máximo.
+  for (const car of Object.values(S?.cars || {})) if (car.rel > 1) car.rel = 1;
+  return S;
 }
 export function saveSeason(S) {
   memory = S;

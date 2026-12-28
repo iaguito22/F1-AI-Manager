@@ -94,9 +94,22 @@ export class Strategy {
   // «para en esta vuelta»: la tanda actual acaba aquí y la siguiente empieza ya (con su goma, o con la que se pida)
   mgrStopNow(car, c) {
     const M = car.mgr, sts = car.strategy?.stints; if (!M || !sts) return;
+    const current = sts[car.stint], next = sts[car.stint + 1];
+    if (!current || car.inPit || car.finished || car.retired) return;
+    if (!M.stopNow) M.boxEdit = null;
     M.stopNow = true;
-    if (!sts[car.stint + 1]) sts.push({ c: c || car.tyre.c, from: car.lap + 1, to: this.raceLaps });
-    else if (c) sts[car.stint + 1].c = c;
+    // La referencia distingue la tanda modificada de un plan nuevo que la sustituya.
+    if (!next) {
+      const from = Math.min(this.raceLaps, Math.max(current.from, car.lap + 1));
+      // Si el box queda antes de meta, la última goma cuenta aunque no complete ninguna vuelta.
+      current.to = from;
+      const stint = { c: c || car.tyre.c, from, to: this.raceLaps };
+      sts.push(stint);
+      M.boxEdit = { stint, addedAt: from };
+    } else if (c) {
+      if (M.boxEdit?.stint !== next) M.boxEdit = { stint: next, previous: next.c };
+      next.c = c;
+    }
   }
   // ajusta el plan a la vuelta real de la parada (la tanda que empieza conserva su final; las de después se empujan si hace falta)
   mgrFixPlan(car, L) {
