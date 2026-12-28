@@ -1,3 +1,4 @@
+import { circuitCard } from '../circuitCard.js';
 // Ventana de Ajustes: la misma en la portada y en la partida. Aquí están las opciones y cómo se dibujan; los valores, en settings.js.
 import { prefs, setPref, resetPrefs, DEFAULTS } from '../settings.js';
 import { ACTIONS, keyOf, keyName, bindKey, resetKeys } from './keys.js';
@@ -57,6 +58,28 @@ export const CATS = [
   ['keys', 'Controles', []],
 ];
 const all = CATS.flatMap(([, , g]) => g.flatMap(([, r]) => r)), rowOf = (k) => all.find((r) => r.k === k);
+// Muestra de escritorio con las mismas esquinas, escala y fondos que el HUD.
+function sampleRace(p, manager) {
+  const track = circuitCard('mount');
+  const map = track.svg.replace('</svg>', (p.mapTurns ? track.turns.map(([x,y],i) =>
+    `<text x="${x}" y="${+y+3}" text-anchor="middle" fill="white" stroke="#15171a" stroke-width="2" paint-order="stroke" font-size="10">${i+1}</text>`).join('') : '') + '</svg>');
+  const names = ['VER','HAM','LEC','ANT','NOR','RUS','PIA','ALO','SAI','HUL','STR','ALB','GAS','LAW','TSU','OCO','COL','BEA','HAD','BOR','PER','BOT'];
+  const times = names.map((name,i) => {
+    const gap = p.towerMode === 'last' ? '1:2' + (3+i%3) + '.405' : !i ? 'Líder' : '+' + ((p.towerMode === 'leader' ? i : 1)*.421).toFixed(3);
+    return `<div><span>${i+1}　${name}</span><span>${gap}</span></div>`;
+  }).join('');
+  return `<div class="sampleRace" style="--size:${p.scale}">
+    ${p.tower ? `<div class="sTower"><b>CARRERA</b>${times}</div>` : ''}
+    <div class="sTop">Vuelta 4/12　 ▶　 1×　 2×　 4×　 TV　 Dron ${p.keys ? ' [6]' : ''}　☰</div>
+    ${p.map ? `<div class="sMap">${map}</div>` : ''}
+    ${p.nOver ? `<div class="sNote ${manager?'sMgr':''}"><b>Adelantamiento</b>　LEC pasa a HAM</div>` : ''}
+    ${manager ? '<div class="sDock"><b>1　VER</b>　 Ritmo　 Batería　 Boxes　　 1× 　　<b>4　ANT</b>　 Ritmo　 Batería　 Boxes</div>' :
+    `<div class="sCard"><strong>1　VERANO</strong><br>Neumáticos　　 Delta　　 Mejor<br>96 %　　　 −0.142　 1:23.405</div>
+    <div class="sSpeed"><strong>${p.unit === 'mph' ? '162 mph' : '260 km/h'}　 6</strong><br><b>━━━━━━━━━━</b><br>DRS　　 ERS　 74 %</div>`}
+    ${p.titles ? `<div class="sStory ${manager?'sMgr':''}">Lucha por P1　 VER　 +0.421　 HAM</div>` : ''}
+  </div>`;
+}
+
 const symbols = {
   gfx: 'M2 4H22V17H2Z M12 17V21 M7 21H17',
   audio: 'M3 9H7L12 4V20L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
@@ -72,7 +95,7 @@ let tab = 'gfx';   // se vuelve a abrir donde estaba
 
 // host: { quality, setQuality(v), note, lacks(k) }. La calidad la guarda la portada porque decide cómo se construye el circuito.
 export function openPrefs(el, host) {
-  let wait = null, sure = null;
+  let wait = null, sure = null, manager = document.body.classList.contains('mgr');
   const val = (k) => (k === 'quality' ? host.quality : prefs()[k]);
   const row = (r) => {
     const v = val(r.k), off = r.need && host.lacks?.(r.need), s = off ? 'No está en la calidad con la que se ha cargado el circuito' : r.k === 'quality' && host.note ? host.note : typeof r.s === 'function' ? r.s() : r.s;
@@ -95,16 +118,12 @@ export function openPrefs(el, host) {
     img.style.scale = cam ? 1.4 - p.wide * .017 : 1;
     img.style.setProperty('--jolt', (cam || tab === 'acc') && !p.calm ? p.shake * 1.8 + 'px' : '0px');
     box.querySelector('.sampleShade').hidden = !p.vig;
-    box.querySelector('.sampleHud').innerHTML = hud ? `
-      <div style="font-size:clamp(12px, ${3.2 * p.scale}cqw, 28px);background:rgba(9,14,22,${p.high ? 1 : p.alpha})">
-      ${p.tower ? 'P1 &nbsp; ' + ({interval:'+0.421',leader:'+1.862',last:'1:23.405'}[p.towerMode]) + '<br>' : ''}
-      <b style="color:${p.cvd ? '#75beff' : '#67efa7'}">${p.unit === 'mph' ? '162 mph' : '260 km/h'}</b></div>
-      ${p.map ? `<svg viewBox="0 0 64 54" width="${({small:17,normal:24,large:31})[p.mapSize]}%" style="background:rgba(7,12,20,${({none:0,soft:.4,panel:.9})[p.mapBg]})"><path d="M7 39L22 10Q25 6 30 10L55 24Q60 28 54 32L38 32L25 44Q5 51 7 39Z" fill="none" stroke="white" stroke-width="3"/><circle cx="38" cy="32" r="4" fill="#ffb132"/>${p.mapTurns ? '<text x="21" y="24" fill="white" font-size="12">2</text>' : ''}</svg>` : ''}` : '';
+    box.querySelector('.sampleHud').innerHTML = hud ? sampleRace(p, manager) : '';
     box.querySelector('small').textContent = 'Ejemplo · ' + (cam ? 'Amplitud y vibración' : hud ? 'Interfaz' : 'Color, luz y resolución');
   };
   const draw = () => {
     const [, name, groups] = CATS.find((c) => c[0] === tab);
-    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small></div>` : ''}
+    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small>${['hud','acc'].includes(tab) ? `<div class="seg sampleModes">${['Espectador','Mánager'].map((name,i)=>`<button data-sample="${i}" class="${i === +manager ? 'on' : ''}">${name}</button>`).join('')}</div>` : ''}</div>` : ''}
       <div class="prefMain"><div class="prefs">${tab === 'keys' ? keyRows() : groups.map(([t, rows]) => `<section><h3>${t}</h3>${rows.map(row).join('')}</section>`).join('')}</div>
       <footer class="prefFoot"><button class="btn ghost" data-reset="${tab}">${sure === tab ? 'Pulsa otra vez para confirmar' : `Restaurar ${name.toLowerCase()}`}</button><button class="btn ghost" data-reset="all">${sure === 'all' ? 'Pulsa otra vez para confirmar' : 'Restaurar todo'}</button></footer></div>`;
     preview();
@@ -120,6 +139,11 @@ export function openPrefs(el, host) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const d = b.dataset;
     if (!('reset' in d)) sure = null;
+    if (d.sample != null) {
+      manager = d.sample === '1';
+      for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
+      preview(); return;
+    }
     if (d.tab) { tab = d.tab; wait = null; draw(); el.querySelector('.prefTabs .on').focus(); }
     else if (d.bind) { wait = wait === d.bind ? null : d.bind; draw(); }
     else if (d.reset) { if (sure === d.reset) { sure = null; reset(d.reset); } else sure = d.reset; wait = null; draw(); }

@@ -334,8 +334,8 @@ export class CameraRig {
     const d = this.d, T = this.T, c = this.car, cam = this.cam, wide = kind === 'wide', heli = kind === 'aerial';
     const step = this.step, yaw = Math.atan2(this.front.x, this.front.z);
     const side = this.lastSide || (T.k[T.idx(c.s + 40)] >= 0 ? 1 : -1);
-    const span = wide ? 152 : heli ? 84 : 17.5;
-    const h = wide ? 88 : heli ? 35 : this.tight ? 5 : 4;      // (el rival va lejos: casi en fila con los dos y algo más alto)
+    const span = wide ? 152 : heli ? 84 : 22;
+    const h = wide ? 88 : heli ? 35 : this.tight ? 7 : 6;      // (el rival va lejos: casi en fila con los dos y algo más alto)
     const world = d.world;
     if (this.snap) {
       this.heading = yaw; this.flightSide = side; { const rel = d.fight && this.other ? T.rel(c.s, this.other.s) : 0; this.tight = Math.abs(rel) > 12; this.lead3 = !heli && !wide && (d.sim.wx?.wet > .25 || (this.tight ? rel < 0 : Math.random() < .42)); }      // en mojado, por delante: detrás solo hay agua
@@ -422,7 +422,7 @@ export class CameraRig {
       candidate(azimuth + this.azOff, radius * this.boom, this.lift);
       this.drone.copy(this.goal); cam.position.copy(this.goal); this.hiddenT = 0; this.shut = false; this.cut();
     }
-    const frame = this.compose(wide ? 195 : heli ? (this.other ? 60 : 46) : 22, wide ? 0 : .46, .06, false);
+    const frame = this.compose(wide ? 195 : heli ? (this.other ? 60 : 46) : 29, wide ? 0 : .46, .06, false);
     if (!wide && !heli) {
       const turn = clamp(angle(yaw - this.heading), -.9, .9);
       cam.rotateZ(.037 * turn + .003 * Math.sin(this.age * 1.8));

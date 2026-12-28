@@ -1,6 +1,7 @@
 // Flujo de entrada. Las preferencias de pantalla y la partida van por separado.
 // El modo directo de las herramientas no construye el plató ni cambia ajustes guardados.
-import { buildTrack, CIRCUITS } from './track.js';
+import { circuitCard } from './circuitCard.js';
+import { CIRCUITS } from './track.js';
 import { TEAMS, DRIVERS, teamById } from './teams.js';
 import { lobby, pendingRejoin } from './net.js';
 import { studio } from './studio.js';
@@ -50,26 +51,7 @@ const segment = (id, opts, value) => `<div class="seg" data-for="${id}">${opts.m
 const emblem = `<div class="brand">F1 AI Manager</div>`;
 const lineup = t => DRIVERS.filter(d => d.team === t.id);
 
-const maps = new Map();
-// Se conserva el trazado en SVG, no la pista completa ni su escena 3D.
-export function circuitCard(id) {
-  if (maps.has(id)) return maps.get(id);
-  const T = buildTrack(id);
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (let i = 0; i < T.N; i += 5) {
-    minX = Math.min(minX, T.x[i]); minZ = Math.min(minZ, T.z[i]);
-    maxX = Math.max(maxX, T.x[i]); maxZ = Math.max(maxZ, T.z[i]);
-  }
-  const scale = Math.min(163 / (maxX - minX), 84 / (maxZ - minZ));
-  const xy = i => [(88 + (T.x[i] - (maxX + minX) / 2) * scale).toFixed(1), (48 + (T.z[i] - (maxZ + minZ) / 2) * scale).toFixed(1)];
-  let path = '';
-  for (let i = 0; i < T.N; i += 8) path += (i ? 'L' : 'M') + xy(i).join(',');
-  const [x, z] = xy(0);
-  const c = { svg: `<svg viewBox="0 0 176 96" aria-hidden="true" class="layout"><path d="${path}Z"/><circle cx="${x}" cy="${z}" r="5"/></svg>`,
-    length: (T.L / 1000).toFixed(2).replace('.', ',') + ' km', corners: T.corners.length };
-  maps.set(id, c);
-  return c;
-}
+export { circuitCard } from './circuitCard.js';
 
 function trackButtons(track) {
   return `<div class="tcards">${Object.values(CIRCUITS).map(c => {
