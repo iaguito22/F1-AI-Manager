@@ -1,7 +1,9 @@
 // Tiempo: lluvia, agua en pista, lo que el piloto cree que hay y cuándo cambiar de gomas.
 import { COMPOUNDS } from '../teams.js';
 import { gauss, ensureWet } from '../brain.js';
-import { DT, SESSIONS, wetGrip } from './const.js';
+import { waterLoss, pitCost } from './goma.js';
+import { DT, SESSIONS, wetGrip, CROSS } from './const.js';
+import { RUBBER } from '../physics/tyres.js';
 import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
 
 // aire y asfalto (°C) de cada circuito a su hora
@@ -126,12 +128,16 @@ export class Weather {
     // a gomas de agua: con poca agua la decisión es dudosa y los umbrales se separan más (unos paran a la primera, otros
     // aguantan con lisos si creen que para); antes casi todos entraban en la misma vuelta
     const easing = W.target < W.rain - 0.05 ? 0.08 * Math.max(0, brave) : 0;
-    if (!wet && est > Math.max(0.12, Math.min(0.5, 0.26 + 0.17 * brave + easing))) return est > 0.85 ? 'W' : 'I';
+    const race = this.session.id === 'RACE', left = race ? this.raceLaps - car.lap : 99;
+    // (una parada son más de treinta segundos: con la bandera cerca solo si de verdad se recuperan)
+    const pays = (loss) => !race || loss * left > pitCost(this.T);
+    if (!wet && est > Math.max(0.12, Math.min(0.5, 0.26 + 0.17 * brave + easing)) && pays(waterLoss(c, Math.max(est, Math.min(0.9, W.target * 0.8))))) return est > 0.85 ? 'W' : 'I';
     // de intermedio a lluvia (y vuelta) cuesta una parada: solo si queda carrera para amortizarla, y muchos aguantan
-    const left = this.session.id === 'RACE' ? this.raceLaps - car.lap : 99;
     if (c === 'I' && est > 0.9 + 0.1 * brave && left > 6) return 'W';
     if (c === 'W' && est < 0.6 - 0.08 * brave && left > 3) return 'I';
-    if (wet && est < 0.15 + 0.07 * brave && W.target < 0.1) return 'slick';
+    // a lisos: en el cruce, antes o después según lo valiente. Con la goma de agua cocida o acabada ya no se espera
+    const cooked = Math.max(0, Math.min(1, car.tyre.temp * 68 + 30 - RUBBER[c].cook + 8) / 16) + Math.max(0, car.tyre.wear - 0.5);
+    if (wet && est < CROSS + 0.05 * brave + 0.03 * cooked && W.target < 0.1 && pays(waterLoss(c, est * 0.4) + 1)) return 'slick';
     return null;
   }
 }

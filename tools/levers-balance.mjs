@@ -8,6 +8,7 @@ import { Manager } from '../js/manager.js';
 const team = process.argv[2] || 'ble', N = +(process.argv[3] || 6), laps = +(process.argv[4] || 10);
 const ALL = {
   normal: {}, atacar: { pace: 'push' }, cuidar: { pace: 'save' }, agresivo: { fight: 'hard' }, prudente: { fight: 'calm' },
+  tramos: { pace: (c, sim) => (c.tyre.wear < 0.3 || sim.raceLaps - c.lap <= 2 ? 'push' : 'normal') },   // aprieta con goma nueva y al final
   motor: { ers: 'boost' }, todo: { pace: 'push', fight: 'hard', ers: 'boost' },
 };
 const plans = (process.argv[5] || Object.keys(ALL).join(',')).split(',');
@@ -21,7 +22,7 @@ function play(k, levers) {
   let end = null;
   sim.startSession('RACE'); sim.on((e) => { if (e.type === 'sessionEnd') end = e.cls; });
   M.exec({ a: 'start' });
-  const set = () => { for (const c of M.cars) for (const [x, v] of Object.entries(levers)) M.setLever(c, x, v); };
+  const set = () => { for (const c of M.cars) for (const [x, v] of Object.entries(levers)) M.setLever(c, x, typeof v === 'function' ? v(c, sim) : v); };
   for (let i = 0; i < 60 * 60 * 40 && !end; i++) {
     sim.step(); M.tickLogic();
     if (i % 120) continue;

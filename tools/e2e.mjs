@@ -38,7 +38,7 @@ process.exitCode = bad.length || errs.size ? 1 : 0;
 
 async function run() {
   const ev = (fn, arg) => p.evaluate(fn, arg);
-  const click = async sel => { await p.locator(sel).first().click(); await p.waitForTimeout(140); };
+  const click = async sel => { await p.locator(sel).first().click(); await p.waitForTimeout(140); if (sel === '#bSkip') { await p.locator('#skipYes').click(); await p.waitForTimeout(140); } };
   const set = (key, value) => click(`[data-for="${key}"] [data-v="${value}"]`);
   const waitSim = () => p.waitForFunction(() => window.__sim?.session, null, { timeout: 240000 });
   const shot = async name => {
@@ -275,7 +275,7 @@ async function season() {
   check('la mejora aún no está montada', await ev(() => __sim.cars.length === 22));
   await click('#dock [data-a="start"]');
   await ev(() => { const r = __app.replay; r.auto = false; });
-  await click('#bSkip');
+  await click('#bSkip'); await click('#skipYes');
   await p.waitForSelector('.modal #mNext', { timeout: 600000 });
   check('botón para volver al paddock', (await p.textContent('.modal #mNext')).includes('paddock'));
   check('carrera guardada', (await save()).round === 1);

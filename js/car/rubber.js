@@ -117,3 +117,21 @@ export function wheelCover(teamColor) {
   });
 }
 
+
+// Acabado común al visor y a las ruedas instanciadas en carrera.
+export function treadFragment(source) {
+  return 'uniform sampler2D worn;\n'+source.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      // La caída deja el hombro exterior sin estrenar algo más de tiempo.
+      float across = (vMapUv.y - 0.5) * 2.0;
+      float gloss = (1.0 - smoothstep(0.65, 0.93, abs(across))) *
+        smoothstep(0.0, 1.0, abs(mould) + mould * across * (1.0 - abs(mould)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012,0.013,0.016), gloss);
+      vec3 wear = texture2D(worn,vMapUv).rgb;
+      diffuseColor.rgb = mix(diffuseColor.rgb,wear,contact.z) + contact.w*vec3(0.058,0.035,0.012);
+    `).replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (diffuseColor.g - 0.032)*3.2 + contact.z*0.1,0.27,0.91);
+        roughnessFactor = mix(roughnessFactor, 0.185, gloss);
+      `);
+}

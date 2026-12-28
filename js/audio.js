@@ -1,4 +1,6 @@
 import { makeV6 } from './engineDSP.js';
+import { presence } from './focus.js';
+import { prefs, onPref } from './settings.js';
 
 // Las muestras llevan 100 ms de audio circular a cada extremo. El fundido se hace
 // después de decodificar, también si el dispositivo trabaja a 44,1 kHz.
@@ -110,6 +112,26 @@ function revs(c, lights, t, launch = 0) {
 // El primer gesto en el paddock desbloquea el contexto que luego usa la carrera.
 // No se carga Web Audio al importar el módulo ni cuando se arranca sin portada.
 let menu, current;
+const wake = ctx => ctx.resume()?.catch?.(() => { /* sin permiso todavía: se reintenta con el próximo gesto */ });
+
+// Portada y carrera comparten contexto y tienen una compuerta a la salida, aparte del mute y de los volúmenes.
+// Al ausentarse el jugador se cierra y se suspende el contexto entero: bucles, colas y transitorios se quedan donde
+// estaban y siguen desde ahí al volver, sin crear ni relanzar ninguna fuente.
+function follow(away) {
+  if (away) current?.closeRadio();
+  const ctx = current?.ctx || menu?.ctx, gate = current?.gate || menu?.gate;
+  if (!ctx) return;
+  gate.gain.value = away ? 0 : 1;
+  if (away) ctx.suspend().catch(() => {}); // aunque falle, la salida ya est? cerrada
+  else wake(ctx);
+}
+presence.onChange(follow);
+
+// Si el navegador no dejó reanudar al recuperar el foco, vale el siguiente gesto, sea cual sea.
+function gesture(e) {
+  const ctx = current ? current.on && current.ctx : menu?.ctx;
+  if (e.isTrusted && ctx && !presence.away && ctx.state !== 'running') wake(ctx);
+}
 function button(ctx, bus) {
   const t = ctx.currentTime, g = gain(ctx, bus), osc = ctx.createOscillator();
   osc.frequency.setValueAtTime(1160, t);
@@ -121,20 +143,18 @@ function button(ctx, bus) {
   osc.stop(t + .06);
 }
 
+if (typeof document !== 'undefined') for (const type of ['click', 'keydown']) document.addEventListener(type, gesture, true);
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  if (!e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
+  if (presence.away || !e.isTrusted || !e.target.closest?.('button:not(:disabled), [role="button"]')) return;
   if (current) {
-    if (current.on) {
-      if (current.ctx.state === 'suspended') current.ctx.resume();
-      button(current.ctx, current.master);
-    }
+    if (current.on) button(current.ctx, current.master);
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !e.target.closest('#paddock')) return;
   if (!menu) {
-    const ctx = new AC(), bus = gain(ctx, ctx.destination, 1);
-    menu = { ctx, bus };
+    const ctx = new AC(), gate = gain(ctx, ctx.destination, 1), bus = gain(ctx, gate, menuLevel());
+    menu = { ctx, bus, gate };
     sample(ctx, 'portada').then(buffer => {
       if (menu?.ctx !== ctx) return;
       menu.music = loop(ctx, bus, buffer);
@@ -143,6 +163,11 @@ if (typeof document !== 'undefined') document.addEventListener('click', e => {
   }
   button(menu.ctx, menu.bus);
 }, true);
+
+const menuLevel = () => { const P = prefs(); return !P.sound || P.bgMute && document.hidden ? 0 : P.vol * P.volMus; };
+const remix = () => { if (menu) set(menu.bus.gain, menuLevel(), menu.ctx.currentTime); current?.mix(); };
+onPref(remix);
+globalThis.document?.addEventListener?.('visibilitychange', remix);
 
 export class EngineAudio {
   constructor() {
@@ -159,31 +184,38 @@ export class EngineAudio {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (menu) {
-        const { ctx, bus, music } = menu;
+        const { ctx, bus, music, gate } = menu;
         menu = null;
         set(bus.gain, 0, ctx.currentTime, .085);
         music?.src.stop(ctx.currentTime + .55);
-        this.init(ctx);
+        this.init(ctx, gate);
       } else this.init(new AC());
       current = this;
     }
     this.on = true;
-    if (this.ctx.state === 'suspended' && !this.ctx.startRendering) this.ctx.resume();
+    if (presence.away) follow(true);       // la carga ha terminado sin nadie delante: sonará al volver
+    else if (this.ctx.state !== 'running' && !this.ctx.startRendering) wake(this.ctx);
     set(this.master.gain, .64, this.ctx.currentTime);
   }
 
   stop() {
     this.on = false;
     this.prevCar = null;
-    if (this.radioOpen) {
-      globalThis.speechSynthesis?.cancel();
-      this.radioOpen = false;
-      set(this.static.level, 0, this.ctx.currentTime);
-    }
+    this.closeRadio();
     if (this.ctx) {
       this.fadeEvents(this.ctx.currentTime);
       set(this.master.gain, 0, this.ctx.currentTime, .015);
     }
+  }
+
+  // La voz va fuera del grafo y no se puede congelar con él: se corta, y con ella su pitido de cierre.
+  closeRadio() {
+    const speech = globalThis.speechSynthesis;
+    if (this.radioOpen || speech?.speaking || speech?.pending) speech?.cancel();
+    this.radioToken = null;
+    if (!this.radioOpen) return;
+    this.radioOpen = false;
+    set(this.static.level, 0, this.ctx.currentTime);
   }
 
   toggle() {
@@ -192,7 +224,7 @@ export class EngineAudio {
     return this.on;
   }
 
-  init(ctx) {
+  init(ctx, gate) {
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -9;
@@ -207,10 +239,17 @@ export class EngineAudio {
       const x = i / 1024 - 1;
       return Math.abs(x) <= .68 ? x : Math.sign(x) * (.68 + .27 * Math.tanh((Math.abs(x) - .68) / .27));
     });
-    comp.connect(limiter).connect(ctx.destination);
+    this.gate = gate || gain(ctx, ctx.destination, presence.away ? 0 : 1);
+    this.out = gain(ctx, this.gate, 1);
+    comp.connect(limiter).connect(this.out);
     this.master = gain(ctx, comp);
     this.scene = gain(ctx, this.master);
-    this.track = gain(ctx, this.scene, 1);
+    // volúmenes del jugador (Ajustes, Sonido): cada familia pasa por el suyo y el general va después del limitador
+    this.cars = gain(ctx, this.scene, 1);
+    this.amb = gain(ctx, this.scene, 1);
+    this.music = gain(ctx, this.master, 1);
+    this.voice = gain(ctx, this.master, 1);
+    this.track = gain(ctx, this.cars, 1);
     this.pan = stereo(ctx, this.track);
     this.car = gain(ctx, this.pan);
     this.air = filter(ctx, this.car, 'lowpass', 8500);
@@ -225,12 +264,20 @@ export class EngineAudio {
       this.weight = filter(ctx, this.motor, 'lowshelf', 170);
       this.recorded = gain(ctx, this.weight, 1);
     }
+    this.mix();
     this.white = noise(ctx, false);
     this.low = noise(ctx, true);
     this.createTrack();
     this.createRivals();
     // Ningún recurso ni módulo bloquea la carga del circuito.
     this.ready = Promise.all([this.synthesis(), this.load()]);
+  }
+
+  // volúmenes elegidos en Ajustes; con la ventana en segundo plano se puede callar
+  mix() {
+    if (!this.ctx) return;
+    const P = prefs(), t = this.ctx.currentTime, hush = P.bgMute && globalThis.document?.hidden;
+    for (const [g, v] of [[this.out, hush ? 0 : P.vol], [this.cars, P.volCar], [this.amb, P.volAmb], [this.music, P.volMus], [this.voice, P.volRadio]]) set(g.gain, v, t);
   }
 
   async synthesis() {
@@ -285,8 +332,8 @@ export class EngineAudio {
         v.exhaust = loop(ctx, v.lp, this.buffers.escape, this.buffers.escape.duration * (.15 + .21 * i));
       });
     }
-    await Promise.all([add('grada', this.scene), add('ovacion'), add('gato'), add('pistola'),
-      add('parrilla', this.master), add('podio'), add('lluvia', this.scene),
+    await Promise.all([add('grada', this.amb), add('ovacion'), add('gato'), add('pistola'),
+      add('parrilla', this.music), add('podio'), add('lluvia', this.amb),
       add('grava', this.gravelPan), add('piedras')]);
   }
 
@@ -303,7 +350,7 @@ export class EngineAudio {
     if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(id)) return;
     try {
       const b = await sample(this.ctx, id);
-      if (this.venueId === id) this.venue = loop(this.ctx, this.scene, b);
+      if (this.venueId === id) this.venue = loop(this.ctx, this.amb, b);
     } catch (e) { console.warn('Sin ambiente local', id, e); }
   }
 
@@ -326,13 +373,13 @@ export class EngineAudio {
     const ctx = this.ctx;
     this.turbo = this.band(this.air, 3700, 9);
     this.ers = this.tone(this.air);
-    this.wind = this.band(this.scene, 500, .55, this.low, 'lowpass');
+    this.wind = this.band(this.amb, 500, .55, this.low, 'lowpass');
     this.road = this.band(this.car, 280, .8, this.low);
-    this.rain = this.band(this.scene, 3200, .55);
+    this.rain = this.band(this.amb, 3200, .55);
     this.gravelPan = stereo(ctx, this.car);
-    this.radio = filter(ctx, filter(ctx, this.master, 'lowpass', 3100), 'highpass', 390);
+    this.radio = filter(ctx, filter(ctx, this.voice, 'lowpass', 3100), 'highpass', 390);
     this.static = this.band(this.radio, 1670, 1.4);
-    this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.scene, hz, 2.4, this.low), hz, next: 0 }));
+    this.crowd = [480, 1150, 2500].map(hz => ({ ...this.band(this.amb, hz, 2.4, this.low), hz, next: 0 }));
     // Un impulso por vuelta de una rueda con un plano. Los armónicos se
     // siguen oyendo cuando la frecuencia de rotación cae por debajo de 20 Hz.
     const harmonics = Float32Array.from({ length: 16 }, (_, i) => i ? Math.exp(-i * .17) : 0);
@@ -347,14 +394,14 @@ export class EngineAudio {
       };
     });
     this.walls = [1, -1].map(side => {
-      const p = stereo(ctx, this.scene);
+      const p = stereo(ctx, this.cars);
       if (p.pan) p.pan.value = -side * .78;
       const g = gain(ctx, p), delay = ctx.createDelay(.4);
       const lp = filter(ctx, g, 'lowpass', 3300);
       this.car.connect(delay).connect(lp);
       return { side, delay: delay.delayTime, level: g.gain };
     });
-    const tail = gain(ctx, this.scene);
+    const tail = gain(ctx, this.cars);
     this.tail = tail.gain;
     for (const [seconds, pan] of [[.043, -.65], [.067, .65]]) {
       const d = ctx.createDelay(.1), p = stereo(ctx, tail);
@@ -378,7 +425,7 @@ export class EngineAudio {
   // El navegador reproduce speechSynthesis fuera del grafo Web Audio. El canal
   // de radio filtra la portadora y los avisos, y deja sitio a la voz en la mezcla.
   radioCue(g = 1) {
-    if (!this.on) return;
+    if (!this.on || presence.away || (g < 1 && !this.radioOpen)) return;
     const t = this.ctx.currentTime;
     this.radioOpen = g === 1;
     this.radioDeadline = t + 18;
@@ -545,7 +592,7 @@ export class EngineAudio {
     // Fuera del bus de carrera para oír el podio con el reloj parado en resultados.
     if (!this.podium && ss?.id === 'RACE' && ss.done && this.buffers.podio) {
       this.podium = true;
-      this.play('podio', t, .85, 0, 1, undefined, 0, this.master);
+      this.play('podio', t, .85, 0, 1, undefined, 0, this.music);
     }
     if (paused) return;
     if (live(c) && c.pitPhase === 'stop' && c.inPit) {
@@ -753,7 +800,7 @@ export class EngineAudio {
   }
 
   update(c, cam, camera, pos, speed = 1, sim = {}, visuals) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || presence.away) return;
     const t = this.ctx.currentTime;
     const paused = speed === 0 || speed > 4;
     const onboard = ['cockpit', 'tcam', 'nose', 'rear'].includes(cam);

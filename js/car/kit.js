@@ -17,12 +17,13 @@ export const CF = 0x262930, DARK = 0x111217, BLACK = 0x08090c, STEEL = 0x919ca5,
 const whiteUV = [2000 / 2048, 16 / 1024];
 
 export class Batch {
-  constructor() {
+  constructor(paint = finish.paint) {
+    this.paint = paint;
     this.parts = [];
     this.vertices = this.indices = 0;
   }
   add(geo, color = CF, kind = 'carbon', mapped = false, ao = null) {
-    this.parts.push({ geo, rgb: new THREE.Color(color), mat: finish[kind] ?? kind, mapped, ao });
+    this.parts.push({ geo, rgb: new THREE.Color(color), mat: kind === 'paint' ? this.paint : finish[kind] ?? kind, mapped, ao });
     this.vertices += geo.attributes.position.count;
     this.indices += geo.index ? geo.index.count : geo.attributes.position.count;
     return geo;

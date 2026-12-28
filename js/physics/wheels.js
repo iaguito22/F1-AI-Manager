@@ -49,7 +49,7 @@ export function newWheels() {
 
 // chasis en reposo (salida del garaje, parrilla): nada se mueve y la carga es la estática
 export function resetChassis(car, mass) {
-  car.yawRate = car.deltaSteer = car.axLoad = car.ayLoad = car.ay = car.ax = 0;
+  car.yawRate = car.deltaSteer = car.axFeel = car.axLoad = car.ayLoad = car.ay = car.ax = 0;
   car.lock = car.brakeLift = car.throttleLift = 0;
   car.slideOn = car.lockOn = false;
   car.rideHeight = 0.065; car.brakeBias = 0.55; car.diff = 0.5; car.grade = car.bank = 0;

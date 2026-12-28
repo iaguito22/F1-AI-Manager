@@ -1,4 +1,4 @@
-// El tiempo en pantalla: nublado, agua en la pista, lluvia, cortinas, salpicaduras y gotas en la lente.
+// El tiempo en pantalla: nublado, agua en la pista, lluvia, salpicaduras y gotas en la lente.
 // Lo que manda es la simulación (sim.wx: lluvia, agua en pista); aquí solo se dibuja. La espuma de los coches la hace fx.js.
 import * as THREE from 'three';
 import { buildRain } from './world/rain.js';
@@ -20,7 +20,8 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
     R.setWeather(dt, { cloud, rain: amt, wet: Math.min(1, wx.wet * 1.4), line: Math.min(1, wx.line * 1.4) });
     updateTrackState(sim, dt); const cam = camera.position; if (first) camPrev.copy(cam);
     tmp.copy(cam).sub(camPrev).divideScalar(Math.max(1e-3, dt)); if (tmp.length() > 120) tmp.set(0, 0, 0);   // (corte de plano)
-    camVel.lerp(tmp, Math.min(1, dt * 8)); camPrev.copy(cam);
+    if (first || R.wasCut) camVel.set(0, 0, 0); else camVel.lerp(tmp, Math.min(1, dt * 8));
+    camPrev.copy(cam);
     // chubasco que solo cae en una parte del circuito (sim.rainCell): donde está la cámara llueve más o menos; en el túnel, nada
     if (sim.rainCell && amt > 0) { const n = world.nearest(cam.x, cam.z, 6); if (n.i >= 0) amt = Math.min(1, amt * sim.rainCell(n.i * sim.T.ds)); }
     amt *= 1 - Math.min(1, (world.tunnelK || 0) * 1.5);

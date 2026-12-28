@@ -176,6 +176,25 @@ compares con `=== 'high'`.
 La tercera cascada no se repinta en cada fotograma. Si mueves algo grande del decorado que proyecte sombra (noria, barco), no
 pasa nada: su sombra va a saltos. Si es pequeño y se mueve, `castShadow = false`.
 
+## Quién da sombra
+
+**Nunca lo decide lo que ve la cámara.** Un árbol o una farola fuera de cuadro, o que cambia de detalle, sigue tapando el sol: si se quita
+de las sombras, desaparecen de golpe del asfalto que sí se ve. Si tu decorado se rellena por instancias según la cámara:
+
+- Lleva aparte una lista de lo que da sombra, en una malla que solo vean las cámaras de sombra (capas 6, 7 y 8: una por cascada; 9: árboles).
+- Llénala con `sun.hits(i, x, y, z, radio, margen)`: dice si algo puede tapar el sol en la cascada `i`. Vale rehacerla cada 5 m con margen 8.
+- La cascada lejana solo se repinta cuando cambia `sun.version`: rehaz su lista entonces.
+- Si la pieza deja de dibujarse de lejos, su sombra tiene que durar más que ella (en las cercanas, hasta ~200 m).
+
+Ejemplos: `DynSet.shadows` (`js/city/blocks.js`) y `shade` (`js/nature/forestry.js`). `main.js` coloca las cascadas (`sun.update`) antes de
+actualizar el decorado, para que en un corte de plano la lista sea ya la de la cámara nueva. Las cascadas pasan del coche a la cámara sin
+saltos y el borde de la lejana lo funde `chunks.js` con el centro de cada fotograma (viaja en `shadow.intensity`, que no se usa para otra cosa).
+
+`node tools/render/sombras.mjs track=gp,urban views="chase;tcam;heli"` cuenta las sombras que saltan, con sondas quietas en el suelo; `coste=1` mide.
+
+Medido (100 imágenes por vista; chase, tcam, cockpit, track y heli; seis circuitos): de 22.796 cambios bruscos de sonda a 250. Los que quedan
+están casi todos en `urban` (199), lejos de la cámara. Los coches a más de ~90 m del enfocado solo llevan sombra de contacto, como antes.
+
 ## Ver el resultado deprisa
 
 `node tools/render/look.mjs track=gp,night views="chase;heli;1200,25,6,1270" [wx=wet] [q=low] [t=15] [out=shots/x]`: un solo navegador

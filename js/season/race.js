@@ -36,6 +36,9 @@ export function watchRace(S, sim) {
     else if (e.type === 'debris' && e.broken) dmg[c.code] = (dmg[c.code] || 0) + 1;
   });
   return {
+    // partida guardada: lo anotado hasta ahora
+    save: () => ({ contacts, overtakes, yields: [...yields], practice, dmg }),
+    load(d) { if (!d) return; contacts.push(...d.contacts); overtakes.push(...d.overtakes); d.yields.forEach((y) => yields.add(y)); Object.assign(practice, d.practice); Object.assign(dmg, d.dmg); },
     report(cls, manager) {
       const trust = {};
       for (const c of manager?.cars || []) trust[c.code] = c.mgr.trust;

@@ -11,7 +11,9 @@ function foil(l, point, uv) {
 }
 
 export function wings(d,l) {
-  const front=new Batch(), rear=new Batch(), flap=new Batch();
+  // La cara interior de cada deriva usa la proyección opuesta para que los rótulos no salgan reflejados.
+  const face=(geo,s,i)=>geo.attributes.normal.getX(i)*s<-0.9?-s:s;
+  const front=new Batch(d.finish), rear=new Batch(d.finish), flap=new Batch(d.finish);
   function profile(x,t,h,i){
     const a=Math.abs(x), up=d.arch*0.68*Math.sin(a*Math.PI)**2;
     const rise=(1-d.fall*smooth(0.55,1,a)*0.66)*(0.72+0.28*smooth(0,0.28,a));
@@ -21,12 +23,12 @@ export function wings(d,l) {
     return [x*0.969,y,z];
   }
   for(const i of l===2?[0,2,3]:[0,1,2,3]) {
-    front.add(foil(l,(x,t,h)=>profile(x,t,h,i)),i===3?d.b:i===2?d.a:CF,i>1?'paint':'gloss');
+    front.add(foil(l,(x,t,h)=>profile(x,t,h,i)),i===3?d.flaps[1]:i===2?d.flaps[0]:CF,i>1?'paint':'gloss');
   }
   for(const s of [-1,1]){
     const ep=plate([[-2.962,0.076],[-2.91,0.145],[-2.679,0.218],[-2.539,0.287],[-2.355,0.281],[-2.372,0.148],[-2.441,0.068]],0.018,l?0:0.005)
       .rotateY(Math.PI/2).translate(0.967*s,0,0);
-    front.add(remap(ep,(x,y,z)=>panel('plate',0.5+s*(2.61-z)/0.58,(0.285-y)/0.235)),0xffffff,'paint',true);
+    front.add(remap(ep,(x,y,z,i)=>panel('plate',0.5+face(ep,s,i)*(2.61-z)/0.58,(0.285-y)/0.235)),0xffffff,'paint',true);
     front.add(plate([[-2.95,0.064],[-2.39,0.054],[-2.35,0.073],[-2.89,0.085]],0.076).rotateY(Math.PI/2).translate(0.952*s,0,0));
     front.add(arm([s*0.067,0.114,2.882],[s*0.067,0.219,2.716],0.009,0.083));
     if(!l) {
@@ -36,7 +38,7 @@ export function wings(d,l) {
     }
     const end=plate([[2.022,0.482],[2.049,0.722],[2.108,0.862],[2.212,0.92],[2.384,0.981],[2.537,0.98],[2.586,0.921],[2.528,0.449],[2.266,0.414]],0.018,l?0:0.005)
       .rotateY(Math.PI/2).translate(s*0.525,0,0);
-    rear.add(remap(end,(x,y,z)=>panel('plate',0.5+s*(-z-2.305)/0.566,(0.995-y)/0.594)),0xffffff,'paint',true);
+    rear.add(remap(end,(x,y,z,i)=>panel('plate',0.5+face(end,s,i)*(-z-2.305)/0.566,(0.995-y)/0.594)),0xffffff,'paint',true);
     rear.add(rod([s*0.524,0.485,-2.523],[s*0.524,0.89,-2.574],0.014,8),DARK);
     if(!l) {
       for (let j=0;j<4;j++) rear.add(rod([s*0.514,0.91-j*0.137,-2.43],[s*0.541,0.91-j*0.137,-2.43],0.009),STEEL,'metal');

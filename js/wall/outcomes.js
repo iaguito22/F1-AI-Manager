@@ -1,4 +1,5 @@
 // Consecuencias: qué pasó de verdad después de cada decisión («paraste en la 14 y ganaste 2 puestos»). Solo observa.
+import { pitCost } from '../sim/goma.js';
 
 // (con muchos nombres no se entiende nada: tres y el resto contados)
 const list = (a) => (a.length > 4 ? `${a.length} coches (${a.slice(0, 3).join(', ')}…)` : a.length > 1 ? `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}` : a[0] || '');
@@ -24,7 +25,7 @@ export class Outcomes {
       const near = sim.cars.filter((o) => o !== c && !o.retired && !o.finished && o.team !== c.team && Math.abs(o.dist - c.dist) < sim.T.L * 0.55);
       const order = sim.raceOrder, me = order.indexOf(c);
       const gap = (o) => (order.indexOf(o) < me ? sim.gapTo(c, o) : sim.gapTo(o, c));
-      this.snap.set(c, { pos: c.pos, ahead: near.filter((o) => order.indexOf(o) < me && gap(o) < 26).map((o) => ({ o, stops: o.stops })), behind: near.filter((o) => order.indexOf(o) > me && gap(o) < 26).map((o) => ({ o, stops: o.stops })) });
+      this.snap.set(c, { pos: c.pos, ahead: near.filter((o) => order.indexOf(o) < me && gap(o) < pitCost(sim.T) + 4).map((o) => ({ o, stops: o.stops })), behind: near.filter((o) => order.indexOf(o) > me && gap(o) < pitCost(sim.T) + 4).map((o) => ({ o, stops: o.stops })) });
       return;
     }
     if (e.type === 'pitdone' && mine) {
@@ -69,6 +70,9 @@ export class Outcomes {
   }
 
   add(r) { this.done.push(r); this.fresh.push(r); }
+  // partida guardada
+  save() { return this.done.map(({ car, lap, delta, text }) => ({ i: car.i, lap, delta, text })); }
+  load(L) { this.done = (L || []).map((d) => ({ car: this.sim.cars[d.i], lap: d.lap, delta: d.delta, text: d.text })); }
   // lo nuevo, para contarlo en pantalla
   take() { const f = this.fresh; this.fresh = []; return f; }
 }

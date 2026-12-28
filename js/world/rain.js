@@ -1,11 +1,9 @@
 // Lluvia: gotas en tres capas de profundidad (cada una es la estela que deja durante la exposición, así que se inclinan y se
-// alargan con la velocidad de la cámara), cortinas que cruzan a lo lejos con el viento y salpicaduras en el asfalto y los coches.
+// alargan con la velocidad de la cámara), salpicaduras en el asfalto y los coches. A distancia la humedad se integra en la bruma del circuito.
 import * as THREE from 'three';
 import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { ATM } from '../render/chunks.js';
 
-const FOG = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
-const share = (u) => { u.uAtm = { value: ATM }; return u; };   // (el clonado copia el array: se vuelve a compartir)
 const HEAD = `uniform vec4 uAtm[6];\n${FLOOD_GLSL}`;
 
 // ---------------------------------------------------------------- gotas
@@ -24,16 +22,16 @@ function drops(L, U, hi) {
     uniforms: { ...U, ...FLOODS, uBox: { value: new THREE.Vector3(L.box[0], L.box[1], L.box[0]) }, uW: { value: L.w }, uOp: { value: L.op }, uFade: { value: new THREE.Vector4(...L.near, ...L.far) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: `${HEAD}
-      uniform float uT, uAmt, uW, uOp, uPx, uExpo; uniform vec3 uBox, uCam, uCamV, uWind, uAmb; uniform vec4 uFade; attribute vec4 aP; varying vec2 vU; varying vec4 vC;
+      uniform float uT, uAmt, uW, uOp, uPx, uExpo; uniform vec2 uDrift; uniform vec3 uBox, uCam, uCamV, uWind, uAmb; uniform vec4 uFade; attribute vec4 aP; varying vec2 vU; varying vec4 vC;
       void main() {
         float r = aP.w, sp = 7.0 + 3.5 * r; vec3 vel = vec3( uWind.x, - sp, uWind.z ); vec3 gust = 0.9 * vec3( sin( uT * 0.7 + aP.y * 0.2 + r * 2.0 ), 0.0, cos( uT * 0.9 + aP.x * 0.13 ) );
-        vec3 p = aP.xyz + vec3( uWind.x * uT, - sp * uT, uWind.z * uT ); p = mod( p - uCam + 0.5 * uBox, uBox ) - 0.5 * uBox;   // respecto a la cámara
+        vec3 p = aP.xyz + vec3( uDrift.x, - sp * uT, uDrift.y ); p = mod( p - uCam + 0.5 * uBox, uBox ) - 0.5 * uBox;   // respecto a la cámara
         vec3 st = ( vel + gust - uCamV ) * uExpo * ( 0.7 + 0.6 * r );                      // lo que se mueve mientras el obturador está abierto
         vec3 a = ( viewMatrix * vec4( p, 0.0 ) ).xyz, b = ( viewMatrix * vec4( p + st, 0.0 ) ).xyz; a.z = min( a.z, -0.12 ); b.z = min( b.z, -0.12 );
         vec3 q = mix( a, b, position.y ); vec2 d = b.xy / - b.z - a.xy / - a.z; float dl = length( d ); vec2 nrm = dl > 1e-5 ? vec2( - d.y, d.x ) / dl : vec2( 1.0, 0.0 );
         float w = uW * ( 0.6 + 0.8 * r * r ), px = - q.z * uPx, ww = max( w, px * 0.75 ); q.xy += nrm * position.x * ww;
         float D = - 0.5 * ( a.z + b.z ), L = length( st ), zm = max( 1.0, projectionMatrix[1][1] / 2.3 ), k = step( fract( r * 97.31 ), uAmt );
-        float al = uOp * k * ( w / ww ) * smoothstep( uFade.x * zm, uFade.y * zm, D ) * ( 1.0 - smoothstep( uFade.z, uFade.w, D ) ) * clamp( 0.34 / max( 0.1, L ), 0.3, 1.0 );   // más larga, más tenue
+        float al = uOp * k * ( w / ww ) * smoothstep( uFade.x * zm, uFade.y * zm, D ) * ( 1.0 - smoothstep( uFade.z, uFade.w, D ) ) * clamp( 0.16 / max( 0.1, L ), 0.12, 0.85 );   // más larga, más tenue
         vec3 W = uCam + p; float up = W.y; vec3 col = uAmb * ( 0.8 + 0.7 * r );
         if ( uAtm[5].x > 0.5 ) { col += floodRain( W, normalize( p ) ) * 0.55 * mix( 0.3, 1.0, smoothstep( -0.62, -0.18, - viewMatrix[1][2] ) ); }
         vC = vec4( col * al, al * 0.75 ); vU = position.xy; if ( al < 0.004 ) { gl_Position = vec4( 0.0, 0.0, -9.0, 1.0 ); return; }
@@ -42,39 +40,6 @@ function drops(L, U, hi) {
     fragmentShader: `varying vec2 vU; varying vec4 vC; void main() { float a = max( 0.0, 1.0 - vU.x * vU.x ) * smoothstep( 0.0, 0.18, vU.y ) * ( 1.0 - smoothstep( 0.7, 1.0, vU.y ) ); gl_FragColor = vC * a; }`,
   });
   const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 30; M.name = 'lluvia'; M.userData.noOcclude = true; return M;
-}
-
-// ---------------------------------------------------------------- cortinas: paños de lluvia de 40-90 m que pasan con el viento
-function curtains(U, n) {
-  const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) a.set([Math.random() * 420, Math.random(), Math.random() * 420, Math.random()], i * 4);
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({
-    uniforms: share({ ...FOG(), ...U, ...FLOODS }), transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `${HEAD.replace('uniform vec4 uAtm[6];', '')}
-      #include <common>
-      #include <fog_pars_vertex>
-      uniform float uT, uAmt; uniform vec3 uCam, uWind, uAmb; attribute vec4 aP; varying vec4 vS; varying vec4 vC;
-      void main() {
-        vec3 B = vec3( 420.0 ), p = vec3( aP.x + uWind.x * 2.6 * uT, 0.0, aP.z + uWind.z * 2.6 * uT ); p = mod( p - uCam + 0.5 * B, B ) - 0.5 * B; p.y = 0.0;
-        float D = length( p.xz ), w = 22.0 + 30.0 * aP.y, h = 34.0 + 30.0 * aP.w; vec2 f = p.xz / max( D, 0.1 ), r = vec2( - f.y, f.x );
-        vec3 lean = vec3( uWind.x, 0.0, uWind.z ) * -0.11; vec3 q = p + vec3( r.x, 0.0, r.y ) * position.x * w; float y0 = min( 0.0, -uCam.y + uAtm[3].x - 12.0 ); q.y = mix( y0, h, position.y ); q += lean * q.y;
-        vec4 mvPosition = viewMatrix * vec4( q, 0.0 ); mvPosition.w = 1.0; vS = vec4( position.x * w, q.y, position.x, position.y ); 
-        vec3 col = uAmb * 1.02; if ( uAtm[5].x > 0.5 ) col += floodRain( uCam + p + vec3( 0.0, 8.0, 0.0 ), normalize( p + 1e-3 ) ) * 0.4;
-        vC = vec4( col, smoothstep( 0.25, 0.9, uAmt ) * smoothstep( 34.0, 75.0, D ) * ( 1.0 - smoothstep( 160.0, 208.0, D ) ) * ( 0.35 + 0.65 * fract( aP.w * 7.7 ) ) * mix( 0.12, 1.0, smoothstep( -0.62, -0.18, - viewMatrix[1][2] ) ) * ( 1.0 - smoothstep( 2.3, 4.6, projectionMatrix[1][1] ) ) );   // con teleobjetivo se vería el borde del paño contra el suelo; mirando hacia abajo (helicóptero) no se ven de canto
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `#include <common>
-      #include <fog_pars_fragment>
-      uniform float uT; varying vec4 vS, vC;
-      void main() { float x = vS.x, y = vS.y + uT * 10.0; float s = sfNoise( vec2( x * 5.0, y * 0.35 ) ) * 0.6 + sfNoise( vec2( x * 11.0 + 7.0, y * 0.6 + uT * 3.0 ) ) * 0.4, v = sfNoise( vec2( x * 0.12 + vC.a * 9.0, y * 0.03 ) );
-        float a = vC.a * 0.2 * ( 0.35 + 0.9 * smoothstep( 0.35, 0.8, s ) ) * smoothstep( 0.2, 0.75, v ) * max( 0.0, 1.0 - vS.z * vS.z ) * smoothstep( 0.0, 0.2, vS.w ) * ( 1.0 - smoothstep( 0.55, 1.0, vS.w ) ); if ( a < 0.003 ) discard;
-        gl_FragColor = vec4( vC.rgb, a );
-        #include <fog_fragment>
-        gl_FragColor.rgb *= a; }`,
-  });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 28; M.name = 'cortinas'; M.userData.noOcclude = true; return M;
 }
 
 // ---------------------------------------------------------------- salpicaduras: corona de gotitas que sale y cae en ~0,2 s
@@ -126,9 +91,9 @@ const CAR = [[0, 0.4, 2.3], [0.3, 0.42, 1.9], [-0.3, 0.42, 1.9], [0, 0.9, -0.4],
 
 export function buildRain(scene, world, quality) {
   const hi = quality !== 'low', mid = quality === 'medium';
-  const U = { uAtm: { value: ATM }, uT: { value: 0 }, uAmt: { value: 0 }, uPx: { value: 0.001 }, uExpo: { value: 0.02 }, uCam: { value: new THREE.Vector3() }, uCamV: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3(2.4, 0, 1.3) }, uAmb: { value: new THREE.Color() } };
+  const U = { uAtm: { value: ATM }, uT: { value: 0 }, uAmt: { value: 0 }, uPx: { value: 0.001 }, uExpo: { value: 1 / 110 }, uDrift: { value: new THREE.Vector2() }, uCam: { value: new THREE.Vector3() }, uCamV: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3(2.4, 0, 1.3) }, uAmb: { value: new THREE.Color() } };
   const T = world.T, grp = new THREE.Group(); grp.name = 'agua del cielo'; grp.visible = false; grp.userData.dynamic = true; scene.add(grp);
-  LAYERS.forEach((L) => grp.add(drops(L, U, hi && !mid))); grp.add(curtains(U, hi ? 54 : 22)); const S = splashes(U, hi ? 1600 : 400); grp.add(S.mesh);
+  LAYERS.forEach((L) => grp.add(drops(L, U, hi && !mid))); const S = splashes(U, hi ? 1600 : 400); grp.add(S.mesh);
   { const E = [...(world.stands || []).map((s) => s.eave).filter(Boolean), ...(world.eaves || [])]; if (E.length && hi) grp.add(eaves(U, E)); }
   const P = [0, 0, 0], v = new THREE.Vector3(); let acc = 0, accC = 0;
   return {
@@ -138,6 +103,9 @@ export function buildRain(scene, world, quality) {
       grp.visible = amount > 0.015; if (!grp.visible) return;
       U.uT.value = (U.uT.value + dt) % 900; U.uAmt.value = Math.min(1, 0.12 + amount * 1.05); U.uCam.value.copy(camera.position); U.uCamV.value.copy(camVel);
       U.uPx.value = Math.tan((camera.fov * Math.PI) / 360) / h; const g = 1 + 0.5 * Math.sin(U.uT.value * 0.23) + 0.3 * Math.sin(U.uT.value * 0.61); U.uWind.value.set(2.4 * g, 0, 1.3 * g).multiplyScalar(0.6 + 0.9 * amount);
+      // El viento desplaza las gotas solo durante este paso, no desde el inicio de la carrera.
+      U.uDrift.value.x += U.uWind.value.x * dt;
+      U.uDrift.value.y += U.uWind.value.z * dt;
       // luz media del cielo: la gota la refracta entera, por eso clarea sobre lo oscuro y casi desaparece contra el cielo
       U.uAmb.value.setRGB((ATM[0] + ATM[4]) * 0.62, (ATM[1] + ATM[5]) * 0.62, (ATM[2] + ATM[6]) * 0.62);
       if (dt <= 0) return;

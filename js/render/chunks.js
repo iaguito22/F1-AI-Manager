@@ -5,6 +5,7 @@
 //   · mojado -> con lluvia, toda superficie que mira hacia arriba se oscurece y brilla (defines: { NO_WET: '' } para excluirse)
 //   · alfa   -> los opacos guardan en alfa qué parte de su luz es directa: la oclusión ambiental solo apaga la indirecta
 import * as THREE from 'three';
+import { alongK, STEP } from './light.js';
 
 // datos comunes a todos los shaders, compartidos por referencia (three copia los uniformes de cada material, pero una
 // Float32Array la deja tal cual: se escribe aquí una vez por fotograma y llega a todos)
@@ -60,7 +61,11 @@ float csmTap( sampler2DShadow m, vec3 c, float o ) {
   s += texture( m, c + vec3( o, o, 0.0 ) ) + texture( m, c + vec3( -o, o, 0.0 ) ) + texture( m, c + vec3( o, -o, 0.0 ) ) + texture( m, c + vec3( -o, -o, 0.0 ) );
   return s / 16.0;
 }
-float csmIn( vec3 c ) { vec2 e = abs( c.xy - 0.5 ); return ( c.z <= 0.0 || c.z >= 1.0 ) ? 0.0 : 1.0 - smoothstep( 0.42, 0.485, max( e.x, e.y ) ); }
+// peso de una cascada: 1 dentro, 0 antes de su borde. a: dónde empieza a irse; k: lo mismo a lo largo del rayo de sol (alongK)
+float csmIn( vec3 c, float a, float k ) { vec3 e = abs( c - 0.5 ); return 1.0 - smoothstep( a, 0.485, max( max( e.x, e.y ), e.z * k ) ); }
+// la lejana se pinta a saltos, pero su borde sigue al centro de ahora (light.js lo deja en shadowIntensity): repintarla no se ve
+float csmFar( vec3 c ) { vec2 e = abs( c.xy - 0.5 - vec2( directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 2 ].shadowIntensity ) );
+  return ( c.z <= 0.0 || c.z >= 1.0 ) ? 0.0 : 1.0 - smoothstep( 0.34, ${ ( 0.49 - STEP / 2 ).toFixed( 3 ) }, max( e.x, e.y ) ); }
 vec3 csmC( vec4 c, float b ) {
   #ifdef USE_REVERSED_DEPTH_BUFFER
   return vec3( c.xy, c.z - b );
@@ -74,13 +79,13 @@ float csmNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
 // 0 a la sombra, 1 al sol (vp: posición en el espacio de la cámara)
 float sunShadow( vec3 vp ) {
   float s = 1.0, w, left = 1.0, acc = 0.0; vec3 c;
-  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c );
+  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c, 0.42, ${ alongK( 0 ) } );
   if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 0 ], c, directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize.x ); left -= w; }
   if ( left > 0.001 ) {
-    c = csmC( vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias ); w = csmIn( c ) * left;
+    c = csmC( vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias ); w = csmIn( c, 0.37, ${ alongK( 1 ) } ) * left;
     if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 1 ], c, directionalLightShadows[ 1 ].shadowRadius / directionalLightShadows[ 1 ].shadowMapSize.x ); left -= w; }
     if ( left > 0.001 ) {
-      c = csmC( vDirectionalShadowCoord[ 2 ], directionalLightShadows[ 2 ].shadowBias ); w = csmIn( c ) * left;
+      c = csmC( vDirectionalShadowCoord[ 2 ], directionalLightShadows[ 2 ].shadowBias ); w = csmFar( c ) * left;
       if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 2 ], c, directionalLightShadows[ 2 ].shadowRadius / directionalLightShadows[ 2 ].shadowMapSize.x ); left -= w; }
     }
   }

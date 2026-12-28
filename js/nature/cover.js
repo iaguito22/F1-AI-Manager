@@ -14,7 +14,7 @@ class Scatter {
   constructor(group, size, R, types, gen) { this.size = size; this.R = R; this.types = types; this.gen = gen; this.cells = new Map(); this.tick = 0; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sph = new THREE.Sphere(); this.last = '';
     for (const t of types) { t.m = new THREE.InstancedMesh(t.geo, t.mat, t.cap); t.geo.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(t.cap * 4), 4)); t.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); t.geo.attributes.aI.setUsage(THREE.DynamicDrawUsage); t.m.frustumCulled = false; t.m.castShadow = !!t.cast; t.m.receiveShadow = true; t.m.customDepthMaterial = t.mat.userData.depth; t.m.userData.noOcclude = true; t.m.matrixAutoUpdate = false; t.m.count = 0; if (t.cast) t.m.onBeforeShadow = (_r, o, _c, s) => { o.count = s.right > 160 ? 0 : t.n; }; if (t.cast) t.m.onAfterShadow = (_r, o) => { o.count = t.n; }; group.add(t.m); } }
   cell(i, j) {
-    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made > 3 || (this.made && performance.now() - this.t0 > 2.5)) { this.made = 4; return null; } this.made++;
+    const k = i * 100003 + j; let c = this.cells.get(k); if (c) { c.t = this.tick; return c; } if (this.made && performance.now() > this.hasta) return null; this.made++;
     // se escribe directamente en matrices de trabajo que se reutilizan: con una lista por mata eran 8 MB de basura por fotograma
     const L = this.tmp ||= this.types.map(() => ({ n: 0, m: new Float32Array(16 * 512), a: new Float32Array(4 * 512) })); for (const l of L) l.n = 0; let lo = 1e9, hi = -1e9; const S = this.size, r = rng((i * 73856093) ^ (j * 19349663));
     this.gen(i * S, j * S, S, r, (t, x, y, z, s, yaw, sh, tilt = 0, sy = 1) => {
@@ -24,21 +24,22 @@ class Scatter {
     this.cells.set(k, c); if (this.cells.size > 1400) for (const [q, v] of this.cells) if (v.t < this.tick - 600) this.cells.delete(q); return c;
   }
   update(cam, zoom) {
-    this.tick++; this.made = 0; this.t0 = performance.now(); const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
-    const step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * 12)},${Math.round(e[6] * 12)},${Math.round(e[10] * 12)},${zoom.toFixed(1)}`;
+    this.tick++; this.made = 0; const cut = cam.userData.cut !== this.cut; this.cut = cam.userData.cut; this.hasta = performance.now() + (cut ? 14 : 1.5);   // siembra por tiempo: en un corte de plano, casi todo lo que se ve de una vez
+    const p = cam.position, R = this.R * zoom, S = this.size, e = cam.matrixWorldInverse.elements;
+    const giro = 12 * clamp(zoom, 1, 12), step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * giro)},${Math.round(e[6] * giro)},${Math.round(e[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
     if (key === this.last && !this.more) return; this.last = key;
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const t of this.types) t.n = 0;
     const i0 = Math.floor((p.x - R) / S), i1 = Math.floor((p.x + R) / S), j0 = Math.floor((p.z - R) / S), j1 = Math.floor((p.z + R) / S), list = [];
     // (con teleobjetivo se miran miles de celdas: la altura de cada una se guarda, y sin Math.hypot, que deja basura)
-    const ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center, px = p.x, py = p.y, pz = p.z; sp.radius = S * 0.75 + 5;
+    const px = p.x, py = p.y, pz = p.z, ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center; sp.radius = S * 0.75 + 5;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x = (i + 0.5) * S, z = (j + 0.5) * S, dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz; if (d2 > far2) continue;
       const q = ((i & 1023) << 10) | (j & 1023); let y = ys[q]; if (y !== y) y = ys[q] = this.yAt(x, z);
       if (d2 + (y - py) * (y - py) > top2) continue; C.set(x, y, z); if (this.fr.intersectsSphere(sp)) list.push([Math.sqrt(d2), i, j]);
     }
-    list.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of list) { const c = this.cell(i, j); if (!c || !c.any) continue; this.types.forEach((t, k) => { const n = Math.min(c.a[k].length / 4, t.cap - t.n); if (n <= 0) return; t.m.instanceMatrix.array.set(n * 16 === c.m[k].length ? c.m[k] : c.m[k].subarray(0, n * 16), t.n * 16); t.geo.attributes.aI.array.set(n * 4 === c.a[k].length ? c.a[k] : c.a[k].subarray(0, n * 4), t.n * 4); t.n += n; }); }
-    this.more = this.made > 3;
+    list.sort((a, b) => a[0] - b[0]); let falta = false;
+    for (const [, i, j] of list) { const c = this.cell(i, j); if (!c) falta = true; if (!c || !c.any) continue; this.types.forEach((t, k) => { const n = Math.min(c.a[k].length / 4, t.cap - t.n); if (n <= 0) return; t.m.instanceMatrix.array.set(n * 16 === c.m[k].length ? c.m[k] : c.m[k].subarray(0, n * 16), t.n * 16); t.geo.attributes.aI.array.set(n * 4 === c.a[k].length ? c.a[k] : c.a[k].subarray(0, n * 4), t.n * 4); t.n += n; }); }
+    this.more = falta;
     for (const t of this.types) { t.m.count = t.n; t.m.visible = t.n > 0; if (!t.n) continue; const a = t.m.instanceMatrix, b = t.geo.attributes.aI; a.clearUpdateRanges(); a.addUpdateRange(0, t.n * 16); a.needsUpdate = true; b.clearUpdateRanges(); b.addUpdateRange(0, t.n * 4); b.needsUpdate = true; }
   }
 }
@@ -61,7 +62,7 @@ export function buildCover(nat, ctx) {
   grass.yAt = Y; const sets = [grass]; nat.updates.push((dt, cam, f, zoom) => { for (const s of sets) s.update(cam, zoom); });
   // --- arbustos, rocas y madera caída
   loadProps(nat.leafNames).then((props) => {
-    const list = [], add = (o) => list.push({ mat: m2, cap: hi ? 700 : 200, cast: true, ...o }) - 1, tag = { roca: [], tronco: [], tocon: [], mata: [], helecho: [] };
+    const list = [], add = (o) => list.push({ mat: m2, cap: hi ? 700 : 200, cast: false, ...o }) - 1, tag = { roca: [], tronco: [], tocon: [], mata: [], helecho: [] };
     for (const p of props) { const kd = /roca/.test(p.n) ? 'roca' : /tronco/.test(p.n) ? 'tronco' : 'tocon'; if (kd === 'roca' && (C.rocks || []).length && !C.rocks.includes(p.n)) continue; tag[kd].push(add({ geo: p.g[1], cap: 260, cast: false })); }
     for (const b of C.bushes || []) for (let v = 0; v < 2; v++) tag.mata.push(add({ geo: broadleaf({ H: 2, R: 1.5, y0: 0, limbs: 6, first: 0.03, lead: 0.35, trunk: 0.03, cards: 46, card: 0.95, rise: 0.35, bark: L(b.bark), ...b, leaf: b.leaf.map(L) }, 1, 300 + v * 7) }));
     for (const f of C.ferns || []) tag.helecho.push(add({ geo: tuft(L(f), 1.25, 0.85, 4, 90, 0.3), cap: 1500, cast: false }));

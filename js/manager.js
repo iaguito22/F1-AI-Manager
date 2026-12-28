@@ -5,13 +5,16 @@
 // garaje en libres y clasificación, o en la parrilla), rendimiento real por compuesto y desgaste, y radar de lluvia.
 // La estrategia es siempre manual: el equipo no para por su cuenta (ni por lluvia ni por daños): te avisa y decides tú.
 import { COMPOUNDS } from './teams.js';
-import { MGR, wetGrip, isFP } from './sim.js';
+import { MGR, idealTyre, isFP } from './sim.js';
+import { WEAR_LAPS } from './sim/const.js';
+import { CROSS, WARM, lapLoss, pitCost, siteWear, waterNext, wearPerLap } from './sim/goma.js';
 import { TeamSim } from './teamsim.js';
 import { Calls } from './wall/calls.js';
 import { Outcomes } from './wall/outcomes.js';
 import { Dock } from './hud/dock.js';
 import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
 import { forecast, rainWord } from './wall/intel.js';
+import { prefs } from './settings.js';
 
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
 const LEVERS = [
@@ -21,7 +24,7 @@ const LEVERS = [
 ];
 // lo que cuesta cada opción (medido solo en pista y sin aprender, media de 4 circuitos): [en el botón, debajo al elegirla]
 const COST = {
-  pace: { save: ['+1,3 s/v', 'Gasta la mitad de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,6 s/v', 'Casi el triple de goma y más errores: para unas vueltas, no para toda la carrera.'] },
+  pace: { save: ['+0,9 s/v', 'Gasta un 40 % menos de goma y casi no comete errores.'], normal: ['—', 'Ritmo de carrera normal.'], push: ['−0,6 s/v', 'Un 30 % más de goma y más errores: para unas vueltas, no para toda la carrera.'] },
   ers: { charge: ['+0,6 s/v', 'Menos potencia; recarga la batería (40 % por vuelta).'], normal: ['—', 'Batería estable.'], boost: ['−0,6 s/v', 'Más potencia en recta; vacía la batería en 2 vueltas.'] },
   fight: { calm: ['no defiende', 'Ni cierra la puerta ni se tira. En libres y clasificación se aparta en cuanto llega alguien lanzado.'], normal: ['—', 'Ataca y defiende según su carácter.'], hard: ['+riesgo', 'Ataca antes y se tira más en la frenada. En libres y clasificación no cede y se quita de encima a los lentos: aire libre.'] },
 };
@@ -34,7 +37,7 @@ const prog = (n) => {
   const l = n.kind === 'free' ? 'hasta que diga' : n.kind === 'quali' ? `${laps} ${laps === 1 ? 'lanzada' : 'lanzadas'}` : `tanda de ${laps} vueltas`;
   return { kind: n.kind === 'free' ? 'long' : n.kind, laps, fuel, l };
 };
-const TRIMS = [[-1, 'Poca'], [-0.5, '·'], [0, 'Media'], [0.5, '·'], [1, 'Mucha']];
+const TRIMS = [[-1, 'Poca'], [-0.5, 'Media −'], [0, 'Media'], [0.5, 'Media +'], [1, 'Mucha']];
 const SUSPS = [[-1, 'Blanda'], [0, 'Media'], [1, 'Dura']];
 const TRIM_N = { '-1': 'Poca', '-0.5': 'Media−', 0: 'Media', 0.5: 'Media+', 1: 'Mucha' };
 const SUSP_N = { '-1': 'Blanda', 0: 'Media', 1: 'Dura' };
@@ -49,7 +52,6 @@ const condOf = (l) => (waterOf(l) < 0.2 ? 'dry' : 'wet');
 const rightTyre = (l) => { const w = waterOf(l); return w < 0.2 ? !COMPOUNDS[l.c].wet : l.c === 'I' ? w < 0.85 : l.c === 'W' ? w > 0.65 : false; };
 const usable = (l) => l.ok && rightTyre(l);
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-const PIT_LOSS = 22;
 export const FOCUS_N = { frenada: 'la frenada', paso: 'el paso por curva', gas: 'el gas a la salida', trazada: 'la trazada' };
 const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 const nf = (x, d = 1) => x.toFixed(d).replace('.', ',');
@@ -69,7 +71,7 @@ export class Manager {
     }
     sim.managed = teamId; this.ord = { hold: false, yield: null };
     this.alerts = []; this.log = []; this.sel = 0; this.gOpen = false; this.gTab = 'setup'; this.stSel = null; this.pf = 'all'; this.pv = 'chart'; this.ps = 'all'; this.pg = 'setup'; this.po = 'order'; this.pt = 'all'; this.pw = 'dry';
-    this.pauseOnAlert = false; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
+    this.undo = null; this.t = 0; this.gt = 0; this.seq = 0; this.jobs = new Map();
     if (this.headless) { sim.on((e) => this.onEvent(e)); return; }
     this.calls = new Calls(this); this.outcomes = new Outcomes(this);
     // las repeticiones solas no interrumpen una decisión y, con muro, solo saltan por tus coches o algo gordo
@@ -117,12 +119,13 @@ export class Manager {
     const car = b.dataset.i != null ? sim.cars[+b.dataset.i] : this.car;
     switch (a) {
       case 'sel': this.sel = +v; this.stSel = null; this.dir.setFocus(this.car); break;
-      case 'focus': this.dir.setFocus(car); break;
+      case 'focus': if (this.cars.includes(car)) this.sel = this.cars.indexOf(car); this.dir.setFocus(car); break;
       case 'garage': this.toggleGarage(); break;
       case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
       case 'gtab': this.gTab = v; break;
-      case 'pauseAl': this.pauseOnAlert = !this.pauseOnAlert; this.renderAlerts(); break;
+      case 'undo': this.undoLast(); return;
+      case 'stuse': { const p = this.plans(car)[+v]; if (p) this.cmd({ a: 'stset', i: car.i, v: p.st.map(({ c, from, to }) => ({ c, from, to })) }); break; }
       case 'pt': this.pt = v; break;
       case 'pw': this.pw = v; break;
       case 'stsel': this.stSel = +v; break;
@@ -136,6 +139,7 @@ export class Manager {
         const al = this.alerts.find((x) => x.id === +v); if (!al) break;
         const act = al.acts[+b.dataset.k]; if (!act) break;
         this.alerts = this.alerts.filter((x) => x !== al);
+        if (act.op) this.remember(al.car, `${al.car.code}: ${act.l}`, al);
         if (act.op && act.op[0] !== 'stopNow' && act.op[0] !== 'trust') this.outcomes?.call(al.car, act.l, { rival: al.rival });
         this.cmd({ a: 'op', op: act.op || null, i: al.car.i, txt: `${al.title}: ${act.l}` });
         if (act.reply) this.say(al.car, [['e', act.reply]], 3);
@@ -148,7 +152,66 @@ export class Manager {
     }
     this.gHTML = null; this.render(); if (this.gOpen) this.renderGarage();
   }
-  cmd(c) { if (this.app.mp) this.app.mp.cmd({ ...c, k: 'mgr', team: this.teamId }); else this.exec(c); }
+  // ------------------------------------------------------------------ deshacer
+  // antes de cada orden se guarda cómo estaba el piloto; deshacer es otra orden más (así vale igual en red)
+  wallState(car) {
+    const M = car.mgr, O = this.ord;
+    return { pace: M.pace, ers: M.ers, fight: M.fight, stopNow: !!M.stopNow, boxReq: !!M.boxReq, nextLap: M.nextLap || null, focus: M.focus || null, start: M.startMode || null, restart: M.restart ?? null,
+      stint: car.stint, st: (this.race() ? car.strategy?.stints : M.draft)?.map(({ c, from, to }) => ({ c, from, to })) || null, trim: car.trim || 0, susp: car.susp || 0, next: { ...M.next }, ord: O?.yield ? 'swap' : O?.hold ? 'hold' : 'free' };
+  }
+  remember(car, txt, al = null) { this.undo = { car, txt, al, s: this.wallState(car), t: performance.now(), id: this.sim.session?.id }; }
+  // qué se está pidiendo, dicho corto (null: no se deshace)
+  undoText(c, car) {
+    const v = c.v;
+    switch (c.a) {
+      case 'lev': return `${car.code}: ${LEV_N[c.x]} ${VAL_N[v]}`;
+      case 'stop': return `${car.code}: ${car.mgr.stopNow ? 'parada cancelada' : 'box esta vuelta'}`;
+      case 'box': return `${car.code}: ${car.mgr.boxReq ? 'sigue en pista' : 'box esta vuelta'}`;
+      case 'order': return { free: 'Equipo: pilotos libres', hold: 'Equipo: mantener posiciones', swap: 'Equipo: cambio de posiciones' }[v];
+      case 'stmove': case 'stadd': case 'stdel': case 'stsug': case 'stset': case 'stc': return `${car.code}: plan de paradas`;
+      case 'trim': return `${car.code}: alerón`; case 'susp': return `${car.code}: suspensión`;
+      case 'nextlap': return `${car.code}: siguiente vuelta ${v === 'cool' ? 'para enfriar' : 'lanzada'}`;
+      case 'lfocus': return `${car.code}: qué practica`;
+    }
+    return null;
+  }
+  get canUndo() { const U = this.undo; return !!U && performance.now() - U.t < 15000 && U.id === this.sim.session?.id && !U.car.inPit && !U.car.retired && !U.car.finished && U.s.stint === U.car.stint; }
+  undoLast() {
+    const U = this.undo; if (!U) return;
+    if (!this.canUndo) { this.undo = null; this.app.ui?.note('plain', 'Deshacer', 'Ya no se puede deshacer'); return this.render(); }
+    this.undo = null;
+    this.cmd({ a: 'undo', i: U.car.i, v: U.s });
+    // la decisión vuelve a la mesa con el tiempo que le quedaba (al menos unos segundos)
+    if (U.al && !this.alerts.includes(U.al)) { U.al.born = Math.max(U.al.born, performance.now() - U.al.ttl + 8000); this.alerts.unshift(U.al); }
+    this.render(); if (this.gOpen) { this.gHTML = null; this.renderGarage(); }
+  }
+  putBack(car, s) {
+    const M = car.mgr, sim = this.sim; if (!s || typeof s !== 'object') return;
+    M.pend = null;
+    for (const [k, , opts] of LEVERS) if (opts.some(([o]) => o === s[k])) this.setLever(car, k, s[k]);
+    M.startMode = s.start ?? null; M.restart = s.restart ?? null; M.nextLap = s.nextLap ?? null; M.focus = s.focus ?? null;
+    const st = Array.isArray(s.st) ? s.st.filter((x) => TYRES.includes(x?.c)).map((x) => ({ c: x.c, from: +x.from | 0, to: +x.to | 0 })) : null;
+    if (this.race()) {
+      if (st?.length && car.strategy && s.stint === car.stint && !car.inPit) {
+        car.strategy.stints.splice(0, Infinity, ...st);
+        M.stopNow = !!s.stopNow; car.pitReq = M.stopNow;
+        this.afterEdit(car, 'Deshace la orden');
+      }
+      if (['free', 'hold'].includes(s.ord) && (this.ord?.yield || this.ord?.hold || s.ord === 'hold')) this.ord = { hold: s.ord === 'hold', yield: null, trail: null };
+    } else {
+      if (st?.length) M.draft = st;
+      if (M.boxReq !== !!s.boxReq && car.state !== 'garage') { M.boxReq = !!s.boxReq; car.pitReq = M.boxReq; }
+      if (s.next) Object.assign(M.next, { c: TYRES.includes(s.next.c) ? s.next.c : M.next.c });
+    }
+    if (this.canSetup(car) && (car.trim !== +s.trim || car.susp !== +s.susp)) { car.trim = +s.trim || 0; car.susp = +s.susp || 0; sim.rebuildProfile(car); }
+    this.note(car, 'Deshace la última orden');
+  }
+
+  cmd(c) {
+    if (c.i != null || c.a === 'order') { const car = c.i != null ? this.sim.cars[c.i] : this.car, txt = c.a !== 'undo' && car ? this.undoText(c, car) : null; if (txt) this.remember(car, txt); }
+    this.send(c);
+  }
+  send(c) { if (this.app.mp) this.app.mp.cmd({ ...c, k: 'mgr', team: this.teamId }); else this.exec(c); }
 
   // aplica un comando del muro (en todas las máquinas a la vez en multijugador)
   exec(c) {
@@ -198,6 +261,12 @@ export class Manager {
       case 'ntest': M.next.test = v === '1'; break;
       case 'lfocus': M.focus = ['frenada', 'paso', 'gas', 'trazada'].includes(v) ? v : null; this.note(car, M.focus ? `Que trabaje ${FOCUS_N[M.focus]}` : 'Que aprenda de todo'); break;
       case 'stc': if (TYRES.includes(v)) this.setCompound(car, +c.x, v); break;
+      case 'stset': {
+        const P = this.plan(car), st = Array.isArray(v) ? v.filter((x) => TYRES.includes(x?.c)).map((x) => ({ c: x.c, from: +x.from | 0, to: +x.to | 0 })) : [];
+        if (st.length && !car.inPit) { P.st.splice(P.k0, P.st.length - P.k0, ...st); this.stSel = null; this.afterEdit(car, 'Cambia de plan'); }
+        break;
+      }
+      case 'undo': this.putBack(car, v); break;
       case 'stadd': this.addStop(car); break;
       case 'stdel': this.delStop(car, +v); break;
       case 'stsug': { const P = this.plan(car), s = this.suggest(car); if (s) { P.st.splice(P.k0, P.st.length - P.k0, ...s.st); this.afterEdit(car, 'Plan sugerido'); } break; }
@@ -210,7 +279,7 @@ export class Manager {
   release() {
     this.toggleGarage(false);
     for (const c of this.cars) c.mgr.plan0 = c.strategy.stints.map((x) => ({ ...x }));
-    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()} · ${c.strategy.stints.map((x) => x.c).join('-')}`);
+    for (const c of this.cars) this.note(c, `Sale con el ${COMPOUNDS[c.tyre.c].name.toLowerCase()}, ${c.strategy.stints.map((x) => x.c).join('-')}`);
   }
 
   // respuestas de los avisos: operaciones con nombre (no funciones) para poder mandarlas por la red
@@ -354,7 +423,7 @@ export class Manager {
     const P = this.plan(car); this.fixPlan(car, P);
     // en la parrilla, la goma de salida se monta ya
     if (P.live && this.onGrid() && car.tyre.c !== P.st[0].c) { car.tyre = { c: P.st[0].c, wear: 0, temp: 0.75, age: 0, used: new Set([P.st[0].c]) }; this.sim.rebuildProfile(car); }
-    if (P.live && !this.onGrid()) this.note(car, `${what} · ${P.st.slice(car.stint).map((x, k) => (k ? `V${x.from} ` : '') + x.c).join(' → ')}`);
+    if (P.live && !this.onGrid()) this.note(car, `${what}, ${P.st.slice(car.stint).map((x, k) => (k ? `V${x.from} ` : '') + x.c).join(' → ')}`);
   }
   setCompound(car, k, c) { const P = this.plan(car); if (!P.st[k] || !this.canComp(car, P, k)) return; P.st[k].c = c; this.afterEdit(car, 'Cambia goma'); }
   addStop(car) {
@@ -400,24 +469,26 @@ export class Manager {
 
   // desgaste por vuelta de carrera con esa goma (del rendimiento real del equipo si ya hay vueltas; si no, el medio de la sim)
   wearK(c) {
+    if (COMPOUNDS[c].wet) return siteWear(this.sim.T, c);
     const C = COMPOUNDS[c], ks = [];
     for (const car of this.cars) for (const l of car.mgr.laps) {
       if (l.c !== c || !usable(l) || condOf(l) !== 'dry') continue;
-      const sc = l.s === 'RACE' ? this.sim.raceLaps : 20, f = MGR.pace[l.pace].wear * (1 + 0.1 * l.susp);
+      const sc = WEAR_LAPS(this.sim.raceLaps, l.s === 'RACE'), f = MGR.pace[l.pace].wear * (1 + 0.1 * l.susp);
       ks.push(((l.w1 - l.w0) * sc) / (C.wear * f));
     }
-    return ks.length >= 3 ? med(ks.slice(-14)) : MGR.WEAR_K;
+    return ks.length >= 3 ? med(ks.slice(-14)) : siteWear(this.sim.T, c);
   }
-  wpl(car, c) { return (COMPOUNDS[c].wear * this.wearK(c) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0))) / this.sim.raceLaps; }
+  wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c)) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
   // desgaste al final de cada vuelta: lo real hasta ahora y lo previsto después
   project(car, P) {
     const N = this.sim.raceLaps, st = P.st, out = new Array(N + 1).fill(null), real = new Map();
     if (P.live) for (const l of car.mgr.laps) if (l.s === 'RACE') real.set(l.lap, l.w1);
-    const now = P.live && !this.onGrid() ? car.lap : -1;
+    const now = P.live && !this.onGrid() ? car.lap : -1, rates = this.rates(car, Math.max(0, now));
     st.forEach((s, k) => {
       let w = k === 0 ? (P.live ? car.mgr.plan0Wear ?? 0.05 : 0.05) : 0;
-      const r = this.wpl(car, s.c);
+      const rate = rates[s.c];
       for (let l = s.from + 1; l <= s.to; l++) {
+        const r = rate[l];
         if (l <= now) { w = real.get(l) ?? w + r; out[l] = { w, c: s.c, k, real: true }; continue; }
         if (l === now + 1 && k === car.stint) w = car.tyre.wear;
         w += r; out[l] = { w, c: s.c, k, real: false };
@@ -426,17 +497,19 @@ export class Manager {
     return out;
   }
   // tiempo que cuesta un plan (goma, desgaste, precipicio, paradas), relativo: sirve para comparar planes
-  rates(car) { const R = {}; for (const c of TYRES) R[c] = this.wpl(car, c); return R; }
-  cost(car, st, w0, from, wl, R = this.rates(car)) {
-    const base = isFinite(car.best) ? car.best : 85; let t = 0;
+  // (con agua, la que se espera en cada vuelta: si ha parado de llover se seca y si arrecia sube)
+  rates(car, from = 0) {
+    const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat };
+    for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w = waterNext(w, W?.target ?? 0); }
+    for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k)); }
+    return R;
+  }
+  cost(car, st, w0, from, R = this.rates(car, from)) {
+    let t = 0;
     st.forEach((s, k) => {
-      const r = R[s.c]; let w = k === 0 ? w0 : 0;
-      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) {
-        let g = COMPOUNDS[s.c].grip * wetGrip(s.c, wl) * (1 - 0.07 * w);
-        if (w > 0.72) g *= Math.max(0.72, 1 - (w - 0.72) * 1.15);
-        t += base * 0.5 * (1 - g / 0.994); w += r;
-      }
-      if (k > 0) t += PIT_LOSS;
+      let w = k === 0 ? w0 : 0;
+      for (let l = (k === 0 ? from : s.from) + 1; l <= s.to; l++) { const r = R[s.c][l]; t += lapLoss(this.sim.T, s.c, w + r / 2, R.wat[l]); w += r; }
+      if (k > 0) t += pitCost(this.sim.T) + WARM[s.c];
     });
     return t;
   }
@@ -444,13 +517,17 @@ export class Manager {
   suggest(car, draft = false) {
     const sim = this.sim, N = sim.raceLaps, wl = sim.wx?.line ?? 0;
     const live = !draft && this.race() && car.strategy && !this.onGrid();
-    const R = this.rates(car), key = [car.code, live, live ? car.lap : -1, live ? car.tyre.c : '', Math.round(wl * 20), ...TYRES.map((c) => R[c].toFixed(4))].join('|');
+    const from = live ? car.lap : 0, R = this.rates(car, from), key = [car.code, live, live ? car.lap : -1, live ? car.tyre.c : '', Math.round(wl * 20), Math.round((sim.wx?.target ?? 0) * 10), ...DRY.map((c) => R[c][N].toFixed(4))].join('|');
     if (this.sugMemo?.key === key) return this.sugMemo.v && { t: this.sugMemo.v.t, st: this.sugMemo.v.st.map((x) => ({ ...x })) };
-    const from = live ? car.lap : 0, w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
-    const cands = wl > 0.2 ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
-    const legal = (cs) => wl > 0.2 || cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
-    let best = null;
-    const tryP = (st) => { if (!legal(st.map((x) => x.c))) return; const t = this.cost(car, st, w0, from, wl, R); if (!best || t < best.t) best = { t, st }; };
+    const w0 = live ? car.tyre.wear : 0.05, used = live ? car.tyre.used : new Set();
+    const damp = R.wat.some((w) => w > CROSS), cands = damp ? TYRES : DRY, firsts = live ? [car.tyre.c] : cands;
+    const legal = (cs) => cs.some((c) => COMPOUNDS[c].wet) || used.has('I') || used.has('W') || new Set([...used, ...cs].filter((c) => !COMPOUNDS[c].wet)).size >= 2;
+    let best = null; const seqs = new Map();
+    const tryP = (st) => {
+      const cs = st.map((x) => x.c); if (!legal(cs)) return;
+      const t = this.cost(car, st, w0, from, R), k = cs.join(''); if (!best || t < best.t) best = { t, st };
+      const o = seqs.get(k); if (!o || t < o.t) seqs.set(k, { t, st });
+    };
     for (const a of firsts) {
       tryP([{ c: a, from: 0, to: N }]);
       for (const b of cands) for (let p = from + 2; p <= N - 2; p++) {
@@ -459,8 +536,18 @@ export class Manager {
       }
     }
     if (best && live) { best.st[0].from = car.strategy.stints[car.stint].from; }
-    this.sugMemo = { key, v: best };
+    this.sugMemo = { key, v: best, all: [...seqs.values()].sort((a, b) => a.t - b.t) };
+    if (live) for (const p of this.sugMemo.all) p.st[0].from = car.strategy.stints[car.stint].from;
     return best && { t: best.t, st: best.st.map((x) => ({ ...x })) };
+  }
+
+  // los planes que merece la pena mirar: el mejor, el mejor con otro número de paradas y los siguientes, hasta cuatro
+  plans(car) {
+    if (!this.suggest(car)) return [];
+    const all = this.sugMemo.all, out = [all[0]];
+    const other = all.find((p) => p.st.length !== all[0].st.length); if (other) out.push(other);
+    for (const p of all) { if (out.length >= 4) break; if (!out.includes(p)) out.push(p); }
+    return out.sort((a, b) => a.t - b.t).map((p) => ({ t: p.t, st: p.st.map((x) => ({ ...x })) }));
   }
 
   // ------------------------------------------------------------------ avisos (decisiones que esperan respuesta)
@@ -472,7 +559,8 @@ export class Manager {
     const al = { id: ++this.seq, car, key: car.code + key, title, text, acts, born: performance.now(), ttl: (opts.ttl || 16) * 1000, valid: opts.valid, urgent: !!opts.urgent, tone: opts.tone, rival: opts.rival };
     this.alerts.unshift(al); if (this.alerts.length > 4) this.alerts.length = 4;
     if (opts.voice) this.say(car, opts.voice, 3);
-    if (this.pauseOnAlert && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
+    const po = prefs().pauseOn;
+    if ((po === 'all' || (po === 'urgent' && al.urgent)) && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
     this.render();
   }
   stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
@@ -553,13 +641,13 @@ export class Manager {
         const p = cls.indexOf(m) + 1;
         if (!m.out && m.state === 'garage' && (p > cut - 2 || !isFinite(m.best)) && !this.calls.seen.has('qcut' + m.code + ss.id)) {
           this.calls.seen.set('qcut' + m.code + ss.id, true);
-          this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} P${p}${p > cut ? ', fuera del corte' : ', al límite del corte'} (P${cut}). Quedan ${Math.ceil(left / 60)} min.`,
+          this.alert(m, 'qcut' + ss.id, 'Corte', `${m.code} va ${p}.º${p > cut ? ', fuera del corte' : ', al límite del corte'} (${cut}.º). Quedan ${Math.ceil(left / 60)} min.`,
             [{ l: 'Salir ya', s: 'blandos nuevos', op: ['qout', m.i], kind: 'go' }, { l: 'Quedarse', s: 'en el garaje' }], { ttl: 25, urgent: true, valid: () => m.state === 'garage' });
         }
       }
     }
     // consecuencias: a la cinta de avisos
-    for (const r of this.outcomes.take()) this.app.ui?.note(r.delta > 0 ? 'green' : r.delta < 0 ? 'red' : 'blue', `Balance ${r.car.code}`, r.text, 9000);
+    for (const r of this.outcomes.take()) this.app.ui?.note(r.delta > 0 ? 'green' : r.delta < 0 ? 'red' : 'blue', r.car.code, r.text, 9000);
     this.t -= dt; this.gt -= dt;
     if (this.t <= 0 || this.alerts.length !== n0) { this.t = 0.25; this.render(); }
     if (this.gOpen && this.gt <= 0 && !this.dragging) { this.gt = 0.5; this.renderGarage(); }
@@ -577,7 +665,7 @@ export class Manager {
   // en multijugador la salida espera a que todos los muros estén listos
   startBtn() {
     const n = this.app.managers?.length || 1, ready = this.sim.gridReady?.size || 0;
-    if (this.sim.gridReady?.has(this.teamId)) return `<button class="startBtn" disabled>Listo · esperando a los demás (${ready}/${n})</button>`;
+    if (this.sim.gridReady?.has(this.teamId)) return `<button class="startBtn" disabled>Esperando a los demás (${ready}/${n})</button>`;
     return `<button data-a="start" class="startBtn">${n > 1 ? `Listo para la salida (${ready}/${n})` : 'Dar la salida'}</button>`;
   }
   stopBtn(c) {
@@ -586,14 +674,13 @@ export class Manager {
   }
 
   // ------------------------------------------------------------------ garaje
-  // ------------------------------------------------------------------ garaje
   renderGarage(force) {
     if (!this.gOpen) return;
     const c = this.car, T = [['strat', 'Estrategia'], ['setup', 'Reglaje'], ['perf', 'Rendimiento'], ['radar', 'Radar']];
     const body = this.gTab === 'strat' ? this.stratHTML(c) : this.gTab === 'setup' ? this.setupHTML(c) : this.gTab === 'perf' ? this.perfHTML() : this.radar(true);
     const html = `<div class="gh"><b>Garaje</b><div class="gt">${T.map(([v, l]) => `<button data-a="gtab" data-v="${v}" class="${this.gTab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="gd">${this.gTab === 'perf' ? '' : this.cars.map((x, k) => `<button data-a="sel" data-v="${k}" class="${k === this.sel ? 'on' : ''}"><span class="bar" style="background:${x.team.c1}"></span>${x.code}</button>`).join('')}</div>
-      <button data-a="gclose" class="x" title="Cerrar (Esc)">✕</button></div><div class="gb">${body}</div>`;
+      <button data-a="gclose" class="x" title="Cerrar (Esc)">Cerrar</button></div><div class="gb">${body}</div>`;
     if (force || html !== this.gHTML) { this.gHTML = html; this.gel.innerHTML = html; }
   }
 
@@ -611,7 +698,7 @@ export class Manager {
     st.forEach((s, k) => {
       const col = COMPOUNDS[s.c].color, past = P.live && !this.onGrid() && k < c.stint, sel = this.stSel === k;
       svg += `<rect data-a="stsel" data-v="${k}" x="${X(s.from) + 1}" y="6" width="${Math.max(2, X(s.to) - X(s.from) - 2)}" height="24" rx="6" fill="${col}" class="sb ${past ? 'past' : ''} ${sel ? 'sel' : ''}"/>`;
-      svg += `<text x="${(X(s.from) + X(s.to)) / 2}" y="22" class="sl" text-anchor="middle" pointer-events="none">${COMPOUNDS[s.c].name} · ${s.to - s.from} v</text>`;
+      svg += `<text x="${(X(s.from) + X(s.to)) / 2}" y="22" class="sl" text-anchor="middle" pointer-events="none">${COMPOUNDS[s.c].name}, ${s.to - s.from} v</text>`;
       // curva de desgaste
       let d = '', dr = '', prev = null;
       for (let l = s.from + 1; l <= s.to; l++) {
@@ -637,26 +724,45 @@ export class Manager {
     // controles
     const k = this.stSel != null && st[this.stSel] ? this.stSel : null;
     const canC = k != null && this.canComp(c, P, k);
-    const sug = this.suggest(c), cur = this.cost(c, P.live && !this.onGrid() ? st.slice(c.stint).map((x, i) => (i ? x : { ...x })) : st, P.live && !this.onGrid() ? c.tyre.wear : 0.05, P.live && !this.onGrid() ? c.lap : 0, sim.wx?.line ?? 0);
+    const sug = this.suggest(c), cur = this.cost(c, P.live && !this.onGrid() ? st.slice(c.stint).map((x, i) => (i ? x : { ...x })) : st, P.live && !this.onGrid() ? c.tyre.wear : 0.05, P.live && !this.onGrid() ? c.lap : 0);
     const diff = sug ? cur - sug.t : 0;
     const maxW = Math.max(...proj.filter(Boolean).filter((p) => !p.real).map((p) => p.w), 0);
     const dryUsed = new Set(st.map((x) => x.c).filter((x) => !COMPOUNDS[x].wet)), wetRace = st.some((x) => COMPOUNDS[x.c].wet) || (sim.wx?.line ?? 0) > 0.2;
     const ctl = `<div class="sctl">
-      <div class="sg"><span class="k">${k == null ? 'Toca una tanda para cambiar su goma' : `Tanda ${k + 1}${canC ? '' : ' · ya montada'}`}</span>
+      <div class="sg"><span class="k">${k == null ? 'Toca una tanda para cambiar su goma' : `Tanda ${k + 1}${canC ? '' : ' (ya montada)'}`}</span>
         <div class="row tyres">${TYRES.map((t) => `<button data-a="stc" data-k="${k}" data-v="${t}" style="--tc:${COMPOUNDS[t].color}" class="${k != null && st[k].c === t ? 'on' : ''}" ${canC ? '' : 'disabled'}>${t}</button>`).join('')}</div></div>
-      <div class="sg"><span class="k">Paradas</span><div class="row"><button data-a="stadd">+ Parada</button><button data-a="stdel" data-v="${k != null && k > 0 ? k - 1 : st.length - 2}" ${st.length > 1 && st.length - 1 > P.k0 ? '' : 'disabled'}>− Parada</button><button data-a="stsug" title="El mejor plan según el desgaste medido">Sugerido</button></div></div>
+      <div class="sg"><span class="k">Paradas</span><div class="row"><button data-a="stadd">Añadir</button><button data-a="stdel" data-v="${k != null && k > 0 ? k - 1 : st.length - 2}" ${st.length > 1 && st.length - 1 > P.k0 ? '' : 'disabled'}>Quitar</button><button data-a="stsug" title="El mejor plan según el desgaste medido">Sugerido</button></div></div>
       ${P.live && !this.onGrid() && !c.inPit && !c.retired && !c.finished ? `<div class="sg"><span class="k">Ahora</span>${this.stopBtn(c)}</div>` : ''}
     </div>`;
     const info = `<div class="sinfo">
-      <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'} · ${st.map((x) => x.c).join(' → ')}</span>
+      <span><b>${st.length - 1}</b> ${st.length === 2 ? 'parada' : 'paradas'}, ${st.map((x) => x.c).join(' → ')}</span>
       <span>Desgaste máx. previsto <b class="${maxW > 0.85 ? 'bad' : maxW > 0.72 ? 'warn' : ''}">${Math.round(maxW * 100)} %</b></span>
       <span>${sug ? (Math.abs(diff) < 0.3 ? '<b>Igual que el sugerido</b>' : `<b class="${diff > 3 ? 'warn' : ''}">≈ ${diff > 0 ? '+' : '−'}${nf(Math.abs(diff))} s</b> frente al sugerido (${sug.st.map((x) => x.c).join('-')})`) : ''}</span>
       ${!wetRace && dryUsed.size < 2 ? '<span class="bad">Con un solo compuesto en seco quedaría descalificado</span>' : ''}
     </div>`;
-    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last} · antes de la salida` : `Plan de carrera de ${c.drv.last} · vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last} · ${N} vueltas`;
-    const note = P.live ? (this.onGrid() ? 'Arrastra las paradas (V…) para moverlas. La goma de la primera tanda es con la que sale.' : 'Arrastra las paradas para moverlas: el plan te avisa de cada parada, pero el coche solo entra cuando lo pides. Línea continua: desgaste real; discontinua: previsto.')
-      : 'Se usará en la carrera. El desgaste previsto sale de las vueltas que haga tu equipo (pestaña Rendimiento).';
-    return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.onGrid() ? this.startBtn() : ''}`;
+    const title = P.live ? (this.onGrid() ? `Plan de carrera de ${c.drv.last}, antes de la salida` : `Plan de carrera de ${c.drv.last}, vuelta ${Math.max(0, c.lap)}/${N}`) : `Borrador del plan de carrera de ${c.drv.last}, ${N} vueltas`;
+    const note = P.live ? (this.onGrid() ? 'Arrastra una parada para moverla. Sale con la goma de la primera tanda.' : 'Arrastra una parada para moverla. El coche solo entra cuando se lo pides. Línea continua, desgaste real; discontinua, previsto.')
+      : 'Se usará en la carrera. El desgaste sale de las vueltas que haga tu equipo.';
+    return `<div class="gtitle"><b>${title}</b><span>${note}</span></div>${svg}${info}${ctl}${this.plansHTML(c, P, N, cur)}${this.aroundHTML(c, N)}${this.onGrid() ? this.startBtn() : ''}`;
+  }
+  // planes posibles uno debajo de otro, en la misma escala de vueltas y con la diferencia de tiempo
+  plansHTML(c, P, N, cur) {
+    if (c.retired || c.finished) return '';
+    const list = this.plans(c); if (!list.length) return '';
+    const rest = P.live && !this.onGrid() ? P.st.slice(c.stint) : P.st, best = Math.min(cur, list[0].t), same = (st) => st.length === rest.length && st.every((x, k) => x.c === rest[k].c && x.to === rest[k].to);
+    const row = (st, t, k) => `<div class="pl ${k < 0 ? 'cur' : ''}"><span class="n">${k < 0 ? 'Tu plan' : `${st.length - 1} ${st.length === 2 ? 'parada' : 'paradas'}`}</span><span class="b">${st.map((x) => `<i style="left:${(x.from / N) * 100}%;width:${((x.to - x.from) / N) * 100}%;background:${COMPOUNDS[x.c].color}">${x.c}${x.to < N ? `<em>V${x.to}</em>` : ''}</i>`).join('')}</span>
+      <span class="d">${t - best < 0.05 ? (k < 0 || k === 0 && cur - best >= 0.05 ? 'El más rápido' : 'Igual') : `+${nf(t - best)} s`}</span>${k < 0 ? '<span class="u"></span>' : same(st) ? '<span class="u">Es el tuyo</span>' : `<button data-a="stuse" data-v="${k}" data-i="${c.i}" ${c.inPit ? 'disabled' : ''}>Usar</button>`}</div>`;
+    return `<div class="gtitle sub"><b>Comparar planes</b><span>Tiempo total previsto con la goma y las paradas, sin tráfico.</span></div><div class="plans">${row(rest, cur, -1)}${list.map((p, k) => row(p.st, p.t, k)).join('')}</div>`;
+  }
+  // lo que llevan los rivales más cercanos: goma, vueltas que tiene y paradas hechas
+  aroundHTML(c, N) {
+    if (!this.race() || this.onGrid() || c.retired) return '';
+    const o = this.sim.raceOrder || [], k = o.indexOf(c), near = o.slice(Math.max(0, k - 3), k + 4).filter((x) => !x.retired); if (near.length < 2) return '';
+    const rows = near.map((x) => {
+      const st = x.strategy?.stints.slice(0, x.stint + 1) || [], g = x === c ? 0 : o.indexOf(x) < k ? this.sim.gapTo(c, x) : this.sim.gapTo(x, c);
+      return `<div class="pl ${x === c ? 'cur' : ''}"><span class="n">${o.indexOf(x) + 1}. ${x.code}</span><span class="b">${st.map((s, j) => { const to = j === x.stint ? Math.max(s.from + 0.6, x.lap) : s.to; return `<i style="left:${(s.from / N) * 100}%;width:${(Math.max(0, to - s.from) / N) * 100}%;background:${COMPOUNDS[s.c].color}">${s.c}</i>`; }).join('')}</span><span class="d">${x === c ? '' : `${o.indexOf(x) < k ? '+' : '−'}${nf(g)} s`}</span><span class="u">${x.tyre.age === 1 ? '1 vuelta' : `${x.tyre.age} vueltas`}</span></div>`;
+    }).join('');
+    return `<div class="gtitle sub"><b>Los de alrededor</b><span>Lo que han hecho hasta ahora y las vueltas que lleva su goma. No se sabe cuándo pararán.</span></div><div class="plans">${rows}</div>`;
   }
 
   setupHTML(c) {
@@ -671,13 +777,13 @@ export class Manager {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
       const used = c.tyre.c === M.next.c && c.tyre.wear > 0;
       html += `<div class="gtitle sub"><b>Próxima salida</b><span>Neumático, juego y programa de vueltas.</span></div>
-        <div class="sset"><div class="sh"><b>Neumático</b><span>${COMPOUNDS[M.next.c].name}${M.next.fresh || !used ? ' · juego nuevo' : ` · usado (${Math.round((1 - c.tyre.wear) * 100)} % de goma)`}</span></div>
+        <div class="sset"><div class="sh"><b>Neumático</b><span>${COMPOUNDS[M.next.c].name}${M.next.fresh || !used ? ', juego nuevo' : `, usado (${Math.round((1 - c.tyre.wear) * 100)} % de goma)`}</span></div>
           <div class="row tyres">${TYRES.map((t) => `<button data-a="ntyre" data-v="${t}" data-i="${c.i}" style="--tc:${COMPOUNDS[t].color}" class="${M.next.c === t ? 'on' : ''}">${t}</button>`).join('')}
           <span class="sp2"></span><div class="row seg mini"><button data-a="nfresh" data-v="1" data-i="${c.i}" class="${M.next.fresh || !used ? 'on' : ''}"><b>Nuevo</b></button><button data-a="nfresh" data-v="0" data-i="${c.i}" class="${!M.next.fresh && used ? 'on' : ''}" ${used ? '' : 'disabled'}><b>Usado</b></button></div></div></div>
         <div class="sset"><div class="sh"><b>Programa</b><span>${{ quali: 'Vuelta de salida y cada lanzada con su vuelta para enfriar. Poca gasolina.', long: 'Vueltas seguidas a ritmo (sirve para medir el desgaste).', free: 'Vueltas seguidas hasta que le llames a boxes.' }[M.next.kind]}</span></div>
           <div class="row seg">${Object.entries(PROG_N).map(([v, l]) => `<button data-a="nprog" data-v="${v}" data-i="${c.i}" class="${M.next.kind === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div>
           <div class="row laps">${M.next.kind === 'free' ? '<span class="k">Sin límite de vueltas</span>' : `<button data-a="nlaps" data-v="-1" data-i="${c.i}" ${M.next.laps <= 1 ? 'disabled' : ''}>−</button><b>${prog(M.next).laps}</b><button data-a="nlaps" data-v="1" data-i="${c.i}" ${M.next.laps >= 30 ? 'disabled' : ''}>+</button><span class="k">${M.next.kind === 'quali' ? (prog(M.next).laps === 1 ? 'lanzada' : 'lanzadas') : 'vueltas'}</span>`}
-            <span class="k fu">${prog(M.next).fuel + (M.next.kind === 'quali' && M.next.repeat ? 4 : 0)} kg de gasolina${M.next.kind === 'free' ? '' : ` · unos ${Math.round(((M.next.kind === 'quali' ? prog(M.next).laps * 2 : prog(M.next).laps) + 2) * (isFinite(c.best) ? c.best : 90) / 60)} min`}</span></div></div>
+            <span class="k fu">${prog(M.next).fuel + (M.next.kind === 'quali' && M.next.repeat ? 4 : 0)} kg de gasolina${M.next.kind === 'free' ? '' : `, unos ${Math.round(((M.next.kind === 'quali' ? prog(M.next).laps * 2 : prog(M.next).laps) + 2) * (isFinite(c.best) ? c.best : 90) / 60)} min`}</span></div></div>
         ${M.next.kind === 'quali' ? `<div class="sset two"><div><div class="sh"><b>Vuelta de enfriamiento</b><span>${M.next.cool ? 'tras cada lanzada' : 'lanzadas seguidas'}</span></div>
             <div class="row seg mini"><button data-a="ncool" data-v="1" data-i="${c.i}" class="${M.next.cool ? 'on' : ''}"><b>Sí</b></button><button data-a="ncool" data-v="0" data-i="${c.i}" class="${M.next.cool ? '' : 'on'}"><b>No</b></button></div></div>
           <div><div class="sh"><b>Lanzada con error o tráfico</b><span>${M.next.repeat ? 'la repite (te avisa)' : 'cuenta igual'}</span></div>
@@ -716,7 +822,7 @@ export class Manager {
     if (this.pv === 'cmp') return head + this.compareTable();
     const laps = this.perfLaps();
     if (laps.length < 2) return head + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro. Sal a pista en libres (una tanda larga mide el desgaste de cada goma).</p>`;
-    const W = 720, H = 220, x0 = 46, xw = W - 64, yT = 10, yH = H - 40;
+    const W = 720, H = 220, x0 = 58, xw = W - 76, yT = 10, yH = H - 40;
     const ts = laps.map((l) => l.tf).sort((a, b) => a - b), tMin = ts[0] - 0.2, tMax = Math.min(ts[ts.length - 1], ts[Math.floor(ts.length * 0.92)] + 1) + 0.2;
     const wMax = Math.max(0.5, ...laps.map((l) => l.w0)) + 0.05;
     const X = (w) => x0 + (w / wMax) * xw, Y = (t) => yT + ((Math.min(tMax, t) - tMin) / (tMax - tMin)) * yH;
@@ -729,7 +835,7 @@ export class Manager {
     for (const c of TYRES) {
       const L = laps.filter((l) => l.c === c); if (!L.length) continue;
       const col = COMPOUNDS[c].color;
-      for (const l of L) svg += `<circle cx="${X(l.w0).toFixed(1)}" cy="${Y(l.tf).toFixed(1)}" r="4" fill="${l.s === 'RACE' ? 'none' : col}" stroke="${col}" stroke-width="1.6" opacity="0.9"><title>${l.car.code} ${l.s} V${l.lap} · ${fmt(l.t)} (${fmt(l.tf)} corregido) · ${Math.round(l.w0 * 100)} %</title></circle>`;
+      for (const l of L) svg += `<circle cx="${X(l.w0).toFixed(1)}" cy="${Y(l.tf).toFixed(1)}" r="4" fill="${l.s === 'RACE' ? 'none' : col}" stroke="${col}" stroke-width="1.6" opacity="0.9"><title>${l.car.code} ${l.s} V${l.lap}, ${fmt(l.t)} (${fmt(l.tf)} corregido), ${Math.round(l.w0 * 100)} %</title></circle>`;
       // recta por mínimos cuadrados (tiempo frente a desgaste)
       let sl = NaN;
       if (L.length >= 3) {
@@ -747,7 +853,7 @@ export class Manager {
     }
     svg += '</svg>';
     const tbl = `<table class="pt"><thead><tr><th>Goma</th><th class="num">Vueltas</th><th class="num">Mejor</th><th class="num">Media nueva</th><th class="num">Por cada 10 %</th><th class="num">Desgaste/v en carrera</th><th class="num">Hasta el 72 %</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
-    return head + svg + '<p class="leg">Relleno: libres/clasificación · hueco: carrera. Zona roja: más del 72 % de desgaste. Para comparar reglajes, la vista «Comparar».</p>' + tbl;
+    return head + svg + '<p class="leg">Puntos rellenos: libres y clasificación. Huecos: carrera. En rojo, más del 72 % de desgaste.</p>' + tbl;
   }
 
   // desgaste de la vuelta pasado a «vuelta de carrera» (en libres y clasificación la goma se gasta a ritmo de 20 vueltas)
@@ -762,7 +868,7 @@ export class Manager {
       <div class="row seg mini">${[['all', 'Todas las vueltas'], ['test', 'Solo consistentes']].map(([v, l]) => `<button data-a="pt" data-v="${v}" class="${this.pt === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>`;
     if (!laps.length) return ctl + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro.</p>`;
     const key = (l) => ({ setup: `${l.trim}|${l.susp}`, c: l.c, pace: l.pace, ers: l.ers, all: `${l.c}|${l.trim}|${l.susp}|${l.pace}|${l.ers}` }[this.pg]);
-    const name = (l) => ({ setup: `Alerón ${TRIM_N[l.trim].toLowerCase()} · susp. ${SUSP_N[l.susp].toLowerCase()}`, c: `${tyre(l.c)} ${COMPOUNDS[l.c].name}`, pace: PACE_N[l.pace], ers: ERS_N[l.ers], all: `${tyre(l.c)} ${TRIM_N[l.trim]}/${SUSP_N[l.susp]} · ${PACE_N[l.pace]} · ${ERS_N[l.ers]}` }[this.pg]);
+    const name = (l) => ({ setup: `Alerón ${TRIM_N[l.trim].toLowerCase()}, susp. ${SUSP_N[l.susp].toLowerCase()}`, c: `${tyre(l.c)} ${COMPOUNDS[l.c].name}`, pace: PACE_N[l.pace], ers: ERS_N[l.ers], all: `${tyre(l.c)} ${TRIM_N[l.trim]}/${SUSP_N[l.susp]}, ${PACE_N[l.pace]}, ${ERS_N[l.ers]}` }[this.pg]);
     const plain = (l) => name(l).replace(/<[^>]+>/g, '').replace(/^\s*[SMHIW]\s+/, '').trim();
     let html = ctl;
     for (const car of this.cars) {
@@ -783,8 +889,8 @@ export class Manager {
       html += `<div class="cmp" style="--tcol:${car.team.c1}"><div class="cmph"><span class="bar" style="background:${car.team.c1}"></span><b>${esc(car.drv.last)}</b><span class="k">${L.length} vueltas válidas</span></div>
         <p class="verd">${verdict}</p>
         <div class="crow axis"><div class="cl"></div><div class="ct">${ticks.join('')}</div><div class="cd"></div></div>
-        ${rows.map((r, i) => `<div class="crow ${i === 0 ? 'best' : ''}"><div class="cl"><b>${r.n}</b><small>${r.cnt} ${r.cnt === 1 ? 'vuelta' : 'vueltas'}${isFinite(r.wear) ? ` · desgaste ${nf(r.wear * 100)} %/v` : ''}</small></div>
-          <div class="ct">${r.v.map((l) => `<i class="dot" style="left:${X(l.tf)}%" title="${l.s} V${l.lap} · ${fmt(l.tf)}"></i>`).join('')}<i class="avg" style="left:${X(r.top)}%" title="Media de sus 3 mejores: ${fmt(r.top)}"></i></div>
+        ${rows.map((r, i) => `<div class="crow ${i === 0 ? 'best' : ''}"><div class="cl"><b>${r.n}</b><small>${r.cnt} ${r.cnt === 1 ? 'vuelta' : 'vueltas'}${isFinite(r.wear) ? `, desgaste ${nf(r.wear * 100)} %/v` : ''}</small></div>
+          <div class="ct">${r.v.map((l) => `<i class="dot" style="left:${X(l.tf)}%" title="${l.s} V${l.lap}, ${fmt(l.tf)}"></i>`).join('')}<i class="avg" style="left:${X(r.top)}%" title="Media de sus 3 mejores: ${fmt(r.top)}"></i></div>
           <div class="cd">${i === 0 ? '<b>Mejor</b>' : `+${nf(r.top - ref, 2)} s`}<small>${fmt(r.top)}</small></div></div>`).join('')}
       </div>`;
     }
@@ -811,7 +917,7 @@ export class Manager {
           <td class="num ${condOf(l) === 'wet' ? 'wetc' : ''}">${Math.round(waterOf(l) * 100)} %</td><td class="num">${Math.round(l.w0 * 100)} %</td><td class="num">${l.fuel != null ? Math.round(l.fuel) : '—'}</td><td>${TRIM_N[l.trim]}</td><td>${SUSP_N[l.susp]}</td><td>${PACE_N[l.pace]}</td><td>${ERS_N[l.ers]}</td>${sec}
           <td class="num">${fmt(l.t)}</td><td class="num"><b>${fmt(l.tf)}</b></td><td class="why">${l.test ? '<small class="tst">consist.</small> ' : ''}${!l.ok ? l.why || 'no cuenta' : !rightTyre(l) ? 'goma equivocada' : isBest ? 'mejor' : ''}${condOf(l) === 'wet' && ok ? ' <small class="wetc">mojado</small>' : ''}</td></tr>`;
       }).join('');
-      return `<div class="lblk" style="--tcol:${car.team.c1}"><div class="cmph"><span class="bar" style="background:${car.team.c1}"></span><b>${esc(car.drv.last)}</b><span class="k">${CL.length} vueltas · mejor ${best ? fmt(best.tf) : '—'}</span></div>
+      return `<div class="lblk" style="--tcol:${car.team.c1}"><div class="cmph"><span class="bar" style="background:${car.team.c1}"></span><b>${esc(car.drv.last)}</b><span class="k">${CL.length} vueltas, mejor ${best ? fmt(best.tf) : '—'}</span></div>
         <div class="ltw"><table class="pt lt"><thead><tr>${this.po === 'fast' ? '<th>Sesión</th>' : ''}<th class="num">V</th><th>Goma</th><th class="num">Agua</th><th class="num">Desg.</th><th class="num">Gas.</th><th>Alerón</th><th>Susp.</th><th>Ritmo</th><th>Motor</th><th class="num">S1</th><th class="num">S2</th><th class="num">S3</th><th class="num">Tiempo</th><th class="num">Corregido</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
     };
     return seg + this.cars.map(block).join('') + '<p class="leg">Morado: su mejor sector. Verde: su mejor vuelta. En gris, las que no cuentan (error, tráfico, bandera, paso por boxes, salida o goma equivocada para el agua que había). Las de mojado con la goma buena cuentan, pero se comparan aparte (filtro Seco/Mojado).</p>';
@@ -829,8 +935,8 @@ export class Manager {
       return `<i style="height:${Math.max(6, h)}%;background:${col};opacity:${coming ? 0.35 + F.prob / 160 : 1}"></i>`;
     }).join('');
     const txt = F ? (F.kind === 'stop' ? `Puede escampar en ~${F.mins} min (${F.prob} %)` : F.kind === 'less' ? `Aflojará en ~${F.mins} min (${F.prob} %)` : `Lluvia ${rainWord(F.rain)} en ~${F.mins} min (${F.prob} %)`) : W.rain > 0.05 ? 'Sigue lloviendo' : 'Sin lluvia a la vista';
-    const rec = W.line < 0.2 ? 'lisos' : W.line < 0.78 ? 'intermedios' : 'lluvia extrema';
-    return `<div class="gtitle"><b>Radar · próximos 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
+    const rec = { I: 'intermedios', W: 'lluvia extrema' }[idealTyre(W.line)] || 'lisos';
+    return `<div class="gtitle"><b>Lluvia prevista en 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
       <div class="rw"><span>Agua en la trazada <b>${Math.round(W.line * 100)} %</b></span><span>Fuera <b>${Math.round(W.wet * 100)} %</b></span><span>Goma ideal ahora <b>${rec}</b></span></div></div>`;
   }
 
@@ -847,14 +953,14 @@ export class Manager {
       const dec = (this.outcomes?.done || []).filter((d) => d.car === c).sort((a, b) => a.lap - b.lap).map((d) =>
         `<li class="${d.delta > 0 ? 'up' : d.delta < 0 ? 'down' : ''}"><i>${d.delta > 0 ? '▲' : d.delta < 0 ? '▼' : '•'}</i>${esc(d.text)}</li>`).join('');
       const pitT = M.stopsLog.reduce((a, s) => a + s.time, 0);
-      return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.retired ? 'Abandono' : `P${p}`}</span><span class="k">sale P${c.gridPos} · ${pts(c)} pts</span></div>
+      return `<div class="scard"><div class="sh"><span class="bar" style="background:${c.team.c1}"></span><b>${esc(c.drv.last)}</b><span class="res">${c.retired ? 'Abandono' : `${p}.º`}</span><span class="k">salía ${c.gridPos}.º, ${pts(c)} puntos</span></div>
         <div class="srow"><span class="k">Plan inicial</span>${bar(M.plan0 || [])}</div><div class="srow"><span class="k">Lo que hizo</span>${bar(real)}</div>
         <div class="sst"><span>Paradas <b>${M.stopsLog.length}</b>${M.stopsLog.length ? ` (${M.stopsLog.map((s) => `V${s.lap} ${s.from}→${s.c} ${nf(s.time)} s`).join(', ')})` : ''}</span><span>En boxes <b>${nf(pitT)} s</b></span>
-          <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando · <b>${pc('normal')} %</b> normal · <b>${pc('save')} %</b> cuidando</span></div>
-        <ul class="dec">${dec || '<li class="none">Sin decisiones que pesaran: todo según el plan.</li>'}</ul></div>`;
+          <span>Mejor vuelta <b>${fmt(c.best)}</b></span><span>Ritmo <b>${pc('push')} %</b> atacando, <b>${pc('normal')} %</b> normal, <b>${pc('save')} %</b> cuidando</span></div>
+        <ul class="dec">${dec || '<li class="none">Ninguna decisión cambió su carrera.</li>'}</ul></div>`;
     }).join('');
-    return `<div class="mgrSum"><div class="sumh"><b>Tu muro · ${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos · ${myRank}.º de ${ranking.length} equipos en este GP</span></div>
-      <p class="leg">Qué pasó después de cada parada y de cada decisión.</p><div class="scards">${cards}</div></div>`;
+    return `<div class="mgrSum"><div class="sumh"><b>${esc(this.cars[0].team.name)}</b><span><b>${myPts}</b> puntos, ${myRank}.º de ${ranking.length} equipos en esta carrera</span></div>
+      <div class="scards">${cards}</div></div>`;
   }
 }
 
