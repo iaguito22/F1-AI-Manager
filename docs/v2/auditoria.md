@@ -1,0 +1,30 @@
+# Auditoría nocturna
+
+Arnés: `node tools/auditoria.mjs track=gp seed=3 laps=8 wx=mixed ses=FP,Q1,RACE mgr=tan,ros copia=1`. Corre la simulación sin gráficos, comprueba
+en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo. Con `log=1` cuenta paradas y banderas; con
+`traza=SAI de=20 a=70`, cómo va un coche.
+
+## Pruebas hechas
+- `node --test tools/*.test.mjs`: 4 ficheros, pasan (base 73753b2).
+- Primer lote: 24 carreras de 8 vueltas (6 circuitos; seco, mojado y mixto; dos muros). La copia de partida guardada sigue
+  idéntica 15 s después en todas las carreras.
+
+## Fallos (R = reproducido, L = visto leyendo el código)
+| N.º | Fallo | Prueba | Estado |
+|---|---|---|---|
+| A1 | R. Un coche que acaba en la escapatoria justo detrás de un abandonado aparcado se queda a 0 km/h el resto de la carrera | forest s12 dry, SAI desde t=30 | abierto |
+| A2 | R. Con llovizna la IA aplaza la parada obligatoria hasta la última vuelta: cruzan la meta por boxes sin haber parado y salen descalificados (8 coches) | gp s13 mixed | abierto |
+| A3 | R. El DRS sigue abierto cuando sale bandera o la lluvia lo prohíbe | gp s1 dry, mount s13 mixed | abierto |
+| A4 | R. Coches retenidos más de 25 s en su box: esperan a otros que se paran antes de llegar a su altura | mount s12, night s12 dry | abierto |
+| A5 | R. Adelantamientos con la carrera neutralizada (pocos; hay que mirar el cruce real, no el aviso) | coast s11 wet | abierto |
+| A6 | L. Un golpe manda a boxes al coche del muro sin orden | `contact()` | abierto |
+| A7 | L. Accidente mientras el coche de seguridad se retira: se da verde con el coche en pista | `neutralize()` | abierto |
+| A8 | L. Al llegar a meta el líder tras el coche de seguridad hay verde para los demás | `safetyCar()` | abierto |
+| A9 | L. A los 150 s de la bandera se da por acabados a los que faltan sin hora ni regla de compuestos | `raceControl()` | abierto |
+| A10 | L. Con la batería ordenada desde el muro, la presión sobre el piloto se queda congelada | `energy()` | abierto |
+| A11 | L. Temporada: averías que no ocurren si se cruza la meta por boxes; una descalificación se cobra como un abandono | `season/` | abierto |
+| A12 | L. Arrastrar una parada mientras llega otra orden puede dar planes distintos en multijugador | `plan()` | abierto |
+| A13 | L. Contadores de adelantamiento que pasan de una sesión a otra | `startSession()` | abierto |
+| A14 | L. Un descalificado cuenta como clasificado en retos y suma puntos en el resumen | `challenges.js`, resumen | abierto |
+| A15 | L. Cerrar el panel de aprendizaje reanuda una partida que estaba en pausa | `closeModal()` | abierto |
+| A16 | L. La tarjeta de daños dice que arreglar cuesta 7 s más, y no cuesta nada | `wall/calls.js` | abierto |
