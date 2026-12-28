@@ -1,3 +1,4 @@
+import { fpsDelta } from './impact.js';
 import { circuitCard } from '../circuitCard.js';
 // Ventana de Ajustes: la misma en la portada y en la partida. Aquí están las opciones y cómo se dibujan; los valores, en settings.js.
 import { prefs, setPref, resetPrefs, DEFAULTS } from '../settings.js';
@@ -102,14 +103,14 @@ let tab = 'gfx';   // se vuelve a abrir donde estaba
 
 // host: { quality, setQuality(v), note, lacks(k) }. La calidad la guarda la portada porque decide cómo se construye el circuito.
 export function openPrefs(el, host) {
-  let wait = null, sure = null, manager = document.body.classList.contains('mgr'), touched = 'quality', last = 'quality', step = 0;
+  let stillMode = null, wait = null, sure = null, manager = document.body.classList.contains('mgr'), touched = 'quality', last = 'quality', step = 0;
   const film = new Muestra(), quiet = matchMedia('(prefers-reduced-motion: reduce)');
   const val = (k) => (k === 'quality' ? host.quality : prefs()[k]);
   const row = (r) => {
     const v = val(r.k), off = r.need && host.lacks?.(r.need), s = off ? 'No está en la calidad con la que se ha cargado el circuito' : r.k === 'quality' && host.note ? host.note : typeof r.s === 'function' ? r.s() : r.s;
     return `<div class="pref ${off ? 'off' : ''}"><span>${r.l}${s ? `<small>${s}</small>` : ''}</span>${r.o
-      ? `<div class="seg" data-pref="${r.k}" role="group" aria-label="${r.l}">${r.o.map(([x, n], i) => `<button data-o="${i}" ${off ? 'disabled' : ''} class="${x === v ? 'on' : ''}" aria-pressed="${x === v}">${n}</button>`).join('')}</div>`
-      : `<label class="rng"><input type="range" data-pref="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" aria-label="${r.l}"><output>${r.f(v)}</output></label>`}</div>`;
+      ? `<div class="seg" data-pref="${r.k}" role="group" aria-label="${r.l}">${r.o.map(([x, n], i) => `<button data-o="${i}" ${off ? 'disabled' : ''} class="${x === v ? 'on' : ''}" aria-pressed="${x === v}">${n}${fpsDelta(r.k, x)}</button>`).join('')}</div>`
+      : `<label class="rng">${fpsDelta(r.k, v)}<input type="range" data-pref="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" aria-label="${r.l}"><output>${r.f(v)}</output></label>`}</div>`;
   };
   const keyRows = () => {
     const groups = [...new Set(ACTIONS.map((a) => a[2]))];
@@ -120,8 +121,13 @@ export function openPrefs(el, host) {
     const box = el.querySelector('.prefSample');
     if (!box) return;
     const p = prefs(), hud = tab === 'hud' || tab === 'acc', cam = tab === 'cam';
-    const img = film.canvas, key = tab === 'gfx' || (tab === 'acc' && touched === 'mb') ? touched : 'quality', r = rowOf(key), v = val(key), still = p.calm || quiet.matches;
-    film.set({ res: +p.res, cap: +p.cap, bloom: p.bloom, still }); film.show(key, v, r.o?.map(([x]) => x)); film.resume();
+    const img = film.canvas, key = tab === 'gfx' || (tab === 'acc' && touched === 'mb') ? touched : 'quality', r = rowOf(key), v = val(key), still = tab === 'gfx' ? (stillMode ?? (p.calm || quiet.matches)) : p.calm || quiet.matches;
+    const toggle = box.querySelector('[data-still]');
+    if (toggle) {
+      toggle.textContent = still ? 'Ver vídeo' : 'Foto sin pérdida';
+      toggle.setAttribute('aria-pressed', String(still));
+    }
+    film.set({ res: +p.res, cap: +p.cap, bloom: p.bloom, still }); film.show(key, v); film.resume();
     img.classList.toggle('moving', (cam || tab === 'acc') && !p.calm && p.shake > 0);
     img.style.filter = `brightness(${p.bright}) contrast(${p.contrast}) saturate(${p.sat})`;
     img.style.scale = cam ? 1.4 - p.wide * .017 : 1;
@@ -133,7 +139,7 @@ export function openPrefs(el, host) {
   };
   const draw = () => {
     const [, name, groups] = CATS.find((c) => c[0] === tab);
-    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><i class="sampleShade"></i><div class="sampleHud"></div><button class="sampleBig" data-big aria-pressed="false">Ampliar</button></div><small></small><div class="bigSeg"></div>${['hud','acc'].includes(tab) ? `<div class="seg sampleModes">${['Espectador','Mánager'].map((name,i)=>`<button data-sample="${i}" class="${i === +manager ? 'on' : ''}">${name}</button>`).join('')}</div>` : ''}</div>` : ''}
+    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><i class="sampleShade"></i><div class="sampleHud"></div>${tab === 'gfx' ? '<button class="sampleBig sampleStill" data-still>Foto sin pérdida</button>' : ''}<button class="sampleBig" data-big aria-pressed="false">Ampliar</button></div><small></small>${tab === 'gfx' ? `<div class="fpsGuide"><b>FPS estimados frente a la opción de serie (Base)</b><span>AMD Radeon integrada · 1080p · calidad alta · sin límite. Reflejos y gotas con lluvia. ≈0 % indica un cambio menor del 5 %. Los porcentajes no se suman.</span></div>` : ''}<div class="bigSeg"></div>${['hud','acc'].includes(tab) ? `<div class="seg sampleModes">${['Espectador','Mánager'].map((name,i)=>`<button data-sample="${i}" class="${i === +manager ? 'on' : ''}">${name}</button>`).join('')}</div>` : ''}</div>` : ''}
       <div class="prefMain"><div class="prefs">${tab === 'keys' ? keyRows() : groups.map(([t, rows]) => `<section><h3>${t}</h3>${rows.map(row).join('')}</section>`).join('')}</div>
       <footer class="prefFoot"><button class="btn ghost" data-reset="${tab}">${sure === tab ? 'Pulsa otra vez para confirmar' : `Restaurar ${name.toLowerCase()}`}</button><button class="btn ghost" data-reset="all">${sure === 'all' ? 'Pulsa otra vez para confirmar' : 'Restaurar todo'}</button></footer></div>`;
     el.querySelector('.prefSample > div')?.prepend(film.canvas); preview();
@@ -158,13 +164,14 @@ export function openPrefs(el, host) {
     if (e.target.closest('.prefSample > div:first-child') && !e.target.closest('button')) { grow(!el.querySelector('.prefSample').classList.contains('big')); return; }
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const d = b.dataset;
     if (!('reset' in d)) sure = null;
+    if ('still' in d) { stillMode = !film.still; preview(); return; }
     if ('big' in d) { grow(!b.closest('.prefSample').classList.contains('big')); return; }
     if (d.sample != null) {
       manager = d.sample === '1';
       for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
       preview(); return;
     }
-    if (d.tab) { tab = d.tab; wait = null; draw(); el.querySelector('.prefTabs .on').focus(); }
+    if (d.tab) { tab = d.tab; if (tab === 'gfx') last = touched = 'quality'; wait = null; draw(); el.querySelector('.prefTabs .on').focus(); }
     else if (d.bind) { wait = wait === d.bind ? null : d.bind; draw(); }
     else if (d.reset) { if (sure === d.reset) { sure = null; reset(d.reset); } else sure = d.reset; wait = null; draw(); }
     else if (d.o) {
