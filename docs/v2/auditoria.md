@@ -70,3 +70,5 @@ Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61
 - Rendimiento, coast en alta, por parejas con `73753b2` (FPS en chase y track, dos vueltas): antes 113/103 y 142/119; ahora 144/133 y 112/86. La diferencia entre repeticiones es mayor que entre versiones: no se aprecia pérdida.
 - Túnel de coast: captura a 286 km/h sin calima visible (B4).
 - `v2-duelos` (`dfad992`): un conflicto con esta rama, en `js/sim/driving.js`, junto a `sameLane`; se conservan los dos lados.
+- 24 carreras de 10 vueltas con dos equipos del muro (6 circuitos, s81 a s84, con copia de partida): un solo aviso, C5.
+- **C5.** gp s84: ANT pasa 25 s en su box porque desfilan seis coches por el carril rápido (592 a 617 s). Es una espera real, pero a quien entra (`pitPhase === 'in'`) se le guardan 110 m (5 s) aunque llegar al carril cuesta unos 4 s. Prioridad baja; revisar el margen junto con C1.
