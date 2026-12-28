@@ -225,7 +225,9 @@ export class Manager {
   exec(c) {
     const sim = this.sim, a = c.a, v = c.v;
     const car = c.i != null ? sim.cars[c.i] : this.car, M = car?.mgr;
-    if (car && car.team.id !== this.teamId) return;
+    if (c.i != null && (!Number.isInteger(c.i) || !M || car.team.id !== this.teamId)) return;
+    if ((a === 'ntyre' || (a === 'stop' && v != null)) && !TYRES.includes(v)) return;
+    if (a === 'op' && c.op != null && !this.validOp(c.op)) return;
     this.execing = true;
     try {
     switch (a) {
@@ -291,10 +293,16 @@ export class Manager {
   }
 
   // respuestas de los avisos: operaciones con nombre (no funciones) para poder mandarlas por la red
+  validOp(op) {
+    if (!Array.isArray(op)) return false;
+    const [name, i, x] = op;
+    if (!Number.isInteger(i) || this.sim.cars[i]?.team.id !== this.teamId) return false;
+    if (name === 'multi') return Array.isArray(x) && x.every((o) => this.validOp(o));
+    return name !== 'stopNow' || x == null || TYRES.includes(x);
+  }
   runOp(op) {
-    if (!Array.isArray(op)) return;
+    if (!this.validOp(op)) return;
     const [name, i, x, y] = op, car = this.sim.cars[i];
-    if (!car || car.team.id !== this.teamId) return;
     const M = car.mgr;
     switch (name) {
       case 'order': if (this.race() && ['free', 'hold', 'swap'].includes(x)) this.setOrder(x); break;
