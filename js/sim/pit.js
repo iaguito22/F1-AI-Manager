@@ -27,13 +27,15 @@ export class Pit {
           if (o.team === car.team || !o.inPit || !live(o) || o.v <= 5) return false;
           const gap = T.rel(car.s, o.s);
           if (gap >= 4 || gap <= -110) return false;
-          if (o.pitPhase === 'out') {
-            // El carril se alcanza a 30 m del box. Quien pasa en el primer
-            // segundo ya habrá despejado la incorporación cuando lleguemos.
+          if (o.pitPhase === 'in') {
+            if (T.rel(box.s, p.boxes[TEAMS.indexOf(o.team)].s) <= 0) return false;
+          } else if (o.pitPhase === 'out') {
+            // Solo al salir sabemos que no frenará para detenerse en su box.
             if (o.v >= p.speed * 0.95 && gap > -o.v) return false;
-            return gap + 4 * Math.max(p.speed, o.v) > 30 - 10;   // margen de 10 m
-          }
-          return o.pitPhase === 'in' && T.rel(box.s, p.boxes[TEAMS.indexOf(o.team)].s) > 0;
+          } else return false;
+          // A los 30 m compartimos carril. Reservamos 4 s y 10 m de margen
+          // también para quien entra, aunque aún no haya alcanzado el limitador.
+          return gap + 4 * Math.max(p.speed, o.v) > 30 - 10;
         });
         if (!busy) this.endStop(car);
       }

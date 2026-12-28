@@ -22,7 +22,8 @@ test('solo espera a quien va a pasar por delante del box, incluso al cruzar la m
   let sale = false;
   sim.endStop = () => { sale = true; };
   for (const [fase, equipo, distancia, esperado] of [
-    ['out', 4, 15, true], ['out', 4, 50, false], ['out', 3, 95, true], ['in', 6, 95, false], ['in', 4, 65, true],
+    ['out', 4, 15, true], ['out', 4, 50, false], ['out', 3, 95, true], ['in', 4, 65, true],
+    ['in', 6, 95, true], ['in', 6, 70, true], ['in', 6, 68, false], ['in', 6, 15, false],
   ]) {
     sale = false;
     otro.s = T.wrap(c.s - distancia);
