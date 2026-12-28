@@ -270,9 +270,9 @@ export class CameraRig {
     const y = amp * (wave + strike * this.shock), x = amp * .4 * Math.cos(t * 33 + j);
     const body = V.body.matrixWorld; this.steady(shake);
     if (rear) {
-      // Sobre el borde de salida del alerón (se mide en cada modelo): por delante de él, tapaba un tercio del cuadro.
+      // Encuadra el plano superior del aler?n por debajo del coche perseguidor.
       const wing = V.camWing ||= this.wing(V);
-      cam.position.set(x, wing.y + .075 + y, wing.z + .10);
+      cam.position.set(x, wing.y + .22 + y, wing.z + .68);
       const ch = this.d.chaser(c, 58), point = ch && this.d.vis[ch.i]?.root.position;
       let pan = 0, pitch = -.038;
       if (point) {
@@ -280,7 +280,7 @@ export class CameraRig {
         const dist = Math.max(1, delta.length());
         delta.applyQuaternion(this.inverse.copy(this.rotation).invert());
         pan = clamp(delta.x / dist, -.47, .47) * .83;
-        pitch = clamp((delta.y - .54) / dist, -.19, .035);
+        pitch = clamp((delta.y - .54) / dist, -.095, .015);
       }
       const k = this.snap ? 1 : ease(8, this.step);
       this.rearPan = (this.rearPan || 0) * (1 - k) + pan * k;
