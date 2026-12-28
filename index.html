@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>F1 AI Manager</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="vendor/fonts/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<!--STYLE-->
+<link rel="stylesheet" href="js/hud/base.css">
+<link rel="stylesheet" href="js/paddock.css">
+<link rel="stylesheet" href="js/season/hub.css">
+<link rel="stylesheet" href="js/hud/hud.css">
+<link rel="stylesheet" href="js/hud/panels.css">
+<!--/STYLE-->
+</head>
+<body>
+<!--BODY-->
+<canvas id="view"></canvas>
+<div class="hud" id="hud">
+  <div id="tower"><div class="head" id="towerHead" title="Cambiar los datos (I)"><b id="sessName">—</b><span id="sessSub">—</span></div><ol id="rows"></ol></div>
+  <div id="top">
+    <div id="sessionBar"><div><span class="k" id="sbK">Tiempo</span><span class="v" id="sbV">--:--</span></div><div id="flag">Verde</div></div>
+    <div id="wx" class="hidden"></div>
+    <div id="controls"></div>
+  </div>
+  <div id="camLabel"></div>
+  <canvas id="map" width="500" height="344"></canvas>
+  <div id="feed"></div>
+  <div id="battle" class="hidden"></div>
+  <div id="qlive" class="hidden"></div>
+  <div id="lights" class="hidden"></div>
+  <div id="card"></div>
+  <div id="tele"></div>
+</div>
+<div id="loading" role="status"><div class="box"><div class="brand">F1 AI Manager</div><b id="loadTrack"></b><div class="s" id="loadMsg">Preparando el circuito…</div></div></div>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+<script type="module" src="js/main.js"></script>
+<!--/BODY-->
+</body>
+</html>
