@@ -40,6 +40,14 @@ for (const track of ['gp','forest','night','mount','coast','urban']) {
     const out = html();
     assert.match(out,/labBody/);
     assert.doesNotMatch(out,/NaN|Infinity/);
+    assert.match(out, /<strong>\d+:\d{2},\d{3}<\/strong>/);
+    assert.equal(out.match(/<path /g).length, Math.ceil(T.L/25));
+    assert.doesNotMatch(out, /undefined/);
+    for (const view of ['A','B']) {
+      m.lab.view = view;
+      assert.match(html(), /Velocidad en km\/h/);
+    }
+    m.lab.view = 'diff';
     assert.equal(out.match(/<circle /g).length,T.corners.length);
     console.log(track,key,out.match(/<b style="color:[^>]+>([^<]+)/)[1]);
   }

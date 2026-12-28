@@ -50,43 +50,68 @@ function estimate(T, team, trim, susp) {
     for (let i = T.idx(c.sIn); i !== T.idx(c.sOut); i = (i + 1) % N) time += dt[i];
     return time;
   });
-  return { total, corners };
+  // Los tramos consecutivos cubren cada muestra exactamente una vez, incluida la recta de meta.
+  const n = Math.ceil(T.L / 25);
+  const splits = Array.from({ length:n }, (_,j) => {
+    const start = Math.floor(j*N/n), end = Math.floor((j+1)*N/n);
+    let time = 0, distance = 0;
+    for (let i=start; i<end; i++) { time += dt[i]; distance += car.len[i]; }
+    return { start, end, time, speed: 3.6 * distance / time };
+  });
+  return { total, corners, splits };
 }
 
 const colors = ['#56d9ef', '#ffb65c', '#9fa9b4'];
 const winner = d => Math.abs(d) < 0.0005 ? 2 : d < 0 ? 0 : 1;
 const seconds = d => Math.abs(d).toFixed(3).replace('.', ',') + ' s';
-function circuit(T, deltas) {
+function lapTime(t) {
+  const ms = Math.round(t*1000);
+  return Math.floor(ms/60000) + ':' + String(Math.floor(ms/1000)%60).padStart(2,'0') + ',' + String(ms%1000).padStart(3,'0');
+}
+const speedColors = ['#867bea','#588de7','#36b7d2','#46d4a3','#e2d765','#ffab52','#fa6856'];
+function circuit(T, deltas, a, b, view) {
   const x = Math.min(...T.x), y = Math.min(...T.z);
   const w = Math.max(...T.x) - x, h = Math.max(...T.z) - y;
   const scale = Math.min(384 / w, 208 / h);
   const point = i => [210 + (T.x[i] - x - w / 2) * scale, 122 + (T.z[i] - y - h / 2) * scale];
-  function path(start, length) {
-    const pts = [];
-    for (let j = 0; j < length; j += 6) pts.push(point(T.idx(start + j)).map(Math.round).join(','));
-    pts.push(point(T.idx(start + length)).map(Math.round).join(','));
-    return 'M' + pts.join('L');
-  }
-  let lines = `<path d="${path(0,T.L)}Z" stroke="#525961" stroke-width="4"/>`, labels = '';
+  const track = Array.from({length:T.N}, (_,i) => point(i));
+  const xy = i => track[i%T.N].map(v=>v.toFixed(1)).join(',');
+  const segments = a.splits.map(({start,end,time},i) => {
+    const diff = time-b.splits[i].time;
+    const speed = (view === 'B' ? b : a).splits[i].speed;
+    const k = winner(diff);
+    const color = view === 'diff' ? colors[k] : speedColors[Math.max(0,Math.min(6,Math.floor((speed-60)/40)))];
+    const title = view === 'diff' ? (k===2 ? 'Igualados' : 'AB'[k]+' gana '+seconds(diff)) : Math.round(speed)+' km/h';
+    let d='M'+xy(start);
+    for(let n=start+3;n<end;n+=3) d+='L'+xy(n);
+    return `<path d="${d}L${xy(end)}" stroke="${color}" stroke-width="6"><title>${title}</title></path>`;
+  }).join('');
+  let labels = '', leaders = '';
   const used = [];
   T.corners.forEach((c, i) => {
-    const color = colors[winner(deltas[i])], [px, py] = point(T.idx(c.apex));
-    lines += `<path d="${path(c.sIn,T.ahead(c.sIn,c.sOut))}" stroke="${color}" stroke-width="7"/>`;
-    let lx = px, ly = py;
-    search: for (const r of [0, 18, 30, 42]) for (let a = 0; a < 6.28; a += Math.PI / 4) {
-      lx = px + Math.cos(a) * r; ly = py + Math.sin(a) * r;
-      if (lx > 10 && lx < 410 && ly > 10 && ly < 234 && used.every(([u,v]) => Math.hypot(u-lx,v-ly) > 19)) break search;
+    const color = view === 'diff' ? colors[winner(deltas[i])] : '#eef1f4', idx=T.idx(c.apex), [px,py]=point(idx);
+    const normal = Math.atan2(T.tx[idx],-T.tz[idx]);
+    let lx,ly;
+    search: for (let r=19;r<490;r+=5) for(let k=0;k<24;k++) {
+      const angle = normal + (k%2)*Math.PI + Math.floor(k/2)*Math.PI/12;
+      const u=px+r*Math.cos(angle), v=py+r*Math.sin(angle);
+      if(u<11 || u>409 || v<11 || v>233 || used.some(([x,y])=>(x-u)**2+(y-v)**2<21**2)) continue;
+      if(track.some(([x,y])=>(x-u)**2+(y-v)**2<15**2)) continue;
+      lx=u;ly=v;break search;
     }
+    leaders += `<line x1="${px}" y1="${py}" x2="${lx}" y2="${ly}" stroke="${color}" opacity=".68"/>`;
     used.push([lx,ly]);
-    labels += `<g><line x1="${px}" y1="${py}" x2="${lx}" y2="${ly}" stroke="${color}"/><circle cx="${lx}" cy="${ly}" r="9" fill="#121619" stroke="${color}"/><text x="${lx}" y="${ly+4}" text-anchor="middle" fill="${color}" font-size="11" font-weight="700">${i+1}</text></g>`;
+    labels += `<g><circle cx="${lx}" cy="${ly}" r="9" fill="#121619" stroke="${color}"/><text x="${lx}" y="${ly+4}" text-anchor="middle" fill="${color}" font-size="11" font-weight="700">${i+1}</text></g>`;
   });
-  return `<svg viewBox="0 0 420 244" role="img" aria-label="Ventaja por curva"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${lines}</g>${labels}</svg>`;
+  return `<svg viewBox="0 0 420 244" role="img" aria-label="${view === 'diff' ? 'Ventaja por tramo' : 'Velocidad en km/h'}">${leaders}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${segments}</g>${labels}</svg>`;
 }
 
 export class SetupLab {
   key = 'trim';
+  view = 'diff';
   picks = {};
   cache = new Map();
+  maps = new Map();
 
   select(key, value) {
     this.key = key;
@@ -101,26 +126,32 @@ export class SetupLab {
     if (ready.length < 2) return head + `<p class="leg">Completa 3 vueltas lanzadas en libres con cada opción. Suman los dos pilotos, incluso con tráfico. Cada vuelta cuenta para ambos ajustes. Falta aprender ${2-ready.length === 1 ? 'una opción más' : 'dos opciones'} de ${key === 'trim' ? 'alerón' : 'suspensión'} para comparar.</p>`;
     const available = ready.map(([v]) => v);
     const pair = [...new Set([...(this.picks[key] || []), car[key], ...available])].filter(v => available.includes(v)).slice(0,2);
-    const [a,b] = pair.map(v => {
+    const result = v => {
       const id = key + v;
       if (!this.cache.has(id)) this.cache.set(id, estimate(T, car.team, key === 'trim' ? v : 0, key === 'susp' ? v : 0));
       return this.cache.get(id);
-    });
+    };
+    const [a,b] = pair.map(result);
     const names = pair.map(v => ready.find(([n]) => n === v)[1]);
     const buttons = ready.map(([v,label]) => {
       const i = pair.indexOf(v);
-      return `<button data-a="labPick" data-v="${v}" ${i < 0 ? '' : `style="--accent:${colors[i]}"`}>${i < 0 ? '' : 'AB'[i] + ' · '}${label}</button>`;
+      return `<button data-a="labPick" data-v="${v}" ${i < 0 ? '' : `style="--accent:${colors[i]}"`}>${i < 0 ? '' : 'AB'[i] + ' · '}${label} <strong>${lapTime(result(v).total)}</strong></button>`;
     }).join('');
     const diff = a.total - b.total, win = winner(diff), deltas = a.corners.map((t,i) => t - b.corners[i]);
+    const mapKey = [key,...pair,this.view].join(':');
+    if (!this.maps.has(mapKey)) this.maps.set(mapKey,circuit(T,deltas,a,b,this.view));
     const cells = deltas.map((d,i) => {
       const k = winner(d);
       return `<div>T${i+1} <strong style="color:${colors[k]}">${k === 2 ? '=' : 'AB'[k] + ' · ' + seconds(d)}</strong></div>`;
     }).join('');
     return head + `<div class="labPicks">${buttons}</div>
       <p class="leg">Elige dos opciones aprendidas para comparar sin montarlas. El último clic marca A.</p>
-      <div class="labBody">${circuit(T,deltas)}<div>
+      <div class="labBody"><div>
+      <div class="row seg mini">${[['diff','Ventaja'],['A','Velocidad A'],['B','Velocidad B']].map(([v,n])=>`<button data-a="labView" data-v="${v}" class="${this.view===v?'on':''}">${n}</button>`).join('')}</div>
+      ${this.maps.get(mapKey)}
+      <div class="labScale">${this.view==='diff' ? colors.map((c,i)=>`<span style="color:${c}">● ${['Gana A','Gana B','Igualados'][i]}</span>`).join('') : speedColors.map((c,i)=>`<span style="border-top:4px solid ${c}">${i===0?'&lt;100':(60+i*40)+'+'}</span>`).join('')+' km/h'}</div></div><div>
       <b style="color:${colors[win]}">${win === 2 ? 'Empate por vuelta' : 'AB'[win] + ' · ' + names[win] + ' · ventaja de ' + seconds(diff) + ' por vuelta'}</b>
       <div class="labCells">${cells}</div>
-      <p class="leg">Ventaja de entrada a salida de cada curva. La vuelta incluye las rectas. Estimación en seco con medios, 20 kg y ${key === 'trim' ? 'suspensión media' : 'alerón medio'}.</p></div></div>`;
+      <p class="leg">El mapa mide tramos de unos 25 m, incluidas las rectas. La tabla resume cada curva completa. Estimación en seco con medios, 20 kg y ${key === 'trim' ? 'suspensión media' : 'alerón medio'}.</p></div></div>`;
   }
 }

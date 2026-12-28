@@ -103,10 +103,14 @@ body.portrait .sheet table.cls :is(th, td):nth-child(3) { display: none; }
 #garage .labPicks { margin-top:10px; }
 #garage .labPicks button { background:var(--fill); color:var(--accent,var(--muted)); border:1px solid var(--accent,var(--line)); font:600 13px var(--font); padding:6px 12px; border-radius:var(--r-sm); }
 #garage .labPicks button:hover { background:#303336; }
-#garage .labBody { display:grid; grid-template-columns:42% 1fr; gap:16px; align-items:center; font-size:14px; }
+#garage .labBody { display:grid; grid-template-columns:55% 1fr; gap:16px; align-items:center; font-size:14px; }
 #garage .labBody svg { width:100%; background:#121619; border-radius:var(--r-sm); }
 #garage .labCells { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:0 12px; margin:8px 0; font-size:12px; font-variant-numeric:tabular-nums; }
 #garage .labCells div { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding:4px 0; }
 body.portrait #garage .labBody { grid-template-columns:1fr; }
 body.portrait #garage :is([data-a="trim"],[data-a="susp"]) { padding:7px 1px; min-width:0; }
 body.portrait #garage [data-a="trim"] small { font-size:10px; }
+
+#garage .labScale { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-evenly; font-size:12px; margin-top:6px; }
+#garage .labPicks strong { display:block; font-size:17px; font-variant-numeric:tabular-nums; margin-top:3px; }
+#garage .labBody svg { margin-top:8px; }

@@ -126,6 +126,7 @@ export class Manager {
       case 'garagec': this.sel = Math.max(0, this.cars.indexOf(car)); this.stSel = null; this.toggleGarage(true, this.race() ? 'strat' : 'setup'); break;
       case 'gclose': this.toggleGarage(false); break;
       case 'labTab': this.lab.key = v; break;
+      case 'labView': this.lab.view = v; break;
       case 'labPick': this.lab.select(this.lab.key, +v); break;
       case 'trim': case 'susp':
         this.lab.key = a;
