@@ -13,6 +13,8 @@ import { A, B } from '../physics/wheels.js';
 import { LANES, laneOf, laneGrip, layRubber, cellAt } from '../physics/trackstate.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+// Alerón abierto en carrera: ~15 km/h más de punta que el de delante. Con 0.8 eran ~30 y el pase en la recta larga salía solo
+const DRS_RACE = 0.88;
 const WHEELBASE = A + B;
 const ENV = { air: 24, road: 34, water: [0, 0], lane: [1, 1], dirt: [0, 0] };
 // Atajos exactos para consultas calientes sobre la pista (sin tocar track.js)
@@ -126,9 +128,9 @@ export class Driving {
     // rebufo con inercia: al salir de detrás para pasar no se pierde de golpe sino en ~1,5 s (el «tirachinas»)
     car.towK = Math.min(tow, (car.towK ?? 1) + DT * 0.13);
     const aero = AERO * this.aeroK(car), mass = MASS + car.fuel;
-    // el piloto sabe que con aire sucio agarra menos (los buenos lo compensan mejor)
+    // el piloto sabe que con aire sucio agarra menos y que se va antes el morro (pierde 1,4 veces lo que el coche entero)
     let dk = 1;
-    if (wake > 0) { const f = aero * v2 / (G + aero * v2); dk = Math.sqrt(1 - f * wake * (0.7 + 0.35 * car.drv.craft)); target *= dk; mult *= dk; }
+    if (wake > 0) { const f = aero * v2 / (G + aero * v2); dk = Math.sqrt(1 - f * wake * (1.05 + 0.25 * car.drv.craft)); target *= dk; mult *= dk; }
     let save = 1; // en carrera, cuidando gomas: algo menos de ritmo y de agarre usado
     const pace = car.mgr && !pit ? car.mgr.pace : null;
     if (pace && pace !== 'normal') { save = MGR.pace[pace].k; target *= save; mult *= save; }
@@ -162,13 +164,13 @@ export class Driving {
     // si llega pasado de velocidad, sacrifica giro para poder frenar (cuanto más pasado, más prioridad al freno)
     const over = (v - target) / Math.max(10, target);
     if (over > 0.004 && !pit) {
-      const bMin = Math.min(0.85, 0.15 + over * 9) * (1 - 1.2 * car.brakeLift), latMax = capP * Math.sqrt(1 - bMin * bMin);
+      const bMin = Math.min(0.85, 0.15 + over * 9) * (1 - 1.2 * car.brakeLift) * (1 - 0.5 * I.wide), latMax = capP * Math.sqrt(1 - bMin * bMin);
       if (Math.abs(ayCmd) > latMax) ayCmd = Math.sign(ayCmd) * latMax;
     }
     const rl = Math.min(1, Math.abs(ayCmd) / capP);
 
     // --- pedales
-    const drag = CD * this.dragK(car) * (car.drs ? 0.8 : 1) * car.towK, res = (drag * v2 + ROLL) / mass;
+    const drag = CD * this.dragK(car) * (car.drs ? (race ? DRS_RACE : 0.8) : 1) * car.towK, res = (drag * v2 + ROLL) / mass;
     const slope = pit ? 0 : G * road.grade[i];
     let axT;
     if (v < target - 0.05) {
@@ -185,7 +187,10 @@ export class Driving {
       car.throttle = thr; car.brake = 0;
     } else {
       const want = (v - target) / DT - res - slope;
-      const br = pit ? 0.7 : Math.max(this.brkAt(car, z), over > 0.05 ? 0.78 : 0);
+      // en recta, por un pelo de velocidad de más se levanta el pie; el freno es para la curva o para
+      // no comerse al de delante (tras la meta también: clavaban el freno en plena recta con los demás detrás)
+      const coast = !pit && race && v > 25 && (v - target < 1.5 || car.finished && v < I.trafficLimit) && kAbs < 0.002 && car.vprof[i] > v + 1;
+      const br = coast ? 0 : pit ? 0.7 : Math.max(this.brkAt(car, z), over > 0.05 ? 0.78 : 0);
       axT = -Math.max(0, Math.min(br * capP * ellipse(rl), want)) * (1 - car.brakeLift);
       car.throttle = want < 2 ? 0.2 : 0; car.brake = Math.min(1, -axT / 38);
     }
@@ -243,7 +248,7 @@ export class Driving {
   speedTarget(car, i, z) {
     const T = this.T, ss = this.session, race = ss.id === 'RACE', I = car.I;
     // punto de frenada: a veces se pasa o se queda corto unos metros
-    const late = z >= 0 && z === car.zoneIn ? car.brkLate || 0 : 0;
+    const late = (z >= 0 && z === car.zoneIn ? car.brkLate || 0 : 0) + (car.lunge || 0);
     let target = car.vprof[T.idx(car.s - late + Math.max(2, car.v * DT * 3))];
     if (race && ss.phase === 'green' && this.t - this.raceStart < car.react) target = 0;
     if (car.lapKind === 'out') target *= car.inPit ? 1 : 0.86;
@@ -272,13 +277,16 @@ export class Driving {
     if (Math.abs(dev) <= 0.6) car.olT = 0;
     else if (!car.inPit && (car.olT = (car.olT || 0) - 1) <= 0) {
       car.olT = 4; car.olCap = Infinity;
-      const aero = AEROP * this.aeroK(car), mu = car.muPlan * 0.98 * this.offLineK(car), vv = car.v, dec = 0.64 * mu * (G + aero * vv * vv * 0.6);
+      const aero = AEROP * this.aeroK(car), mu = car.muPlan * 0.98 * this.offLineK(car), vv = car.v, zb = z >= 0 ? z : T.zoneNext[i];
+      // frena como en su trazada (la carga crece con la velocidad), con un 8 % de margen: contaba con 26 m/s² donde da 45,
+      // y salirse a adelantar costaba levantar 50 m antes que el de delante
+      const bk = 0.92 * this.brkAt(car, zb), fa = bk * mu * aero + CD * this.dragK(car) / (MASS + car.fuel), f0 = bk * mu * G / fa;
       // (el desvío no se queda fijo: vuelve hacia el carril que ha elegido en unos 35 m)
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
         const j = T.idx(car.s + q), kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq), zj = T.zoneOf[j];
         const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] * (1 - 0.35 * car.wary[zj]) : 1), aero);
-        const va = Math.sqrt(vl * vl + 2 * dec * q);
+        const va = Math.sqrt((vl * vl + f0) * Math.exp(2 * fa * q) - f0);
         if (va < car.olCap) car.olCap = va;
       }
     }
@@ -313,14 +321,15 @@ export class Driving {
         target = Math.min(target, 3);
         continue;
       }
-      const sameLane = lat < SEP + 0.1;
+      // (en recta, a 2,05 m de lado ya cabe: el que se ha abierto no frena por el que lleva al costado)
+      const sameLane = lat < (straight ? SEP - 0.1 : SEP + 0.1), beside = straight && rel < 3.5 && lat > SEP - 0.25;
       let merging = latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o;
       if (straight && !sameLane && merging) {
         // Un destino común a 50 m no implica que se estén cerrando ahora.
         const lateral = Math.sign(o.d - car.d) * (car.v * Math.sin(car.psi) - o.v * Math.sin(o.psi));
         merging = lat - 0.35 * lateral < SEP + 0.1;
       }
-      if (sameLane || merging) {
+      if ((sameLane || merging) && !beside) {
         const gap = LEN + 1.0 + car.v * 0.05;
         const extra = o === car.target ? car.followGap || 0 : 0;
         if (straight || extra > 0) {
@@ -332,13 +341,18 @@ export class Driving {
           const ease = Math.max(-1.5, (desired - car.v - extra * 0.8) / 0.45);
           I.followAccel = Math.min(I.followAccel, follow, ease);
         }
-        const cap = Math.max(0, o.v + (rel - gap) * 1.4);
+        // En recta el freno es el último recurso: solo si con el hueco que queda no basta con levantar (12 m/s² de
+        // diferencia). Con la regla de curva pisaba a fondo una décima por llegar 4 m/s más rápido al rebufo.
+        const room = rel - LEN - 1.5;
+        const cap = Math.max(0, o.v + (straight && room > 0 ? Math.sqrt(24 * room) : straight ? room * 1.4 : (rel - gap) * 1.4));
         if (straight) I.trafficLimit = Math.min(I.trafficLimit, cap);
         else if (cap < target) target = cap;
       } else if (o === car.giveWay) {
         // le deja la curva: se descuelga lo justo para meterse detrás
         const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
-        if (cap < target) target = Math.max(0, cap);
+        // (en recta, antes de su frenada, le basta con levantar: ceder no es clavar el freno con el otro a 5 m de lado)
+        if (straight && car.vprof[i] > car.v + 1) I.followAccel = Math.min(I.followAccel, (cap - car.v) / 0.45);
+        else if (cap < target) target = Math.max(0, cap);
       }
     }
     if (this.obst.length && !car.inPit) for (const o of this.obst) { const rel = T.rel(car.s, o.s); if (rel > 0 && rel < 130) target = Math.min(target, car.vprof[i] * 0.85); }
@@ -380,7 +394,10 @@ export class Driving {
     const err = Math.max(-lim, Math.min(lim, goal)) - car.d;
     car.laneErr = err;
     // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
-    const fbMax = 0.35 * capP / (v * v);
+    // (salvo si va abierto y todavía hacia fuera en plena curva: ahí se cierra con decisión, que se acaba la pista)
+    const wide = car.inPit || Math.abs(err) < 2 || err * kFF <= 0 || err * car.psi >= 0 ? 0 : Math.min(1, (Math.abs(err) - 2) / 3);
+    I.wide = wide;
+    const fbMax = (0.35 + 0.35 * wide) * capP / (v * v);
     // a poca velocidad no apunta más de unos grados fuera de su trazada (salvo para volver de la escapatoria)
     const hMax = Math.abs(car.d) > hwS + 0.5 ? Infinity : (0.05 + 0.007 * v) * Pp;
     const de = Math.max(-hMax, Math.min(hMax, err));
