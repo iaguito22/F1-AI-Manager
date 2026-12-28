@@ -533,7 +533,7 @@ export class Manager {
     }
     return ks.length >= 3 ? med(ks.slice(-14)) : siteWear(this.sim.T, c);
   }
-  wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c)) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[car.mgr.pace].wear * (1 + 0.1 * (car.susp || 0)); }
+  wpl(car, c, wat = this.sim.wx?.line ?? 0, k = this.wearK(c), pace = car.mgr.pace) { return wearPerLap(c, this.sim.raceLaps, k, wat) * MGR.pace[pace].wear * (1 + 0.1 * (car.susp || 0)); }
   // car.lap cuenta pasos por meta. El box puede estar justo antes de la línea.
   planState(car, racePlan) {
     const live = racePlan && !this.onGrid();
@@ -568,7 +568,8 @@ export class Manager {
   rates(car, from = 0, fraction = 0) {
     const N = this.sim.raceLaps, W = this.sim.wx, wat = new Array(N + 2).fill(0), R = { wat, remaining: 1 - fraction };
     for (let l = from + 1, w = W?.line ?? 0; l <= N; l++) { wat[l] = w; w += (waterNext(w, W?.target ?? 0) - w) * (l === from + 1 ? R.remaining : 1); }
-    for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k)); }
+    const pace = this.race() && ['green', 'flag'].includes(this.sim.session.phase) ? car.mgr.pace : 'normal';
+    for (const c of TYRES) { const k = this.wearK(c); R[c] = wat.map((w) => this.wpl(car, c, w, k, pace)); }
     return R;
   }
   cost(car, st, w0, from, R = this.rates(car, from)) {
