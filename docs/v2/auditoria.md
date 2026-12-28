@@ -53,3 +53,11 @@ en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo.
 - **C1.** forest s13, con SC: ALO sale de boxes, acelera hasta 179 km/h por el carril de salida, llega demasiado rápido a la altura de GAS, que ya va por la pista, y lo pasa (t = 455 s). En corrección (`v2-aud-salida`).
 
 Cámaras (`tools/cams.mjs`, forest y night, 150 s): ningún plano de menos de 2 s, 0 % fuera de cuadro y 0,13 % tapado como mucho. El banco no avanzaba porque `R3.busy()` espera a la tarjeta; ajustado en `ed66533`.
+
+- **C2.** Clasificación con lluvia: algunos coches de la IA gastan sus dos salidas y acaban sin tiempo. Night s3 en Q2: 6 de 16; en Q3, 4 de 10. HAD aborta la primera porque empieza a llover y sale otra vez con 145 s por delante, pero su vuelta de salida dura 158 s y llega 13 s tarde. Falta calcular si llega y, si va justo, apretar en la vuelta de salida. Sin encargar.
+- **C3.** Pinchazo de un coche del muro: solo salen un aviso y la radio («Tráelo despacio»), sin tarjeta para parar, aunque un alerón roto sí la tiene. En el reto de la tormenta, PIA pincha en t = 487 s y sigue hasta la meta sin parar. Sin encargar.
+- **C4.** Carreras de 3 vueltas (6 circuitos, semillas 51 y 52): 9 de 12 con algún coche más de 25 s en su box, porque paran todos en una o dos vueltas. La portada empieza en 6 vueltas, así que solo se llega con la dirección. Prioridad baja; no se corrige por ahora.
+
+Seis fines de semana completos de 5 vueltas con mánager y copia de partida (s61): sin fallos. `e2e mode=mgr` en night: 74 bien y un fallo, que es C2. `e2e mode=quick` a 390×844: se corta porque en el móvil «Terminar» está en el menú y la prueba busca el botón de la barra.
+
+**Pausa de las correcciones:** la cuenta de Astra llegó a su límite de uso a las 4:22; se repone a las 6:03. C1, C2 y C3 esperan a esa hora.
