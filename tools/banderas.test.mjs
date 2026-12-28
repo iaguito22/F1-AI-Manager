@@ -88,3 +88,21 @@ test('A8: los rezagados siguen neutralizados y pueden avanzar hasta meta', () =>
   sim.safetyCar();
   assert.equal(sim.flag, 'SC');
 });
+
+test('C1: al salir de boxes con SC o VSC ajusta el ritmo a la fila sin detenerse', () => {
+  for (const flag of ['SC', 'VSC']) {
+    const sim = carrera(), [o, c] = sim.raceOrder;
+    sim.flag = flag; sim.sc = { phase: 'pista' };
+    Object.assign(c, { s: T.wrap(T.pit.exitB - 60), inPit: true, pitPhase: 'out', v: 22, d: -9, nb: [] });
+    c.vprof.fill(90);
+    const objetivo = () => {
+      sim.speedTarget(c, T.idx(c.s), -1);
+      return c.I.target;
+    };
+    assert.ok(objetivo() <= 45, flag);
+    Object.assign(o, { v: 15, d: 4 });
+    c.nb.push({ o, rel: 12 });
+    const v = objetivo();
+    assert.ok(v > 0 && v <= o.v, flag);
+  }
+});

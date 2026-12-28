@@ -298,16 +298,20 @@ export class Driving {
     I.followAccel = I.trafficLimit = Infinity;
     const straight = race && !car.inPit && this.flag === 'GREEN' && car.v > 25 &&
       (z < 0 || T.ahead(T.corners[z].sOut, car.s) < 120) && Math.abs(T.k[i]) < 0.0015;
+    // Tras el limitador, enlaza a ritmo de relevo del SC y anticipa la fila de pista.
+    const pitMerge = this.flag !== 'GREEN' && car.inPit && car.pitPhase === 'out' &&
+      between(T, car.s, T.pit.limitB, T.pit.exitB);
+    if (pitMerge) target = Math.min(target, 30);
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
-      if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
       // neutralizado: prohibido adelantar; llega a la cola con suavidad vaya por el carril que vaya
-      if (this.flag !== 'GREEN' && rel > 0 && !car.inPit && !o.inPit && !o.retired && !o.mistake && o.v > 4) {
+      if (this.flag !== 'GREEN' && rel > 0 && (!car.inPit || pitMerge) && !o.inPit && !o.retired && !o.mistake && o.v > 4) {
         // Deja tiempo para reaccionar a la frenada de la fila, sobre todo con agua.
         const room = rel - LEN - 5 - car.v * (0.18 + 0.35 * this.wx.wet);
         const cap = o.v + (room > 0 ? Math.min(room * 0.7, Math.sqrt(10 * room)) : room * 0.8);
-        if (cap < target) target = Math.max(0, cap);
+        if (cap < target) target = Math.max(pitMerge ? 4 : 0, cap);
       }
+      if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
