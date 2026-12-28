@@ -2,7 +2,7 @@
 import { TEAMS, DRIVERS, teamById } from '../teams.js';
 import { CIRCUITS } from '../track.js';
 import { trait, trustWord } from '../wall/pilots.js';
-import { AREAS, FOCUS, STAT_NAME, MAX_LEVEL, TIERS, TEAM_TIER, LENGTHS, LAPS, CALENDAR } from './data.js';
+import { AREAS, FOCUS, STAT_NAME, MAX_LEVEL, RISK_GAIN, TIERS, TEAM_TIER, LENGTHS, LAPS, CALENDAR } from './data.js';
 import * as G from './state.js';
 import { raceChoice } from './race.js';
 import { quickReport } from './quick.js';
@@ -92,9 +92,10 @@ export function seasonHub({ host, paint, leave, home, quality, showCar, circuitC
       const rank = TEAMS.map((t) => S.cars[t.id][A.key] * (A.step < 0 ? -1 : 1)).sort((a, b) => b - a).indexOf(C[A.key] * (A.step < 0 ? -1 : 1)) + 1;
       const pips = Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < lv ? 'on' : busy && i === lv ? 'soon' : ''}"></i>`).join('');
       const k = G.frontier(S, S.team, id), step = A.step * k;
-      const btn = (risky) => `<button class="btn ${risky ? 'ghost' : ''}" data-hub="dev" data-area="${id}" data-risk="${risky ? 1 : 0}" ${G.canDevelop(S, id, risky) ? '' : 'disabled'}><b>${risky ? 'Apuesta' : 'Segura'}</b><small>${money(G.devCost(S, id, risky))}, ${risky ? `${A.unit(step * 1.8)} o casi nada` : A.unit(step)}</small></button>`;
+      const gain = (factor) => A.unit(G.devGain(C, id, step * factor));
+      const btn = (risky) => `<button class="btn ${risky ? 'ghost' : ''}" data-hub="dev" data-area="${id}" data-risk="${risky ? 1 : 0}" ${G.canDevelop(S, id, risky) ? '' : 'disabled'}><b>${risky ? 'Apuesta' : 'Segura'}</b><small>${money(G.devCost(S, id, risky))}, ${risky ? `${gain(RISK_GAIN)} o casi nada` : gain(1)}</small></button>`;
       return `<article class="area"><div><h3>${A.name}</h3><p class="hint">${A.hint}.${k < 1 ? ' Vas delante: cada mejora rinde menos.' : k > 1 ? ' Vas detrás: copiar cunde más.' : ''}</p></div><div><span class="rank">${ordinal(rank)} de 11</span><div class="pips" title="Nivel ${lv} de ${MAX_LEVEL}">${pips}</div></div>
-        ${busy ? '<p class="coming">En el taller, llega para el siguiente gran premio.</p>' : lv >= MAX_LEVEL ? '<p class="coming">Al máximo este reglamento.</p>' : `<div class="devBtns">${btn(false)}${btn(true)}</div>`}</article>`;
+        ${G.reliabilityMax(C, id) ? '<p class="coming">Fiabilidad al máximo. Ya no hay riesgo de avería.</p>' : busy ? '<p class="coming">En el taller, llega para el siguiente gran premio.</p>' : lv >= MAX_LEVEL ? '<p class="coming">Al máximo este reglamento.</p>' : `<div class="devBtns">${btn(false)}${btn(true)}</div>`}</article>`;
     }).join('');
     return `<p class="factoryNote">Puedes tener <b>2 mejoras en el taller</b> a la vez (${S.dev.length} en marcha). La segura siempre llega; la apuesta da casi el doble, pero una de cada tres veces no funciona.</p><div class="areaGrid">${cards}</div>`;
   }
