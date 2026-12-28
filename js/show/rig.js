@@ -22,7 +22,7 @@ export class CameraRig {
     this.d = d; this.cam = d.cam; this.T = d.T;
     this.p = [0, 0, 0]; this.signals = {};
     for (const k of ['front', 'target', 'offset', 'future', 'side', 'test', 'goal', 'look', 'centre', 'lead', 'spring', 'path', 'vel', 'last', 'lastAim', 'dir', 'pan', 'right', 'top']) this[k] = new THREE.Vector3();
-    this.rotation = new THREE.Quaternion(); this.inverse = new THREE.Quaternion(); this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.rotation = new THREE.Quaternion(); this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this.mount = { yaw: { a: 0, b: 0 }, pitch: { a: 0, b: 0 }, roll: { a: 0, b: 0 } };
     this.hiddenT = 0; this.rate = 1;
     this.clock = 0; this.age = 0; this.lastSide = 0; this.serial = 0;
@@ -243,13 +243,6 @@ export class CameraRig {
     return 57 + 8 * v;
   }
 
-  wing(V) {
-    const box = new THREE.Box3(), part = new THREE.Box3(), inv = new THREE.Matrix4().copy(V.body.matrixWorld).invert(), m = new THREE.Matrix4();
-    V.body.updateWorldMatrix(true, true); inv.copy(V.body.matrixWorld).invert(); box.makeEmpty();
-    V.levels?.[0].rear.traverse(o => { if (!o.isMesh) return; o.geometry.boundingBox || o.geometry.computeBoundingBox(); box.union(part.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); });
-    return box.isEmpty() ? { y: 1.04, z: -2.7 } : { y: box.max.y, z: box.min.z };
-  }
-
   onboard(kind) {
     const c = this.car, T = this.T, cam = this.cam, V = this.V;
     const m = CAM_MOUNTS[kind], rear = kind === 'rear', driver = kind === 'cockpit', nose = kind === 'nose';
@@ -270,22 +263,9 @@ export class CameraRig {
     const y = amp * (wave + strike * this.shock), x = amp * .4 * Math.cos(t * 33 + j);
     const body = V.body.matrixWorld; this.steady(shake);
     if (rear) {
-      // Encuadra el plano superior del aler?n por debajo del coche perseguidor.
-      const wing = V.camWing ||= this.wing(V);
-      cam.position.set(x, wing.y + .22 + y, wing.z + .68);
-      const ch = this.d.chaser(c, 58), point = ch && this.d.vis[ch.i]?.root.position;
-      let pan = 0, pitch = -.038;
-      if (point) {
-        const delta = this.offset.copy(point).sub(this.centre);
-        const dist = Math.max(1, delta.length());
-        delta.applyQuaternion(this.inverse.copy(this.rotation).invert());
-        pan = clamp(delta.x / dist, -.47, .47) * .83;
-        pitch = clamp((delta.y - .54) / dist, -.095, .015);
-      }
-      const k = this.snap ? 1 : ease(8, this.step);
-      this.rearPan = (this.rearPan || 0) * (1 - k) + pan * k;
-      this.rearPitch = (this.rearPitch || 0) * (1 - k) + pitch * k;
-      this.look.copy(cam.position).add(this.offset.set(this.rearPan * 9, this.rearPitch * 9, -9));
+      // Soporte fijo tras la toma de aire. El rival se desplaza al salir del rebufo.
+      cam.position.set(...m.pos); cam.position.x += x; cam.position.y += y;
+      this.look.set(...m.look);
     } else {
       cam.position.set(...m.pos);
       cam.position.x += x - this.lat * (driver ? .025 : .002);
@@ -301,7 +281,7 @@ export class CameraRig {
     cam.lookAt(this.look);
     cam.rotateZ((driver ? -.018 : -.0024) * this.lat + x * .49);
     this.distance = rear ? 12 : 22 + 15 * v;
-    return rear ? 48 : nose ? 66 + 5.5 * v : m.fov;
+    return nose ? 66 + 5.5 * v : m.fov;
   }
 
   // El soporte no va atornillado a la carrocería: lo que cabecea, balancea y culea por encima de ~1 Hz le llega muy rebajado.
