@@ -48,6 +48,28 @@ const pick = (list, ...args) => args.find(v => list.includes(v)) ?? list[0];
 const nonce = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const segment = (id, opts, value) => `<div class="seg" data-for="${id}">${opts.map(([v, l]) =>
   `<button data-v="${v}" aria-pressed="${v === value}" class="${v === value ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+// Una comprobación por carga. Un controlador oculto no implica renderizado por CPU.
+let graphicsNotice;
+function checkGraphics() {
+  let gl;
+  try {
+    gl = document.createElement('canvas').getContext('webgl2');
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = gl.getParameter(ext?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+      if (!/swiftshader|llvmpipe|softpipe|swrast|software rasterizer|microsoft basic render driver|software renderer/i.test(renderer)) return '';
+    }
+  } catch { return ''; }
+  finally { gl?.getExtension('WEBGL_lose_context')?.loseContext(); }
+  const ua = navigator.userAgent;
+  const guide = /Android|iPhone|iPad/.test(ua) ? 'Actualiza el navegador o prueba otro compatible con WebGL 2.'
+    : /Firefox/.test(ua) ? 'En Ajustes → General → Rendimiento, desmarca los ajustes recomendados, activa la aceleración de hardware y reinicia Firefox.'
+    : /Edg\//.test(ua) ? 'En Edge, abre Configuración → Sistema y rendimiento, activa la aceleración de gráficos y reinicia el navegador.'
+    : /Chrome/.test(ua) ? 'En Configuración → Sistema, activa «Usar aceleración de gráficos cuando está disponible» y reinicia el navegador.'
+    : 'Comprueba la aceleración de hardware en los ajustes del navegador o prueba otro compatible con WebGL 2.';
+  return `<aside class="gpuNotice" role="status"><strong>${gl ? 'El juego usa la CPU para los gráficos y puede ir lento.' : 'WebGL 2 no está disponible. El juego necesita WebGL 2 para arrancar.'}</strong> ${guide}</aside>`;
+}
+
 const emblem = `<div class="brand">F1 AI Manager</div>`;
 const lineup = t => DRIVERS.filter(d => d.team === t.id);
 
@@ -159,6 +181,7 @@ export async function startScreen(params) {
     const again = last && CIRCUITS[last.track] && teamById[last.team];
     const order = newbie ? ['quick', ...Object.keys(MODES).filter((k) => k !== 'quick')] : Object.keys(MODES);
     paint('home', `<div class="homeWrap">${emblem}
+      ${graphicsNotice ??= checkGraphics()}
       <nav class="modes" aria-label="Modos de juego">
         ${r ? `<div class="row cont"><button data-resume><b>Seguir donde lo dejaste</b><small>${r.where}${r.team ? `, con ${teamById[r.team].short}` : ''}</small></button></div>` : ''}
         ${order.map((id) => `<div class="row ${newbie && id === 'quick' ? 'cont' : ''}"><button data-mode="${id}">${icon(MODES[id][2])}<span><b>${MODES[id][0]}</b><small>${text[id] || MODES[id][1]}</small></span>${photo(scenes[id])}${arrow}</button>${id === 'quick' && again ? `<button class="again" data-again title="${CIRCUITS[last.track].name}, ${last.raceLaps} vueltas, con ${teamById[last.team].short}">Repetir la última</button>` : ''}</div>`).join('')}</nav>
