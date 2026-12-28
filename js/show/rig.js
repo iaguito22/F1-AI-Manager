@@ -340,6 +340,7 @@ export class CameraRig {
       // el dron vuela sobre la calzada; si el giro lo saca de ella, sube por encima de vallas y pianos
       const n = world.nearest(this.goal.x, this.goal.z, 4, this.goal.y), out = n.i >= 0 ? n.d - T.hw[n.i] - 2 : 8;
       if (out > 0) this.goal.y = Math.max(this.goal.y, target.y + h + Math.min(7, out * 1.1));
+      if (world.techoDron) this.goal.y = Math.min(this.goal.y, world.techoDron(this.goal.x, this.goal.z, this.goal.y));   // por debajo de lo que cuelga sobre la calle
     };
     this.check -= this.dt;
     if (this.check <= 0) {

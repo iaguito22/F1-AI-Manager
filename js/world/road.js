@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { surf, SURF } from '../render/materials.js';
 import { SSR } from '../render/chunks.js';
+import { NEON, NEON_GLSL } from '../city/neonSuelo.js';
 
 // carácter del asfalto de cada circuito: tono (lineal), edad 0..1 (grietas selladas y parches), polvo de los bordes
 export const ROAD = {
@@ -143,6 +144,11 @@ const LAMPS = `
     lS += uFlC * ( uFlP[ i ].w * bm / ( d2 + 30.0 ) * nl * f * al / ( 3.1416 * q * q ) * 0.5 / ( nl * sqrt( nv * nv * ( 1.0 - al ) + al ) + nv * sqrt( nl * nl * ( 1.0 - al ) + al ) ) ); }
   reflectedLight.directSpecular += min( lS * ( 0.62 + 0.5 * rN3 ), vec3( 9.0 ) ); }
 `;
+// Bahía Neón: el color de los carteles, en seco apenas un tinte y en mojado estelas (mapa en planta de city/neonSuelo.js)
+const NEON_ROAD = `
+{ vec3 nV = normalize( - vFogW ), nN = normalize( mix( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, ssrNrm, ssrWet ) ); reflectedLight.directDiffuse += rAlb * neonAt( rW, 0.0 ) * 0.9;
+  reflectedLight.directSpecular += neonRef( rW, nV, nN, material.roughness ) * mix( 0.12, 1.5, ssrWet ) * ( 0.7 + 0.45 * rN3 ); }
+`;
 // track/pit/verge comparten exactamente el mismo cuerpo ASPHALT (los parámetros van por uniform uR0/uR1, sin hinchar el CFG de FXC)
 const ASPHALT_RAGGED = `if ( uR1.z > 0.5 && vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n` + ASPHALT;
 const KINDS = {
@@ -167,12 +173,12 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
   const lamps = (id === 'night' || id === 'neon') && kind !== 'grass' && kind !== 'gravel';
-  m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
+  const neon = id === 'neon' && lamps; m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
+    Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null, neon ? NEON : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + PARS)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + (neon ? NEON_GLSL : '') + PARS)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : '') + (neon ? NEON_ROAD : ''))
       .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
@@ -180,7 +186,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
         vec3 dS = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), dD = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );   // hacia dónde crecen s y d
         ssrNrm = normalize( nW + 0.035 * vec3( h.x, 0.0, h.y ) - ( dS * rG.x + dD * rG.y ) * 0.35 ); nW = normalize( nW + vec3( h.x, 0.0, h.y ) - dS * rG.x - dD * rG.y ); normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }`);
   };
-  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '');
+  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '') + (neon ? 'N' : '');
   cache.set(key, m); return m;
 }
 

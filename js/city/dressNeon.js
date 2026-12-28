@@ -12,12 +12,17 @@ import { vagon } from './neonTren.js';
 import { VIEJO, LED } from './buildNeon.js';
 import { sobrePista } from './neonVia.js';
 import * as LN from './landNoor.js';
-import { puntos, resplandor } from './luces.js';
+import { Fuegos, Haces, puntos, resplandor } from './luces.js';
+import { NeonMap } from './neonSuelo.js';
+import { Carteles, cuelga } from './neonCarteles.js';
+import { vapor } from './neonVapor.js';
+import * as PZ from './neonPiezas.js';
+import { detalle } from './neonDetalle.js';
 import { Gente, despeja } from './gente.js';
 
 const led = LN.led, C3 = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, ROJO = M('#ff4a24', { k: 'glow' }), CAL = M('#ffb868', { k: 'glow' });
 // farolillo redondo de papel, con borla
-export const farolillo = (G, x, y, z, s = 1, m = ROJO) => { G.use(m).lathe(x, z, [[0.12 * s, y - 0.62 * s], [0.34 * s, y - 0.45 * s], [0.4 * s, y - 0.28 * s], [0.34 * s, y - 0.1 * s], [0.12 * s, y]], 7); G.use(M('#c89a3c', { r: 0.4, m: 0.5 })).cbox(x, y - 0.95 * s, z, 0.06 * s, 0.33 * s, 0.06 * s, 'FBLR'); };
+export const farolillo = (G, x, y, z, s = 1, m = ROJO) => { G.use(m).lathe(x, z, [[0.12 * s, y - 0.62 * s], [0.34 * s, y - 0.45 * s], [0.4 * s, y - 0.28 * s], [0.34 * s, y - 0.1 * s], [0.12 * s, y]], s > 1.2 ? 11 : 7); G.use(M('#c89a3c', { r: 0.4, m: 0.5 })).cbox(x, y - 0.95 * s, z, 0.06 * s, 0.33 * s, 0.06 * s, 'FBLR'); };
 // junco: casco alto de popa y tres velas con sables, alumbradas desde la cubierta
 function junco() {
   const G = new Geo(), L = 24; hull(G, L, 6, 1.6, { m: M('#5a2a1c', { l: 'wood', r: 0.7 }), boot: M('#1c1a1a', { r: 0.7 }), sheer: 1.9, stern: 0.8, n: 14, dr: -0.4, rake: 0.18, flare: 1.2 }); const wd = M('#6a3a22', { l: 'wood', r: 0.8 }); G.use(wd).box(-L * 0.47, 1.6, -2.3, -L * 0.2, 4.2, 2.3).box(-L * 0.5, 4.2, -2.7, -L * 0.17, 4.4, 2.7);
@@ -34,13 +39,19 @@ function carrito() { const G = new Geo(), t = M('#ffffff', { s: 'wall', r: 0.9 }
 
 export function dressNeon(ctx, C, V) {
   const { T, world, scene } = ctx, { L, trk, occ, low, luz, tp, r } = C, cat = LN.piezasNoor(catalog()), id = cat.id, CP = carPal(), pick = (l) => l[Math.floor(r() * l.length)], big = low ? 0.6 : 1, ty = cat.types[id.bench];
-  const alta = (n, g) => { if (id[n] == null) { id[n] = cat.types.length; cat.types.push({ geo: g.build(), mat: ty.mat, name: n }); } }; alta('junco', junco()); alta('ferry', ferry()); alta('carrito', carrito()); alta('vagonA', vagon(true)); alta('vagonB', vagon(false));
+  const alta = (n, g) => { if (id[n] == null) { id[n] = cat.types.length; cat.types.push({ geo: g.build(), mat: ty.mat, name: n }); } }; alta('junco', junco()); alta('ferry', ferry()); alta('carrito', carrito()); alta('vagonA', vagon(true)); alta('vagonB', vagon(false)); for (const n of ['moto', 'expende', 'mesa', 'cajas', 'bici']) alta(n, PZ[n]());
   const near = new DynSet(scene, cat.types, { near: 140, far: false }), far = new DynSet(scene, cat.types, { near: 900, layer: REFL });
   const S = new Scatter(near, id, { cell: 40, near: 120 * big }), PE = new Scatter(near, id, { cell: 40, near: 140 * big }), VI = new Scatter(far, id, { cell: 90, near: 1300 }), CARS = new Scatter(near, id, { cell: 60, near: 200 * big }), LU = new Scatter(far, id, { cell: 110, near: low ? 300 : 520 }), FO = new Scatter(far, id, { cell: 160, near: 2600 });
   const TOL = [['#c2281e', '#f3e6c8'], ['#1f6f6a', '#f3e6c8'], ['#d88a1e', '#f6efdc'], ['#5a2a7a', '#e8c8f0']].map(([a, b]) => palette(a, null, b, a, null)), VEL = ['#b8452c', '#d8a25a', '#8a2a22'].map((c) => palette('#ffffff', null, c, c, null));
   const suelo = (x, z) => world.meshY(x, z), libre = (x, z, m = 0) => !trk.at(x, z) && (!m || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => !trk.at(x + a * m, z + b * m)));
   const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a), lamp = (x, y, z, k = 1, R = 11) => { LU.add('farol', x, y, z, r() * 6); luz(1, x, z, R, 1.1 * k); }, chispas = [];
   const stat = cityMaterial('static'), put = (G, o = {}) => { if (!G.v) return; const m = new THREE.Mesh(G.build(), stat); m.castShadow = !!o.sombra; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.matrixAutoUpdate = false; scene.add(m); };
+
+  const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (...a) => NM.add(...a);
+  // ------------------------------------------------------------ carteles de las fachadas, y el color que dejan en la calle
+  const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
+  // las tiras del viaducto tiñen lo que queda debajo
+  for (let s = T.meta.over[0]; s < T.meta.over[1]; s += 7) { const i = T.idx(s); if (T.y[i] - T.yb[i] < 1) continue; for (const d of [1, -1]) { const p = T.pos(s, d * (world.barrier(s, d) + 2)); tinte(p[0], p[2], 9, d > 0 ? '#27d8ff' : '#ff2f8e', 0.3); } }
 
   // ------------------------------------------------------------ focos de la pista: torres detrás del muro; en el viaducto, báculos en el canto
   const F = world.floods = [], over = (s) => T.over[T.idx(s)] && T.y[T.idx(s)] - T.yb[T.idx(s)] > 3, vueltos = [];
@@ -57,11 +68,13 @@ export function dressNeon(ctx, C, V) {
   // ------------------------------------------------------------ barrio viejo: farolillos de fachada a fachada, puestos, bicis y paseantes
   const Gu = new Geo().pal(0, 1), cable = M('#14110f', { r: 0.9 }), puestos = [];
   const tira = (a, b, f, n, s = 1) => { const q = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - f * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; for (let k = 0; k < n; k++) { const u = q(k / n), v = q((k + 1) / n); Gu.use(cable).bar(u, v, 0.02, 3); if (k) farolillo(Gu, u[0], u[1], u[2], s, k % 4 === 2 ? CAL : ROJO); } };
+  world.techoDron = (x, z, y) => { const n = world.nearest(x, z, 4, y), s = n.i * T.ds; return n.i >= 0 && n.d < 24 && s > VIEJO[0] - 20 && s < VIEJO[1] + 20 ? T.y[n.i] + 8.1 : 1e9; };
   const fach = C.lots.filter((l) => l.s != null), frente = (s, side) => fach.find((l) => l.side === side && Math.abs(l.s - s) < l.w / 2 + 0.5);
-  const y0 = 11.4; let nT = 0; for (let s = VIEJO[0] + 20; s < VIEJO[1] - 20; s += 13 + r() * 5) { const a = frente(s, 1), b = frente(s, -1), s2 = s + (r() - 0.5) * 5; if (!a || !b || Math.min(a.h, b.h) < y0 + 1.6 || Math.hypot(...((p) => [p[0] - 177, p[2] - 463])(T.pos(s, 0))) < 30) continue; const B1 = world.barrier(s, 1) + C.FR, B2 = world.barrier(s2, -1) + C.FR; if (B1 + B2 > 46) continue; const p = T.pos(s, B1), q = T.pos(s2, -B2); tira([p[0], p[1] + y0 + r(), p[2]], [q[0], q[1] + y0 + r(), q[2]], 0.9, Math.round((B1 + B2) / 2.3), 1.25); luz(1, (p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 15, 0.3); nT++; }
+  const y0 = 11.4; let nT = 0; for (let s = VIEJO[0] + 20; s < VIEJO[1] - 20; s += 13 + r() * 5) { const a = frente(s, 1), b = frente(s, -1), s2 = s + (r() - 0.5) * 5; if (!a || !b || Math.min(a.h, b.h) < y0 + 1.6 || Math.hypot(...((p) => [p[0] - 177, p[2] - 463])(T.pos(s, 0))) < 30) continue; const B1 = world.barrier(s, 1) + C.FR, B2 = world.barrier(s2, -1) + C.FR; if (B1 + B2 > 46) continue; const p = T.pos(s, B1), q = T.pos(s2, -B2); tira([p[0], p[1] + y0 + r(), p[2]], [q[0], q[1] + y0 + r(), q[2]], 0.9, Math.round((B1 + B2) / 2.3), 1.25); luz(1, (p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 15, 0.3); tinte((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 13, '#ff5a28', 0.22); nT++; }
   for (const side of [1, -1]) for (let s = 660, k = 0; s < 2790; s += 5.2, k++) {
     const B = world.barrier(s, side), i = T.idx(s), yaw = Math.atan2(-side * T.lx[i], -side * T.lz[i]), P = (d) => T.pos(s, side * (B + d)), p = P(3.6), at = P(C.FR + 3); if (occ.at(at[0], at[2]) !== 2 || trk.at(...tp(s, side * (B + 4.6)))) continue;
-    const y = Math.max(p[1] + 0.06, 0), viejo = s > VIEJO[0] && s < VIEJO[1]; if (viejo && k % 3 === 1) { const q = P(4.3); S.add('carrito', q[0], y, q[2], yaw + (r() - 0.5) * 0.2, 1, pick(TOL), k); luz(1, p[0], p[2], 8, 0.9); if (r() < 0.6) puestos.push([q[0], y + 1.5, q[2]]); } else if (k % 6 === 3) lamp(p[0], y, p[2], 1, 12);
+    const y = Math.max(p[1] + 0.06, 0), viejo = s > VIEJO[0] && s < VIEJO[1]; if (viejo && k % 3 === 1) { const q = P(4.3); S.add('carrito', q[0], y, q[2], yaw + (r() - 0.5) * 0.2, 1, pick(TOL), k); luz(1, p[0], p[2], 8, 0.9); tinte(p[0], p[2], 7, '#ffa050', 0.4); if (r() < 0.6) puestos.push([q[0], y + 1.5, q[2]]); } else if (k % 6 === 3) lamp(p[0], y, p[2], 1, 12);
+    if (viejo) { const q = P(4.9), v = P(2.3); if (k % 3 === 0 && r() < 0.5) { S.add('expende', q[0], y, q[2], yaw, 1, pick(CP), k); tinte(p[0], p[2], 4.5, '#bfe4ff', 0.5); luz(2, q[0], q[2], 5, 0.7); } else if (k % 3 === 2 && r() < 0.6) { S.add('cajas', q[0], y, q[2], yaw, 1); } if (r() < 0.4) for (let n = 0; n < 3; n++) { const m = T.pos(s + n * 0.85, side * (B + 2.2)); S.add('moto', m[0], y, m[2], yaw + 1.57 + (r() - 0.5) * 0.3 + 1.57, 1, pick(CP), k + n); } else if (r() < 0.55) { S.add('mesa', v[0], y, v[2], r() * 6, 1); for (const a of [0.4, 1.97, 3.54]) if (r() < 0.75) man('sienta', v[0] + Math.cos(a) * 0.75, y - 0.1, v[2] - Math.sin(a) * 0.75, a - 1.57); } else if (r() < 0.4) S.add('bici', v[0], y, v[2], yaw + 1.4, 1, pick(CP), k); }
     for (let n = 0; n < (viejo ? 3 : 1); n++) { const q = P(1.5 + r() * 3.4), t = r(); man(q && t < 0.62 ? 'pie' : t < 0.85 ? 'anda' : 'anima', q[0] + (r() - 0.5) * 2, y, q[2] + (r() - 0.5) * 2, yaw + (r() - 0.5)); }
   }
   // calles de la retícula: farolas, tiras de farolillos, coches aparcados y gente
@@ -87,7 +100,7 @@ export function dressNeon(ctx, C, V) {
   { const AR = new Scatter(near, id, { cell: 44, near: 130 * big }), AL = new Scatter(far, id, { cell: 120, near: low ? 300 : 700, desde: 130 * big }), K = ['platano', 'jacaranda', 'tilo']; for (let x = -740; x < 1080; x += 9.5) for (let z = -66; z < 860; z += 9.5) { const X = x + (r() - 0.5) * 5, Z = z + (r() - 0.5) * 5; if (occ.at(X, Z) || !occ.freeDisc(X, Z, 3) || L.sd(X, Z) < 14 || world.trackDist(X, Z) > 130) continue; const y = suelo(X, Z), t = r(); if (t < 0.3) { const k = pick(K), a = r() * 6, s = 0.7 + r() * 0.35; AR.add(k, X, y - 0.05, Z, a, s); AL.add(k + '_', X, y - 0.05, Z, a, s); } else if (t < 0.42) lamp(X, y, Z, 1, 13); else if (t < 0.6) CARS.add(pick(['turismo', 'suv', 'compacto', 'furgon']), X, y + 0.02, Z, r() < 0.5 ? 1.57 : -1.57, 1, pick(CP), x); } AR.finish(); AL.finish(10); }
 
   // ------------------------------------------------------------ barcos: amarrados, de paso y pescadores con sus luces
-  const movers = new Movers(scene, cat), YP = [palette('#f6f6f3', null, '#e9e2d2', '#1b2a44', null), palette('#1d2b44', null, '#efe9dc', '#e9e2d2', null), palette('#2c3034', null, '#e9e2d2', '#c9a24a', null)];
+  const YP = [palette('#f6f6f3', null, '#e9e2d2', '#1b2a44', null), palette('#1d2b44', null, '#efe9dc', '#e9e2d2', null), palette('#2c3034', null, '#e9e2d2', '#c9a24a', null)];
   for (let x = -860, k = 0; x < 580; k++) { const y = [48, 0, 34, 0, 62, 0][k % 6], z = x < -640 ? -92 : -80; if (y) { VI.add('yate' + y + 'N', x, MAR, z - y * 0.1, r() < 0.5 ? 0 : Math.PI, 1, pick(YP), k, 0.92); x += y / 2 + 26; } else { VI.add('junco', x, MAR, z - 2, r() < 0.5 ? 0 : Math.PI, 1, pick(VEL), k); x += 40; } luz(1, x - 30, z - 6, 20, 0.6); x += r() * 40; }
   const loop = (cx, cz, rx, rz, m = 60) => Array.from({ length: m }, (_, k) => [cx + Math.cos(k / m * 6.2832) * rx, MAR, cz + Math.sin(k / m * 6.2832) * rz]);
   for (let k = 0; k < 10; k++) movers.add('junco', movers.path(loop(-780 + k * 190, -390 + (k % 3) * 40, 190 + (k % 4) * 36, 70 + (k % 3) * 26), true), (k % 2 ? 1 : -1) * (1.7 + r()), k * 160, VEL[k % 3], { bob: 0.12 });
@@ -99,8 +112,16 @@ export function dressNeon(ctx, C, V) {
     const ot = []; for (let x = -1580; x < 2080; x += 16) ot.push([x, 3.5, orilla(x) - 17]); const b = movers.path(ot); for (let k = 0; k < (low ? 30 : 90); k++) movers.add('luces', b, (k % 2 ? 1 : -1) * (13 + (k % 3)), r() * b.L, 0, { side: 2 + (k % 2) * 2 }); }
   // luces sueltas en los montes y resplandor de la ciudad sobre las nubes
   for (let k = 0; k < 500; k++) { const a = r() * 6.283, d = 1700 + r() * 2600, x = 180 + Math.cos(a) * d, z = 330 + Math.sin(a) * d; chispas.push([x, L.G(x, z) + 6 + r() * 10, z, ...C3(r() < 0.7 ? '#ffb468' : '#dfe9ff', 1.2 + r() * 2)]); }
+  const DE = detalle(ctx, C, { put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
+  for (const [x, y, z, a] of DE.plaza) { S.add('carrito', x, y, z, a, 1.15, pick(TOL), x); puestos.push([x, y + 1.6, z]); luz(1, x, z, 8, 0.8); for (let q = 0; q < 6; q++) { const e = r() * 6.283, d = 18 + r() * 26, X = 94 + Math.cos(e) * d, Z = 584 + Math.sin(e) * d; man(r() < 0.6 ? 'anda' : 'pie', X, y, Z, r() * 6); } }
   const lejos = puntos(scene, chispas); resplandor(scene, [100, -20, -1800], 5600, 1300, '#ff5aa0', 0.05); resplandor(scene, [300, -20, 2300], 6000, 1300, '#4a9aff', 0.045);
-  gen.finish(); for (const s of [S, PE, VI, CARS, LU, FO]) s.finish(); movers.finish(); C.fin();
+  // vapor: planchas de los puestos y rejillas de la acera
+  const rej = []; for (let s = 700, k = 0; s < 2780; s += 31 + r() * 24, k++) { const d = k % 2 ? 1 : -1, p = T.pos(s, d * (world.barrier(s, d) + 1.7)); if (!trk.at(...tp(s, d * (world.barrier(s, d) + 4.6)))) rej.push([p[0], p[1] + 0.1, p[2], 1.7, k % 3 ? '#b8a8c8' : '#ffb0c8']); }
+  const VA = vapor(scene, [...puestos.map((p) => [...p, 1]), ...rej], low ? 3 : 5);
+  // reflectores en cuatro azoteas y fuegos sobre la bahía al ganar
+  const altas = C.torres.slice().sort((a, b) => b.top - a.top).filter((t, k, l) => l.slice(0, k).every((q) => Math.hypot(q.x - t.x, q.z - t.z) > 260)).slice(0, 5), haces = new Haces(scene, altas.flatMap((t, k) => [0, 1].map((e) => ({ p: [t.x, t.top + 2, t.z], az: k * 1.3 + e * 2.6, el: 0.95, l: 1000, w0: 1.4, w1: 34, c: LED[(k + e) % 4], k: 0.16, v: 0.16 + 0.05 * k, d: 0.7, e: 0.24 }))));
+  const fuegos = new Fuegos(scene, [[-380, MAR, -330], [-120, MAR, -400], [140, MAR, -340], [420, MAR, -400], [680, MAR, -330], [900, MAR, -260]]);
+  NM.bake(L.G); gen.finish(); for (const s of [S, PE, VI, CARS, LU, FO]) s.finish(); movers.finish(); C.fin();
   const cams = (list) => despeja([near, far], Object.fromEntries(Object.entries(id).filter(([n]) => n !== 'focos' && n !== 'pilon')), list);
-  return { cams, near, far, movers, puestos, nT, update(dt, cam) { const sun = world.render.sun, h = world.render.post?.lh || world.renderer.domElement.height; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); lejos.update(dt, h); } };
+  return { cams, near, far, movers, fuegos, nT, carteles: K.n, DE, event(e, sim) { if (sim.session && sim.session.id !== 'RACE') return; if (e.type === 'finish' && e.pos === 1) fuegos.lanza(45); }, update(dt, cam) { K.u.uT.value += dt; VA.update(dt); haces.update(dt); const sun = world.render.sun, h = world.render.post?.lh || world.renderer.domElement.height; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); lejos.update(dt, h); fuegos.update(dt, h); DE.update(dt, h, cam); } };
 }

@@ -13,6 +13,7 @@ import { REFL } from './water.js';
 import { neonGround } from './neonSuelo.js';
 import { farLand } from './ground.js';
 import { MAR, MUELLE, orilla } from './neonMap.js';
+import { reserva, SINGULARES, PAGODA } from './neonDetalle.js';
 import { trazaTren, viaTren, pasilloTren } from './neonTren.js';
 
 const pick = (l, r) => l[Math.floor(r() * l.length)], G1 = (x, m, w) => Math.exp(-(((x - m) / w) ** 2));
@@ -25,7 +26,7 @@ export function buildNeon(ctx) {
   const trk = new Occ(X0, Z0, X1, Z1, 3); trk.g.set(occ.g); const tp = (s, d) => { const p = T.pos(T.wrap(s), d); return [p[0], p[2]]; };
   // junto al viaducto, sitio para la grúa y para que se vea volar
   for (let s = T.meta.over[0]; s < T.meta.over[1]; s += 6) { const [x, z] = tp(s, 0); occ.disc(x, z, 21, 2); }
-  const tren = trazaTren(L); pasilloTren(occ, tren);
+  reserva(occ); const tren = trazaTren(L); pasilloTren(occ, tren);
   const city = new City(scene, world.renderer, { near: low ? 45 : 85, night: 1 }), gmin = (P) => Math.min(...P.map(([x, z]) => L.G(x, z)));
   const mat = cityMaterial('static'), slabMat = cityMaterial('static', { std: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } });
   const addStatic = (g, { cast = false, m = slabMat, refl = false } = {}) => { if (!g.v) return null; const o = new THREE.Mesh(g.build(), m); o.castShadow = cast; o.receiveShadow = true; o.userData.noOcclude = o.userData.dynamic = true; o.matrixAutoUpdate = false; o.raycast = () => {}; if (refl) o.layers.enable(REFL); scene.add(o); return o; };
@@ -56,7 +57,7 @@ export function buildNeon(ctx) {
     const { P, y, top } = l, q = r(), c = pick(LED, r), G = cor(l.x, l.z), alto = top - y, borde = (yy, w, p) => { G.use(led(c, p)); for (let k = 0; k < 4; k++) { const a = P[k], b = P[(k + 1) % 4]; G.bar([a[0], yy, a[1]], [b[0], yy, b[1]], w, 4); } };
     if (q < 0.62 * fuerte) borde(top + 1.1, 0.4, q < 0.3 ? 0 : 1); if (q < 0.16) for (const t of [0.33, 0.66]) borde(y + alto * t, 0.25, 0);
     if (q > 0.55 && q < 0.8 && alto > 50) for (let e = 0; e < 4; e++) if (q > 0.7 || e % 2) G.use(led(c, 1)).bar([P[e][0], y + 6, P[e][1]], [P[e][0], top + 1, P[e][1]], 0.36, 4);
-    if (q > 0.84 && alto > 45) { const e = r() * 4 | 0, a = P[e], b = P[(e + 1) % 4], n = [-(b[1] - a[1]), b[0] - a[0]], ln = Math.hypot(...n), dir = ((a[0] + b[0]) / 2 - l.x) * n[0] + ((a[1] + b[1]) / 2 - l.z) * n[1] > 0 ? 1 : -1, s = 0.4 * dir / ln, F = (u, yy) => [a[0] + (b[0] - a[0]) * u + n[0] * s, yy, a[1] + (b[1] - a[1]) * u + n[1] * s], q4 = [F(0.08, y + alto * 0.3), F(0.92, y + alto * 0.3), F(0.92, top - 4), F(0.08, top - 4)]; G.use(led(c, 2)); if (dir > 0) G.quad(...q4); else G.quad(q4[1], q4[0], q4[3], q4[2]); }
+    if (q > 0.95 && alto > 45) { const e = r() * 4 | 0, a = P[e], b = P[(e + 1) % 4], n = [-(b[1] - a[1]), b[0] - a[0]], ln = Math.hypot(...n), dir = ((a[0] + b[0]) / 2 - l.x) * n[0] + ((a[1] + b[1]) / 2 - l.z) * n[1] > 0 ? 1 : -1, s = 0.4 * dir / ln, F = (u, yy) => [a[0] + (b[0] - a[0]) * u + n[0] * s, yy, a[1] + (b[1] - a[1]) * u + n[1] * s], q4 = [F(0.08, y + alto * 0.3), F(0.92, y + alto * 0.3), F(0.92, top - 4), F(0.08, top - 4)]; G.use(led(c, 2)); if (dir > 0) G.quad(...q4); else G.quad(q4[1], q4[0], q4[3], q4[2]); }
     if (alto > 115) { const hh = 12 + r() * 22; G.use(M('#9aa0a4', { r: 0.4, m: 0.7 })).bar([l.x, top - 1, l.z], [l.x, top + hh, l.z], 0.8, 5, 0.2); G.use(led('#ff3020', 0)).cbox(l.x, top + hh, l.z, 1.3, 1.3, 1.3); }
     torres.push({ x: l.x, z: l.z, top, w: l.w });
   };
@@ -100,10 +101,12 @@ export function buildNeon(ctx) {
       for (const e of [0, 1]) { const u0 = e ? 0.4 : -W, u1 = e ? W : -0.4, P = rect(u0, -H, u1, H); if (!occ.free(P)) continue; const fl = 6 + (r() * 5 | 0) + (r() < 0.2 ? 5 : 0); const l = put(P, { style: r() < 0.6 ? 'bloque2' : 'bloque', pal: pick(PB, r), floors: fl, edges: [1, e ? 1 : 0, 1, e ? 0 : 1] }); if (r() < 0.25) luces(l, 0.6); }
       occ.fill(blk, 2); continue;
     }
-    if (!entero) {                                         // al borde de la pista: lo que quepa
-      for (const [a, b] of [[-1, 0], [0, 1]]) for (const [e, f] of [[-1, 0], [0, 1]]) { const P = rect(a * W + (a ? 0 : 0.6), e * H + (e ? 0 : 0.6), b * W - (b ? 0 : 0.6), f * H - (f ? 0 : 0.6)); if (!occ.free(P)) continue; put(P, { style: pick(['bloque2', 'lamas', 'bloque', 'torre'], r), pal: pick(PB, r), floors: 5 + (r() * 9 | 0) }); occ.fill(P, 2); } continue;
+    if (!entero) { const bajo = Math.hypot(x - PAGODA[0], z - PAGODA[1]) < 165;                                         // al borde de la pista: lo que quepa
+      for (const [a, b] of [[-1, 0], [0, 1]]) for (const [e, f] of [[-1, 0], [0, 1]]) { const P = rect(a * W + (a ? 0 : 0.6), e * H + (e ? 0 : 0.6), b * W - (b ? 0 : 0.6), f * H - (f ? 0 : 0.6)); if (!occ.free(P)) continue; put(P, { style: pick(['bloque2', 'lamas', 'bloque', 'torre'], r), pal: pick(PB, r), floors: bajo ? 2 + (r() * 3 | 0) : 5 + (r() * 9 | 0) }); occ.fill(P, 2); } continue;
     }
     if (hu(Math.round(x), Math.round(z), 5) % 100 < 5) { occ.fill(blk, 4); (calles.plazas ||= []).push(calles[calles.length - 1]); continue; }   // plaza
+    // alrededor de la pagoda, casas bajas: que se vea desde el viaducto
+    if (Math.hypot(x - PAGODA[0], z - PAGODA[1]) < 165 && k.dist < 130) { const m = 2 + (r() * 2 | 0); for (let q = 0; q < m; q++) { const P = rect(-W + 2 * W * q / m, -H, -W + 2 * W * (q + 1) / m, H); put(P, { style: pick(['viejo2', 'galeria', 'bloque2'], r), pal: pick(PV, r), floors: 2 + (r() * 3 | 0), roof: r() < 0.5 ? 'hip' : 'flat', edges: [1, q === m - 1 ? 1 : 0, 1, q ? 0 : 1] }); } occ.fill(blk, 2); continue; }
     const fl = Math.round(9 + 9 * r() + 44 * alto * (0.35 + 0.8 * r())), i = Math.min(W, H) * (0.12 + 0.2 * r()), est = fl > 22 ? pick(['oficina', 'aletas', 'torre', 'oficina'], r) : pick(['torre', 'lamas', 'hotel', 'bloque'], r);
     if (k.dist < 300) { const z0 = put(blk.map(([a, b]) => [x + (a - x) * 0.94, z + (b - z) * 0.94]), { style: r() < 0.5 ? 'bloque2' : 'lamas', pal: pick(PB, r), floors: 2 + (r() * 3 | 0), lit: 0.75 }), P = rect(-W + i, -H + i, W - i, H - i); luces(put(P, { y: z0.top - 0.2, style: est, pal: pick(PT, r), floors: fl, ground: false })); }
     else luces(put(rect(-W + i, -H + i, W - i, H - i), { style: est, pal: pick(PT, r), floors: fl + 3, lejos: true })); nT++;
@@ -111,7 +114,7 @@ export function buildNeon(ctx) {
   }
 
   // ------------------------------------------------------------ 3) la otra orilla: hotelitos, y detrás las torres
-  const skyl = (x) => Math.max(0.14, G1(x, 60, 300), 0.8 * G1(x, 820, 260), 0.62 * G1(x, -720, 280), 0.34 * G1(x, 1500, 360)), T2 = [], libre = (x, z, w) => T2.every((t) => Math.hypot(t.x - x, t.z - z) > (t.w + w) * 0.6 + 6);
+  const skyl = (x) => Math.max(0.14, G1(x, 60, 300), 0.8 * G1(x, 820, 260), 0.62 * G1(x, -720, 280), 0.34 * G1(x, 1500, 360)), T2 = SINGULARES.map(([x, b], k) => ({ x, z: orilla(x) - b, w: k === 1 ? 130 : 78 })), libre = (x, z, w) => T2.every((t) => Math.hypot(t.x - x, t.z - z) > (t.w + w) * 0.6 + 6);
   const alza = (x, z, w, d, a, o) => { const c = Math.cos(a), s = Math.sin(a), P = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]), y = gmin(P) - 0.3, h = city.add({ poly: P, y, seed: Math.floor(r() * 4e6), near: 0, detail: false, lit: 0.35 + r() * 0.3, roof: 'flat', ...o }).h; T2.push({ x, z, w }); luces({ P, x, z, y, w, top: y + h }, 1.25); };
   for (let x = -1500; x < 2000; x += 46 + r() * 24) alza(x, orilla(x) - 40 - r() * 10, 32 + r() * 18, 18 + r() * 8, (r() - 0.5) * 0.14, { floors: 4 + (r() * 5 | 0), style: pick(['lamas', 'hotel', 'aletas', 'bloque'], r), pal: pick(PB, r) });
   for (let k = 0; k < (low ? 500 : 1300) && T2.length < (low ? 130 : 260); k++) { const x = -1500 + r() * 3450, back = 84 + Math.pow(r(), 1.3) * 500, z = orilla(x) - back, fl = Math.round(9 + 62 * skyl(x) * (0.4 + 0.75 * r()) * (1 - 0.3 * back / 600)), w = 22 + r() * 12 + fl * 0.12; if (!libre(x, z, w)) continue; alza(x, z, w, w * (0.65 + r() * 0.35), (r() - 0.5) * 0.6, { floors: fl, style: pick(fl > 24 ? ['oficina', 'aletas', 'oficina', 'torre'] : ['torre', 'lamas', 'bloque'], r), pal: pick(PT, r) }); luz(r() < 0.6 ? 1 : 2, x, z + 20, 60, 0.6); }
