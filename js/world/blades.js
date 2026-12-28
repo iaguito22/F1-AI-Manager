@@ -26,7 +26,8 @@ export function buildBlades({ T, scene, world, quality, night, urban, nearest })
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aB; attribute vec4 aP, aS; uniform vec4 uC0, uC1; uniform vec3 uTone, uDust; uniform float uH; varying vec3 vG; varying float vW;')
       .replace('#include <beginnormal_vertex>', 'float bA = aS.x * 6.2831853, bc = cos( bA ), bs = sin( bA ); mat2 bM = mat2( bc, bs, - bs, bc ); vec3 objectNormal = normalize( normal ); objectNormal.xz = bM * objectNormal.xz;')
-      .replace('#include <begin_vertex>', `vec2 rP = aP.xz; float rN1 = sfNoise( rP * 0.031 ), rN2 = sfNoise( rP * 0.19 + 5.0 ), rN3 = sfNoise( rP * 1.3 + 9.0 );
+      .replace('#include <begin_vertex>', `if ( aP.w <= 0.0 ) { gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 ); return; }   // hueco sin mata (más de la mitad)
+        vec2 rP = aP.xz; float rN1 = sfNoise( rP * 0.031 ), rN2 = sfNoise( rP * 0.19 + 5.0 ), rN3 = sfNoise( rP * 1.3 + 9.0 );
         float f = max( 1.0 - smoothstep( 0.62, 1.0, distance( aP.xyz, uC0.xyz ) / uC0.w + 0.12 * ( aS.y - 0.5 ) ), 1.0 - smoothstep( 0.6, 1.0, distance( aP.xyz, uC1.xyz ) / uC1.w + 0.12 * ( aS.y - 0.5 ) ) ) * step( 0.001, aP.w );
         float hh = uH * aP.w * ( 0.65 + 0.7 * rN3 ) * f; vec3 transformed = position; transformed.xz = bM * transformed.xz * ( 0.8 + 0.5 * aS.y ) * step( 0.001, f ); transformed.y *= hh;
         vec2 wd = uAtm[3].zw; float wt = uAtm[4].w; vec2 sway = ( vec2( sin( wt * 2.3 + rP.x * 0.6 + rP.y * 0.35 ), cos( wt * 1.9 + rP.x * 0.4 - rP.y * 0.5 ) ) * 0.35 + 0.35 ) * ( 0.1 + 0.25 * uAtm[4].z ); transformed.xz += sway * hh * aB * aB; transformed += aP.xyz;

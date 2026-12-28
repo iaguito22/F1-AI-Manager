@@ -24,8 +24,21 @@ export class Sun {
       const tx = (2 * r) / Q.shadow[i]; s.normalBias = tx * 1.6; s.bias = -tx * 0.9 / (1400 + r); s.radius = i === 0 ? soft * 1.6 : i === 1 ? soft : Math.min(soft, 1.4);
       this.lights.push(l); this.group.add(l, l.target);
     }
+    this.lights.forEach((l, i) => this.cull(i, l.shadow)); this.byView = false;
     this.light = this.lights[0]; this.lights[2].shadow.autoUpdate = false;
     scene.add(this.group); this.setDir(dir);
+  }
+  // Qué se dibuja en el mapa: three solo descarta lo que sale de la caja, que mide casi 3 km a lo largo del rayo. Lo que queda por detrás
+  // del último punto donde vale la cascada no puede darle sombra a nada, y (byView) lo que solo sombrea fuera del encuadre no se ve.
+  cull(i, s) {
+    const F = s._frustum, base = F.intersectsSphere, view = new THREE.Frustum(), up = s.updateMatrices, pv = new THREE.Matrix4(); let on = false, back = 0;
+    s.updateMatrices = (light, camera) => { up.call(s, light); if (on = this.byView && !!camera && i < 2) view.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth); back = i < 2 ? this.radii[i] * ALONG[i] + 4 : 1e9; };
+    F.intersectsSphere = (b) => {
+      if (!base.call(F, b)) return false; if (i > 1) return true;
+      const d = this.dir, p = b.center, t = this.lights[i].target.position, a = d.x * (p.x - t.x) + d.y * (p.y - t.y) + d.z * (p.z - t.z) + b.radius; if (a < -back) return false; if (!on) return true;
+      // la esfera, estirada a lo largo del rayo hasta donde vale la cascada, contra los planos de la cámara (1 m por la penumbra)
+      const len = a + back; for (const q of view.planes) { const n = q.normal, k = -(n.x * d.x + n.y * d.y + n.z * d.z) * len; if (q.distanceToPoint(p) + Math.max(0, k) < -b.radius - 1) return false; } return true;
+    };
   }
   setDir(d) { this.dir.copy(d).normalize(); M.lookAt(this.dir, O, UP); this.rot = M.clone(); this.inv = M.clone().invert(); this.age = 1e9; }
   set(color, intensity) { for (const l of this.lights) { l.color.copy(color); l.intensity = intensity; } }

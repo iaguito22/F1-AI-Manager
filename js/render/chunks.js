@@ -20,6 +20,8 @@ uniform vec4 uAtm[6];
 #endif
 `;
 const C = THREE.ShaderChunk;
+// de los mapas de sombra solo se lee la profundidad: sin escribir también el color
+THREE.Object3D.prototype.onBeforeShadow = (_r, _o, _c, _s, _g, m) => { m.colorWrite = false; };
 
 // ---------------------------------------------------------------- niebla
 C.fog_pars_vertex = `#ifdef USE_FOG
@@ -90,7 +92,7 @@ float sunShadow( vec3 vp ) {
     }
   }
   s = acc + left;
-  if ( uAtm[3].y > 0.0 ) {   // nubes que pasan por encima
+  if ( uAtm[3].y > 0.0 && s > 0.0 ) {   // nubes que pasan por encima
     vec3 wp = cameraPosition + vp * mat3( viewMatrix ); vec2 q = ( wp.xz - uAtm[2].xz / max( 0.15, uAtm[2].y ) * wp.y + uAtm[3].zw ) / 420.0;
     float n = csmNoise( q ) * 0.6 + csmNoise( q * 2.3 + 7.1 ) * 0.28 + csmNoise( q * 5.1 + 3.7 ) * 0.12;
     s *= 1.0 - uAtm[3].y * smoothstep( 0.5, 0.68, n );
@@ -106,10 +108,16 @@ float sunShadow( vec3 vp ) {
 #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3 && defined( SHADOWMAP_TYPE_PCF )
   DirectionalLight directionalLight = directionalLights[ 0 ];
   getDirectionalLightInfo( directionalLight, directLight );
-  #ifdef NIGHT_MAP   // la luz llega de varias torres: ninguna sombra es negra (las de los coches, en nightcars.js)
-  if ( receiveShadow ) directLight.color *= mix( 0.3, 1.0, sunShadow( geometryPosition ) );
+  // de espaldas al sol no llega nada: ni se miran las sombras (salvo lo que se ilumina por otra normal o a través)
+  #if defined( SUN_WRAP ) || defined( SSS ) || defined( USE_CLEARCOAT ) || defined( USE_SHEEN )
+  #define SUN_LIT receiveShadow
   #else
-  if ( receiveShadow ) directLight.color *= sunShadow( geometryPosition );
+  #define SUN_LIT ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 )
+  #endif
+  #ifdef NIGHT_MAP   // la luz llega de varias torres: ninguna sombra es negra (las de los coches, en nightcars.js)
+  if ( SUN_LIT ) directLight.color *= mix( 0.3, 1.0, sunShadow( geometryPosition ) );
+  #else
+  if ( SUN_LIT ) directLight.color *= sunShadow( geometryPosition );
   #endif
   #ifdef NIGHT_MAP
   vec2 nLit = nightLit( cameraPosition + geometryPosition * mat3( viewMatrix ) ); directLight.color *= nLit.x;
@@ -289,6 +297,9 @@ C.opaque_fragment = `
 #endif
 #ifdef USE_TRANSMISSION
 diffuseColor.a *= material.transmissionAlpha;
+#endif
+#ifdef PANTALLA
+diffuseColor.a = 1.8;   // imagen que cambia sola: la reconstrucción temporal la renueva antes (temporal.js)
 #endif
 gl_FragColor = vec4( outgoingLight, diffuseColor.a );
 `;

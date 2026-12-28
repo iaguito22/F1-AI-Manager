@@ -1,6 +1,7 @@
 // Lo que salta y rebota: chispas de titanio, piedras, terrones, virutas de goma y hojas.
 // Igual que el humo (soft.js): el procesador escribe el lanzamiento y la tarjeta calcula la parábola con sus rebotes.
 import * as THREE from 'three';
+import { despues } from '../render/temporal.js';
 
 const G = 9.81;
 // tiempo hasta el primer bote (se guarda con la partícula: la tarjeta no tiene que resolver la ecuación)
@@ -76,7 +77,7 @@ export function buildBits(scene, quality) {
         gl_FragColor = vec4( hot * w * w * tail * vI * uK * ( 2.0 + 30.0 * vH * vH ) * atmT( vFogW ), 0.0 );
       }`,
   }));
-  sparks.frustumCulled = false; sparks.renderOrder = 6; scene.add(sparks);
+  sparks.frustumCulled = false; sparks.renderOrder = 6; scene.add(despues(sparks));
   function spark(x, y, z, vx, vy, vz, life, size, gy) {
     const o = sR.next(), A = sR.A, g = G * 1.15;
     A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = time - Math.random() * step; A[o + 4] = vx; A[o + 5] = vy; A[o + 6] = vz; A[o + 7] = life;

@@ -165,7 +165,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
   const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
-  m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
+  m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');

@@ -113,10 +113,11 @@ export class Photo {
     if (!this.on || !this.shot) return; this.shot = false;
     const r = this.renderer, cv = r.domElement, w = cv.width, h = cv.height, pr = r.getPixelRatio(), max = r.capabilities.maxTextureSize, k = clamp(3840 / w, 1, max / w); let big = false;
     const f = this.dir.focus, name = `F1-${this.app.T.meta?.name || this.app.T.id}-${f.code}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`.replace(/\s+/g, '-');
-    try { if (k > 1.05) { r.setPixelRatio(pr * k); big = true; draw(); draw(); } } catch { /* sin memoria para 4K: al tamaño de la ventana */ }
+    const Q = this.R3.Q, taa = Q.taa;   // la foto grande no tiene fotogramas anteriores de los que tirar: se dibuja entera, con MSAA
+    try { if (k > 1.05) { r.setPixelRatio(pr * k); big = true; Q.taa = 0; draw(); draw(); } } catch { /* sin memoria para 4K: al tamaño de la ventana */ }
     this.lastSize = [cv.width, cv.height];
     cv.toBlob((b) => { if (!b) return this.note('No se ha podido guardar'); this.blob = b; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); this.note(`Guardada: ${this.lastSize.join(' × ')}`); }, 'image/png');
-    if (big) { r.setPixelRatio(pr); draw(); draw(); }
+    if (big) { r.setPixelRatio(pr); Q.taa = taa; draw(); draw(); }
     const fl = document.createElement('div'); fl.className = 'photoFlash'; document.body.append(fl); setTimeout(() => fl.remove(), 420); SHOW.emit('shutter', {});
   }
   note(t) { const n = this.el.querySelector('.msg'); n.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { n.textContent = ''; }, 3500); }

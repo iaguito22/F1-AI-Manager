@@ -102,6 +102,7 @@ async function main(choice) {
   // precarga en la GPU: todo (geometrías, texturas, shaders, las dos versiones de cada coche) se sube ahora, en la
   // pantalla de carga; si no, cada plano nuevo que descubría otra zona del circuito daba un tirón de 50-180 ms
   const safety = new SafetyCar(scene, T), ghost = new Ghost(scene, T, sim, director, visuals);   // (antes de la precarga, para que entren en ella)
+  R3.post.temporal.mas.push(safety.root, ghost.mesh);
   msg('Cargando en la tarjeta gráfica…'); await frame(); lmark('frame4');
   {
     const culled = [], hidden = [], hiddenPool = [], POOL_MASK = (1 << 31) >>> 0;

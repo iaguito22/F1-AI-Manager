@@ -119,6 +119,7 @@ void RE_Direct_Leaf(const in IncidentLight dl, const in vec3 gp, const in vec3 g
     float back = pow(clamp(dot(-gv, dl.direction), 0.0, 1.0), 5.0) * 1.7 + clamp(-nl * 0.6 + 0.25, 0.0, 1.0) * 0.55; r.directDiffuse += E * gTrans * back; r.directSpecular = mix(q.directSpecular, r.directSpecular, 0.35);
   }
 }
+#define SUN_WRAP   // (también le llega de espaldas: render/chunks.js)
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
 `;

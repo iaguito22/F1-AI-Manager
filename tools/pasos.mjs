@@ -6,7 +6,7 @@ import { execSync } from 'node:child_process';
 import { acquireGPU, releaseGPU, serve, launch } from './lib/gpu.mjs';
 const a = Object.fromEntries(process.argv.slice(2).map((x) => { const i = x.indexOf('='); return i < 0 ? [x, '1'] : [x.slice(0, i), x.slice(i + 1)]; })), [W, H] = (a.size || '1600x900').split('x').map(Number);
 await acquireGPU({ exclusive: true }); const srv = await serve();
-const b = await launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--mute-audio', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+const b = await launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(a.igpu === '1' ? [] : ['--force_high_performance_gpu']), '--mute-audio', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } }); p.on('pageerror', (e) => console.log('ERROR', e.message));
   await p.goto(srv.url + '?' + new URLSearchParams({ track: a.track || 'urban', autostart: 'RACE', laps: '10', wx: a.wx || 'dry', q: a.q || 'high' })); await p.waitForFunction(() => window.__app && window.__sim?.session, null, { timeout: 120000 });

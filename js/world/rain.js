@@ -1,6 +1,7 @@
 // Lluvia: gotas en tres capas de profundidad (cada una es la estela que deja durante la exposición, así que se inclinan y se
 // alargan con la velocidad de la cámara), salpicaduras en el asfalto y los coches. A distancia la humedad se integra en la bruma del circuito.
 import * as THREE from 'three';
+import { despues } from '../render/temporal.js';
 import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { ATM } from '../render/chunks.js';
 
@@ -39,7 +40,7 @@ function drops(L, U, hi) {
       }`,
     fragmentShader: `varying vec2 vU; varying vec4 vC; void main() { float a = max( 0.0, 1.0 - vU.x * vU.x ) * smoothstep( 0.0, 0.18, vU.y ) * ( 1.0 - smoothstep( 0.7, 1.0, vU.y ) ); gl_FragColor = vC * a; }`,
   });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 30; M.name = 'lluvia'; M.userData.noOcclude = true; return M;
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 30; M.name = 'lluvia'; M.userData.noOcclude = true; return despues(M);
 }
 
 // ---------------------------------------------------------------- salpicaduras: corona de gotitas que sale y cae en ~0,2 s
@@ -59,7 +60,7 @@ function splashes(U, n) {
       void main() { float a = 0.0, t = vA; for ( int i = 0; i < 6; i ++ ) { float h = fract( sin( float( i ) * 12.9 + vH * 78.2 ) * 437.5 ), an = ( float( i ) + 0.5 ) / 6.0 * 2.0 - 1.0; vec2 c = vec2( an * ( 0.25 + 0.75 * t ) * ( 0.6 + 0.5 * h ), ( 0.5 + 0.9 * h ) * ( t * 2.7 - t * t * 2.75 ) + 0.06 ); vec2 q = ( vU - c ) * vec2( 1.0, 1.5 ); a += exp( - dot( q, q ) / ( 0.004 + 0.009 * ( 1.0 - t ) ) ); }
         vec2 r = ( vU - vec2( 0.0, 0.08 ) ) * vec2( 1.0, 4.0 ); float rr = length( r ) - t * 0.8; a = a * 0.8 + 0.5 * exp( - rr * rr * 60.0 ) * ( 1.0 - t ); a = min( 1.0, a ) * vC.a * ( 1.0 - t * t ); if ( a < 0.01 ) discard; gl_FragColor = vec4( vC.rgb * a, a * 0.8 ); }`,
   });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 27; M.name = 'salpicaduras'; M.userData.noOcclude = true;
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 27; M.name = 'salpicaduras'; M.userData.noOcclude = true; despues(M);
   let k = 0;
   return { mesh: M, spawn(x, y, z, vx, vy, vz, t) { a.set([x, y, z, t], k * 4); b.set([vx, vy, vz, Math.random()], k * 4); k = (k + 1) % n; }, flush() { A.needsUpdate = B.needsUpdate = true; } };
 }
@@ -83,7 +84,7 @@ function eaves(U, list) {
           float d = ( 1.0 - smoothstep( 0.006, 0.017, ph ) ), hilo = k == 1 ? exp( - q * 0.55 ) * 0.7 : exp( - q * 2.5 ) * 0.5; a += max( d, hilo ) * ( 1.0 - smoothstep( s * 0.5, s * 1.3, abs( x ) ) ) * min( 1.0, r / s * 1.6 ); }
         a = min( 1.0, a ) * far * 0.62; if ( a < 0.01 ) discard; gl_FragColor = vec4( vC * a, a * 0.7 ); }`,
   });
-  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 26; M.name = 'goteras'; M.userData.noOcclude = true; return M;
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 26; M.name = 'goteras'; M.userData.noOcclude = true; return despues(M);
 }
 
 // puntos altos de un coche, donde rebota el agua (x lado, y alto, z hacia el morro)

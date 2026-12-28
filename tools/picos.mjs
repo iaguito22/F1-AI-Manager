@@ -14,7 +14,7 @@ const q = (s, k) => s.length ? s[Math.min(s.length - 1, Math.floor(s.length * k)
 const ocio = () => os.cpus().reduce(([i, t], c) => [i + c.times.idle, t + Object.values(c.times).reduce((x, y) => x + y, 0)], [0, 0]);   // carga de toda la máquina: con otros hilos trabajando, la medida no vale en absoluto
 try {
   for (const track of (a.track || 'urban').split(',')) for (const wx of (a.wx || 'dry').split(',')) for (let rep = 0; rep < +(a.rep || 1); rep++) for (const dir of (a.dir || '.').split(',')) {
-    const b = await launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--mute-audio', '--enable-precise-memory-info', ...(a.vsync === '1' ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit'])] });
+    const b = await launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(a.igpu === '1' ? [] : ['--force_high_performance_gpu']), '--mute-audio', '--enable-precise-memory-info', ...(a.vsync === '1' ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit'])] });
     try {
       const p = await b.newPage({ viewport: { width: W, height: H } }), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.location().url)) errs.push(m.text()); });
       await p.addInitScript(() => {

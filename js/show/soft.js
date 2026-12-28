@@ -189,7 +189,7 @@ export function buildSoft(post, scene, quality) {
     clear() { for (let i = 0; i < used; i++) A[i * STRIDE + 3] = -1e6; if (used) { buf.clearUpdateRanges(); buf.needsUpdate = true; } used = head = 0; from = -1; wrote = 0; lastBorn = -1e6; busy = 0; api.haze = 0; },
     // la llama el posprocesado con la escena ya resuelta en P.col
     draw(P, camera) {
-      const on = busy > 0 || P.precarga, hz = api.haze > 1e-5; if (!on && !hz) return;
+      const on = busy > 0 || P.precarga, hz = api.haze > 1e-5; api.shown = null; if (!on && !hz) return;
       const r = P.r;
       if (from >= 0) {
         if (wrote >= N) buf.clearUpdateRanges();
@@ -205,7 +205,7 @@ export function buildSoft(post, scene, quality) {
         r.getClearColor(clear); const ca = r.getClearAlpha(); r.setClearColor(pc.setRGB(0, 0, 0), 0);
         r.setRenderTarget(rt); r.clear(true, false, false); r.render(S, camera); r.setClearColor(clear, ca);
       }
-      CU.tS.value = rt.texture; CU.tZ.value = P.z.texture; CU.tD.value = P.hdr.depthTexture; CU.uTx.value.set(1 / rt.width, 1 / rt.height); CU.uHaze.value = api.haze; CU.uHC.value.copy(U.uAmb.value).multiplyScalar(0.62); CU.uOn.value = on ? 1 : 0;
+      if (on) api.shown = rt.texture; CU.tS.value = rt.texture; CU.tZ.value = P.z.texture; CU.tD.value = P.hdr.depthTexture; CU.uTx.value.set(1 / rt.width, 1 / rt.height); CU.uHaze.value = api.haze; CU.uHC.value.copy(U.uAmb.value).multiplyScalar(0.62); CU.uOn.value = on ? 1 : 0;
       r.setRenderTarget(P.col); r.render(CS, OC);
     },
     setLights(list) { const n = Math.min(LIGHTS, list.length); for (let i = 0; i < n; i++) { const l = list[i]; U.uL.value[i].set(l.x, l.y, l.z, l.k); U.uLC.value[i].set(l.r, l.g, l.b); } U.uNL.value = n; LG.instanceCount = n; lamp.material.uniforms.uWet.value = Math.min(1, ATM[16] * 2); },

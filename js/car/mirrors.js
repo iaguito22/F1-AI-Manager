@@ -130,7 +130,7 @@ function mirrorGlass(texture){
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
   geo.setIndex(ix);
-  const glass = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:texture,color:0xe6efff,side:THREE.DoubleSide}));
+  const glass = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:texture,color:0xe6efff,side:THREE.DoubleSide})); glass.material.defines={PANTALLA:''};
   glass.layers.set(1);
   glass.visible=false;
   return glass;

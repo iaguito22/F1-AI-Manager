@@ -43,6 +43,7 @@ export function buildDof(post) {
         uv += o * g * vec2( 0.6 / uHeat.w, 1.0 );
       }
       vec4 c = texture2D( tC, uv ), b = uBlur > 0.5 ? texture2D( tB, uv ) : c; b.a *= uBlur; float k = uBlur * max( smoothstep( 0.35, 1.5, abs( coc( min( lin( texture2D( tD, vUv ).r ), 60000.0 ) ) ) ), b.a ); gl_FragColor = vec4( mix( c.rgb, b.rgb, k ), 1.0 ); }`);
+  const copy = mk({ tC: v() }, 'uniform sampler2D tC; void main() { gl_FragColor = texelFetch( tC, ivec2( gl_FragCoord.xy ), 0 ); }');
   let A = null, B = null, full = null;
   const D = {
     on: false, n: 4, focus: 20, high: false, max: 9,
@@ -64,7 +65,16 @@ export function buildDof(post) {
       const g = this.high ? gHigh : gLow; g.uniforms.tC.value = A.texture; g.uniforms.uPx.value.set(1 / hw, 1 / hh); post.pass(g, B);
       tent.uniforms.tC.value = B.texture; tent.uniforms.uPx.value.set(1 / hw, 1 / hh); post.pass(tent, A);
       }
-      u.tC.value = post.col.texture; u.tB.value = A.texture; u.tD.value = post.hdr.depthTexture; post.pass(mix, full);
+      u.tC.value = post.col.texture; u.tB.value = A.texture; u.tD.value = post.hdr.depthTexture;
+      // solo con el aire de los escapes la imagen cambia alrededor de ellos: se copia ese recuadro y se deforma ahí, no en toda la pantalla
+      if (!blur && !u.uHeat.value.x) {
+        const a = camera.aspect; let x0 = 1, y0 = 1, x1 = 0, y1 = 0; for (const e of this.ex.slice(0, 4)) { const r = e[2] * 2.2; if (!(r > 0)) continue; x0 = Math.min(x0, e[0] - r / a); x1 = Math.max(x1, e[0] + r / a); y0 = Math.min(y0, e[1] - r); y1 = Math.max(y1, e[1] + r); }
+        const col = post.col, rect = (t, m) => { const l = Math.max(0, Math.floor(x0 * post.w) - m), b = Math.max(0, Math.floor(y0 * post.h) - m); t.scissor.set(l, b, Math.max(0, Math.min(post.w, Math.ceil(x1 * post.w) + m) - l), Math.max(0, Math.min(post.h, Math.ceil(y1 * post.h) + m) - b)); t.scissorTest = true; return t.scissor.z > 0 && t.scissor.w > 0; };
+        if (rect(full, 12) && rect(col, 0)) { copy.uniforms.tC.value = col.texture; post.pass(copy, full); u.tC.value = full.texture; post.pass(mix, col); }
+        full.scissorTest = col.scissorTest = false; return;
+      }
+      if (post.precarga) { copy.uniforms.tC.value = post.col.texture; post.pass(copy, full); }
+      post.pass(mix, full);
       const t = post.col; post.col = full; full = t;
     },
   };

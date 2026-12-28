@@ -138,6 +138,6 @@ export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt,
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO;');
   };
-  m.customProgramCacheKey = () => 'nat-terreno-' + kind + (fields ? 'c' : '') + (mar ? 'm' : '');
+  m.userData.suelo = true; m.customProgramCacheKey = () => 'nat-terreno-' + kind + (fields ? 'c' : '') + (mar ? 'm' : '');
   return m;
 }

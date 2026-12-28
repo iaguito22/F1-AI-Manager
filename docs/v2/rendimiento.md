@@ -49,6 +49,36 @@ La carga de Punta Serena gastaba 9 s en la distancia a la costa: `city/serena.js
 En marcha la media queda igual dentro del ruido de una sola pasada (la tarjeta manda y las cámaras no ven lo mismo): unas
 celdas suben y otras bajan. Repetidas tres veces las dos peores, `track` en mojado: forest 60/61/58 → 59/60/54, urban 73/77/78 → 78/84/82. La mejora está en los picos y en la carga de `coast`. Las demás cargas suben hasta 1,2 s por la precarga.
 
+## Menos trabajo por fotograma, misma imagen (28-12-2026)
+
+- `render/orden.js`: lo opaco se pinta de cerca a lejos y el suelo al final (`material.userData.suelo`). Sobre el mismo fotograma, la escena baja un 6-14 %.
+- `light.js` (`cull`): fuera del mapa de sombra lo que no puede sombrear nada visible. Los mapas ya no escriben color.
+- `chunks.js`: de espaldas al sol no se leen sombras. Un material con luz envolvente propia necesita `#define SUN_WRAP` (como el follaje).
+- `show/dof.js`: el aire de los escapes se dibuja solo en su recuadro. `world/blades.js`: los huecos sin mata salen antes.
+
+GPU por fotograma en `chase`, 1600x900, alta. AMD integrada (Ryzen 5800H): gp 31,8 -> 27,7 ms, mount 36,0 -> 30,1. RTX 3050: mount 7,9 -> 6,7.
+Las tomas `track` y `heli` no se comparan entre ejecuciones: cada una congela un plano distinto. Hay que hacerlo con `sin=` en la misma página.
+
+## Segunda ronda: reconstrucción temporal y Direct3D (28-12-2026)
+
+- **`WEBGL_provoking_vertex`** (`render/index.js`): en Windows, un `flat varying` obligaba a ANGLE a meter un paso de geometría por triángulo. En City eran 60 de 87 ms en la AMD. Un `flat` nuevo tiene que valer lo mismo en los tres vértices, o contar con que manda el primero.
+- **`render/temporal.js`** (`Q.taa`, solo en alta): la escena va a 0,8 de lado, sin MSAA y con la cámara movida dentro del píxel; se junta con los fotogramas anteriores a resolución completa. Suavizado de bordes en 2× o 4× vuelve al dibujo directo.
+  - Lo que dura uno o dos fotogramas (lluvia, chispas) se borraría: `despues(malla)` lo pinta detrás, a resolución completa.
+  - Una pantalla o espejo que cambia sola lleva `defines.PANTALLA` para renovarse antes. Lo que se mueve por su cuenta delante de la cámara necesita su propia velocidad, como el volante.
+  - Las rayas de menos de un píxel no salen en todos los fotogramas. El recorte del historial mira también los dos anteriores (unos 0,5 ms); si no, desaparecen. Junto a un coche en marcha no se hace, porque deja estela. Un vehículo nuevo que no sea de carrera va en `post.temporal.mas`, como el safety car.
+  - La foto en 4K se dibuja sin reconstrucción y con MSAA.
+  - `gl_FragCoord` y los tamaños en píxeles de la escena van con `post.lw` y `post.lh`, no con el lienzo.
+- `render/trozos.js`: en las sombras, de cada malla fundida solo van los tramos que caen en el mapa.
+- `nature/forestry.js`: la cascada media usa los impostores para la sombra de los árboles. `nature/burgundy.js`: viñedo por parcelas y con modelo lejano.
+
+Escala elegida a la vista de vídeos: a 0,5 se nota mucho, a 0,67 algo. En ms (`chase` / `track`), a 0,67, 0,8 y 1: gp 19, 21, 27 / 21, 24, 27; urban 19, 20, 24 / 23, 27, 35.
+
+GPU en la AMD, 1600x900, alta, antes -> con la escala a 0,67 (`chase` / `track`): gp 47 -> 24 / 104 -> 24; urban 97 -> 22 / 127 -> 24; coast 43 -> 25 / 130 -> 26; mount 44 -> 23 / 103 -> 35; forest 36 -> 20 / 162 -> 22; night 61 -> 19 / 52 -> 20. RTX 3050: urban 10,0 -> 7,7 / 14,1 -> 9,5; forest 7,7 -> 6,5 / 20,4 -> 10,7. El portátil baja de velocidad al calentarse: el mismo plano puede variar un 50 %.
+
+Probado sin ganancia: pasada previa de profundidad para árboles e impostores, y bloques de bosque más pequeños. Tampoco ordenar los árboles de cerca a lejos. Techo medido quitándolo del todo (AMD, gp, mount y forest): césped 0-1,5 ms, sombra de los coches menos de 1,2 ms, AO casi nada; las nubes y el filtro de las sombras juntos, un 5-8 % de la escena. Lo que manda es iluminar píxeles.
+
+**El navegador usa por defecto la AMD integrada** (unas cinco veces más lenta que la RTX). `igpu=1` en `pasos` y `picos` mide con ella.
+
 ## Herramientas
 
 - `tools/picos.mjs`: cada fotograma y qué pasó en los peores. `vsync=1` es lo que ve el jugador; `dir=copia,.` compara versiones;

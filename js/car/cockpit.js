@@ -9,7 +9,7 @@ const wheelGeoCache = new Map(), seatGeoCache = new Map();
 function instrument(parent,d) {
   const g=paintCanvas(512,256), map=texture(g,2);
   map.generateMipmaps=false; map.minFilter=THREE.LinearFilter;
-  const mat=new THREE.MeshBasicMaterial({map,toneMapped:false});
+  const mat=new THREE.MeshBasicMaterial({map,toneMapped:false}); mat.defines={PANTALLA:''};
   mat.userData.individual=true;
   const display=mesh(parent,displayGeo ??= new THREE.PlaneGeometry(0.124,0.062),mat,false,false);
   display.rotation.y=Math.PI; display.position.set(0,0.014,-0.022);
@@ -86,7 +86,7 @@ const suit=d=>{const k=new THREE.Color(d.a);return k.multiplyScalar(k.r+k.g+k.b>
 
 function controls(parent,d,material) {
   const column=group(parent,0,0.655,0.5); column.rotation.x=-0.16;
-  const wheel=group(column);
+  const wheel=group(column); wheel.name='volante';
   let wg=wheelGeoCache.get(d.id);
   if(!wg){
     const b=new Batch();

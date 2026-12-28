@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, sstep, noise2, fbm, rng, hash1 } from './noise.js';
 import { floraMaterial, impostorMaterial, bakeImpostors, conifer, broadleaf, deadTree, entra, sale } from './flora.js';
 
-const SHADE = 9;   // capa de los árboles que solo dan sombra (cascadas fina y media)
+const SHADE = 9;   // capa de los árboles que solo dan sombra (cascada fina)
 
 const GEN = { conifer, broadleaf, dead: deadTree };
 
@@ -62,7 +62,7 @@ export function buildForest(nat, ctx, renderer) {
     const gg = new THREE.InstancedBufferGeometry(); gg.index = quad.index; gg.setAttribute('position', quad.attributes.position); gg.setAttribute('normal', quad.attributes.normal); gg.setAttribute('uv', quad.attributes.uv); const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), bb = new THREE.Box3(), v = new THREE.Vector3();
     l.forEach((k, q) => { a.set([X[k], Yy[k], Z[k], S[k]], q * 4); b.set([K[k], Ro[k], Sh[k], Se[k]], q * 4); where[k] = q; wb[k] = gg; bb.expandByPoint(v.set(X[k], Yy[k], Z[k])); bb.expandByPoint(v.set(X[k], Yy[k] + 30, Z[k])); });
     gg.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); gg.setAttribute('aQ', new THREE.InstancedBufferAttribute(b, 4)); gg.instanceCount = l.length; gg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); gg.boundingSphere.radius += 12; gg.boundingBox = bb;
-    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = false; m.castShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = sc.right > 160 ? l.length : 0; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
+    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = false; m.castShadow = true; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = sc.right > 50 ? l.length : 0; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
   }
   // --- modelos cercanos
   const mat = floraMaterial(tFA, tFN); nat.mats.flora = mat; const CAP = [hi ? 90 : 8, hi ? 900 : 260];
@@ -71,24 +71,24 @@ export function buildForest(nat, ctx, renderer) {
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 26 : -2, D0b = hi ? 46 : -1;
   const ancha = kinds.map((kd) => clamp(kd.R / 4, 1, 1.5));   // las copas grandes cambian más lejos y más despacio: ocupan media pantalla
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
-  // --- sombras de las cascadas fina y media: los árboles que tapan el sol en ellas, los mire o no la cámara y sin cambio de detalle
-  // (de la lejana se ocupan los impostores). Se rehacen solo cuando las cascadas se mueven unos metros.
+  // --- sombra de la cascada fina: los árboles que tapan el sol en ella, los mire o no la cámara y sin cambio de detalle. De la media y la
+  // lejana se ocupan los impostores: un téxel suyo mide lo mismo que uno del mapa. Se rehace solo cuando la cascada se mueve unos metros.
   const bare = (g) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== 'aI') o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); return o; };   // (mismos vértices, sin copiarlos)
-  const cast = kinds.map((kd) => { const m = new THREE.InstancedMesh(bare(kd.g1), mat, 384); m.name = 'sombra árboles'; m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = true; m.userData.noOcclude = true; m.layers.set(SHADE); m.matrixAutoUpdate = false; m.count = 0; m.userData.n = [0, 0];
-    m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(384 * 4), 4)); m.onBeforeShadow = (_r, o, _c, sc) => { o.count = o.userData.n[sc.right > 50 ? 1 : 0]; }; m.onAfterShadow = (_r, o) => { o.count = o.userData.n[1]; }; group.add(m); return m; });
-  const sun = world.render.sun; sun.lights[0].shadow.camera.layers.enable(SHADE); sun.lights[1].shadow.camera.layers.enable(SHADE); let castKey = '';
+  const cast = kinds.map((kd) => { const m = new THREE.InstancedMesh(bare(kd.g1), mat, 384); m.name = 'sombra árboles'; m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = true; m.userData.noOcclude = true; m.layers.set(SHADE); m.matrixAutoUpdate = false; m.count = 0; m.userData.n = 0;
+    m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(384 * 4), 4)); m.onBeforeShadow = (_r, o, _c, sc) => { o.count = sc.right > 50 ? 0 : o.userData.n; }; m.onAfterShadow = (_r, o) => { o.count = o.userData.n; }; group.add(m); return m; });
+  const sun = world.render.sun; sun.lights[0].shadow.camera.layers.enable(SHADE); let castKey = '';
   const room = (m, n) => {   // sitio para n árboles de esta clase
     const old = m.instanceMatrix.count; if (n <= old) return; const cap = Math.ceil(n * 1.5), im = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16), at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), g = bare(m.geometry);
     im.setUsage(THREE.DynamicDrawUsage); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', at); m.geometry = g; m.instanceMatrix = im;
   };
   const shade = () => {
-    const A = sun.lights[0].target.position, B = sun.lights[1].target.position, key = `${Math.round(A.x / 5)},${Math.round(A.z / 5)},${Math.round(B.x / 5)},${Math.round(B.z / 5)}`; if (key === castKey) return; castKey = key;
-    const L = kinds.map(() => [[], []]), R = sun.reach(1) + 60, i0 = Math.floor((B.x - R) / CC), i1 = Math.floor((B.x + R) / CC), j0 = Math.floor((B.z - R) / CC), j1 = Math.floor((B.z + R) / CC);
+    const A = sun.lights[0].target.position, key = `${Math.round(A.x / 5)},${Math.round(A.z / 5)}`; if (key === castKey) return; castKey = key;
+    const L = kinds.map(() => []), R = sun.reach(0) + 60, i0 = Math.floor((A.x - R) / CC), i1 = Math.floor((A.x + R) / CC), j0 = Math.floor((A.z - R) / CC), j1 = Math.floor((A.z + R) / CC);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const l = cells.get(i * 100003 + j); if (!l) continue; const cy = (l.y0 + l.y1) / 2, cr = Math.hypot(CC * 0.71, (l.y1 - l.y0) / 2) + 8, a = sun.hits(0, l.cx, cy, l.cz, cr, 8); if (!a && !sun.hits(1, l.cx, cy, l.cz, cr, 8)) continue;
-      for (const k of l.l) { if (!S[k]) continue; const h = kinds[K[k]].H * S[k] * 0.55, y = Yy[k] + h, r = h + 2; if (a && sun.hits(0, X[k], y, Z[k], r, 8)) L[K[k]][0].push(k); else if (sun.hits(1, X[k], y, Z[k], r, 8)) L[K[k]][1].push(k); }
+      const l = cells.get(i * 100003 + j); if (!l) continue; const cy = (l.y0 + l.y1) / 2, cr = Math.hypot(CC * 0.71, (l.y1 - l.y0) / 2) + 8; if (!sun.hits(0, l.cx, cy, l.cz, cr, 8)) continue;
+      for (const k of l.l) { if (!S[k]) continue; const h = kinds[K[k]].H * S[k] * 0.55, y = Yy[k] + h, r = h + 2; if (sun.hits(0, X[k], y, Z[k], r, 8)) L[K[k]].push(k); }
     }
-    L.forEach(([a, b], q) => { const m = cast[q], n = a.length + b.length; room(m, n); m.userData.n = [a.length, n]; m.count = n; m.visible = n > 0; if (!n) return; let o = 0; for (const k of a) put(m, o++, k, 1); for (const k of b) put(m, o++, k, 1);
+    L.forEach((a, q) => { const m = cast[q], n = a.length; room(m, n); m.userData.n = n; m.count = n; m.visible = n > 0; if (!n) return; let o = 0; for (const k of a) put(m, o++, k, 1);
       const im = m.instanceMatrix, t = m.geometry.attributes.aI; im.clearUpdateRanges(); im.addUpdateRange(0, n * 16); im.needsUpdate = true; t.clearUpdateRanges(); t.addUpdateRange(0, n * 4); t.needsUpdate = true; });
   };
   let lastKey = '';
