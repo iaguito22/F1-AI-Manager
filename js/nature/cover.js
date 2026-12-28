@@ -29,9 +29,12 @@ class Scatter {
     const giro = 12 * clamp(zoom, 1, 12), step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * giro)},${Math.round(e[6] * giro)},${Math.round(e[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
     if (key === this.last && !this.more) return; this.last = key;
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const t of this.types) t.n = 0;
-    const i0 = Math.floor((p.x - R) / S), i1 = Math.floor((p.x + R) / S), j0 = Math.floor((p.z - R) / S), j1 = Math.floor((p.z + R) / S), list = [];
-    // (con teleobjetivo se miran miles de celdas: la altura de cada una se guarda, y sin Math.hypot, que deja basura)
-    const px = p.x, py = p.y, pz = p.z, ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center; sp.radius = S * 0.75 + 5;
+    const px = p.x, py = p.y, pz = p.z, mw = cam.matrixWorld.elements, far = R + S, hF = far * Math.tan((cam.fov * Math.PI) / 360), wF = hF * (cam.aspect || 1.78);
+    const fx = px - mw[8] * far, fz = pz - mw[10] * far, ex = Math.abs(mw[0]) * wF + Math.abs(mw[4]) * hF, ez = Math.abs(mw[2]) * wF + Math.abs(mw[6]) * hF;
+    const i0 = Math.max(Math.floor((px - R) / S), Math.floor((Math.min(px, fx - ex) - S) / S)), i1 = Math.min(Math.floor((px + R) / S), Math.floor((Math.max(px, fx + ex) + S) / S));
+    const j0 = Math.max(Math.floor((pz - R) / S), Math.floor((Math.min(pz, fz - ez) - S) / S)), j1 = Math.min(Math.floor((pz + R) / S), Math.floor((Math.max(pz, fz + ez) + S) / S)), list = [];
+    // (con teleobjetivo se miran solo las celdas dentro de la caja del frustum, guardando la altura)
+    const ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center; sp.radius = S * 0.75 + 5;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x = (i + 0.5) * S, z = (j + 0.5) * S, dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz; if (d2 > far2) continue;
       const q = ((i & 1023) << 10) | (j & 1023); let y = ys[q]; if (y !== y) y = ys[q] = this.yAt(x, z);

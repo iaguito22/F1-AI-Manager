@@ -71,23 +71,26 @@ export function buildSoft(post, scene, quality) {
     uDens: { value: 1 }, uMaxPx: { value: 1.2 },
   };
   const mat = new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthTest: false, depthWrite: false, fog: true, side: THREE.DoubleSide,
+    uniforms: U, transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     // iA origen y hora de nacer · iB velocidad y vida · iC tamaño inicial, final, opacidad, rozamiento
     // iD color y empuje vertical (m/s²) · iE estampa, semilla, estirado, parte del viento que coge
-    vertexShader: `uniform float uT, uMaxPx; uniform vec3 uWind; uniform vec4 uL[ ${LIGHTS} ]; uniform vec3 uLC[ ${LIGHTS} ]; uniform int uNL;
+    vertexShader: `uniform float uT, uMaxPx; uniform vec3 uWind; uniform vec4 uAtm[6]; uniform vec4 uL[ ${LIGHTS} ]; uniform vec3 uLC[ ${LIGHTS} ]; uniform int uNL;
       attribute vec4 iA, iB, iC, iD, iE;
-      varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vGlow; varying float vAge, vZ, vSize;
-      #include <fog_pars_vertex>
+      varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vGlow, vAtmT, vAtmC; varying float vAge, vZ, vSize, vFw;
       void main() {
         ${MOVE}
-        float seed = iE.y, grow = 1.0 - exp( - 2.6 * a ), size = mix( iC.x, iC.y, grow * ( 1.0 + 0.0 * a ) );
+        float seed = iE.y, grow = 1.0 - exp( - 2.6 * a ), size = mix( iC.x, iC.y, grow );
         // remolino: cada bocanada se desvía según dónde nació; crece con el tiempo
         vec3 w = vec3( iA.xz * 0.45, uT * 0.55 + seed * 6.0 );
         p += vec3( sin( w.y * 1.7 + w.z ), 0.45 * sin( w.x + w.y + w.z * 1.3 ), cos( w.x * 1.5 - w.z ) ) * 0.16 * iC.y * grow;
         p.y = max( p.y, iA.y - 0.1 + size * 0.25 * step( iE.z, 0.01 ) );
         vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
-        float z = - mvPosition.z; vZ = z; vSize = size;
+        float z = - mvPosition.z;
+        // las que pasan rozando o detrás de la cámara se descartan antes del bucle de luces y proyección
+        float al = iC.z * smoothstep( 0.0, 0.07, a ) * pow( 1.0 - a, 1.25 ) * smoothstep( 0.25 + size * 0.15, 0.8 + size * 0.75, z );
+        if ( z < 0.2 || al < 0.002 ) { gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 ); return; }
+        vZ = z; vSize = size;
         vec2 q = position.xy, r;
         if ( iE.z > 0.01 ) {                                                   // gotas estiradas en el sentido en que van
           vec3 v = iB.xyz * exp( - k * t ) + vec3( 0.0, iD.w * f, 0.0 ), vv = mat3( viewMatrix ) * v;
@@ -98,18 +101,22 @@ export function buildSoft(post, scene, quality) {
           mvPosition.xy += vec2( q.x * r.x - q.y * r.y, q.x * r.y + q.y * r.x ) * size;
         }
         vRot = r; vUv = ( vec2( mod( iE.x, 4.0 ), floor( iE.x / 4.0 ) ) + 0.5 + q * 0.485 ) / 4.0;
-        // las que pasan rozando la cámara se apagan antes de llenar la pantalla
-        float al = iC.z * smoothstep( 0.0, 0.07, a ) * pow( 1.0 - a, 1.25 ) * smoothstep( 0.25 + size * 0.15, 0.8 + size * 0.75, z );
         vC = vec4( iD.rgb, al ); vAge = a;
         vGlow = vec3( 0.0 );
         for ( int i = 0; i < ${LIGHTS}; i ++ ) { if ( i >= uNL ) break; vec3 e = uL[ i ].xyz - p; float d2 = dot( e, e ); vGlow += uLC[ i ] * exp( - d2 * uL[ i ].w ) / ( 1.3 + d2 ); }
+        // dispersión atmosférica y contraluz por vértice (constante en el tamaño de una bocanada)
+        vec3 fwW = mvPosition.xyz * mat3( viewMatrix );
+        float fL = length( fwW ), fF = uAtm[2].w, fK = fwW.y * fF;
+        float fH = exp( - clamp( ( cameraPosition.y - uAtm[3].x ) * fF, -2.0, 30.0 ) ) * ( abs( fK ) > 1e-3 ? ( 1.0 - exp( - clamp( fK, -8.0, 30.0 ) ) ) / fK : 1.0 );
+        vAtmT = exp( - ( fL * uAtm[1].w * vec3( 0.55, 0.85, 1.35 ) + fL * fH * uAtm[0].w ) );
+        float aC = 0.5 + 0.5 * dot( normalize( vec3( fwW.x, 0.0, fwW.z ) + 1e-5 ), normalize( vec3( uAtm[2].x, 0.0, uAtm[2].z ) + 1e-5 ) );
+        vAtmC = mix( uAtm[1].rgb, uAtm[0].rgb, aC * aC * aC ) * ( 1.0 - vAtmT );
+        float mu = max( 0.0, dot( fwW / max( fL, 1e-4 ), uAtm[2].xyz ) ), mu2 = mu * mu, mu3 = mu2 * mu, mu6 = mu3 * mu3, mu12 = mu6 * mu6;
+        vFw = 0.35 * mu3 + 2.2 * ( mu12 * mu12 );
         gl_Position = projectionMatrix * mvPosition;
-        if ( al < 0.002 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
-        #include <fog_vertex>
       }`,
     fragmentShader: `uniform sampler2D uTex; uniform highp sampler2D tZ; uniform vec2 uPx; uniform vec3 uSun, uAmb, uGnd, uSunV, uUpV; uniform float uDens;
-      varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vGlow; varying float vAge, vZ, vSize;
-      #include <fog_pars_fragment>
+      varying vec2 vUv, vRot; varying vec4 vC; varying vec3 vGlow, vAtmT, vAtmC; varying float vAge, vZ, vSize, vFw;
       void main() {
         float z = texture2D( tZ, gl_FragCoord.xy * uPx ).r, near = ( z - vZ ) / ( 0.12 + vSize * 0.55 );
         if ( near <= -0.35 ) discard;
@@ -118,12 +125,10 @@ export function buildSoft(post, scene, quality) {
         float al = vC.a * d * clamp( near + 0.35, 0.0, 1.0 ) * uDens;
         if ( al < 0.003 ) discard;
         vec2 n = T.gb * 2.0 - 1.0; vec3 N = vec3( n.x * vRot.x - n.y * vRot.y, n.x * vRot.y + n.y * vRot.x, sqrt( max( 0.05, 1.0 - dot( n, n ) ) ) );
-        vec3 V = normalize( vFogW ), L = uAtm[2].xyz;
         float wrap = clamp( 0.45 + 0.55 * dot( N, uSunV ), 0.0, 1.0 ), up = 0.5 + 0.5 * dot( N, uUpV );
-        float mu = max( 0.0, dot( V, L ) ), fw = 0.35 * pow( mu, 3.0 ) + 2.2 * pow( mu, 24.0 );       // contra el sol se enciende
-        vec3 lit = uSun * ( wrap * wrap * 0.75 + fw * ( 1.0 - 0.75 * d ) ) + mix( uGnd, uAmb, up );
+        vec3 lit = uSun * ( wrap * wrap * 0.75 + vFw * ( 1.0 - 0.75 * d ) ) + mix( uGnd, uAmb, up );
         vec3 c = vC.rgb * ( lit + vGlow );
-        vec3 aT = atmT( vFogW ); c = c * aT + atmColor( vFogW ) * ( 1.0 - aT );
+        c = c * vAtmT + vAtmC;
         gl_FragColor = vec4( c * al, al );
       }`,
   });

@@ -94,20 +94,20 @@ export class DynSet {
   focus(sun) { if (!this.sun) { this.sun = sun; sun.lights.forEach((l, i) => l.shadow.camera.layers.enable(CASC + i)); } }
   update(camera, k = 1) {
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm);
-    const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = false;
+    const zoom = Math.max(0.25, Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.577)), cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; let ch = false;
     for (const c of this.chunks) {
-      const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * Math.min(1, zoom) / k, was = c.dentro;
+      const dx = c.x - cx, dy = c.y - cy, dz = c.z - cz, d0 = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r, d = Math.max(0, d0) * zoom / k, was = c.dentro;
       let want = false;
       if (d < c.near * (was ? 1.12 : 1)) { this.sp.center.set(c.x, c.y, c.z); this.sp.radius = c.r + (was ? 14 : 6); want = d0 < 14 || this.fr.intersectsSphere(this.sp); }
       if (want !== was) { c.dentro = want; if (want) this.on.add(c); else this.on.delete(c); ch = true; }
     }
-    if (ch) this.fill(); if (this.sun) this.shadows(cx, cy, cz, Math.min(1, zoom) / k); return ch;
+    if (ch) this.fill(); if (this.sun) this.shadows(cx, cy, cz, zoom / k); return ch;
   }
   // Quién da sombra no depende de hacia dónde mira la cámara: lo que tapa el sol en cada cascada, esté o no a la vista. El alcance es
   // mayor que el de la pieza y, en las cercanas, llega hasta donde acaba la cascada media (~200 m): así ninguna sombra sale de golpe.
   shadows(cx, cy, cz, z) {
-    const S = this.sun, A = S.lights[0].target.position, B = S.lights[1].target.position, M = 8, zk = Math.round(Math.log2(z) * 6);
-    const at = `${Math.round(A.x / 5)},${Math.round(A.z / 5)},${Math.round(B.x / 5)},${Math.round(B.z / 5)},${zk}`;
+    const S = this.sun, A = S.lights[0].target.position, B = S.lights[1].target.position, M = 20, zk = Math.round(Math.log2(z) * 6);
+    const at = `${Math.round(A.x / 12)},${Math.round(A.z / 12)},${Math.round(B.x / 12)},${Math.round(B.z / 12)},${zk}`;
     const pick = (i, o) => { const l = []; for (const c of this.chunks) if (S.hits(i, c.x, c.y, c.z, c.r, i > 1 ? 0 : M) && (Math.hypot(c.x - cx, c.y - cy, c.z - cz) - c.r) * z < c.near * (i > 1 ? 1.3 : 2) && !(o && o.has(c))) l.push(c); return l; };
     if (at !== this.sk) {
       this.sk = at; const a = pick(0), b = pick(1, new Set(a)), id = a.map((c) => c.id) + '|' + b.map((c) => c.id);
@@ -127,8 +127,8 @@ export class DynSet {
         w = G[t] = { cap, g, at, m: (j ? [2] : [0, 1]).map((i) => { const m = new THREE.InstancedMesh(g, ty.mat, i === 1 ? 0 : cap); m.castShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => {}; m.layers.set(CASC + i); m.userData = { noOcclude: true, dynamic: true, city: true }; if (ty.depth) m.customDepthMaterial = ty.depth; this.scene.add(m); return m; }) };
         w.m[0].instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (w.m[1]) w.m[1].instanceMatrix = w.m[0].instanceMatrix;
       }
-      const M = w.m[0].instanceMatrix, a4 = w.at.array; let o = 0;
-      for (const l of [Z, A]) for (const c of l) { const a = c.items.get(t); if (!a) continue; for (let k = 0; k < a.length; k += 20, o++) { for (let q = 0; q < 16; q++) M.array[o * 16 + q] = a[k + q]; for (let q = 0; q < 4; q++) a4[o * 4 + q] = a[k + 16 + q]; } }
+      const M = w.m[0].instanceMatrix, ma = M.array, a4 = w.at.array; let o = 0;
+      for (const l of [Z, A]) for (const c of l) { const a = c.items.get(t); if (!a) continue; for (let k = 0, len = a.length; k < len; k += 20, o++) { const o16 = o * 16, o4 = o * 4; ma[o16] = a[k]; ma[o16 + 1] = a[k + 1]; ma[o16 + 2] = a[k + 2]; ma[o16 + 3] = a[k + 3]; ma[o16 + 4] = a[k + 4]; ma[o16 + 5] = a[k + 5]; ma[o16 + 6] = a[k + 6]; ma[o16 + 7] = a[k + 7]; ma[o16 + 8] = a[k + 8]; ma[o16 + 9] = a[k + 9]; ma[o16 + 10] = a[k + 10]; ma[o16 + 11] = a[k + 11]; ma[o16 + 12] = a[k + 12]; ma[o16 + 13] = a[k + 13]; ma[o16 + 14] = a[k + 14]; ma[o16 + 15] = a[k + 15]; a4[o4] = a[k + 16]; a4[o4 + 1] = a[k + 17]; a4[o4 + 2] = a[k + 18]; a4[o4 + 3] = a[k + 19]; } }
       w.m.forEach((m, i) => { m.count = i || j ? o : n0[t]; m.visible = m.count > 0; }); M.clearUpdateRanges(); M.addUpdateRange(0, o * 16); M.needsUpdate = true; w.at.clearUpdateRanges(); w.at.addUpdateRange(0, o * 4); w.at.needsUpdate = true;
     });
   }
@@ -250,7 +250,7 @@ export class City {
     this.flats.clear(); this.roofs.clear(); return this;
   }
   update(camera, k = 1) {
-    const z = Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.577), u = surfaces().u, p = camera.position, d = this.flag.image.data; let ch = false;
+    const z = Math.max(0.25, Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.577)), u = surfaces().u, p = camera.position, d = this.flag.image.data; let ch = false;
     camera.updateMatrixWorld(); u.uEye.value.set(p.x, p.y, p.z, z); u.uEyeK.value = k;   // (sin esto, en un corte se elegía el detalle con el encuadre anterior)
     this.dyn.update(camera, k);
     // estado de cada fachada plana: 0 entera · 100 repartiéndose los píxeles con sus módulos · 255 toda en detalle

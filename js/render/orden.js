@@ -9,9 +9,21 @@ export function ordenOpaco(renderer) {
   const O = { cam: v.clone(), n: 0 };
   // banda de distancia al punto más cercano de la malla (se calcula una vez por fotograma)
   const band = (it) => {
-    const o = it.object, K = o[KEY] || (o[KEY] = { n: -1, b: 0 }); if (K.n === O.n) return K.b; K.n = O.n;
-    const g = it.geometry, s = o.boundingSphere || g.boundingSphere; let d = 0;
-    if (s && s.radius >= 0) d = Math.max(0, v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(O.cam) - s.radius * o.matrixWorld.getMaxScaleOnAxis());
+    const o = it.object, K = o[KEY] || (o[KEY] = { n: -1, b: 0, st: false, x: 0, y: 0, z: 0, r: -1 });
+    if (K.n === O.n) return K.b; K.n = O.n;
+    let d = 0;
+    if (K.st) {
+      const dx = K.x - O.cam.x, dy = K.y - O.cam.y, dz = K.z - O.cam.z;
+      d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - K.r);
+    } else {
+      const g = it.geometry, s = o.boundingSphere || g.boundingSphere;
+      if (s && s.radius >= 0) {
+        v.copy(s.center).applyMatrix4(o.matrixWorld);
+        const r = s.radius * o.matrixWorld.getMaxScaleOnAxis();
+        if (!o.matrixAutoUpdate && !o.isInstancedMesh) { K.st = true; K.x = v.x; K.y = v.y; K.z = v.z; K.r = r; }
+        d = Math.max(0, v.distanceTo(O.cam) - r);
+      }
+    }
     return K.b = Math.floor(2 * Math.log2(1 + d / 8));
   };
   O.sort = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.material.userData.suelo ? 1 : 0) - (b.material.userData.suelo ? 1 : 0)

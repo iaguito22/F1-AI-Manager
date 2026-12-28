@@ -12,6 +12,7 @@ export function groundMaterial(world, L, { green }) {
 }
 export function groundMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  m.userData.suelo = true;
   m.onBeforeCompile = (sh) => {
     const U = surfaces().u; Object.assign(sh.uniforms, { uSA: U.uSA, uSB: U.uSB });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -49,6 +50,7 @@ export function farLand(scene, world, L, { mat = null, paint = null, col = [[0.1
 // monte visto de lejos: pinar en manchas con copas, matorral seco, bancales y roca donde la pendiente aprieta
 function farMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  m.userData.suelo = true;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP, vWN;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -59,7 +61,7 @@ function farMat() {
       vec3 copas(vec2 p){ vec2 c = floor(p); vec3 b = vec3(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 k = c + vec2(i, j), o = k + vec2(fh(k), fh(k + 17.3)) * 0.8 + 0.1, d = p - o; float r = 0.55 + 0.35 * fh(k + 5.1), h = 1.0 - dot(d, d) / (r * r); if (h > b.x) b = vec3(h, d / r); } return b; }`)
       .replace('#include <color_fragment>', `{ vec2 q = vWP.xz; float D = length(cameraPosition - vWP), sl = 1.0 - normalize(vWN).y, px = fwidth(q.x) + fwidth(q.y);
         float w = fn(q * 0.0021) * 0.5 + fn(q * 0.0067 + 4.0) * 0.32 + fn(q * 0.021) * 0.18, bosque = smoothstep(0.47, 0.53, w + 0.08 * sl), det = 1.0 - smoothstep(3.0, 14.0, px);
-        vec3 k = copas(q / 9.0), pino = vec3(0.036, 0.056, 0.024) * (0.55 + 0.75 * mix(0.55, k.x, det)) * (0.8 + 0.5 * fn(q * 0.013)); 
+        vec3 k = bosque > 0.01 && det > 0.01 ? copas(q / 9.0) : vec3(0.55, 0.0, 0.0); vec3 pino = vec3(0.036, 0.056, 0.024) * (0.55 + 0.75 * mix(0.55, k.x, det)) * (0.8 + 0.5 * fn(q * 0.013)); 
         float mata = smoothstep(0.5, 0.72, fn(q * 0.11) * 0.6 + fn(q * 0.037) * 0.4); vec3 seco = mix(vec3(0.23, 0.185, 0.095), vec3(0.15, 0.145, 0.07), fn(q * 0.009)); seco = mix(seco, vec3(0.07, 0.085, 0.035), mata * 0.75);
         float ba = smoothstep(0.62, 0.68, fn(q * 0.0031 + 30.0)) * (1.0 - smoothstep(0.1, 0.22, sl)), yb = fract(vWP.y / 7.0); seco = mix(seco, mix(vec3(0.15, 0.16, 0.06), vec3(0.24, 0.19, 0.11), step(0.5, fh(floor(vec2(vWP.y / 7.0, q.x * 0.008))))) * (0.72 + 0.4 * smoothstep(0.0, 0.16, yb)), ba);
         float ro = smoothstep(0.2, 0.34, sl + (fn(q * 0.03) - 0.5) * 0.16); vec3 roca = vec3(0.25, 0.22, 0.18) * (0.65 + 0.6 * fn(vec2(q.x * 0.05 + q.y * 0.05, vWP.y * 0.16)));
@@ -72,6 +74,7 @@ function farMat() {
 // Al Noor: arena con rizos de viento, ribera húmeda, césped regado (color.r) y suelo pisado (color.g); la luz sale del mapa de la noche
 export function sandMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 });
+  m.userData.suelo = true;
   m.onBeforeCompile = (sh) => {
     const U = surfaces().u; for (const k of ['uSA', 'uSB', 'uLit', 'uLitB', 'uLitF', 'uTime']) sh.uniforms[k] = U[k];
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP, vWN;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;');
@@ -83,7 +86,8 @@ export function sandMat() {
       vec2 rizo(vec2 q, float L){ float a = dot(q, vec2(0.83, 0.56)), b = dot(q, vec2(-0.56, 0.83)), p = a * 6.2832 / L + 2.6 * gn(q / (L * 9.0)) * 2.0 + 1.3 * sin(b * 0.9 / L); return vec2(0.5 + 0.5 * sin(p) + 0.16 * sin(2.0 * p), cos(p) + 0.32 * cos(2.0 * p)); }`)
       .replace('#include <color_fragment>', `{
         vec2 q = vWP.xz; vec3 N = normalize(vWN); float D = length(cameraPosition - vWP), px = length(fwidth(q)), n = gn(q * 0.013) * 0.5 + gn(q * 0.07) * 0.3 + gn(q * 0.6) * 0.2, g = gn(q * 23.0);
-        vec2 r1 = rizo(q, 0.34), r2 = rizo(q + 7.0, 3.1); float k1 = 1.0 - smoothstep(0.05, 0.16, px), k2 = 1.0 - smoothstep(0.5, 1.6, px), pis = vColor.g;
+        float k1 = 1.0 - smoothstep(0.05, 0.16, px), k2 = 1.0 - smoothstep(0.5, 1.6, px), pis = vColor.g;
+        vec2 r1 = k1 > 0.005 ? rizo(q, 0.34) : vec2(0.5, 0.0), r2 = k2 > 0.005 ? rizo(q + 7.0, 3.1) : vec2(0.5, 0.0);
         vec3 sand = mix(vec3(0.42, 0.245, 0.118), vec3(0.56, 0.37, 0.205), n) * (0.86 + 0.2 * g) * (1.0 - 0.2 * k1 * (1.0 - r1.x)) * (1.0 - 0.12 * k2 * (1.0 - r2.x));
         vec4 a = texture(uSA, vec3(q / 4.0, ${LAYER.gravel}.0)); vec3 suelo = vec3(0.34, 0.235, 0.15) * (0.55 + 1.3 * a.g) * (0.8 + 0.4 * n);
         vec3 lawn = mix(vec3(0.055, 0.1, 0.022), vec3(0.1, 0.15, 0.04), n) * (0.6 + 0.8 * gn(q * 5.0)) * (0.85 + 0.3 * step(0.5, fract(q.x / 9.0)));

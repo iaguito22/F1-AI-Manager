@@ -12,7 +12,7 @@ import { setFloods, bakeNight } from './render/floods.js';
 import { bakeMist } from './render/mist.js';
 import { roadMaterial, RoadBatch, paceProfile, spread, ROAD } from './world/road.js';
 import { buildBarriers } from './world/barriers.js';
-import { buildStand, standMaterials } from './world/stands.js';
+import { buildStand, standMaterials, flushStandPool } from './world/stands.js';
 import { buildPit } from './world/pit.js';
 import { pitLane } from './car/crew.js';
 import { buildBlades } from './world/blades.js';
@@ -83,7 +83,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
 
   // ---------- materiales
   // (terreno: el color de verdad va en los vértices; la foto solo pone el detalle)
-  const terrainMat = (n) => { const m = surface(n, { macro: 0.18, rough: 1.1, size: SURF[n].size * 2, vertexColors: true }), k = SURF[n].mean, f = night ? 0.8 : 0.5; m.color.setRGB(f / k[0], f / k[1], f / k[2]); return m; };
+  const terrainMat = (n) => { const m = surface(n, { macro: 0.18, rough: 1.1, size: SURF[n].size * 2, vertexColors: true }), k = SURF[n].mean, f = night ? 0.8 : 0.5; m.color.setRGB(f / k[0], f / k[1], f / k[2]); m.userData.suelo = true; return m; };
   const mat = {
     asphalt: roadMaterial('track', T.id, render.Q),
     tarmac: surface('asfalto', { color: 0x6a6a6c, rough: 1.5 }),   // asfalto corriente, para lo que no es la pista
@@ -445,7 +445,8 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
   // ---------- gradas
   const stands = [];
   const standM = standMaterials(T.id, night);
-  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => stands.push(buildStand({ T, scene, pos, barrier: (s) => world.barrier(s, side), mats: standM, quality }, { s0, len, side, rows, roof, seed }));
+  const standPool = { ps: [], st: [], fins: [], tw: [], lamps: [], fl: [] };
+  const grandstand = (s0, len, side, rows = 18, roof = true, seed = 1) => stands.push(buildStand({ T, scene, pos, barrier: (s) => world.barrier(s, side), mats: standM, quality, pool: standPool }, { s0, len, side, rows, roof, seed }));
   const own = T.meta.stands;                               // gradas propias del circuito [s, largo, lado, filas, techo]
   if (own) own.forEach(([s, len, side, rows, roof], k) => grandstand(T.wrap(s), len, side, rows, roof, k + 1));
   else grandstand(T.wrap(-300), 560, 1, 22, true, 1);           // tribuna principal frente a boxes
@@ -465,6 +466,7 @@ export function buildWorld(T, scene, renderer, quality = 'high', render = null, 
     grandstand(T.wrap(cT(11).sIn - 60), 260, -Math.sign(cT(11).dir) || 1, 16, true, 5);
     grandstand(T.wrap(cT(1).sIn - 60), 140, -Math.sign(cT(1).dir) || 1, 12, false, 6);
   }
+  flushStandPool(scene, T, standM, standPool);
 
   // línea de detección del DRS
   for (const z of T.drs) strip(T.wrap(z.detect), 0.4, (s) => -T.hwAt(s), (s) => T.hwAt(s), 0.013, 1);

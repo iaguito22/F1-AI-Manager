@@ -94,23 +94,28 @@ export function buildForest(nat, ctx, renderer) {
   let lastKey = '';
   const update = (cam, focus, zoom) => {
     shade();
-    uLod.value.z = 1 / zoom; const R1 = uLod.value.y * zoom, R0 = uLod.value.x * zoom, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
+    const zT = Math.min(zoom, 4.0);
+    uLod.value.z = 1 / zT; const R1 = uLod.value.y * zT, R0 = uLod.value.x * zT, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
     const ce = cam.matrixWorldInverse.elements;
-    const giro = 24 * clamp(zoom, 1, 12);   // con teleobjetivo, un giro de nada ya mete árboles nuevos por el borde
-    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * giro)},${Math.round(ce[6] * giro)},${Math.round(ce[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
+    const giro = 24 * clamp(zT, 1, 4);   // con teleobjetivo, un giro de nada ya mete árboles nuevos por el borde
+    const key = `${Math.round(cx / 1.5)},${Math.round(cy / 1.5)},${Math.round(cz / 1.5)},${Math.round(ce[2] * giro)},${Math.round(ce[6] * giro)},${Math.round(ce[10] * giro)},${Math.round(Math.log2(zT) * 24)}`;
     if (key === lastKey) return; lastKey = key;
     fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of sets) for (const m of s) m.userData.vis = 0;
     const q0 = Math.ceil(Math.max(R1, 0) / CC) + 1, ic = Math.floor(cx / CC), jc = Math.floor(cz / CC);
+    const mw = cam.matrixWorld.elements, far = R1 + CC, hF = far * Math.tan((cam.fov * Math.PI) / 360), wF = hF * (cam.aspect || 1.78);
+    const fx = cx - mw[8] * far, fz = cz - mw[10] * far, ex = Math.abs(mw[0]) * wF + Math.abs(mw[4]) * hF, ez = Math.abs(mw[2]) * wF + Math.abs(mw[6]) * hF;
+    const i0 = Math.max(ic - q0, Math.floor((Math.min(cx, fx - ex) - CC) / CC)), i1 = Math.min(ic + q0, Math.floor((Math.max(cx, fx + ex) + CC) / CC));
+    const j0 = Math.max(jc - q0, Math.floor((Math.min(cz, fz - ez) - CC) / CC)), j1 = Math.min(jc + q0, Math.floor((Math.max(cz, fz + ez) + CC) / CC));
     const visit = (l) => {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4; if (!fr.intersectsSphere(sph)) return;
       for (const k of l.l) {
         if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R1) continue;
-        sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; if (!fr.intersectsSphere(sph)) continue; const s = sets[K[k]], de = d / zoom, f1 = sale((de - uLod.value.x) / (uLod.value.y - uLod.value.x), Se[k]); if (!f1) continue;   // (cada árbol cambia a su distancia, en 20 m: ver RELEVO en flora.js)
+        sph.center.set(X[k], Yy[k] + 9 * S[k], Z[k]); sph.radius = 15 * S[k]; if (!fr.intersectsSphere(sph)) continue; const s = sets[K[k]], de = d / zT, f1 = sale((de - uLod.value.x) / (uLod.value.y - uLod.value.x), Se[k]); if (!f1) continue;   // (cada árbol cambia a su distancia, en 20 m: ver RELEVO en flora.js)
         const g0 = (de / ancha[K[k]] - D0) / (D0b - D0), h0 = sale(g0, Se[k]), h1 = entra(g0, Se[k]); if (h0 > 0) { const m = s[0]; if (m.userData.vis < CAP[0]) { put(m, m.userData.vis++, k, h0); const m1 = s[1]; if (h1 > 0 && m1.userData.vis < CAP[1]) put(m1, m1.userData.vis++, k, -h1); continue; } }
         const m = s[1]; if (m.userData.vis < CAP[1]) put(m, m.userData.vis++, k, f1);
       }
     };
-    for (let i = ic - q0; i <= ic + q0; i++) for (let j = jc - q0; j <= jc + q0; j++) { const l = cells.get(i * 100003 + j); if (l && Math.hypot(l.cx - cx, l.cz - cz) < R1 + CC) visit(l); }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = cells.get(i * 100003 + j); if (l && Math.hypot(l.cx - cx, l.cz - cz) < R1 + CC) visit(l); }
     for (const s of sets) for (const m of s) { m.count = m.userData.vis; const a = m.userData.vis; if (a) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, a * 16); m.instanceMatrix.needsUpdate = true; const t = m.geometry.attributes.aI; t.clearUpdateRanges(); t.addUpdateRange(0, a * 4); t.needsUpdate = true; } m.visible = a > 0; }
   };
   // las cámaras de TV tienen que ver la pista: se talan los árboles que se cruzan

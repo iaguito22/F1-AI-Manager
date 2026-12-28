@@ -38,30 +38,31 @@ export class Post {
           float z = texture2D( tZ, vUv ).r; if ( z > 900.0 ) { gl_FragColor = vec4( 1.0, z, 0.0, 1.0 ); return; }
           vec3 p = vpos( vUv, z ), r = P( vUv + vec2( uTx.x, 0.0 ) ) - p, l = p - P( vUv - vec2( uTx.x, 0.0 ) ), t = P( vUv + vec2( 0.0, uTx.y ) ) - p, b = p - P( vUv - vec2( 0.0, uTx.y ) );
           vec3 n = normalize( cross( abs( r.z ) < abs( l.z ) ? r : l, abs( t.z ) < abs( b.z ) ? t : b ) );
-          float R = clamp( z * 0.035, 0.7, 7.0 ), sr = clamp( R * uProj.y * 0.5 / z, uTx.y * 3.0, 0.16 ), phi = ign( gl_FragCoord.xy ) * 6.2831853, sum = 0.0, asp = uTx.x / uTx.y;
+          float R = clamp( z * 0.035, 0.7, 7.0 ), invR2 = 1.0 / ( R * R ), sr = clamp( R * uProj.y * 0.5 / z, uTx.y * 3.0, 0.16 ), phi = ign( gl_FragCoord.xy ) * 6.2831853, sum = 0.0, asp = uTx.x / uTx.y;
           for ( int i = 0; i < AO_N; i ++ ) {
             float a = ( float( i ) + 0.5 ) / float( AO_N ), th = phi + a * 6.2831853 * 3.0; vec2 o = vec2( cos( th ) * asp, sin( th ) ) * sr * a;
             vec3 v = P( vUv + o ) - p; float vv = dot( v, v ), vn = dot( v, n ) - 0.012 - 0.0025 * z;
-            float f = max( 0.0, R * R - vv ) / ( R * R ); sum += f * f * max( 0.0, vn ) / sqrt( vv + 0.0004 );
+            float f = max( 0.0, 1.0 - vv * invR2 ); sum += f * f * max( 0.0, vn ) * inversesqrt( vv + 0.0004 );
           }
           gl_FragColor = vec4( clamp( 1.0 - sum * 2.6 / float( AO_N ), 0.0, 1.0 ), z, 0.0, 1.0 );
         }`, { AO_N: Q.ao });
       this.mBlur = mk({ tA: T(), uD: V2() }, `uniform highp sampler2D tA; uniform vec2 uD;
-        void main() { vec2 c = texture2D( tA, vUv ).rg; float s = c.r, w = 1.0;
-          for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec2 q = texture2D( tA, vUv + uD * float( i ) ).rg; float k = exp( - abs( q.g - c.g ) / ( 0.04 + c.g * 0.012 ) ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.r * k; w += k; }
+        void main() { vec2 c = texture2D( tA, vUv ).rg; float s = c.r, w = 1.0, invD = -1.442695 / ( 0.04 + c.g * 0.012 );
+          for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec2 q = texture2D( tA, vUv + uD * float( i ) ).rg; float k = exp2( abs( q.g - c.g ) * invD ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.r * k; w += k; }
           gl_FragColor = vec4( s / w, c.g, 0.0, 1.0 ); }`);
     }
     // luz volumétrica: cuánto aire iluminado por el sol hay hasta cada punto, mirando las cascadas 1 y 2
     if (Q.vol) this.mVol = mk({ ...this.U, ...MIST, uMOn: T(0), uVOn: T(0), tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; uniform float uMOn, uVOn; ${DEPTH} ${IGN} ${MIST_GLSL}
       void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0, invN = 1.0 / float( VOL_N ); vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
-        if ( uVOn > 0.0 ) for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); vec3 p = o + d * t; float vis = 1.0;
-          vec3 c = ( uM1 * vec4( p, 1.0 ) ).xyz; vec2 e = abs( c.xy - 0.5 );
-          if ( max( max( e.x, e.y ), abs( c.z - 0.5 ) * ${ alongK( 1 ) } ) < 0.48 ) vis = texture( tS1, c ); else { c = ( uM2 * vec4( p, 1.0 ) ).xyz; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
-          s += vis * ( t1 - pt ) * exp( - max( 0.0, p.y - uHz.x ) * uHz.y ); pt = t1; }
+        if ( uVOn > 0.0 ) { vec3 o1 = ( uM1 * vec4( o, 1.0 ) ).xyz, d1 = mat3( uM1 ) * d, o2 = ( uM2 * vec4( o, 1.0 ) ).xyz, d2 = mat3( uM2 ) * d;
+          for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); float py = o.y + d.y * t, vis = 1.0;
+            vec3 c = o1 + d1 * t; vec2 e = abs( c.xy - 0.5 );
+            if ( max( max( e.x, e.y ), abs( c.z - 0.5 ) * ${ alongK( 1 ) } ) < 0.48 ) vis = texture( tS1, c ); else { c = o2 + d2 * t; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
+            s += vis * ( t1 - pt ) * exp2( - max( 0.0, py - uHz.x ) * uHz.y * 1.442695 ); pt = t1; } }
         gl_FragColor = vec4( s / 170.0, z, uMOn > 0.0 ? mistTo( o, d, min( z * k, 520.0 ), j ) : 0.0, 1.0 ); }`, { VOL_N: Q.vol });
     if (Q.vol) this.mBlurV = mk({ tA: T(), uD: V2() }, `uniform highp sampler2D tA; uniform vec2 uD;
-      void main() { vec3 c = texture2D( tA, vUv ).rgb; vec2 s = c.rb; float w = 1.0;
-        for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec3 q = texture2D( tA, vUv + uD * float( i ) ).rgb; float k = exp( - abs( q.g - c.g ) / ( 0.04 + c.g * 0.03 ) ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.rb * k; w += k; }
+      void main() { vec3 c = texture2D( tA, vUv ).rgb; vec2 s = c.rb; float w = 1.0, invD = -1.442695 / ( 0.04 + c.g * 0.03 );
+        for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec3 q = texture2D( tA, vUv + uD * float( i ) ).rgb; float k = exp2( abs( q.g - c.g ) * invD ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.rb * k; w += k; }
         s /= w; gl_FragColor = vec4( s.x, c.g, s.y, 1.0 ); }`);
     // aplica la oclusión (solo a la luz indirecta: alfa = parte directa) y limita los brillos sueltos
     this.mRes = mk({ ...this.U, ...FLOODS, uAtm: { value: ATM }, tC: T(), tD: T(), tA: T(), uTx: V2(), uVTx: V2(), uCW: T(new THREE.Matrix4()), uAir: T(0), tV: T(), uVol: T(new THREE.Vector4()), uSunD: T(new THREE.Vector3()), uMOn: T(0), uMc: T(new THREE.Vector3()), uHot: V2() }, `uniform vec2 uHot; uniform float uMOn; uniform vec3 uMc; uniform highp sampler2D tV; uniform vec4 uVol; uniform vec3 uSunD; uniform vec2 uVTx; uniform vec4 uAtm[ 6 ]; uniform mat4 uCW; uniform float uAir; ${FLOOD_GLSL}
@@ -79,14 +80,14 @@ export class Post {
             #define HC( a, b ) min( texelFetch( tC, clamp( hi + ivec2( a, b ), ivec2( 0 ), hm ), 0 ).rgb, vec3( 60.0 ) )
             col = max( mix( mix( HC( 0, 0 ), HC( 1, 0 ), hf.x ), mix( HC( 0, 1 ), HC( 1, 1 ), hf.x ), hf.y ), vec3( 0.0 ) ); } }
         #ifdef AO
-        vec2 q = vUv / uTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uTx; float s = 0.0, w = 1e-4;
-        for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec2 a = texture2D( tA, b + o * uTx ).rg; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.03 + z * 0.02 ) ) + 1e-5; s += a.r * k; w += k; }
+        vec2 q = vUv / uTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uTx; float s = 0.0, w = 1e-4, invZa = -1.442695 / ( 0.03 + z * 0.02 );
+        for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec2 a = texture2D( tA, b + o * uTx ).rg; float k = k2.x * k2.y * exp2( abs( a.g - z ) * invZa ) + 1e-5; s += a.r * k; w += k; }
         col *= mix( s / w, 1.0, clamp( c.a, 0.0, 1.0 ) * 0.85 );
         #endif
         #ifdef VOL
-        if ( uVol.w > 0.0 || uMOn > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; vec2 s = vec2( 0.0 ); float w = 1e-4;
-          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp( - abs( a.g - z ) / ( 0.05 + z * 0.05 ) ) + 1e-5; s += a.rb * k; w += k; } s /= w;
-          vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = 0.72, ph = 0.0796 * ( ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * m, 1.5 ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s.x;
+        if ( uVol.w > 0.0 || uMOn > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; vec2 s = vec2( 0.0 ); float w = 1e-4, invZv = -1.442695 / ( 0.05 + z * 0.05 );
+          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp2( abs( a.g - z ) * invZv ) + 1e-5; s += a.rb * k; w += k; } s /= w;
+          vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = 0.72, dp = 1.0 + g * g - 2.0 * g * m, ph = 0.0796 * ( ( 1.0 - g * g ) / ( dp * sqrt( dp ) ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s.x;
           if ( uMOn > 0.0 ) { float c = 0.5 + 0.5 * dot( normalize( vd.xz + 1e-5 ), normalize( uAtm[ 2 ].xz + 1e-5 ) ); col = mix( mix( uAtm[ 1 ].rgb, uAtm[ 0 ].rgb, c * c * c ) + uMc * ( 0.3 + 0.6 * ph ), col, exp( - s.y ) ); } }
         #endif
         if ( uAir > 0.0 ) { vec3 q = vpos( vUv, min( z, 900.0 ) ); float L = length( q ); col += airGlow( mat3( uCW ) * ( q / L ), L ) * uAir; }

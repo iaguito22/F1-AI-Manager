@@ -57,7 +57,7 @@ const ASPHALT = `
   { vec2 g = vec2( rS / 19.0, rD / 5.5 + 7.0 ); ivec2 c = ivec2( floor( g ) ); float h = sfHash( c + 41 ); if ( h < uAge * 0.09 ) { vec2 f = abs( fract( g ) - 0.5 ) * vec2( 19.0, 5.5 ), hs = vec2( 2.0 + 6.5 * sfHash( c + 3 ), 0.8 + 1.7 * sfHash( c + 8 ) ), q = hs - f; float in_ = min( q.x, q.y );
       if ( in_ > -0.1 ) { float k = smoothstep( -0.02, 0.02, in_ ); rAlb = mix( rAlb, rAlb * ( h < uAge * 0.05 ? 0.72 : 1.22 ), k ); rAlb *= 1.0 - 0.55 * rLine( in_, 0.035 ); rRough -= 0.06 * k; } } }
   // grietas selladas con betún
-  { float m = smoothstep( 0.62 - 0.22 * uAge, 0.75, sfNoise( rP * 0.017 + 31.0 ) ) * uAge; if ( m > 0.0 ) { float c = sfNoise( rP * 0.33 ) + 0.35 * sfNoise( rP * 1.1 ) + 0.12 * sfNoise( rP * 4.0 ) - 0.73; float l = rLine( c, 0.01 ) * m; rAlb *= 1.0 - 0.6 * l; rRough -= 0.35 * l; } }
+  if ( rDist < 85.0 ) { float m = smoothstep( 0.62 - 0.22 * uAge, 0.75, sfNoise( rP * 0.017 + 31.0 ) ) * uAge * smoothstep( 85.0, 70.0, rDist ); if ( m > 0.0 ) { float c = sfNoise( rP * 0.33 ) + 0.35 * sfNoise( rP * 1.1 ) + 0.12 * sfNoise( rP * 4.0 ) - 0.73; float l = rLine( c, 0.01 ) * m; rAlb *= 1.0 - 0.6 * l; rRough -= 0.35 * l; } }
   // goma: banda ancha de la trazada, las dos huellas y vetas a lo largo
   float along_ = sfNoise( vec2( rLo * 5.0, rS * 0.04 ) ) * 0.5 + sfNoise( vec2( rLo * 13.0, rS * 0.11 + 4.0 ) ) * 0.5;
   float w = 2.1 + 1.2 * rBr, band = exp( - rLo * rLo / ( w * w ) ), tr = abs( abs( rLo ) - 0.78 ), foot = exp( - tr * tr / 0.09 );
@@ -68,7 +68,8 @@ const ASPHALT = `
   rub = max( rub, sk * 0.72 );
   rAlb = mix( rAlb, vec3( 0.021, 0.021, 0.023 ) * ( 0.6 + 0.4 * a.r ), rub ); rRough = mix( rRough, 0.62, rub ); rBump = 1.0 - 0.45 * rub;
   // fuera de la trazada: bolitas de goma, polvo y suciedad que entra desde el borde
-  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK ), mb = smoothstep( 0.86 - 0.2 * rT.b, 0.94 - 0.16 * rT.b, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist + 0.0 ); rAlb *= 1.0 - 0.55 * mb;
+  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK );
+  if ( rDist < 14.0 && off > 0.001 ) { float mb = smoothstep( 0.86 - 0.2 * rT.b, 0.94 - 0.16 * rT.b, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist ); rAlb *= 1.0 - 0.55 * mb; }
   float dirt = smoothstep( 1.3, -0.4, rE + 1.6 * ( rN2 - 0.5 ) + 0.9 * ( rN3 - 0.5 ) ) * uR0.y + 0.1 * off * rN2; rAlb = mix( rAlb, uDust * ( 0.7 + 0.5 * a.g ), dirt * 0.42 );
   rRough *= 0.84 + 0.3 * rN.b;
 }
@@ -106,8 +107,8 @@ const GRAVEL = `
 { vec3 a = det( rU ), b = det( rU.yx * 0.43 + 0.6 ); rAlb = uColA * mix( vec3( 1.0 ), a, 0.9 ) * mix( vec3( 1.0 ), b, 0.35 ) * ( 0.78 + 0.24 * rN1 + 0.2 * rN2 );
   float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.3, fade = 1.0 - smoothstep( 0.12, 0.45, fwidth( ph ) );   // surcos del rastrillo
   float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.2 * fade * dist; rAlb *= ( 1.0 + 0.09 * sin( ph * 6.2831853 ) * dist * fade ) * ( 0.95 + 0.1 * dist );
-  vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
-  rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear;
+  if ( rNear > 0.001 ) { vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
+    rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear; }
   rAlb = mix( rAlb, uTone, smoothstep( 1.2, 0.0, abs( rD ) - rHw - 3.0 + 1.4 * ( rN3 - 0.5 ) ) * 0.4 ); rRough = 0.93; rBump = 1.6; }
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca

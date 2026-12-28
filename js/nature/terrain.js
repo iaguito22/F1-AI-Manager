@@ -149,7 +149,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }
   }
   scene.add(group);
-  const update = (cam, zoom) => { for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / zoom, w = d / t.st, l = w > (t.lod > 1 ? 380 : 420) && !t.costa ? 2 : w > (t.lod ? 172 : 190) ? 1 : 0;   // (con holgura: el zoom de la tele rondaba el límite y parpadeaba)
+  const update = (cam, zoom) => { const z = Math.min(zoom, 4.0); for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / z, w = d / t.st, l = w > (t.lod > 1 ? 380 : 420) && !t.costa ? 2 : w > (t.lod ? 172 : 190) ? 1 : 0;   // (con holgura: el zoom de la tele rondaba el límite y parpadeaba)
     if (l !== t.lod) { t.lod = l; t.m.geometry.setIndex(idx[l]); } } };
   return { ...fit, meshY, tiles, group, update, x0, z0, size: 2 * HALF };
 }

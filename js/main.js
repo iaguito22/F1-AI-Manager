@@ -227,7 +227,7 @@ async function main(choice) {
   const camWorld = new THREE.Vector3(), up = new THREE.Vector3(), tilt = new THREE.Quaternion();
   function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
-    const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
+    const eff = camera.position.distanceTo(V.root.position) * Math.max(0.25, Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6));
     V.update(car, { dt, sim, time: replay.active ? replay.t : sim.t, steer, distance: eff,
       camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
   }

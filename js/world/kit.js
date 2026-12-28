@@ -35,11 +35,13 @@ export class Kit {
   }
   /** mats: { clave: material }; sin sombra las claves de noCast */
   build(scene, mats, { noCast = [], name = 'boxes' } = {}) {
+    const out = [];
     for (const [k, p] of this.parts) {
       if (!mats[k]) throw new Error('Kit sin material ' + k); const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.U, 2)); if (mats[k].vertexColors) g.setAttribute('color', new THREE.Float32BufferAttribute(p.C, 3)); g.setIndex(p.I);
-      const m = new THREE.Mesh(g, mats[k]); m.castShadow = !noCast.includes(k); m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.noOcclude = true; m.name = name; scene.add(m);
+      const m = new THREE.Mesh(g, mats[k]); m.castShadow = !noCast.includes(k); m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.noOcclude = true; m.name = name; scene.add(m); out.push(m);
     }
+    return out;
   }
 }
 

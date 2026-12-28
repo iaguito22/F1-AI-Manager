@@ -6,13 +6,13 @@
 import * as THREE from 'three';
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const plain = (m) => m.type === 'MeshStandardMaterial' && !m.map && !m.normalMap && !m.roughnessMap && !m.emissiveMap && !m.alphaMap && !m.aoMap && m.emissive.getHex() === 0 && !m.userData.live && !m.vertexColors && !has(m, 'onBeforeCompile') && !m.alphaTest;
+const plain = (m) => m.type === 'MeshStandardMaterial' && !m.map && !m.normalMap && !m.roughnessMap && !m.emissiveMap && !m.alphaMap && !m.aoMap && m.emissive.getHex() === 0 && !m.userData.live && !has(m, 'onBeforeCompile') && !m.alphaTest;
 const shared = new Map();
 function material(m) {
   if (!plain(m)) return [m, null];
   const k = [Math.round(m.roughness * 20), Math.round(m.metalness * 10), m.side, m.polygonOffset ? m.polygonOffsetFactor : '', m.flatShading, JSON.stringify(m.defines || {})].join();
   if (!shared.has(k)) { const c = m.clone(); c.color.set(0xffffff); c.vertexColors = true; c.name = 'liso'; shared.set(k, c); }
-  return [shared.get(k), m.color];
+  return [shared.get(k), m.vertexColors ? 'v' : m.color];
 }
 
 export function bakeStatic(scene, roots, { cell = 640 } = {}) {
@@ -25,7 +25,9 @@ export function bakeStatic(scene, roots, { cell = 640 } = {}) {
       const n = g.attributes.position.count, r = g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
       if (n < 30000 && r < cell * 0.8 && !Object.keys(g.morphAttributes).length) {
         c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
-        const [m, col] = material(o.material), at = Object.keys(g.attributes).filter((k) => !(col && k !== 'position' && k !== 'normal')).sort();
+        const [m, col] = material(o.material);
+        if (col === 'v' && (!g.attributes.color || g.attributes.color.itemSize !== 3)) return;
+        const at = Object.keys(g.attributes).filter((k) => !(col && k !== 'position' && k !== 'normal')).sort();
         const key = [m.uuid, Math.floor(c.x / cell), Math.floor(c.z / cell), o.castShadow, o.receiveShadow, o.renderOrder, o.layers.mask, at.map((k) => k + g.attributes[k].itemSize)].join('|');
         let G = groups.get(key); if (!G) groups.set(key, G = { m, col: !!col, at, list: [], o }); G.list.push([o, col]);
       }
@@ -49,7 +51,10 @@ export function bakeStatic(scene, roots, { cell = 640 } = {}) {
         else if (k === 'normal') for (let i = 0; i < n; i++) v.fromBufferAttribute(a, i).applyMatrix3(nm).normalize().toArray(T, (b + i) * 3);
         else for (let i = 0; i < n; i++) for (let q = 0; q < S; q++) T[(b + i) * S + q] = a.getComponent(i, q);
       }
-      if (G.col) for (let i = 0; i < n; i++) col.toArray(out.color, (b + i) * 3);
+      if (G.col) {
+        if (col === 'v') { const ca = g.attributes.color, mc = o.material.color; for (let i = 0; i < n; i++) { out.color[(b + i) * 3] = ca.getX(i) * mc.r; out.color[(b + i) * 3 + 1] = ca.getY(i) * mc.g; out.color[(b + i) * 3 + 2] = ca.getZ(i) * mc.b; } }
+        else for (let i = 0; i < n; i++) col.toArray(out.color, (b + i) * 3);
+      }
       const m = g.index ? g.index.count : n, flip = o.matrixWorld.determinant() < 0;
       for (let i = 0; i < m; i++) { const j = flip ? i - (i % 3) + [0, 2, 1][i % 3] : i; idx[ii++] = b + (g.index ? g.index.getX(j) : j); }
       b += n; drop.push(o); before++;
@@ -60,7 +65,7 @@ export function bakeStatic(scene, roots, { cell = 640 } = {}) {
   }
   for (const o of drop) { let p = o.parent; o.removeFromParent(); while (p && p !== scene && !p.children.length && !p.isMesh) { const q = p.parent; p.removeFromParent(); p = q; } }
   // lo demás tampoco se mueve: sin recalcular su matriz en cada fotograma
-  const still = (o) => { if (o.userData.dynamic) return; o.matrixAutoUpdate = false; o.children.forEach(still); };
+  const still = (o) => { if (o.userData.dynamic) return false; o.matrixAutoUpdate = false; let ok = true; for (const ch of o.children) if (!still(ch)) ok = false; if (ok) o.userData.staticTree = true; return ok; };
   for (const r of roots) if (r.visible) still(r);
   return { before, after };
 }
