@@ -87,11 +87,11 @@ body.calm *, body.calm *::before, body.calm *::after { transition-duration: 0s !
 .prefTabs button svg { flex:none; }
 .prefSample { margin-top:14px; color:var(--soft-ink); font:500 12px/1.35 var(--font); }
 .prefSample > div:first-child { position:relative; overflow:hidden; border-radius:6px; aspect-ratio:16/10; margin-bottom:6px; }
-.prefSample img { width:100%; height:100%; object-fit:cover; }
+.prefSample canvas { display:block; width:100%; height:100%; object-fit:cover; background:url(../../assets/menu/mount.webp) center/cover; }
 .sampleShade,.sampleHud { position:absolute; inset:0; }
 .sampleShade { background:radial-gradient(ellipse,transparent 42%,#0007); }
 @keyframes prefShake { 0%,100% { transform:translateY(0) } 28% { transform:translateY(var(--jolt)) } 67% { transform:translateY(calc(-1 * var(--jolt))) } }
-@media (prefers-reduced-motion:no-preference) { .prefSample img.moving { animation:prefShake .16s infinite; } }
+@media (prefers-reduced-motion:no-preference) { .prefSample canvas.moving { animation:prefShake .16s infinite; } }
 
 .pSheet:has(.prefBox) { max-width:none; }
 .sheet.prefSheet:has(.prefBox) { width:calc(var(--vw) - 32px); }
@@ -101,6 +101,11 @@ body.calm *, body.calm *::before, body.calm *::after { transition-duration: 0s !
 .prefSample { grid-column:2; grid-row:2; position:sticky; top:18px; margin:0; width:100%; container-type:inline-size; }
 .prefSample > div:first-child { aspect-ratio:16/9; }
 .prefSample small { font-size:13px; }
+.prefSample > div:first-child { cursor:zoom-in; }
+.sampleBig { position:absolute; right:10px; bottom:10px; padding:7px 12px; border:0; border-radius:4px; background:rgba(18,19,20,.86); color:var(--ink); font:600 13px var(--font); cursor:pointer; }
+.prefSample.big { position:fixed; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:10px; background:#0b0c0d; }
+.prefSample.big > div:first-child { width:min(100%,calc((var(--vh) - 110px) * 16 / 9)); margin:0; cursor:zoom-out; }
+.prefSample.big .bigSeg { width:min(100%,760px); } .prefSample.big .bigSeg .pref { border:0; padding:0; }
 .prefBox:has(.prefSample) .prefMain { grid-column:1; grid-row:2; min-width:0; }
 .prefBox:has(.prefSample) .pref { flex-wrap:wrap; gap:8px; padding:9px 0; }
 .prefBox:has(.prefSample) .pref .seg { max-width:100%; overflow-x:auto; }

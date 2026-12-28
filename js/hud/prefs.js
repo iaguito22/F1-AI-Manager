@@ -1,6 +1,7 @@
 import { circuitCard } from '../circuitCard.js';
 // Ventana de Ajustes: la misma en la portada y en la partida. Aquí están las opciones y cómo se dibujan; los valores, en settings.js.
 import { prefs, setPref, resetPrefs, DEFAULTS } from '../settings.js';
+import { Muestra, hasClip } from './muestra.js';
 import { ACTIONS, keyOf, keyName, bindKey, resetKeys } from './keys.js';
 
 const yn = [[true, 'Sí'], [false, 'No']], pc = (v) => `${Math.round(v * 100)} %`, nf = (v, n) => v.toFixed(n).replace('.', ',');
@@ -14,7 +15,7 @@ export const CATS = [
       seg('fps', 'Contador de FPS', [['no', 'No'], ['fps', 'FPS'], ['full', 'FPS y tiempos']], () => `Tecla ${keyName('k')} durante la partida`),
     ]],
     ['Efectos', [
-      seg('aa', 'Suavizado de bordes', [['auto', 'Según calidad'], ['off', 'No'], ['fxaa', 'Suave'], ['2', '2×'], ['4', '4×']]),
+      seg('aa', 'Suavizado de bordes', [['auto', 'Según calidad'], ['off', 'No'], ['taa', 'Rápido'], ['fxaa', 'Suave'], ['2', '2×'], ['4', '4×']], 'Rápido: algo más de FPS, imagen más blanda'),
       seg('shadows', 'Sombras', [['auto', 'Según calidad'], ['1024', 'Baja'], ['2048', 'Alta'], ['3072', 'Muy alta']]),
       yes('ao', 'Sombras de contacto', '', 'ao'), yes('mb', 'Desenfoque de movimiento', '', 'mb'), yes('ssr', 'Reflejos en el asfalto mojado', '', 'ssr'), yes('rays', 'Rayos de sol y bruma', '', 'rays'),
       yes('lens', 'Gotas en la cámara con lluvia'), range('bloom', 'Resplandor de las luces', 0, 1.5, .1), yes('vig', 'Esquinas oscurecidas'),
@@ -59,13 +60,15 @@ export const CATS = [
 ];
 const all = CATS.flatMap(([, , g]) => g.flatMap(([, r]) => r)), rowOf = (k) => all.find((r) => r.k === k);
 // Muestra de escritorio con las mismas esquinas, escala y fondos que el HUD.
-function sampleRace(p, manager) {
+// n: pasos de medio segundo; los tiempos, el avance y la velocidad van cambiando como en carrera.
+function sampleRace(p, manager, n = 0) {
   const track = circuitCard('mount');
   const map = track.svg.replace('</svg>', (p.mapTurns ? track.turns.map(([x,y],i) =>
     `<text x="${x}" y="${+y+3}" text-anchor="middle" fill="white" stroke="#15171a" stroke-width="2" paint-order="stroke" font-size="10">${i+1}</text>`).join('') : '') + '</svg>');
+  const kmh = Math.round(262 + 38 * Math.sin(n * .55)), gear = kmh > 285 ? 8 : kmh > 255 ? 7 : 6, bar = '━'.repeat(Math.round((kmh - 200) / 10)), ers = 74 - n % 30, delta = (-.142 - .031 * Math.sin(n * .4)).toFixed(3).replace('-', '−'), gapP = (.421 + .06 * Math.sin(n * .3)).toFixed(3);
   const names = ['VER','HAM','LEC','ANT','NOR','RUS','PIA','ALO','SAI','HUL','STR','ALB','GAS','LAW','TSU','OCO','COL','BEA','HAD','BOR','PER','BOT'];
   const times = names.map((name,i) => {
-    const gap = p.towerMode === 'last' ? '1:2' + (3+i%3) + '.405' : !i ? 'Líder' : '+' + ((p.towerMode === 'leader' ? i : 1)*.421).toFixed(3);
+    const mv = (((n + i * 5) * 37) % 11 - 5) / 100, gap = p.towerMode === 'last' ? '1:2' + (3+i%3) + '.405' : !i ? 'Líder' : '+' + ((p.towerMode === 'leader' ? i : 1)*.421 + mv).toFixed(3);
     return `<div><span>${i+1}　${name}</span><span>${gap}</span></div>`;
   }).join('');
   return `<div class="sampleRace" style="--size:${p.scale}">
@@ -74,9 +77,9 @@ function sampleRace(p, manager) {
     ${p.map ? `<div class="sMap">${map}</div>` : ''}
     ${p.nOver ? `<div class="sNote ${manager?'sMgr':''}"><b>Adelantamiento</b>　LEC pasa a HAM</div>` : ''}
     ${manager ? '<div class="sDock"><b>1　VER</b>　 Ritmo　 Batería　 Boxes　　 1× 　　<b>4　ANT</b>　 Ritmo　 Batería　 Boxes</div>' :
-    `<div class="sCard"><strong>1　VERANO</strong><br>Neumáticos　　 Delta　　 Mejor<br>96 %　　　 −0.142　 1:23.405</div>
-    <div class="sSpeed"><strong>${p.unit === 'mph' ? '162 mph' : '260 km/h'}　 6</strong><br><b>━━━━━━━━━━</b><br>DRS　　 ERS　 74 %</div>`}
-    ${p.titles ? `<div class="sStory ${manager?'sMgr':''}">Lucha por P1　 VER　 +0.421　 HAM</div>` : ''}
+    `<div class="sCard"><strong>1　VERANO</strong><br>Neumáticos　　 Delta　　 Mejor<br>96 %　　　 ${delta}　 1:23.405</div>
+    <div class="sSpeed"><strong>${p.unit === 'mph' ? Math.round(kmh * .621) + ' mph' : kmh + ' km/h'}　 ${gear}</strong><br><b>${bar}</b><br>DRS　　 ERS　 ${ers} %</div>`}
+    ${p.titles ? `<div class="sStory ${manager?'sMgr':''}">Lucha por P1　 VER　 +${gapP}　 HAM</div>` : ''}
   </div>`;
 }
 
@@ -91,11 +94,16 @@ const symbols = {
 };
 const symbol = id => `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[id]}"/></svg>`;
 
+const LEVEL = {
+  low: 'sin sombras de contacto, desenfoque ni reflejos, y con menos detalle', medium: 'con sombras de contacto y reflejos en mojado',
+  high: 'con desenfoque, rayos de sol y bruma, y más detalle', ultra: 'sombras más finas y lejanas, más hierba y partículas; pide más gráfica',
+};
 let tab = 'gfx';   // se vuelve a abrir donde estaba
 
 // host: { quality, setQuality(v), note, lacks(k) }. La calidad la guarda la portada porque decide cómo se construye el circuito.
 export function openPrefs(el, host) {
-  let wait = null, sure = null, manager = document.body.classList.contains('mgr');
+  let wait = null, sure = null, manager = document.body.classList.contains('mgr'), touched = 'quality', last = 'quality', step = 0;
+  const film = new Muestra(), quiet = matchMedia('(prefers-reduced-motion: reduce)');
   const val = (k) => (k === 'quality' ? host.quality : prefs()[k]);
   const row = (r) => {
     const v = val(r.k), off = r.need && host.lacks?.(r.need), s = off ? 'No está en la calidad con la que se ha cargado el circuito' : r.k === 'quality' && host.note ? host.note : typeof r.s === 'function' ? r.s() : r.s;
@@ -112,23 +120,25 @@ export function openPrefs(el, host) {
     const box = el.querySelector('.prefSample');
     if (!box) return;
     const p = prefs(), hud = tab === 'hud' || tab === 'acc', cam = tab === 'cam';
-    const img = box.querySelector('img');
+    const img = film.canvas, key = tab === 'gfx' || (tab === 'acc' && touched === 'mb') ? touched : 'quality', r = rowOf(key), v = val(key), still = p.calm || quiet.matches;
+    film.set({ res: +p.res, cap: +p.cap, bloom: p.bloom, still }); film.show(key, v, r.o?.map(([x]) => x)); film.resume();
     img.classList.toggle('moving', (cam || tab === 'acc') && !p.calm && p.shake > 0);
-    img.style.filter = `brightness(${p.bright}) contrast(${p.contrast}) saturate(${p.sat}) blur(${Math.max(0, 1 - Number(p.res)) * 2}px)`;
+    img.style.filter = `brightness(${p.bright}) contrast(${p.contrast}) saturate(${p.sat})`;
     img.style.scale = cam ? 1.4 - p.wide * .017 : 1;
     img.style.setProperty('--jolt', (cam || tab === 'acc') && !p.calm ? p.shake * 1.8 + 'px' : '0px');
     box.querySelector('.sampleShade').hidden = !p.vig;
-    box.querySelector('.sampleHud').innerHTML = hud ? sampleRace(p, manager) : '';
-    box.querySelector('small').textContent = 'Ejemplo · ' + (cam ? 'Amplitud y vibración' : hud ? 'Interfaz' : 'Color, luz y resolución');
+    box.querySelector('.sampleHud').innerHTML = hud ? sampleRace(p, manager, step) : '';
+    const bar = box.querySelector('.bigSeg'), big = box.classList.contains('big'); bar.innerHTML = big && tab === 'gfx' ? row(rowOf(last)) : '';
+    box.querySelector('small').textContent = cam ? 'Amplitud y vibración' : hud && key !== 'mb' ? 'Interfaz' : key === 'quality' ? `${r.o.find(([x]) => x === v)[1]}: ${LEVEL[v]}` : `${r.l}: ${r.o ? r.o.find(([x]) => x === v)[1] : r.f(v)}`;
   };
   const draw = () => {
     const [, name, groups] = CATS.find((c) => c[0] === tab);
-    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small>${['hud','acc'].includes(tab) ? `<div class="seg sampleModes">${['Espectador','Mánager'].map((name,i)=>`<button data-sample="${i}" class="${i === +manager ? 'on' : ''}">${name}</button>`).join('')}</div>` : ''}</div>` : ''}
+    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><i class="sampleShade"></i><div class="sampleHud"></div><button class="sampleBig" data-big aria-pressed="false">Ampliar</button></div><small></small><div class="bigSeg"></div>${['hud','acc'].includes(tab) ? `<div class="seg sampleModes">${['Espectador','Mánager'].map((name,i)=>`<button data-sample="${i}" class="${i === +manager ? 'on' : ''}">${name}</button>`).join('')}</div>` : ''}</div>` : ''}
       <div class="prefMain"><div class="prefs">${tab === 'keys' ? keyRows() : groups.map(([t, rows]) => `<section><h3>${t}</h3>${rows.map(row).join('')}</section>`).join('')}</div>
       <footer class="prefFoot"><button class="btn ghost" data-reset="${tab}">${sure === tab ? 'Pulsa otra vez para confirmar' : `Restaurar ${name.toLowerCase()}`}</button><button class="btn ghost" data-reset="all">${sure === 'all' ? 'Pulsa otra vez para confirmar' : 'Restaurar todo'}</button></footer></div>`;
-    preview();
+    el.querySelector('.prefSample > div')?.prepend(film.canvas); preview();
   };
-  const put = (k, v) => { if (k === 'quality') { host.quality = v; host.setQuality(v); } else setPref(k, v); preview(); };
+  const put = (k, v) => { last = k; touched = hasClip(k) ? k : 'quality'; if (k === 'quality') { host.quality = v; host.setQuality(v); } else setPref(k, v); preview(); };
   const reset = (id) => {
     if (id === 'all' || id === 'keys') resetKeys();
     const ks = [...new Set((id === 'all' ? all : CATS.find((c) => c[0] === id)[2].flatMap(([, r]) => r)).map((r) => r.k))];
@@ -136,9 +146,19 @@ export function openPrefs(el, host) {
     resetPrefs(ks.filter((k) => k in DEFAULTS));
   };
   el.classList.add('prefBox'); draw();
+  const beat = setInterval(() => {
+    if (!el.isConnected || !el.classList.contains('prefBox')) return clearInterval(beat);
+    const box = el.querySelector('.sampleHud'); if (box?.firstChild && !prefs().calm && !quiet.matches) { step++; box.innerHTML = sampleRace(prefs(), manager, step); }
+  }, 500);
+  // la imagen a toda la ventana, con los botones de la opción que se está tocando debajo
+  const grow = (on) => {
+    const box = el.querySelector('.prefSample'), b = box?.querySelector('.sampleBig'); if (!box) return; box.classList.toggle('big', on); b.textContent = on ? 'Reducir' : 'Ampliar'; b.setAttribute('aria-pressed', on); preview();
+  };
   el.addEventListener('click', (e) => {
+    if (e.target.closest('.prefSample > div:first-child') && !e.target.closest('button')) { grow(!el.querySelector('.prefSample').classList.contains('big')); return; }
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const d = b.dataset;
     if (!('reset' in d)) sure = null;
+    if ('big' in d) { grow(!b.closest('.prefSample').classList.contains('big')); return; }
     if (d.sample != null) {
       manager = d.sample === '1';
       for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
@@ -149,13 +169,15 @@ export function openPrefs(el, host) {
     else if (d.reset) { if (sure === d.reset) { sure = null; reset(d.reset); } else sure = d.reset; wait = null; draw(); }
     else if (d.o) {
       const k = b.parentElement.dataset.pref; put(k, rowOf(k).o[+d.o][0]);
-      for (const x of b.parentElement.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+      for (const x of el.querySelectorAll(`.seg[data-pref="${k}"] button`)) { const on = x.dataset.o === d.o; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }
+      if (!b.isConnected) el.querySelector(`.bigSeg [data-o="${d.o}"]`)?.focus();
     }
   });
   el.addEventListener('input', (e) => { const k = e.target.dataset?.pref; if (!k) return; const v = +e.target.value; put(k, v); e.target.nextElementSibling.textContent = rowOf(k).f(v); });
   // la tecla nueva se recoge antes que nadie para que no dispare nada más
   const onKey = (e) => {
     if (!el.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (e.key === 'Escape' && !wait && el.querySelector('.prefSample.big')) { e.preventDefault(); e.stopImmediatePropagation(); grow(false); return; }
     if (!wait) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.key === 'Escape' || bindKey(wait, e.key)) { wait = null; draw(); }
