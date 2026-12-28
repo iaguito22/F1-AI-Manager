@@ -66,6 +66,26 @@ En la salida, evento `{ type: 'launch', car, bad }` para quien patina o la clava
 La curva tiene dueño: el de dentro si ha metido medio coche; si no, el que va delante. El otro cede (`car.giveWay`), salvo
 que se la juegue por fuera o aguante un rato en paralelo. En cola no se ataca.
 
+Solo se compromete con una trazada de ataque si va a llegar a la frenada a tiro (`reachMax`: unos 8-19 m según maniobra,
+carácter, palanca de pelea y lo harto que esté); si se le va, vuelve a la suya. Las alternativas entran y salen en rampa y
+guardan lo que cuestan (`e.cost`): donde cuesta mucho, prepara la salida. En recta el tráfico se regula con el gas y el freno
+queda para cuando levantar no basta. En carrera el DRS quita un 12 % de resistencia (`DRS_RACE`); en libres y clasificación, un 20 %.
+
+Medido con `tools/duelos.mjs` contra `73753b2`. Dos copias del mismo piloto, seis circuitos, cuatro semillas, ocho vueltas:
+
+| Ventaja de ritmo | Pasan antes | Pasan ahora |
+|---|---:|---:|
+| 0 s/v | 0/24 | 1/24 |
+| 0,4 s/v | 1/24 | 9/24 |
+| 0,8 s/v | 3/24 | 17/24 |
+| 1,2 s/v | 6/24 | 23/24 |
+
+Medias de 24 carreras secas de 10 vueltas (los mismos circuitos y semillas), antes → ahora: pases tras la vuelta 1, 34 → 40;
+en la vuelta 1, 39 → 19; sin toque, 91 → 95 %; devueltos antes de 90 s, 14,5 → 5,4; toques, 12,2 → 8,3; toques fuertes,
+4,8 → 2,0; salidas, 7,0 → 7,2; frenadas de más de 0,1 s en recta sin motivo, 27 → 5,5. Pendiente: los trenes duran más
+(máximo por carrera, 70 → 210 s) y en mojado, sin DRS, quedan unos dos coches por carrera más de 2,5 vueltas tras el mismo.
+Pruebas: `node tools/duelos.test.mjs` y `node tools/duelo-recta.mjs`.
+
 ### Energía
 
 `car.ers` (0–1), `car.ersMode` (`boost`, `normal`, `charge`), `car.ersWhy` (`ataque`, `defensa`, `final`, `ritmo`, `guarda`,
