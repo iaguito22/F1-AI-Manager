@@ -195,7 +195,7 @@ body.mgr #qlive { display: none; } @media (min-height: 900px) { body.mgr #qlive 
 .dm .start { border: 0; flex: 1; min-height: 52px; font: 700 15px/1.15 var(--font); background: var(--acc); color: var(--on-acc); } .dm .start:hover:not(:disabled) { background: color-mix(in srgb, var(--acc) 84%, #fff); } .dm .start:disabled { opacity: .65; }
 .dm .fpp { padding: 7px 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; flex: 1; font-size: 11px; color: var(--soft-ink); } .dm .fpp > span { color: var(--muted); }
 .dm .fpp p { margin: 0; display: flex; justify-content: space-between; white-space: nowrap; cursor: help; } .dm .fpp p i { display: none; } .dm .fpp p em { font-weight: 650; } .dm .fpp p.ok em { color: var(--green); }
-body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed, body.garageOpen #undo, body.garageOpen #card, body.garageOpen #battle, body.garageOpen #radio, body.garageOpen #story { visibility: hidden; }
+body.garageOpen #dock, body.garageOpen #calls, body.garageOpen #qlive, body.garageOpen #feed, body.garageOpen #undo, body.garageOpen #card, body.garageOpen #battle, body.garageOpen #radio, body.garageOpen #story { visibility: hidden; }
 
 /* ---------- decisiones */
 #calls { position: absolute; right: 8px; top: calc(var(--mw) * .688 + 14px); bottom: calc(var(--dockh) + 16px); width: 292px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
