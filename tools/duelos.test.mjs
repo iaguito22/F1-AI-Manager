@@ -38,11 +38,11 @@ for (const t of ['night', 'gp']) {
   const sim = new Sim(tracks[t], { seed: 11, raceLaps: 4 }), m = new Manager(sim, null, 'tan', {}, { headless: true }), T = sim.T; let tried = 0, on = -9, held = 0;
   sim.weatherMode = 'dry'; sim.startSession('RACE'); sim.gridHold = false; sim.autoMgr = true;
   const c = m.car, straight = () => { const i = T.idx(c.s), z = T.zoneOf[i]; return z < 0 && Math.abs(T.k[i]) < 0.0015 && T.ahead(c.s, T.corners[T.nextCorner[i]].sIn) > c.v * c.v / 60 + 110 && c.vprof[T.idx(c.s + 5)] > c.v + 1; };
-  while (!sim.session.done && sim.t < 420) {
+  while (!sim.session.done && !c.finished && sim.t < 420) {
     const near = c.nb.some((e) => e.rel > 0 && e.rel < 45);
     if (sim.flag === 'GREEN' && sim.t > sim.raceStart + 30 && straight() && near && sim.t - on > 3) { c.mgr.fight = 'normal'; m.exec({ a: 'lev', i: c.i, x: 'fight', v: 'hard' }); assert.equal(c.mgr.fight, 'hard'); on = sim.t; tried++; held = 0; }
     sim.step();
-    if (sim.t - on < 1 && straight() && sim.flag === 'GREEN' && !c.mistake && !c.inPit && !c.pitReq && !sim.yellowAt(c.s) && c.brake > 0.1) { held++; assert.ok(held < 6, `${t}: frena en recta al activar Agresivo t=${sim.t.toFixed(1)} s=${c.s | 0}`); }
+    if (sim.t - on < 1 && straight() && sim.flag === 'GREEN' && !c.mistake && !c.finished && !c.inPit && !c.pitReq && !sim.yellowAt(c.s) && c.brake > 0.1) { held++; assert.ok(held < 6, `${t}: frena en recta al activar Agresivo t=${sim.t.toFixed(1)} s=${c.s | 0}`); }
   }
   assert.ok(tried > 5, `${t}: solo ${tried} activaciones`); console.log(t, 'activaciones de Agresivo en recta:', tried);
 }

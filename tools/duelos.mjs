@@ -5,7 +5,8 @@
 //   node tools/duelos.mjs pair  dir=shots/duelos out=shots/x.json [adv=0,1,2]    A delante, B detrás con más ritmo
 //   node tools/duelos.mjs table a=antes.json,... b=ahora.json,...               compara
 // fren: frenadas en recta sin curva, error ni bandera que las pida (frenF, con más del 40 %; frenL, de más de 0,1 s; frenH, con
-// Agresivo; frenAct, en los 1,5 s tras activarlo). limpios: pases sin toque entre los dos. rep20/rep90: se la devuelve antes de 20/90 s.
+// Agresivo; frenAct, en los 1,5 s tras activarlo). tren: segundos máximos tras el mismo; atasco: coches con más de 2,5 vueltas así.
+// limpios: pases sin toque entre los dos. rep20/rep90: se la devuelve antes de 20/90 s.
 // Opciones: laps=10, wx=dry, hard=1 (seis coches de mánager que alternan Normal y Agresivo), part=1/4
 import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'; import { pathToFileURL } from 'node:url';
 const mode = process.argv[2], a = Object.fromEntries(process.argv.slice(3).map((x) => x.split('=')));
@@ -57,7 +58,7 @@ function race(t, seed) {
   const hard = a.hard ? sim.cars.filter((c) => c.i % 4 === 0) : [];
   for (const c of hard) c.mgr = lever('normal');
   const pairs = new Map(), hits = [], key = (x, y) => Math.min(x.i, y.i) * 32 + Math.max(x.i, y.i);
-  R.log = []; R.adel = 0;
+  R.log = []; R.adel = 0; R.tren = 0; R.atasco = 0; const tail = sim.cars.map(() => ({ o: null, t: 0, best: 0 }));
   sim.on((e) => {
     if (e.type === 'overtake') {
       if (e.how !== 'pista') { if (e.how === 'error') R.error++; else R.cede++; return; }
@@ -77,9 +78,11 @@ function race(t, seed) {
     sim.step(); w(); n++;
     if (a.antes && n % 12 === 0) for (const c of sim.cars) { const h = c._h ||= [], i = T.idx(c.s), g = c.nb.filter((e) => Math.abs(e.rel) < 20).map((e) => `${e.rel.toFixed(0)}/${(e.o.d - c.d).toFixed(1)}`).join(' '); h.push(`   s${c.s | 0} v${c.v * 3.6 | 0} plan${c.vprof[i] * 3.6 | 0} tgt${c.I.target * 3.6 | 0} d${c.d.toFixed(1)} lin${c.line[i].toFixed(1)} obj${c.targetAbs.toFixed(1)} g${c.throttle.toFixed(1)} f${c.brake.toFixed(1)} us${c.tyreSlip.toFixed(2)} w${c.wake.toFixed(2)} ${c.mode} ${c.alt?.type || ''} ${c.giveWay ? 'cede' : ''} [${g}]`); if (h.length > 16) h.shift(); }
     if (hard.length && n % 420 === 0) for (const c of hard) { c.mgr.fight = c.mgr.fight === 'hard' ? 'normal' : 'hard'; if (c.mgr.fight === 'hard') c.hardT = sim.t; }
-    if (n % 30 === 0 && sim.session.phase === 'green' && sim.flag === 'GREEN' && sim.t > sim.raceStart + 40) for (const c of sim.cars) { if (c.inPit || c.retired) continue; R.muestras++; if (c.mode === 'attack') R.intentos++; const h = c.nb[0]; if (h && h.rel > 0 && h.rel < c.v) R.cola++; }
+    if (n % 30 === 0 && sim.session.phase === 'green' && sim.flag === 'GREEN' && sim.t > sim.raceStart + 40) for (const c of sim.cars) { if (c.inPit || c.retired) continue; R.muestras++; if (c.mode === 'attack') R.intentos++; const h = c.nb[0], q = tail[c.i], on = h && h.rel > 0 && !h.o.inPit && h.rel < Math.max(10, c.v * 1.15); if (h && h.rel > 0 && h.rel < c.v) R.cola++;
+      if (on && q.o === h.o) q.t += 0.5; else { q.o = on ? h.o : null; q.t = 0; } if (q.t > R.tren) R.tren = q.t; if (q.t === Math.round(5 * T.L / 55) / 2) R.atasco++; }
   }
   for (const c of sim.cars) sum += c.dist * (c.i + 1) + c.d + c.tyre.wear;
+  const end = sim.cars.filter((c) => !c.retired).map((c) => c.tyre.wear); R.goma = 100 * med(end); R.gastadas = end.filter((x) => x >= 1).length;
   R.huella = sum; R.cpu = +((performance.now() - t0) / 1000).toFixed(1); R.fin = +sim.t.toFixed(1); R.ganador = sim.classification()[0].best;
   R.ritmo = med(sim.cars.flatMap((c) => c.laps.slice(2)));
   return R;
@@ -117,7 +120,7 @@ if (mode === 'table') {
     for (const [n, X] of [['antes', A], ['ahora', B]]) for (const k of [...new Set(X.map((r) => r.adv))]) { const S = X.filter((r) => r.adv === k); rows[`${n} +${k}`] = { ventaja_s: +med(S.map((r) => r.ds)).toFixed(2), pasan: `${S.filter((r) => r.pasa).length}/${S.length}`, en3v: S.filter((r) => r.pasa && r.tA <= 3).length, vueltas: +med(S.filter((r) => r.pasa).map((r) => r.tA)).toFixed(1), repasa: S.reduce((x, r) => x + r.repasa, 0), toques: S.reduce((x, r) => x + r.toques, 0), fren: S.reduce((x, r) => x + r.fren, 0) }; for (const t of tracks) rows[`${n} +${k}`][t] = S.filter((r) => r.t === t && r.pasa).length + '/' + S.filter((r) => r.t === t).length; }
   } else for (const t of [...tracks, 'TODO']) for (const [n, X] of [['antes', A], ['ahora', B]]) {
     const S = X.filter((r) => t === 'TODO' || r.t === t); if (!S.length) continue; const m = (k) => +mean(S.map((r) => r[k])).toFixed(1);
-    rows[t + ' ' + n] = { pases: m('pases'), v1: m('v1'), 'v2+': +(m('pases') - m('v1')).toFixed(1), limpios: m('limpios'), rep20: m('repases'), rep90: m('repases60'), error: m('error'), toques: m('toques'), fuertes: m('fuertes'), muro: m('muro'), salidas: m('salidas'), tromp: m('trompos'), bloq: m('bloqueos'), dnf: m('dnf'), sc: m('sc'), fren: m('fren'), frenF: m('frenFuerte'), frenL: m('frenLarga'), frenH: m('frenHard'), frenAct: m('frenAct'), 'cola%': Math.round(100 * mean(S.map((r) => r.cola / r.muestras))), ritmo: +mean(S.map((r) => r.ritmo)).toFixed(2) };
+    rows[t + ' ' + n] = { pases: m('pases'), v1: m('v1'), 'v2+': +(m('pases') - m('v1')).toFixed(1), limpios: m('limpios'), rep20: m('repases'), rep90: m('repases60'), error: m('error'), toques: m('toques'), fuertes: m('fuertes'), muro: m('muro'), salidas: m('salidas'), tromp: m('trompos'), bloq: m('bloqueos'), dnf: m('dnf'), sc: m('sc'), fren: m('fren'), frenF: m('frenFuerte'), frenL: m('frenLarga'), frenH: m('frenHard'), frenAct: m('frenAct'), tren: m('tren'), atasco: m('atasco'), 'goma%': m('goma'), gastadas: m('gastadas'), 'cola%': Math.round(100 * mean(S.map((r) => r.cola / r.muestras))), ritmo: +mean(S.map((r) => r.ritmo)).toFixed(2) };
     if (t === 'TODO') { const o = {}; for (const r of S) for (const g of ['donde', 'plan']) for (const [k, v] of Object.entries(r[g])) o[k] = (o[k] || 0) + v; console.log(n, JSON.stringify(o)); }
   }
   console.table(rows); process.exit();

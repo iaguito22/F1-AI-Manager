@@ -187,8 +187,9 @@ export class Driving {
       car.throttle = thr; car.brake = 0;
     } else {
       const want = (v - target) / DT - res - slope;
-      // en recta, por un pelo de velocidad de más se levanta el pie; el freno es para la curva o para no comerse al de delante
-      const coast = !pit && race && v > 25 && v - target < 1.5 && kAbs < 0.002 && car.vprof[i] > v + 1;
+      // en recta, por un pelo de velocidad de más se levanta el pie; el freno es para la curva o para
+      // no comerse al de delante (tras la meta también: clavaban el freno en plena recta con los demás detrás)
+      const coast = !pit && race && v > 25 && (v - target < 1.5 || car.finished && v < I.trafficLimit) && kAbs < 0.002 && car.vprof[i] > v + 1;
       const br = coast ? 0 : pit ? 0.7 : Math.max(this.brkAt(car, z), over > 0.05 ? 0.78 : 0);
       axT = -Math.max(0, Math.min(br * capP * ellipse(rl), want)) * (1 - car.brakeLift);
       car.throttle = want < 2 ? 0.2 : 0; car.brake = Math.min(1, -axT / 38);
@@ -337,7 +338,9 @@ export class Driving {
       } else if (o === car.giveWay) {
         // le deja la curva: se descuelga lo justo para meterse detrás
         const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
-        if (cap < target) target = Math.max(0, cap);
+        // (en recta, antes de su frenada, le basta con levantar: ceder no es clavar el freno con el otro a 5 m de lado)
+        if (straight && car.vprof[i] > car.v + 1) I.followAccel = Math.min(I.followAccel, (cap - car.v) / 0.45);
+        else if (cap < target) target = Math.max(0, cap);
       }
     }
     if (this.obst.length && !car.inPit) for (const o of this.obst) { const rel = T.rel(car.s, o.s); if (rel > 0 && rel < 130) target = Math.min(target, car.vprof[i] * 0.85); }

@@ -343,7 +343,7 @@ export class Tactics {
       const sc = learned + (this.rng() - 0.5) * 0.25 * (1.2 - car.drv.craft) + (k === 'inside' ? car.drv.agg * 0.08 : 0) + (k === 'cutback' || k === 'exit' ? car.drv.craft * 0.06 : 0);
       // sabe lo que pierde por cada trazada: donde cuesta medio segundo largo no se mete, espera a la siguiente
       let cost = 0;
-      if (k !== 'exit') { const e = this.altEntry(car, nc.id, k); if (!e.n) this.practiseAlt(car, nc.id, k, 2); cost = Math.max(0, e.cost ?? 0) * 0.45; }
+      if (k !== 'exit') { const e = this.altEntry(car, nc.id, k); if (!e.n) this.practiseAlt(car, nc.id, k, 2); cost = Math.max(0, e.cost ?? 0) * 0.45 * (1 - 0.6 * this.fedUp(car)); }
       // lo que no le salió contra este rival en esta curva no lo repite tal cual (los listos, menos)
       const fp = car.failP, again = fp && fp.o === tgt && fp.type === k ? (fp.z === nc.id ? 0.2 : 0.07) * (0.5 + car.drv.craft) : 0;
       if (sc - again - cost > bs) { bs = sc - again - cost; best = k; }
@@ -437,9 +437,12 @@ export class Tactics {
   // metros de retraso al frenar desde los que cada maniobra tiene sentido: por dentro se gana algún coche frenando tarde;
   // por fuera hay que llegar casi emparejado; el cruce y la salida se preparan pegado, sin meter el morro
   reachMax(car, type) {
-    const bold = car.drv.agg * 5 + (car.mgr?.fight === 'hard' ? 2.5 : car.mgr?.fight === 'calm' ? -2.5 : 0) + (car.gripAdv > 1.06 ? 6 : 0);
+    const bold = car.drv.agg * 5 + (car.mgr?.fight === 'hard' ? 2.5 : car.mgr?.fight === 'calm' ? -2.5 : 0) + (car.gripAdv > 1.06 ? 6 : 0) + this.fedUp(car) * 4;
     return LEN + (type === 'outside' ? 2 : type === 'inside' ? 5 : 9) + bold;
   }
+
+  // 0-1: lo harto que está de ir detrás del mismo (a la vuelta y media ya acepta perder algo por intentarlo)
+  fedUp(car) { return car.target && car.stuckO === car.target ? Math.min(1, car.stuckT / 150) : 0; }
 
   // vuelve a la trazada buena a mitad de aproximación, solo si a esta velocidad aún cabe
   dropAlt(car) {
