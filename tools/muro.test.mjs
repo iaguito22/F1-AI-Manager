@@ -4,6 +4,8 @@ import { buildTrack } from '../js/track.js';
 import { Sim } from '../js/sim.js';
 import { Manager } from '../js/manager.js';
 
+import { snapshot, restore } from '../js/snapshot.js';
+
 const track = buildTrack('gp');
 function muro(id = 'RACE') {
   const sim = new Sim(track, { seed: 21, raceLaps: 8 });
@@ -24,4 +26,33 @@ test('descarta coches inexistentes y gomas desconocidas sin pedir box', () => {
   M.exec({ a: 'op', i, op: ['multi', i, [['set', i, 'pace', 'push'], ['stopNow', i, 'X']]] });
   assert.deepEqual(M.wallState(c), antes);
   assert.ok(!c.pitReq);
+});
+
+test('box sin parada prevista se puede cancelar incluso tras deshacer y recargar', () => {
+  const { M, c, i, sim } = muro();
+  c.lap = 2;
+  const original = [{ c: c.tyre.c, from: 0, to: 8 }];
+  c.strategy.stints = structuredClone(original);
+  M.exec({ a: 'stop', i, v: 'H' });
+  assert.deepEqual(c.strategy.stints, [{ ...original[0], to: 3 }, { c: 'H', from: 3, to: 8 }]);
+  const pedido = M.wallState(c);
+  M.exec({ a: 'stop', i });
+  assert.deepEqual(c.strategy.stints, original);
+  M.exec({ a: 'undo', i, v: pedido });
+  restore(sim, JSON.parse(JSON.stringify(snapshot(sim))));
+  M.exec({ a: 'stop', i });
+  assert.deepEqual(c.strategy.stints, original);
+});
+
+test('cancelar restaura la goma previa y respeta las ediciones posteriores', () => {
+  const { M, c, i } = muro();
+  const st = c.strategy.stints = [{ c: c.tyre.c, from: 0, to: 4 }, { c: 'H', from: 4, to: 8 }];
+  M.runOp(['stopNow', i, 'I']);
+  M.exec({ a: 'stmove', i, x: 0, v: 5 });
+  M.exec({ a: 'stop', i });
+  assert.deepEqual(st[1], { c: 'H', from: 5, to: 8 });
+  M.runOp(['stopNow', i, 'I']);
+  M.exec({ a: 'stc', i, x: 1, v: 'S' });
+  M.exec({ a: 'stop', i });
+  assert.equal(st[1].c, 'S');
 });
