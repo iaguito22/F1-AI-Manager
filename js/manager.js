@@ -165,6 +165,7 @@ export class Manager {
   wallState(car) {
     const M = car.mgr, O = this.ord;
     return { pace: M.pace, ers: M.ers, fight: M.fight, stopNow: !!M.stopNow, boxReq: !!M.boxReq, nextLap: M.nextLap || null, focus: M.focus || null, start: M.startMode || null, restart: M.restart ?? null,
+      temporary: { ...M.temporary },
       boxEdit: M.stopNow && M.boxEdit?.stint && M.boxEdit.stint === car.strategy?.stints[car.stint + 1]
         ? { previous: M.boxEdit.previous, addedAt: M.boxEdit.addedAt } : null,
       stint: car.stint, st: (this.race() ? car.strategy?.stints : M.draft)?.map(({ c, from, to }) => ({ c, from, to })) || null, trim: car.trim || 0, susp: car.susp || 0, next: { ...M.next }, ord: O?.yield ? 'swap' : O?.hold ? 'hold' : 'free' };
@@ -199,6 +200,7 @@ export class Manager {
     const M = car.mgr, sim = this.sim; if (!s || typeof s !== 'object') return;
     M.pend = null;
     for (const [k, , opts] of LEVERS) if (opts.some(([o]) => o === s[k])) this.setLever(car, k, s[k]);
+    M.temporary = { ...s.temporary };
     M.startMode = s.start ?? null; M.restart = s.restart ?? null; M.nextLap = s.nextLap ?? null; M.focus = s.focus ?? null;
     const st = Array.isArray(s.st) ? s.st.filter((x) => TYRES.includes(x?.c)).map((x) => ({ c: x.c, from: +x.from | 0, to: +x.to | 0 })) : null;
     if (this.race()) {
@@ -316,8 +318,17 @@ export class Manager {
       case 'multi': for (const o of x || []) this.runOp(o); break;
       case 'trust': M.trust = Math.max(0.1, Math.min(1, M.trust + (+x || 0))); break;
       case 'stint': if (this.race()) this.stretch(car, +x || 0); break;
-      case 'start': if (this.race()) { M.startMode = x; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); } else if (x === 'clean') this.setLever(car, 'fight', 'calm'); } break;
-      case 'restart': if (this.race()) { M.restart = car.lap + 2; if (x === 'attack') { this.setLever(car, 'fight', 'hard'); this.setLever(car, 'pace', 'push'); this.setLever(car, 'ers', 'boost'); } else this.setLever(car, 'fight', 'calm'); } break;
+      case 'start':
+      case 'restart':
+        if (!this.race()) break;
+        if (name === 'start') M.startMode = x;
+        else M.restart = car.lap + 2;
+        if (x === 'attack') {
+          this.setLever(car, 'fight', 'hard', name);
+          this.setLever(car, 'pace', 'push', name);
+          if (name === 'restart') this.setLever(car, 'ers', 'boost', name);
+        } else if (x === 'clean' || x === 'safe') this.setLever(car, 'fight', 'calm', name);
+        break;
       case 'all': this.lever(car, 'pace', 'push', true); this.lever(car, 'ers', 'boost', true); this.lever(car, 'fight', 'hard', true); break;
       case 'bring': this.lever(car, 'pace', 'save', true); this.lever(car, 'ers', 'charge', true); this.lever(car, 'fight', 'calm', true); break;
       case 'next': Object.assign(M.next, x); break;
@@ -340,7 +351,7 @@ export class Manager {
         return;
       }
     }
-    if (M[k] === v) return;
+    if (M[k] === v) return this.setLever(car, k, v);
     if (this.race() && !this.onGrid() && !sim.autoMgr && sim.flag === 'GREEN' && !car.inPit && !car.finished && !car.retired) {
       const r = refusal(car, k, v, this.situation(car));
       if (r.p > 0 && sim.rng() < r.p) {
@@ -353,7 +364,13 @@ export class Manager {
     this.setLever(car, k, v);
     if (this.race() && !quiet && k !== 'ers') this.say(car, [['d', acceptLine(car, v)]], 1);
   }
-  setLever(car, k, v) {
+  expireLevers(car, order) {
+    for (const [k] of LEVERS) if (car.mgr.temporary?.[k] === order) this.setLever(car, k, 'normal');
+  }
+  setLever(car, k, v, order = null) {
+    // Una orden explícita sustituye a la anterior incluso si repite el valor.
+    if (order) (car.mgr.temporary ||= {})[k] = order;
+    else if (car.mgr.temporary) delete car.mgr.temporary[k];
     if (car.mgr[k] === v) return;
     car.mgr[k] = v; if (k === 'pace') this.sim.rebuildProfile(car);
     this.note(car, `${LEV_N[k][0].toUpperCase() + LEV_N[k].slice(1)}: ${VAL_N[v]}`);
@@ -631,7 +648,7 @@ export class Manager {
     if (e.type === 'session' && !isFP(e.id)) for (const m of this.cars) this.applySim(m);
     if (e.type === 'session') {
       this.alerts = []; this.ord = { hold: false, yield: null }; sim.gridReady = new Set();
-      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, startMode: null, restart: null, lapSeen: -9 }); }
+      for (const m of this.cars) { Object.assign(m.mgr.next, isFP(e.id) ? { kind: 'free' } : { kind: 'quali', laps: 1 }); m.mgr.next.c = isFP(e.id) ? 'M' : 'S'; m.mgr.next.fresh = true; m.mgr.next.test = false; Object.assign(m.mgr, { pend: null, temporary: {}, startMode: null, restart: null, lapSeen: -9 }); }
       if (e.id === 'RACE') {
         sim.gridHold = true;
         for (const m of this.cars) m.mgr.plan0Wear = m.tyre.wear;
@@ -669,9 +686,9 @@ export class Manager {
       // lo que no quiso hacer: al acabar la vuelta (o en boxes) obedece
       if (M.pend && (car.lap >= M.pend.lap || car.inPit || car.retired)) { const p = M.pend; M.pend = null; if (!car.retired && !car.finished) { this.setLever(car, p.k, p.v); this.say(car, [['d', 'Vale. Ahora sí.']], 1); } }
       // la salida ordenada dura una vuelta
-      if (M.startMode && car.lap >= 1) { M.startMode = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); }
+      if (M.startMode && car.lap >= 1) { M.startMode = null; this.expireLevers(car, 'start'); }
       // lo pedido para el relanzamiento dura hasta completar la primera vuelta en verde
-      if (M.restart != null && car.lap >= M.restart) { M.restart = null; this.setLever(car, 'fight', 'normal'); this.setLever(car, 'pace', 'normal'); this.setLever(car, 'ers', 'normal'); }
+      if (M.restart != null && car.lap >= M.restart) { M.restart = null; this.expireLevers(car, 'restart'); }
       if (car.lap !== M.lapSeen) { M.lapSeen = car.lap; this.ownWill(car); }
     }
   }

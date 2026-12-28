@@ -56,3 +56,33 @@ test('cancelar restaura la goma previa y respeta las ediciones posteriores', () 
   M.exec({ a: 'stop', i });
   assert.equal(st[1].c, 'S');
 });
+
+for (const orden of ['start', 'restart']) test(orden + ' respeta las palancas retocadas incluso al repetir el valor', () => {
+  const { M, c, i } = muro();
+  c.lap = 0;
+  M.runOp([orden, i, 'attack']);
+  M.exec({ a: 'lev', i, x: 'pace', v: 'save' });
+  M.exec({ a: 'lev', i, x: 'fight', v: 'hard' });
+  c.lap = 2;
+  M.tickLogic();
+  assert.equal(c.mgr.pace, 'save');
+  assert.equal(c.mgr.fight, 'hard');
+  assert.equal(c.mgr.ers, 'normal');
+});
+
+test('salida limpia y relanzamiento prudente solo afectan a la pelea', () => {
+  const { M, c, i } = muro();
+  c.lap = 0;
+  M.setLever(c, 'pace', 'push');
+  M.setLever(c, 'ers', 'charge');
+  M.runOp(['start', i, 'clean']);
+  M.runOp(['restart', i, 'safe']);
+  c.lap = 1;
+  M.tickLogic();
+  assert.equal(c.mgr.fight, 'calm');
+  c.lap++;
+  M.tickLogic();
+  assert.equal(c.mgr.fight, 'normal');
+  assert.equal(c.mgr.pace, 'push');
+  assert.equal(c.mgr.ers, 'charge');
+});
