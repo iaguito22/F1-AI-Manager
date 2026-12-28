@@ -10,7 +10,7 @@ import { paint } from './car/materials.js';
 import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
-import { tread, treadFragment } from './car/rubber.js';
+import { tread, treadFragment, treadRelief } from './car/rubber.js';
 
 const chassisCache=new Map();
 // steer = 2,2 × giro de las ruedas. Dirección 10:1, como un F1: 1° en la rueda son 10° en las manos.
@@ -319,6 +319,7 @@ export function createCarPool(scene, visuals, layer = 1) {
     for (const kind of ['dry', 'I', 'W']) {
       const map = tread(kind, false);
       const tm = new THREE.MeshStandardMaterial({ map, roughness: kind === 'dry' ? 0.58 : 0.39 });
+      treadRelief(tm, kind);
       tm.customProgramCacheKey = () => 'car-tread-inst';
       tm.onBeforeCompile = (sh) => {
         sh.uniforms.worn = { value: wornTex };

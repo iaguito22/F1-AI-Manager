@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Batch, arm, rod, box, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
 import { skin, surface, clamp, mix } from './surface.js';
-import { tyreSide, wheelCover, tread, treadFragment } from './rubber.js';
+import { tyreSide, wheelCover, tread, treadFragment, treadRelief } from './rubber.js';
 import { changePhase } from './service.js';
 import { COMPOUNDS } from '../teams.js';
 
@@ -216,6 +216,7 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     w.disc.material.emissiveIntensity=Math.max(0,w.heat-0.16)**2*6;
     const wet=compound==='W'||compound==='I';
     w.band.material.map=tread(wet?compound:'dry',false);
+    treadRelief(w.band.material,compound);
     const wear=fresh?0:clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
     w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,fresh?0:clamp(data?.dirt??0));
     // Solo los slicks sin rodar tienen la superficie pulida del molde.

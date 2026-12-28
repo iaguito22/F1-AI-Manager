@@ -5,6 +5,37 @@ function once(key, create) { if (!cache.has(key)) cache.set(key, create()); retu
 const canvas = (w,h) => paintCanvas(w,h).canvas;
 const tex = c => texture(c.getContext('2d'));
 
+// El dibujo y el relieve comparten el mismo molde, incluida la unión de la vuelta.
+function grooves(g,kind,height=false) {
+  const full=kind==='W';
+  for(const inset of height?[0,1,2]:[0]) {
+    g.strokeStyle=g.fillStyle=height?['#aaa','#444','#000'][inset]:'#101216';
+    g.lineWidth=Math.max(1,(full?7:4)-2*inset);
+    for(let i=-1;i<34;i++) for(const s of [-1,1]) {
+      const x=i*32;
+      g.beginPath(); g.moveTo(x,128+s*9);
+      g.bezierCurveTo(x+36,128+s*46,x-8,128+s*64,x+27,128+s*99);g.stroke();
+    }
+    for(const y of full?[61,103,153,195]:[86,170]) g.fillRect(0,y+inset,1024,7-2*inset);
+  }
+}
+
+export function treadRelief(material,kind) {
+  const wet=kind==='I'||kind==='W';
+  const bump=wet?once('grooves'+kind,()=>{
+    const g=paintCanvas(1024,256);
+    g.fillStyle='white';g.fillRect(0,0,1024,256);
+    grooves(g,kind,true);
+    const map=texture(g);
+    map.colorSpace=''; // datos de altura lineales
+    return map;
+  }):null;
+  if(material.bumpMap===bump)return;
+  if(Boolean(material.bumpMap)!==Boolean(bump))material.needsUpdate=true;
+  material.bumpMap=bump;
+  material.bumpScale=kind==='W'?0.005:0.003;
+}
+
 // Banda desenrollada. La UV horizontal da una vuelta, la vertical cruza la huella.
 export function tread(kind, worn) {
   return once('tread'+kind+worn,()=>{
@@ -35,15 +66,7 @@ export function tread(kind, worn) {
       g.fillStyle='#99958e';g.beginPath();g.ellipse(x,y+1,1.7,2.4,0,0,7);g.fill();
       g.fillStyle='#080809';g.beginPath();g.ellipse(x,y,1.7,2.4,0,0,7);g.fill();
     }
-    if(kind!=='dry') {
-      g.lineWidth=kind==='W'?7:4;
-      for(let i=-1;i<34;i++) for(const s of [-1,1]) {
-        const x=i*32;
-        g.strokeStyle='#101216'; g.beginPath(); g.moveTo(x,128+s*9);
-        g.bezierCurveTo(x+36,128+s*46,x-8,128+s*64,x+27,128+s*99);g.stroke();
-      }
-      for(const y of kind==='W'?[61,103,153,195]:[86,170]) g.fillStyle='#101115',g.fillRect(0,y,1024,7);
-    }
+    if(kind!=='dry') grooves(g,kind);
     if(worn) for(let i=0;i<3200;i++){
       const y=128+(rnd()>0.5?1:-1)*Math.pow(rnd(),0.45)*85;
       g.fillStyle=rnd()>0.48?'#171619ab':'#67615d80';
