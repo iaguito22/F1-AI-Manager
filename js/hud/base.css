@@ -83,3 +83,15 @@ body.calm *, body.calm *::before, body.calm *::after { transition-duration: 0s !
 #loading .box::after { content: ''; display: block; height: 2px; margin-top: 18px; background: var(--ink); transform-origin: left; animation: loadBar 1.3s infinite ease-in-out alternate; }
 @keyframes loadBar { from { transform: scaleX(.08); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+.prefTabs button { display:flex; align-items:center; gap:8px; padding-inline:8px; }
+.prefTabs button svg { flex:none; }
+.prefSample { margin-top:14px; color:var(--soft-ink); font:500 12px/1.35 var(--font); }
+.prefSample > div { position:relative; overflow:hidden; border-radius:6px; aspect-ratio:16/10; margin-bottom:6px; }
+.prefSample img { width:100%; height:100%; object-fit:cover; }
+.sampleShade,.sampleHud { position:absolute; inset:0; }
+.sampleShade { background:radial-gradient(ellipse,transparent 42%,#0007); }
+.sampleHud { display:flex; align-items:end; justify-content:space-between; padding:5px; color:white; }
+.sampleHud > * { padding:3px; border-radius:4px; }
+@keyframes prefShake { 0%,100% { transform:translateY(0) } 28% { transform:translateY(var(--jolt)) } 67% { transform:translateY(calc(-1 * var(--jolt))) } }
+@media (prefers-reduced-motion:no-preference) { .prefSample img.moving { animation:prefShake .16s infinite; } }
+@media(max-width:720px) { .prefSample { width:148px; margin:0 auto; } }

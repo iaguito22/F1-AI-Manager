@@ -57,6 +57,17 @@ export const CATS = [
   ['keys', 'Controles', []],
 ];
 const all = CATS.flatMap(([, , g]) => g.flatMap(([, r]) => r)), rowOf = (k) => all.find((r) => r.k === k);
+const symbols = {
+  gfx: 'M2 4H22V17H2Z M12 17V21 M7 21H17',
+  audio: 'M3 9H7L12 4V20L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19',
+  hud: 'M2 3H22V21H2Z M2 9H22 M9 9V21',
+  race: 'M5 22V3 M5 4Q9 1 13 4T21 4V14Q17 17 13 14T5 14',
+  cam: 'M2 6H15V18H2Z M15 10L22 6V18L15 14',
+  acc: 'M10 4A2 2 0 1 0 14 4A2 2 0 1 0 10 4 M3 8L12 10L21 8 M12 10V14L7 22 M12 14L17 22',
+  keys: 'M1 5H23V19H1Z M5 9H6 M9 9H10 M13 9H14 M17 9H18 M6 13H7 M11 13H12 M16 13H17 M8 16H16',
+};
+const symbol = id => `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[id]}"/></svg>`;
+
 let tab = 'gfx';   // se vuelve a abrir donde estaba
 
 // host: { quality, setQuality(v), note, lacks(k) }. La calidad la guarda la portada porque decide cómo se construye el circuito.
@@ -74,13 +85,32 @@ export function openPrefs(el, host) {
     return `${groups.map((g) => `<section><h3>${g}</h3>${ACTIONS.filter((a) => a[2] === g).map(([k, l]) => `<div class="pref"><span>${l}</span><button class="keyBtn ${wait === k ? 'wait' : ''}" data-bind="${k}">${wait === k ? 'Pulsa una tecla' : keyName(k)}</button></div>`).join('')}</section>`).join('')}
       <section><h3>Fijas</h3><p class="hint">Tab cambia de piloto, Ctrl+Z deshace, 1 a 9 eligen cámara, + y − la velocidad, las flechas el piloto enfocado, ? abre la ayuda y Esc el menú.</p><p class="hint">Si eliges una tecla que ya se usa, las dos acciones se la cambian. Esc cancela.</p></section>`;
   };
+  const preview = () => {
+    const box = el.querySelector('.prefSample');
+    if (!box) return;
+    const p = prefs(), hud = tab === 'hud' || tab === 'acc', cam = tab === 'cam';
+    const img = box.querySelector('img');
+    img.classList.toggle('moving', (cam || tab === 'acc') && !p.calm && p.shake > 0);
+    img.style.filter = `brightness(${p.bright}) contrast(${p.contrast}) saturate(${p.sat}) blur(${Math.max(0, 1 - Number(p.res)) * 2}px)`;
+    img.style.scale = cam ? 1.4 - p.wide * .017 : 1;
+    img.style.setProperty('--jolt', (cam || tab === 'acc') && !p.calm ? p.shake * 1.8 + 'px' : '0px');
+    box.querySelector('.sampleShade').hidden = !p.vig;
+    box.querySelector('.sampleHud').innerHTML = hud ? `
+      <div style="font-size:${12 * p.scale}px;background:rgba(9,14,22,${p.high ? 1 : p.alpha})">
+      ${p.tower ? 'P1 &nbsp; ' + ({interval:'+0.421',leader:'+1.862',last:'1:23.405'}[p.towerMode]) + '<br>' : ''}
+      <b style="color:${p.cvd ? '#75beff' : '#67efa7'}">${p.unit === 'mph' ? '162 mph' : '260 km/h'}</b></div>
+      ${p.map ? `<svg viewBox="0 0 64 54" width="${({small:35,normal:46,large:59})[p.mapSize]}" style="background:rgba(7,12,20,${({none:0,soft:.4,panel:.9})[p.mapBg]})"><path d="M7 39L22 10Q25 6 30 10L55 24Q60 28 54 32L38 32L25 44Q5 51 7 39Z" fill="none" stroke="white" stroke-width="3"/><circle cx="38" cy="32" r="4" fill="#ffb132"/>${p.mapTurns ? '<text x="21" y="24" fill="white" font-size="12">2</text>' : ''}</svg>` : ''}` : '';
+    box.querySelector('small').textContent = 'Ejemplo · ' + (cam ? 'Amplitud y vibración' : hud ? 'Interfaz' : 'Color, luz y resolución');
+  };
   const draw = () => {
     const [, name, groups] = CATS.find((c) => c[0] === tab);
-    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${n}</button>`).join('')}</nav>
+    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small></div>` : ''}</nav>
       <div class="prefMain"><div class="prefs">${tab === 'keys' ? keyRows() : groups.map(([t, rows]) => `<section><h3>${t}</h3>${rows.map(row).join('')}</section>`).join('')}</div>
       <footer class="prefFoot"><button class="btn ghost" data-reset="${tab}">${sure === tab ? 'Pulsa otra vez para confirmar' : `Restaurar ${name.toLowerCase()}`}</button><button class="btn ghost" data-reset="all">${sure === 'all' ? 'Pulsa otra vez para confirmar' : 'Restaurar todo'}</button></footer></div>`;
+    if (window.innerWidth <= 720 && el.querySelector('.prefSample')) el.querySelector('.prefMain').prepend(el.querySelector('.prefSample'));
+    preview();
   };
-  const put = (k, v) => { if (k === 'quality') { host.quality = v; host.setQuality(v); } else setPref(k, v); };
+  const put = (k, v) => { if (k === 'quality') { host.quality = v; host.setQuality(v); } else setPref(k, v); preview(); };
   const reset = (id) => {
     if (id === 'all' || id === 'keys') resetKeys();
     const ks = [...new Set((id === 'all' ? all : CATS.find((c) => c[0] === id)[2].flatMap(([, r]) => r)).map((r) => r.k))];
