@@ -103,3 +103,7 @@ Base: `v2` en `001647c` (con duelos). Tres hilos de Astra low con archivos separ
 Pruebas nuevas: `tools/{agua,muro,temporada}.test.mjs` y casos en banderas y boxes. Las 50 pruebas de node pasan. 18 carreras de 8 vueltas (6 circuitos, s13, s14 y s84, dos equipos del muro, con copia de partida): sin fallos ni esperas de más de 25 s.
 
 **Posible ajuste, no es un fallo:** en mount s4 y s7 y night s4 y s7 varios coches siguen con lisos con agua 0,4–0,5 a 4 o 5 vueltas del final, porque la cuenta dice que parar (37–39 s) no compensa. `waterLoss` calcula unos 7 s por vuelta con agua 0,45. En mount s7, con el agua ya en 0,24, la vuelta 9 mediana fue de 124 s con lisos y 100 s con intermedios, aunque el tráfico y las paradas también influyen. Convendría medirlo con pista libre antes de tocarlo.
+
+Validación conjunta: 12 fines de semana completos de 6 vueltas (6 circuitos, s13 y s14, chubascos y lluvia, con copia de partida), sin fallos; órdenes al azar, también mal formadas, en los 6 circuitos (s51), sin fallos; navegador: `e2e` mgr en night (75; antes fallaba por C2), season en gp (13), watch en mount (60) e `interfaz.mjs` en gp (20), sin fallos.
+
+**Pendiente:** C4 (esperas en box en carreras de 3 vueltas, que la portada no ofrece), el posible ajuste de `waterLoss`, medir el ahorro de C5 y escuchar el audio en persona: esta auditoría solo comprobó que no da errores.
