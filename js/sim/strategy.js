@@ -101,7 +101,7 @@ export class Strategy {
     // La referencia distingue la tanda modificada de un plan nuevo que la sustituya.
     if (!next) {
       const from = Math.min(this.raceLaps, Math.max(current.from, car.lap + 1));
-      if (from >= this.raceLaps) return;
+      // Si el box queda antes de meta, la última goma cuenta aunque no complete ninguna vuelta.
       current.to = from;
       const stint = { c: c || car.tyre.c, from, to: this.raceLaps };
       sts.push(stint);

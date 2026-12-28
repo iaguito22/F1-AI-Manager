@@ -103,3 +103,34 @@ for (const id of ['RACE', 'FP', 'Q1']) test(id + ' ofrece parar tras un pinchazo
   c.inPit = true;
   assert.ok(!card.opts.valid());
 });
+
+test('parar antes de meta en la última vuelta cuenta para la regla de dos compuestos', () => {
+  const sim = new Sim(track, { seed: 3, raceLaps: 3 });
+  sim.weatherMode = 'dry';
+  const M = new Manager(sim, null, 'aur', { speed: 1 }, { headless: true });
+  sim.startSession('RACE');
+  const c = M.car, i = c.i;
+  const original = [{ c: 'H', from: 0, to: 3 }];
+  M.exec({ a: 'stset', i, v: original });
+  assert.equal(c.tyre.c, 'H');
+  M.exec({ a: 'start' });
+  let pedido = false;
+  for (let n = 0; n < 60 * 900 && !c.finished && !c.retired; n++) {
+    sim.step();
+    M.tickLogic();
+    if (c.lap !== 2 || pedido) continue;
+    M.exec({ a: 'stop', i });
+    assert.deepEqual(c.strategy.stints, [...original, { c: 'H', from: 3, to: 3 }]);
+    M.exec({ a: 'stop', i });
+    assert.deepEqual(c.strategy.stints, original);
+    M.exec({ a: 'stop', i, v: 'M' });
+    M.exec({ a: 'stop', i });
+    assert.deepEqual(c.strategy.stints, original);
+    M.exec({ a: 'stop', i, v: 'M' });
+    pedido = true;
+  }
+  assert.ok(pedido && c.finished && !c.timedOut);
+  assert.equal(c.tyre.c, 'M');
+  assert.equal(c.dsq, false);
+  assert.deepEqual(c.strategy.stints, [...original, { c: 'M', from: 3, to: 3 }]);
+});
