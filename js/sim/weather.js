@@ -7,14 +7,14 @@ import { RUBBER } from '../physics/tyres.js';
 import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
 
 // aire y asfalto (°C) de cada circuito a su hora
-const CLIMA = { gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47] };
+const CLIMA = { gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47], duna: [19, 29] };
 
 export class Weather {
   // ---------------------------------------------------------------- tiempo: lluvia y agua en pista
   // mode: 'dry' | 'mixed' | 'wet' | 'random'. Guion de la sesión: momentos en que cambia la intensidad de la lluvia.
   initWeather(id) {
     const r = this.rng, mode = this.weatherMode || 'random';
-    const dur = id === 'RACE' ? this.raceLaps * 95 : SESSIONS[id].dur;
+    const dur = id === 'RACE' ? this.raceLaps * (this.T.meta?.lapK ? 82 : 95) : SESSIONS[id].dur;
     let kind = mode;
     if (mode === 'random') { const x = r(), dry = this.T.meta?.autumn ? 0.6 : this.T.meta?.coast ? 0.9 : 0.82; kind = x < dry ? 'dry' : x < dry + (1 - dry) * 0.72 ? 'mixed' : 'wet'; }
     // en el bosque el chubasco no cubre todo el circuito: un núcleo que se desplaza despacio a lo largo de la vuelta

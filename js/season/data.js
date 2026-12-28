@@ -1,7 +1,8 @@
 // Temporada: constantes. Nada de aquí depende del navegador (corre en node para simular muchas temporadas).
-export const CALENDAR = ['gp', 'coast', 'urban', 'forest', 'mount', 'night'];
+export const CALENDAR = ['gp', 'coast', 'urban', 'duna', 'forest', 'mount', 'night'];
+export const CALENDAR_6 = ['gp', 'coast', 'urban', 'forest', 'mount', 'night'];   // el de las partidas empezadas antes de Duna Brava
 export const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-export const RAIN_P = { gp: 0.25, coast: 0.3, urban: 0.15, forest: 0.45, mount: 0.35, night: 0.1 };
+export const RAIN_P = { gp: 0.25, coast: 0.3, urban: 0.15, duna: 0.2, forest: 0.45, mount: 0.35, night: 0.1 };
 
 // cada escalón de equipo: dinero con el que se empieza, ingresos, gastos y lo que la directiva espera
 export const TIERS = {
@@ -31,5 +32,5 @@ export const FOCUS = {
 };
 export const STAT_NAME = { pace: 'Ritmo', craft: 'Pelea', cons: 'Consistencia', tyre: 'Gomas' };
 
-export const LENGTHS = [6, 12];        // grandes premios por temporada (con 12 se corre el calendario dos veces)
+export const LENGTHS = [7, 14];        // grandes premios por temporada (con 14 se corre el calendario dos veces)
 export const LAPS = [8, 12, 18];

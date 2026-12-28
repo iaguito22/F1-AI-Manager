@@ -1,7 +1,8 @@
 // Temporada: el estado y sus reglas (puntos, dinero, mejoras, pilotos, rivalidades, objetivos y fichajes).
 // Todo puro y sembrado: lo mismo en el navegador que en node (tools/season.mjs). Ni Math.random ni reloj.
 import { TEAMS, DRIVERS } from '../teams.js';
-import { CALENDAR, PTS, RAIN_P, TIERS, TEAM_TIER, AREAS, MAX_LEVEL, FAIL_P, RISK_GAIN, FOCUS, STAT_NAME } from './data.js';
+import { lapsAt } from '../track.js';
+import { CALENDAR, CALENDAR_6, PTS, RAIN_P, TIERS, TEAM_TIER, AREAS, MAX_LEVEL, FAIL_P, RISK_GAIN, FOCUS, STAT_NAME } from './data.js';
 
 const CAR_KEYS = ['power', 'aero', 'grip', 'drag', 'crew', 'rel'];
 const DRV_KEYS = ['pace', 'craft', 'agg', 'cons', 'tyre', 'learn', 'know'];
@@ -25,13 +26,14 @@ export function rngFor(S, salt) {
 export const driversOf = (S, team) => Object.keys(S.drivers).filter((c) => S.drivers[c].team === team);
 export const mine = (S) => driversOf(S, S.team);
 export const tier = (S, team = S.team) => TIERS[TEAM_TIER[team]];
-export const trackOf = (S, round = S.round) => CALENDAR[round % CALENDAR.length];
+export const trackOf = (S, round = S.round) => { const c = S.cal || CALENDAR_6; return c[round % c.length]; };
+export const lapsOf = (S) => lapsAt(trackOf(S), S.laps);
 export const over = (S) => S.round >= S.races || S.fired;
 
 // ---------------------------------------------------------------- nueva temporada
-export function newSeason({ team, seed = 1, races = 6, laps = 12 }) {
+export function newSeason({ team, seed = 1, races = 7, laps = 12 }) {
   const S = {
-    v: 1, seed: seed >>> 0, year: 1, round: 0, races, laps, team,
+    v: 1, seed: seed >>> 0, year: 1, round: 0, races, laps, team, cal: CALENDAR,
     money: TIERS[TEAM_TIER[team]].money, confidence: 60, fired: false,
     cars: {}, drivers: {}, teams: {}, dev: [], rivals: {}, history: [], news: [], goals: null, debrief: null, champions: [],
   };
@@ -72,7 +74,7 @@ export function weatherOf(S, round = S.round) {
 export function failures(S) {
   const r = rngFor(S, 23), out = [];
   for (const code of Object.keys(S.drivers)) {
-    const p = clamp((1 - S.cars[S.drivers[code].team].rel) * 30, 0, 0.3), roll = r(), lap = 1 + Math.floor(r() * Math.max(1, S.laps - 1));
+    const p = clamp((1 - S.cars[S.drivers[code].team].rel) * 30, 0, 0.3), roll = r(), lap = 1 + Math.floor(r() * Math.max(1, lapsOf(S) - 1));
     if (roll < p) out.push({ code, lap });
   }
   return out;

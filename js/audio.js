@@ -345,7 +345,7 @@ export class EngineAudio {
       this.venue.src.stop(t + .5);
       this.venue = null;
     }
-    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(id)) return;
+    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount', 'duna'].includes(id)) return;
     try {
       const b = await sample(this.ctx, id);
       if (this.venueId === id) this.venue = loop(this.ctx, this.amb, b);

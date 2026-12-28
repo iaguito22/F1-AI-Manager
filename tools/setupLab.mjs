@@ -4,7 +4,7 @@ import { Manager } from '../js/manager.js';
 import { buildTrack } from '../js/track.js';
 import { SetupLab, progress } from '../js/hud/setupLab.js';
 
-for (const track of ['gp','forest','night','mount','coast','urban']) {
+for (const track of ['gp','forest','night','mount','coast','urban','duna']) {
   const T = buildTrack(track), sim = new Sim(T, { seed: 7 });
   const m = new Manager(sim, null, 'tan', null, { headless: true });
   m.lab = new SetupLab();

@@ -12,6 +12,7 @@ const SEC = 45;                                       // s por vuelta que costar
 const SITE = {
   gp: { pit: 34, k: 1.05, M: 0.5, H: 0.85 }, mount: { pit: 37, k: 1.1, M: 0.35, H: 0.75 }, forest: { pit: 33, k: 0.98, M: 1, H: 1.4 },
   urban: { pit: 35, k: 1.12, S: 1.12, M: 0.1, H: 0.5 }, night: { pit: 39, k: 0.9, M: 0.75, H: 1.1 }, coast: { pit: 33, k: 1.03, M: 0.45, H: 1 },
+  duna: { pit: 33, k: 1.07, M: 0.35, H: 0.65 },
 };
 const site = (T) => SITE[T?.meta?.id] || SITE.gp;
 export const pitCost = (T) => site(T).pit;

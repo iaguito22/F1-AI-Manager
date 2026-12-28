@@ -7,7 +7,7 @@
 // mitad de partida (con el mismo nombre se recupera el equipo).
 // Lo que afecta a todos (velocidad, saltar la sesión, pasar a la siguiente, volver a la sala) se vota; pausar es inmediato.
 import { TEAMS } from './teams.js';
-import { CIRCUITS } from './track.js';
+import { CIRCUITS, lapsAt } from './track.js';
 import { snapshot, restore } from './snapshot.js';
 import { copyText } from './settings.js';
 
@@ -176,11 +176,11 @@ export function lobby(ui, { role, name, addr, retry }) {
       const taken = new Map(state.players.filter((p) => p.team).map((p) => [p.team, p]));
       const allReady = state.players.length > 0 && state.players.every((p) => p.ready || p.id === 0);
       root.innerHTML = `<h3>${host ? 'Tu sala' : 'Sala de ' + esc(state.players.find((p) => p.id === 0)?.name || 'anfitrión')}</h3>
-        ${host ? netHTML() : `<p class="hint mpAddr">${tr ? esc(tr.name) : ''}, ${(WX_N[s.weather] || '').toLowerCase()}, ${s.raceLaps || ''} vueltas de carrera</p>`}
+        ${host ? netHTML() : `<p class="hint mpAddr">${tr ? esc(tr.name) : ''}, ${(WX_N[s.weather] || '').toLowerCase()}, ${s.raceLaps ? lapsAt(s.track, s.raceLaps) : ''} vueltas de carrera</p>`}
         <div class="mpList">${state.players.map((p) => { const t = teamOf(p.team); return `<div class="mpP ${p.id === myId ? 'me' : ''}"><i style="background:${t ? t.c1 : '#555'}"></i><b>${esc(p.name)}${p.id === 0 ? ' <small>anfitrión</small>' : ''}${p.id === myId ? ' <small>tú</small>' : ''}</b><span>${t ? esc(t.name) : 'Espectador'}</span><em class="${p.ready || p.id === 0 ? 'ok' : ''}">${p.id === 0 ? '' : p.ready ? 'Listo' : 'eligiendo'}</em></div>`; }).join('')}</div>
         <h3>Tu equipo</h3>
         <div class="teams mpTeams">${TEAMS.map((t) => { const o = taken.get(t.id), mine = o && o.id === myId; return `<button data-team="${t.id}" class="${mine ? 'on' : ''}" ${o && !mine ? 'disabled' : ''} title="${esc(t.name)}${o && !mine ? ', ' + esc(o.name) : ''}"><i class="sw" style="--one:${t.c1};--two:${t.c2}"></i><span>${o && !mine ? esc(o.name) : t.short}</span></button>`; }).join('')}<button data-team="" class="${myTeam ? '' : 'on'}"><span>Espectador</span></button></div>
-        ${host ? `<h3>Tiempo</h3>${seg('mpWx', Object.entries(WX_N), s.weather)}<h3>Vueltas de carrera</h3>${seg('mpLaps', [10, 15, 20, 30].map((l) => [l, l]), s.raceLaps)}` : ''}
+        ${host ? `<h3>Tiempo</h3>${seg('mpWx', Object.entries(WX_N), s.weather)}<h3>Vueltas de carrera</h3>${seg('mpLaps', [10, 15, 20, 30].map((l) => [l, lapsAt(s.track, l)]), s.raceLaps)}` : ''}
         <h3>Calidad gráfica (solo en tu equipo)</h3>${seg('mpQ', [['low', 'Baja'], ['medium', 'Media'], ['high', 'Alta'], ['ultra', 'Ultra']], quality)}
         ${host ? `<button class="btn go mpGo" ${allReady ? '' : 'disabled'}>${allReady ? 'Empezar el fin de semana' : 'Falta gente por estar lista'}</button>`
           : `<button class="btn go mpReady ${myReady ? 'ghost' : ''}">${myReady ? 'Listo. Pulsa para cancelar' : 'Estoy listo'}</button>`}
@@ -222,7 +222,7 @@ export function lobby(ui, { role, name, addr, retry }) {
       const me = players.find((p) => p.id === myId);
       if (m.late) ui.setSettings(m.settings);
       resolve({
-        quality, track: m.settings.track, raceLaps: +m.settings.raceLaps, weather: m.settings.weather, mode: 'mp', team: me?.team ?? null,
+        quality, track: m.settings.track, raceLaps: lapsAt(m.settings.track, +m.settings.raceLaps), weather: m.settings.weather, mode: 'mp', team: me?.team ?? null,
         mp: { conn, isHost: host, myId, players, online: m.online, seed: m.seed, settings: m.settings, late: !!m.late, early, rejoin: { role, name: me?.name || name, addr: conn.addr }, tunnel: tun.url },
       });
     }

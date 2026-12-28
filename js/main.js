@@ -271,7 +271,7 @@ async function main(choice) {
     V.visSteer = interpolate ? mix(p.steer, car.steer, alpha) : car.steer;
     T.pos(sv + 2, V.trackD, P2); const yA = P2[1]; T.pos(sv - 2, V.trackD, P2);
     const grade = (yA - P2[1]) / 4;
-    const bank = Math.abs(V.trackD) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
+    const bank = T.tilt(sv, V.trackD);
     root.position.set(P[0], P[1], P[2]);
     // accidentado o colgando de la grúa: postura completa en 3D (sim/crash.js)
     const lerp = (k) => (interpolate ? mix(p[k] || 0, car[k] || 0, alpha) : car[k] || 0), fly = lerp('fly');
