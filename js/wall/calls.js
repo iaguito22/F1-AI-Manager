@@ -94,7 +94,7 @@ export class Calls {
     }
     if (!mine) return;
     if (e.type === 'debris' && e.broken && !c.inPit) {
-      this.card(c, 'dmg' + e.part, 'Daños', `${DMG[e.part][0].toUpperCase() + DMG[e.part].slice(1)} roto en ${c.code}. Perderá tiempo cada vuelta; en boxes se arregla en unos 7 s más.`,
+      this.card(c, 'dmg' + e.part, 'Daños', `${DMG[e.part][0].toUpperCase() + DMG[e.part].slice(1)} roto en ${c.code}. La reparación se hace durante el cambio de neumáticos sin alargar la parada.`,
         [this.stop(c, null, 'Reparar', 'box ya'), { l: 'Seguir así', s: 'con cuidado', reply: 'Seguimos. Cuidado en las rápidas.' }], { urgent: true, ttl: 22, tone: 'damage', valid: () => !c.inPit });
       return;
     }
