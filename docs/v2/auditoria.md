@@ -42,3 +42,14 @@ en cada paso lo que nunca debería pasar y sale con código 1 si encuentra algo.
 
 - **A1, A3, A5, A7 y A8** (`v2-aud-banderas`, `9240c33`; integrado en `aa05085`). Repetidas forest s12 en seco y coast s11 en mojado a 8 vueltas, con copia de partida: sin fallos. Pasan los 13 `node --test`, cinco de ellos nuevos (`tools/banderas.test.mjs`).
 - Navegador antes de integrar: `e2e` quick, season, mgr y watch sin fallos; `mpshot` (sala y libres en red) sin fallos.
+- **A9 a A15** (`v2-aud-reglas`, `ca466bf`; integrado en `4f17511`). Ocho pruebas nuevas en `tools/reglas.test.mjs`. El arreglo de A15 trajo una regresión: al cambiar de piloto dentro de Aprendizaje, «Cerrar» devolvía un panel anterior. La encontró `e2e mode=mgr`; corregida en `c169663`, integrada en `73d07f3`.
+- **A2, A4, A6 y A16** (`v2-aud-boxes`, `37099a4`; integrado en `d230351`). Nueve pruebas nuevas en `tools/boxes.test.mjs`. El fin de semana de gp s14 con lluvia pasa de 8 descalificados de la IA a ninguno.
+- **B1, B2 y B4** (`v2-aud-teclas`, `b2f486b`; integrado en `c62b74a`). `tools/interfaz.mjs` en mount: 20 comprobaciones, sin fallos. B3 quedó resuelto con A15 y B5 con A9. La calima en túneles (B4) está sin comprobar en imagen.
+
+## Lote sobre lo integrado
+
+36 carreras de 8 vueltas (6 circuitos, semillas 11, 12, 13, 41, 42 y 43; seco, chubascos y lluvia; con copia de partida): un solo fallo.
+
+- **C1.** forest s13, con SC: ALO sale de boxes, acelera hasta 179 km/h por el carril de salida, llega demasiado rápido a la altura de GAS, que ya va por la pista, y lo pasa (t = 455 s). En corrección (`v2-aud-salida`).
+
+Cámaras (`tools/cams.mjs`, forest y night, 150 s): ningún plano de menos de 2 s, 0 % fuera de cuadro y 0,13 % tapado como mucho. El banco no avanzaba porque `R3.busy()` espera a la tarjeta; ajustado en `ed66533`.
