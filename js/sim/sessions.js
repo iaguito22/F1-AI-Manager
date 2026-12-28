@@ -113,8 +113,19 @@ export class Sessions {
   }
 
   // ------------------------------------------------------------ control de sesión
+  // Tiempo hasta meta a ritmo de lanzada, con el tramo limitado desde el box
+  // de cada equipo. En pista se recalcula solo para la distancia pendiente.
+  wetOutTime(car, onTrack = false) {
+    const T = this.T, p = T.pit;
+    const pace = (1 + 0.2 * this.wx.line) / 52;
+    if (onTrack) return T.ahead(car.s, 0) * pace;
+    const box = p.boxes[TEAMS.indexOf(car.team)];
+    return 3 + T.ahead(box.s, p.limitB) / p.speed + (T.L - p.limitB) * pace;
+  }
+
   practiceControl() {
     const ss = this.session;
+    const wetQ = !isFP(ss.id) && this.wx.wet > 0.01;
     const over = this.t >= ss.dur;
     if (over && ss.phase === 'run') { ss.phase = 'flag'; this.emit({ type: 'chequered' }); }
     let anyOut = false;
@@ -128,7 +139,13 @@ export class Sessions {
         }
         continue;
       }
-      if (car.state !== 'garage') { anyOut = true; continue; }
+      if (car.state !== 'garage') {
+        anyOut = true;
+        // Sin levantar ni buscar hueco si a ritmo normal llegaría tarde.
+        if (wetQ && car.lapKind === 'out' && !car.inPit && !this.mgrHand(car) &&
+            ss.dur - this.t < this.wetOutTime(car, true) * 1.18 + 5) car.lapKind = 'outFast';
+        continue;
+      }
       if (this.mgrHand(car)) {
         const go = car.mgr.go;
         if (go && !over) { this.leaveGarage(car, go); car.mgr.go = null; }
@@ -141,7 +158,7 @@ export class Sessions {
       const left = ss.dur - this.t;
       if (left < 105) continue;
       // clasificación: solo sale si le da tiempo a la vuelta de salida y a empezar la lanzada antes de la bandera
-      if (!isFP(ss.id) && left < (isFinite(car.best) ? car.best : this.T.L / 62) * 1.18 + 10) continue;
+      if (!isFP(ss.id) && left < (wetQ ? this.wetOutTime(car) : (isFinite(car.best) ? car.best : this.T.L / 62) * 1.18 + 10)) continue;
       // en clasificación, si no sale ya no le da tiempo; y sin tiempo marcado, sale antes
       const late = !isFP(ss.id) && p.idx === p.runs.length - 1 && (left < 200 || (!isFinite(car.best) && this.t > run.go - 150));
       if (this.t >= run.go || late) this.leaveGarage(car, run);

@@ -29,3 +29,64 @@ test('revisa el agua antes de la entrada, en ambos sentidos, sin dar órdenes al
   for (const c of [muro, fin]) assert.equal(entrada(c, sim, 0.7), null);
   assert.equal(entrada(reciente, sim, 0.12), null);
 });
+
+const night = buildTrack('night');
+function clasificacion(left, agua) {
+  const sim = new Sim(night, { seed: 3, raceLaps: 8 });
+  sim.weatherMode = 'dry';
+  sim.startSession('Q2');
+  sim.t = sim.session.dur - left;
+  Object.assign(sim.wx, { line: agua, wet: agua, rain: agua, target: agua });
+  const c = sim.cars.find(c => c.code === 'HAD');
+  c.plan.idx = 1;
+  c.plan.runs[1].go = 1;
+  sim.practiceControl();
+  return { sim, c };
+}
+
+test('descarta la salida imposible en lluvia y conserva la salida en seco', () => {
+  assert.equal(clasificacion(130, 0.8).c.state, 'garage');
+  assert.equal(clasificacion(130, 0).c.state, 'track');
+});
+
+test('aprieta en la salida mojada sin contarla como lanzada', () => {
+  const { sim, c } = clasificacion(160, 0.55);
+  assert.equal(c.state, 'track');
+  c.inPit = false;
+  sim.t += 34;
+  c.s = night.pit.exitB;
+  sim.practiceControl();
+  assert.equal(c.lapKind, 'outFast');
+  sim.practiceLap(c);
+  assert.equal(c.lapKind, 'push');
+  assert.equal(c.laps.length, 0);
+});
+
+test('conserva la última lanzada si ya no hay margen para cambiar de goma', () => {
+  const { sim, c } = clasificacion(230, 0);
+  c.inPit = false;
+  c.wetEst = sim.wx.line = sim.wx.wet = 0.55;
+  sim.practiceLap(c);
+  assert.equal(c.lapKind, 'push');
+  assert.equal(c.pitReq, false);
+});
+
+test('Night s3, HAD llega a iniciar la lanzada con 160 s y agua en pista', () => {
+  for (const id of ['Q2', 'Q3']) {
+    const sim = new Sim(night, { seed: 3, raceLaps: 8 });
+    sim.weatherMode = 'wet';
+    sim.startSession(id);
+    sim.t = sim.session.dur - 160;
+    sim.track.wat.fill(0.55);
+    sim.track.lineWat.fill(0.55);
+    Object.assign(sim.wx, { line: 0.55, wet: 0.55, rain: 0.55, target: 0.55 });
+    sim.wx.ev.length = 1;
+    const had = sim.cars.find(c => c.code === 'HAD');
+    for (const c of sim.cars) c.out = c !== had;
+    had.plan.idx = 1;
+    had.plan.runs[1].go = 1;
+    while (!sim.session.done && sim.t < sim.session.dur + 300) sim.step();
+    assert.ok(Number.isFinite(had.best), id);
+    assert.equal(had.laps.length, 1);
+  }
+});

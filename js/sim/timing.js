@@ -137,7 +137,8 @@ export class Timing {
     const run = car.run; car.runLaps++;
     const flag = ss.phase !== 'run';
     if (flag && !car.inPit) car.finished = true;   // cruza la meta con la bandera: bandera de cuadros en la tabla
-    if (car.lapKind === 'out' && car.inPit) { car.runLaps--; return; }
+    const outLap = car.lapKind === 'out' || car.lapKind === 'outFast';
+    if (outLap && car.inPit) { car.runLaps--; return; }
     if (this.mgrHand(car)) {
       const M = car.mgr, was = car.lapKind;
       // lanzadas: la que sale con error o tráfico no cuenta y se repite (salvo que el mánager diga que vale: aviso 'badlap')
@@ -154,7 +155,7 @@ export class Timing {
       M.nextLap = null;
       return;
     }
-    if (car.lapKind === 'out') car.lapKind = 'push';
+    if (outLap) car.lapKind = 'push';
     else if (car.lapKind === 'push' || car.lapKind === 'cool') {
       if (isFP(ss.id)) {
         if (car.runLaps >= run.laps + 1 || flag) { car.lapKind = 'in'; car.pitReq = true; }
@@ -171,7 +172,11 @@ export class Timing {
     }
     if (flag && car.lapKind !== 'in') { car.lapKind = 'in'; car.pitReq = true; }
     // gomas equivocadas para el agua que hay: a boxes a cambiarlas
-    if (!flag && car.lapKind !== 'in' && this.wxTyre(car)) { car.lapKind = 'in'; car.pitReq = true; car.wxPit = true; }
+    if (!flag && car.lapKind !== 'in' && this.wxTyre(car)) {
+      // Desde meta aún faltan la vuelta de entrada, el cambio y otra salida.
+      if (!isFP(ss.id) && ss.dur - this.t < this.T.L / 44 + 37 + this.wetOutTime(car)) return;
+      car.lapKind = 'in'; car.pitReq = true; car.wxPit = true;
+    }
   }
 
   raceLap(car) {
