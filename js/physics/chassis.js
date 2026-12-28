@@ -63,9 +63,15 @@ export function stepCar(T, car, i, E, mode, dt) {
   // --- suelo bajo cada rueda (tipo de superficie y altura del piano: una vez por paso; el perfil, en cada subpaso)
   const heading = car.psi + beta, near = !car.inPit && Math.abs(car.d) > T.hw[i] - 3, sh = Math.sin(heading), ch = Math.cos(heading);
   car.grade = car.inPit ? 0 : R.grade[i];
-  car.bank = car.inPit || Math.abs(car.d) > T.hw[i] + 0.5 ? 0 : T.bank[i];
+  // (en una curva peraltada de verdad, la pendiente donde está el coche: car.bank es su seno, eb su tangente y gz lo que
+  // queda de gravedad contra el asfalto; en las demás, las cuentas de siempre para ángulos pequeños)
+  let eb, gz = G, crest = R.crest[i];
+  if (T.banked && T.banked[i] && !car.inPit) {
+    const c = 1 / Math.sqrt(1 + (eb = T.slope(i, car.d)) * eb);
+    car.bank = eb * c; gz = G * c; car.grade += R.gradeAt(i, car.d); crest += R.crestAt(i, car.d);
+  } else eb = car.bank = car.inPit || Math.abs(car.d) > T.hw[i] + 0.5 ? 0 : T.bank[i];
   const gs = -G * car.grade, gd = G * car.bank, gx = gs * ch + gd * sh, gy = mode === RAILS ? 0 : -gs * sh + gd * ch;
-  const crest = R.crest[i], bank = car.bank;
+  const bank = eb;
   let offDrag = 0, bumpy = false;
   for (let j = 0; j < 4; j++) {
     const w = W[j], q = car.s + WX[j] * ch - WY[j] * sh;
@@ -123,7 +129,7 @@ export function stepCar(T, car, i, E, mode, dt) {
     // --- tabla contra el asfalto
     const pF = hF < 0 ? -hF * PLANK : 0, pR = hR < 0 ? -hR * PLANK : 0;
     if (pF + pR > plank) plank = pF + pR;
-    const ge = G + v2 * crest + eay * bank;
+    const ge = gz + v2 * crest + eay * bank;
 
     // --- muelles, barras, amortiguadores y topes
     let mR = 0, mP = 0;

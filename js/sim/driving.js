@@ -90,20 +90,23 @@ export class Driving {
     if (zone) { i0 = T.idx(zone.a - 700); cnt = Math.min(N, Math.round(zone.len + 760)); passes = 1; }
     const MUA = this.pMu || (this.pMu = new Float64Array(N)), BR = this.pBr || (this.pBr = new Float64Array(N));
     let lz = -2, com = 1, br = 0.68;
+    const BKD = T.banked, line = car.line;   // peraltadas de verdad: la pendiente y la rasante que hay por donde pasa su trazada
     for (let q = 0; q < cnt; q++) {
       const i = i0 + q < N ? i0 + q : i0 + q - N, z = zoneOf[i];
       if (z !== lz) { lz = z; com = z < 0 ? 1 : this.commitAt(car, z); br = this.brkAt(car, z); }
       let mu = mu0 * com; if (wat) mu *= wat[Math.min(g.n - 1, (i * T.ds / g.step) | 0)];
       MUA[i] = mu; BR[i] = br;
-      const k = kl[i], kk = k < 0 ? -k : k, den = kk - mu * (aero + crest[i] + k * bank[i]);   // (el peralte apoya el coche)
+      const bkd = BKD && BKD[i], b = bkd ? T.slope(i, line[i]) : bank[i], cr = bkd ? crest[i] + R.crestAt(i, line[i]) : crest[i];
+      const k = kl[i], kk = k < 0 ? -k : k, den = kk - mu * (aero + cr + k * b);   // (el peralte apoya el coche)
       if (den <= 1e-6) v[i] = 110;
-      else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; v[i] = u > 12100 ? 110 : Math.sqrt(u); }
+      else { const u = (mu * G + (k < 0 ? -G : G) * b) / den; v[i] = u > 12100 ? 110 : Math.sqrt(u); }
     }
     for (let pass = 0; pass < passes; pass++) {
       for (let q = cnt - 1; q >= 0; q--) {
         const i = i0 + q < N ? i0 + q : i0 + q - N, n = i + 1 < N ? i + 1 : 0, vn = v[n], v2 = vn * vn;
-        const cap = MUA[i] * (G + (aero + crest[i]) * v2);
-        const r = v2 * Math.abs(kl[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
+        let cap = MUA[i] * (G + (aero + crest[i]) * v2), side = v2 * Math.abs(kl[i]);
+        if (BKD && BKD[i]) { const b = T.slope(i, line[i]); cap += MUA[i] * v2 * kl[i] * b; side = Math.abs(v2 * kl[i] - G * b); }
+        const r = side / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
         const lim = Math.sqrt(v2 + 2 * (BR[i] * cap * el + drag * v2 + G * grade[i]) * len[i]);
         if (lim < v[i]) v[i] = lim;
       }
@@ -155,14 +158,20 @@ export class Driving {
     const off = pit ? 1 : this.offLineK(car);
     let muP = car.muPlan;
     if (wx.wet > 0.02 && !pit) muP *= this.waterPlan(car)[cellAt(T, g, car.s)];
-    const down = G + (AEROP * this.aeroM(car) * (car.drs ? 0.8 : 1) + (pit ? 0 : road.crest[i])) * v2;
+    let down = G + (AEROP * this.aeroM(car) * (car.drs ? 0.8 : 1) + (pit ? 0 : road.crest[i])) * v2;
+    // peralte de verdad: lo que ya le hace girar la pendiente (gb) no se lo pide a la goma, y la curva lo aprieta contra el suelo
+    let gb = 0, cosB = 1;
+    if (T.banked && T.banked[i] && !pit) {
+      const b = T.slope(i, car.d); gb = G * b; cosB = 1 / Math.sqrt(1 + b * b);
+      down += (road.crestAt(i, car.d) + Math.max(0, car.kl[i] * b)) * v2;
+    }
     const capP = pit ? MU * 0.8 * down : muP * (z >= 0 ? this.commitAt(car, z) : 1) * exec * dk * dk * save * save * off * down;
 
     // --- volante: persigue un punto de su trazada (más su desvío)
     const kCmd = pit ? (I.kFb = 0, I.kFF = T.k[i]) : this.steerTo(car, i, v, capP);
     const kAbs = Math.abs(I.kLine);
     // si no le da para el giro que necesita, levanta y frena hasta la velocidad a la que sí
-    if (kAbs > 1e-4 && !pit) { const vF = Math.sqrt(capP / kAbs) * 1.01; if (vF < target) target = vF; }
+    if (kAbs > 1e-4 && !pit) { const vF = Math.sqrt((capP + (gb ? Math.max(0, gb * Math.sign(I.kLine)) : 0)) / kAbs) * 1.01; if (vF < target) target = vF; }
     // se le va el morro (o la trasera): lo nota y levanta hasta que vuelve a agarrar
     const exitRisk = race && z >= 0 && z === car.zoneIn && !pit && !car.finished && !car.mistake && this.flag === 'GREEN' ? car.rush || 0 : 0;
     const lateLift = exitRisk > 0.5 && car.rushTime > 0 && car.rushTime < 0.21 * exitRisk;
@@ -170,6 +179,7 @@ export class Driving {
     let ayCmd = v2 * kCmd;
     // no pide más giro del que cree que hay. Si se está abriendo, gasta el margen que se guardaba para esa curva
     const latCap = I.wide > 0 && z >= 0 ? capP * (1 + I.wide * (1 / Math.min(1, this.commitAt(car, z)) - 1)) : capP;
+    ayCmd -= gb;   // (de aquí al reparto, solo lo que tiene que hacer la goma)
     if (Math.abs(ayCmd) > latCap) ayCmd = Math.sign(ayCmd) * latCap;
     // si llega pasado de velocidad, sacrifica giro para poder frenar (cuanto más pasado, más prioridad al freno)
     const over = (v - target) / Math.max(10, target);
@@ -178,6 +188,7 @@ export class Driving {
       if (Math.abs(ayCmd) > latMax) ayCmd = Math.sign(ayCmd) * latMax;
     }
     const rl = Math.min(1, Math.abs(ayCmd) / capP);
+    ayCmd = (ayCmd + gb) * cosB;
 
     // Al abrir gas aún con apoyo lateral puede sobreestimar la tracción.
     // Hasta que siente el patinaje, modula el pedal con el agarre que esperaba.
@@ -190,7 +201,7 @@ export class Driving {
     car.reactionLag = rush;
     // --- pedales
     const drag = CD * this.dragK(car) * (car.drs ? (race ? DRS_RACE : 0.8) : 1) * car.towK, res = (drag * v2 + ROLL) / mass;
-    const slope = pit ? 0 : G * road.grade[i];
+    const slope = pit ? 0 : G * (gb ? road.grade[i] + road.gradeAt(i, car.d) : road.grade[i]);
     let axT;
     if (v < target - 0.05) {
       const pw = car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car) / (mass * Math.max(v, 8));
@@ -238,8 +249,9 @@ export class Driving {
       if (ds > 0.02) car.deltaSteer += (clamp(WHEELBASE * (kc / Math.max(0.3, 1 - kc * car.d) + (car.psi - psi0) / ds), -0.3, 0.3) - car.deltaSteer) * DT / 0.15;
     }
     else {
-      car.psi += car.turn - kc * sdot * DT;
-      car.d += car.v * Math.sin(car.psi) * DT;
+      // (en un peralte el giro de la pista y lo que se desplaza de lado se ven inclinados)
+      car.psi += cosB === 1 ? car.turn - kc * sdot * DT : car.turn - kc * cosB * sdot * DT;
+      car.d += cosB === 1 ? car.v * Math.sin(car.psi) * DT : car.v * Math.sin(car.psi) * cosB * DT;
       this.lateralLimits(car, prevD);
     }
     car.dPrev = prevD;
@@ -301,7 +313,7 @@ export class Driving {
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
         const j = T.idx(car.s + q), kl = car.kl[j], dq = dev + (dT - dev) * Math.min(1, q / Pq), zj = T.zoneOf[j];
-        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] * (1 - 0.35 * car.wary[zj]) : 1), aero);
+        const vl = vCorner(kl / Math.max(0.3, 1 - kl * dq), mu * (zj >= 0 ? car.kb.commit[zj] * (1 - 0.35 * car.wary[zj]) : 1), aero, T.banked && T.banked[j] ? T.slope(j, car.line[j] + dq) * Math.sign(kl) : 0);
         const va = Math.sqrt((vl * vl + f0) * Math.exp(2 * fa * q) - f0);
         if (va < car.olCap) car.olCap = va;
       }
@@ -509,9 +521,10 @@ export class Driving {
     let safe = false;
     if (dz || car.drs) {
       const aero = AERO * this.aeroM(car) * 0.8, vLim = car.v * 1.06;
-      safe = vCorner(kk, muNow, aero) > vLim;
+      const tilt = (j, k) => (T.banked && T.banked[j] ? T.slope(j, car.line[j] + dev) * Math.sign(k) : 0);
+      safe = vCorner(kk, muNow, aero, tilt(car.idx, kk)) > vLim;
       const qMax = 40 + car.v * 1.3;
-      for (let q = 15; safe && q < qMax; q += 15) if (vCorner(car.kl[fastIdx(car.s + q, L, dsT, N)], muNow, aero) < vLim) safe = false;
+      for (let q = 15; safe && q < qMax; q += 15) { const j = fastIdx(car.s + q, L, dsT, N), k = car.kl[j]; if (vCorner(k, muNow, aero, tilt(j, k)) < vLim) safe = false; }
     }
     if (car.drs && (!allowed || car.inPit || !safe)) car.drs = false;
     else if (dz && car.drsOk && allowed && car.brake === 0 && !car.inPit && safe) car.drs = true;

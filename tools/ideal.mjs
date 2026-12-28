@@ -5,6 +5,7 @@
 import { buildTrack, HALF_W, CAR_HALF } from '../js/track.js';
 import { buildLine, lineGeometry } from '../js/brain.js';
 import { gearPower } from '../js/sim.js';
+import { roadData } from '../js/physics/wheels.js';
 import fs from 'fs';
 import { IDEAL_NODES } from '../js/idealNodes.js';
 const LIM = HALF_W - CAR_HALF - 1.1;
@@ -16,6 +17,7 @@ const out = { ...IDEAL_NODES };   // los circuitos que no se recalculan se conse
 for (const id of (process.argv[2] || 'gp,urban,night').split(',')) {
   const T = buildTrack(id), N = T.N;
   const n = Math.round(T.L / NS), step = T.L / n;
+  const R = roadData(T), bk = new Float64Array(N);
   const k = new Float64Array(N), len = new Float64Array(N), v = new Float64Array(N), line = new Float64Array(N);
   // el mismo modelo que usa el juego (sim.js): agarre repartido entre frenar/acelerar y girar (elipse), carga
   // aerodinámica, frenada y tracción limitadas, potencia y resistencia; si no, la «ideal» frenaría dentro de la curva
@@ -24,15 +26,19 @@ for (const id of (process.argv[2] || 'gp,urban,night').split(',')) {
   const wN = Float64Array.from({ length: n }, (_, j) => (T.corners.some((c) => T.ahead(c.sIn - 80, j * step) <= T.ahead(c.sIn - 80, c.sOut + 60)) ? 0.004 : 0.004));
   const time = (nodes) => {
     buildLine(T, { nodes }, line); lineGeometry(T, line, k, len);
-    for (let i = 0; i < N; i++) { const kk = Math.abs(k[i]), den = kk - MU * A; v[i] = den <= 1e-6 ? 110 : Math.min(110, Math.sqrt(MU * G / den)); }
+    // en las peraltadas de verdad (T.banked) cuenta la pendiente que hay por donde pasa la línea; las demás, como llanas
+    if (T.banked) for (let i = 0; i < N; i++) bk[i] = T.banked[i] ? T.slope(i, line[i]) * Math.sign(k[i]) : 0;
+    const cr = (i) => (T.banked && T.banked[i] ? R.crest[i] + R.crestAt(i, line[i]) : 0);
+    for (let i = 0; i < N; i++) { const kk = Math.abs(k[i]), den = kk - MU * (A + cr(i) + kk * bk[i]); v[i] = den <= 1e-6 ? 110 : Math.min(110, Math.sqrt((MU + bk[i]) * G / den)); }
+    const use = (i, u, cap) => ell(Math.abs(u * Math.abs(k[i]) - G * bk[i]) / cap);
     for (let p = 0; p < 2; p++) for (let i = N - 1; i >= 0; i--) {
-      const vn = v[(i + 1) % N], cap = MU * (G + A * vn * vn);
-      const dec = BRK * cap * ell(vn * vn * Math.abs(k[i]) / cap) + (CD * vn * vn + ROLL) / MASS;
+      const vn = v[(i + 1) % N], cap = MU * (G + (A + Math.abs(k[i]) * bk[i]) * vn * vn);
+      const dec = BRK * cap * use(i, vn * vn, cap) + (CD * vn * vn + ROLL) / MASS;
       const lim = Math.sqrt(vn * vn + 2 * dec * len[i]); if (lim < v[i]) v[i] = lim;
     }
     for (let p = 0; p < 2; p++) for (let i = 0; i < N; i++) {
-      const vp = v[(i - 1 + N) % N], cap = MU * (G + A * vp * vp);
-      const acc = Math.min(TRAC * cap * ell(vp * vp * Math.abs(k[i]) / cap), PW * gearPower(vp) / (MASS * Math.max(vp, 8))) - (CD * vp * vp + ROLL) / MASS;
+      const vp = v[(i - 1 + N) % N], cap = MU * (G + (A + Math.abs(k[i]) * bk[i]) * vp * vp);
+      const acc = Math.min(TRAC * cap * use(i, vp * vp, cap), PW * gearPower(vp) / (MASS * Math.max(vp, 8))) - (CD * vp * vp + ROLL) / MASS;
       const lim = Math.sqrt(Math.max(0, vp * vp + 2 * acc * len[i])); if (lim < v[i]) v[i] = lim;
     }
     let t = 0; for (let i = 0; i < N; i++) t += len[i] / v[i];

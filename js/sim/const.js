@@ -32,9 +32,10 @@ export function mulberry(seed) {
 // Elipse de agarre: fracción del agarre longitudinal que queda libre cuando la curva ya usa r del lateral
 export const ellipse = (r) => (r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r)));
 
-export function vCorner(k, mu, aero) {
-  const kk = Math.abs(k); const den = kk - mu * aero;
-  if (den <= 1e-6) return 110; return Math.min(110, Math.sqrt(mu * G / den));
+// tilt: pendiente lateral hacia dentro de la curva (tangente; solo en las peraltadas de verdad)
+export function vCorner(k, mu, aero, tilt = 0) {
+  const kk = Math.abs(k); const den = kk - mu * (aero + kk * tilt);
+  if (den <= 1e-6) return 110; return Math.min(110, Math.sqrt((mu + tilt) * G / den));
 }
 
 // Agarre de cada compuesto según el agua en pista (0 seco … 1 empapado). Lisos: se hunden en cuanto hay agua.

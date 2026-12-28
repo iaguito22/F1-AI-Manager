@@ -52,6 +52,19 @@ export class Learning {
       if (den <= 1e-6) VB[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; VB[i] = u > 12100 ? 110 : Math.sqrt(u); }
       if (++i === N) i = 0;
     }
+    if (T.banked) this.modelBank(w0, wl);
+  }
+  // peraltadas de verdad: el límite con la pendiente que hay por donde pasa la trazada que se prueba
+  modelBank(a, cnt) {
+    const T = this.T, N = T.N, K = this.mK, L = this.mL, R = this.mRoad, BB = this.mBank || (this.mBank = new Float64Array(N));
+    let i = a;
+    for (let q = 0; q < cnt; q++) {
+      if (T.banked[i]) {
+        const b = BB[i] = T.slope(i, L[i]), mu = this.mMu[i], k = K[i], den = Math.abs(k) - mu * ((T.inDRS[i] ? 0.8 : 1) * this.mAero + R.crest[i] + R.crestAt(i, L[i]) + k * b);
+        this.mVBase[i] = den <= 1e-6 ? 110 : Math.min(110, Math.sqrt(Math.max(0, mu * G + Math.sign(k) * G * b) / den));
+      }
+      if (++i === N) i = 0;
+    }
   }
   // recalcula el tramo que mueve el nodo j; con save guarda antes lo que había para poder deshacerlo con modelUndo
   modelNode(nodes, j, save) {
@@ -74,23 +87,26 @@ export class Learning {
       if (den <= 1e-6) VB[i] = 110; else { const u = (mu * G + (k < 0 ? -G : G) * bank[i]) / den; VB[i] = u > 12100 ? 110 : Math.sqrt(u); }
       if (++i === N) i = 0;
     }
+    if (T.banked) this.modelBank(a, cnt);
   }
   modelUndo() {
     const N = this.T.N, B = this.mBak, mL = this.mL, mK = this.mK, mLen = this.mLen, mVB = this.mVBase, BL = B.L, BK = B.K, BE = B.E, BV = B.V;
     let i = B.a - 10; if (i < 0) i += N;
     const tot = B.cnt + 20;
     for (let q = 0; q < tot; q++) { mL[i] = BL[q]; mK[i] = BK[q]; mLen[i] = BE[q]; mVB[i] = BV[q]; if (++i === N) i = 0; }
+    if (this.T.banked) this.modelBank((B.a - 10 + N) % N, tot);
   }
   modelRun(car, nodes, z) {
     const T = this.T, N = T.N, K = this.mK, LENS = this.mLen, V = this.mV, VB = this.mVBase, MUA = this.mMu;
-    const w0 = this.mw.w0, wl = this.mw.wl;
+    const w0 = this.mw.w0, wl = this.mw.wl, BKD = T.banked, BB = this.mBank;
     const aero = this.mAero, drag = this.mDrag, pw = this.mPw, roll = this.mRoll, brk = this.mBrk, gas = this.mGas;
     // frenada hacia atrás desde la salida de la ventana (parte de VB precalculado)
     let vn = this.mVEnd;
     let i = w0 + wl - 1; if (i >= N) i -= N;
     for (let q = wl - 1; q >= 0; q--) {
-      const v2 = vn * vn, cap = MUA[i] * (G + aero * v2);
-      const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
+      const v2 = vn * vn; let cap = MUA[i] * (G + aero * v2), side = v2 * Math.abs(K[i]);
+      if (BKD && BKD[i]) { cap += MUA[i] * v2 * K[i] * BB[i]; side = Math.abs(v2 * K[i] - G * BB[i]); }
+      const r = side / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const lim = Math.sqrt(v2 + 2 * (brk * cap * el + drag * v2) * LENS[i]);
       const vb = VB[i];
       vn = V[i] = lim < vb ? lim : vb;
@@ -100,8 +116,9 @@ export class Learning {
     let v = V[w0] < this.mVStart ? V[w0] : this.mVStart, t = 0;
     i = w0;
     for (let q = 0; q < wl; q++) {
-      const v2 = v * v, cap = MUA[i] * (G + aero * v2);
-      const r = v2 * Math.abs(K[i]) / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
+      const v2 = v * v; let cap = MUA[i] * (G + aero * v2), side = v2 * Math.abs(K[i]);
+      if (BKD && BKD[i]) { cap += MUA[i] * v2 * K[i] * BB[i]; side = Math.abs(v2 * K[i] - G * BB[i]); }
+      const r = side / cap, el = r >= 0.993 ? 0.12 : Math.max(0.12, Math.sqrt(1 - r * r));
       const a = Math.min(gas * cap * el, pw * gearPower(v) / (v > 8 ? v : 8)) - drag * v2 - roll;
       const vf = Math.sqrt(Math.max(1, v2 + 2 * (a > 0 ? a : 0) * LENS[i]));
       const vi = V[i] < vf ? V[i] : vf;

@@ -34,6 +34,12 @@ export function roadData(T) {
     mark(c.apex - 20, T.ahead(c.apex, c.sOut) + 46, c.dir > 0 ? 2 : 1);
   }
   r = { grade, crest, bump, kerb };
+  if (T.banked) {
+    // al entrar y salir de un peralte la pista también sube o baja según por dónde se vaya: pendiente y rasante de más a d m del eje
+    const dif = (a) => { const g = new Float32Array(N), c = new Float32Array(N); for (let i = 0; i < N; i++) { const p = a[(i + h) % N], m = a[(i + N - h) % N]; g[i] = (p - m) / (2 * d); c[i] = (p + m - 2 * a[i]) / (d * d); } return [g, c]; };
+    const [g0, c0] = dif(T.bank), [g1, c1] = dif(T.bank1);
+    r.gradeAt = (i, x) => -(g0[i] + g1[i] * x * 0.5) * x; r.crestAt = (i, x) => -(c0[i] + c1[i] * x * 0.5) * x;
+  }
   surfaces.set(T, r);
   return r;
 }
