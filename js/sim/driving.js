@@ -60,7 +60,7 @@ export class Driving {
   }
   // (los daños se notan, pero no arruinan la carrera: un alerón roto cuesta unas décimas por vuelta)
   aeroK(car) { return (1 - 0.05 * car.parts.fw - 0.04 * car.parts.rw) * car.team.aero * (1 + 0.07 * (car.trim || 0)) * (1 + 0.05 * (car.susp || 0)); }
-  dragK(car) { return car.team.drag * (1 + 0.14 * (car.trim || 0)); }
+  dragK(car) { return car.team.drag * (1 + (car.trim < 0 ? 0.093 : 0.062) * (car.trim || 0)); }
   gripK(car) { return (1 - 0.03 * car.parts.susp) * car.team.grip * (1 - 0.01 * (car.susp || 0)); }
   paceG(car) { return car.mgr ? MGR.pace[car.mgr.pace].g : 1; }
   rebuildLine(car) {

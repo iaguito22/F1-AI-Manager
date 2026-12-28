@@ -14,7 +14,19 @@ const project = () => m.project(c, m.plan(c));
 const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-8, `${x} frente a ${y}`);
 close(project()[1].w, c.tyre.wear + m.wpl(c, 'M'));
 assert.ok(m.stratHTML(c).includes(Math.round(CLIFF * 100) + ' %'));
+const normal = project()[1].w;
+for (const pace of ['push', 'save']) {
+  c.mgr.pace = pace;
+  close(project()[1].w, normal);
+  assert.equal(c.mgr.pace, pace);
+}
 sim.gridHold = false;
+while (sim.session.phase !== 'green' && sim.t < 20) sim.step();
+assert.equal(sim.session.phase, 'green');
+for (const pace of ['push', 'save', 'normal']) {
+  c.mgr.pace = pace;
+  close(m.rates(c).M[1], m.wpl(c, 'M'));
+}
 const forecast = new Map();
 while (!sim.session.done && sim.t < 1400 && !c.finished && !c.retired) {
   sim.step();
