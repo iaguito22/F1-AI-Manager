@@ -99,7 +99,7 @@ export class Tactics {
       if ((plan === 'inside' || plan === 'outside' || plan === 'cutback') && (!inAtk || !car.alt) && !car.atk.late && car.target &&
         (inAtk || T.ahead(car.s, az.a) < 260) && T.rel(car.s, car.target.s) < Math.max(25, car.v * 0.9)) this.setAlt(car, car.atk.z, plan);
       if (plan === 'cutback') { if (!car.alt && (approaching || (inAtk && !pastApex))) car.brakeEarly = 0.985; if (pastApex) car.exitBoost = 0.015; }
-      if (plan === 'exit') { if (approaching || inAtk) car.followGap = car.v * 0.32; if (pastApex) car.exitBoost = 0.014; }
+      if (plan === 'exit') { if (approaching || (inAtk && !pastApex)) car.followGap = car.v * 0.32; if (pastApex) car.exitBoost = 0.014; }
       car.atkPhase = pastApex ? 'exit' : inAtk || approaching ? 'corner' : 'setup';
     }
     // (si deja el ataque ya encima de la curva, la hace por donde iba)
@@ -247,7 +247,10 @@ export class Tactics {
     const T = this.T, z = T.zoneOf[i], c = z >= 0 ? T.corners[z] : nc, inside = c.dir;
     const past = z >= 0 && T.ahead(c.apex, car.s) < T.ahead(c.apex, T.zones[z].b);
     const old = car.giveWay; let give = null;
-    if (z < 0 && toCorner > brakeDist + 40 || car.v < 9) { car.giveWay = null; car.duelT = 0; return; }
+    // Las zonas de aprendizaje se prolongan hasta 120 m después de la curva.
+    // Una vez fuera, no obligar a quien acaba de ser adelantado a descolgarse.
+    const exited = past && T.ahead(c.sOut, car.s) < 120 && Math.abs(T.k[i]) < 0.0015;
+    if ((z < 0 || exited) && toCorner > brakeDist + 40 || car.v < 9) { car.giveWay = null; car.duelT = 0; return; }
     for (const { o, rel } of near) {
       if (Math.abs(rel) > LEN + 0.8 || o.inPit || o.retired || o.mistake || o.v < 9) continue;   // en un atasco no se cede: se sale
       const lat = o.d - car.d, inner = Math.sign(-lat) === inside;             // voy por dentro

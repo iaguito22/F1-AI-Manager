@@ -137,6 +137,9 @@ export class Driving {
     const exec = z >= 0 && z === car.zoneIn ? car.exec || 1 : 1;
     if (exec !== 1) target *= Math.sqrt(exec);
 
+    // El aire sucio modifica la velocidad de paso por curva, no la del rival.
+    target = Math.min(target, I.trafficLimit);
+
     // --- agarre: el del coche entero (mu) y el que cree el piloto (muP)
     const C = COMPOUNDS[car.tyre.c], g = this.track;
     const mu = (1 + (car.exitBoost || 0)) * MU * this.gripK(car) * this.paceG(car) * (1 + 0.018 * (car.drv.pace - 0.88)) * C.grip *
@@ -173,6 +176,7 @@ export class Driving {
       const launch = race && car.lap < 0 && this.t - this.raceStart < 4 ? car.launch : 1;
       const gas = pit ? 0.42 : this.gasAt(car, z) * (z >= 0 && z === car.zoneIn ? car.gasExec || 1 : 1);
       axT = Math.min(launch * gas * capP * ellipse(rl) * (1 - car.throttleLift), pw, (target - v) / DT + res + slope);
+      if (I.followAccel < Infinity) axT = Math.min(axT, Math.max(0, I.followAccel + res + slope));
       // el pedal no es un interruptor: se pisa en rampa (más despacio saliendo de curva y en mojado; los finos, más suave)
       const want = Math.min(1, Math.max(0.08, axT / pw));
       const rate = (1.8 + 2.4 * (1 - rl)) * (1 - 0.4 * Math.min(1, wx.wet * 3)) * (0.85 + 0.3 * car.drv.cons);
@@ -281,6 +285,11 @@ export class Driving {
     if (Math.abs(dev) > 0.6 && !car.inPit && car.olCap < target) target = car.olCap;
     if (car.inPit) target = this.pitTarget(car, target);
 
+    // En recta, acercarse al rebufo se regula con el gas. El freno sigue disponible
+    // si de verdad se agota el espacio o llega la frenada de la curva.
+    I.followAccel = I.trafficLimit = Infinity;
+    const straight = race && !car.inPit && this.flag === 'GREEN' && car.v > 25 &&
+      (z < 0 || T.ahead(T.corners[z].sOut, car.s) < 120) && Math.abs(T.k[i]) < 0.0015;
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
@@ -292,10 +301,28 @@ export class Driving {
       if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
-      if (lat < SEP + 0.1 || (latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o)) {
-        const gap0 = LEN + 1.0 + car.v * 0.05 + (o === car.target ? car.followGap || 0 : 0);
-        const cap = o.v + (rel - gap0) * 1.4;
-        if (cap < target) target = Math.max(0, cap);
+      const sameLane = lat < SEP + 0.1;
+      let merging = latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o;
+      if (straight && !sameLane && merging) {
+        // Un destino común a 50 m no implica que se estén cerrando ahora.
+        const lateral = Math.sign(o.d - car.d) * (car.v * Math.sin(car.psi) - o.v * Math.sin(o.psi));
+        merging = lat - 0.35 * lateral < SEP + 0.1;
+      }
+      if (sameLane || merging) {
+        const gap = LEN + 1.0 + car.v * 0.05;
+        const extra = o === car.target ? car.followGap || 0 : 0;
+        if (straight || extra > 0) {
+          // Preparar la salida de una curva es opcional: abre hueco levantando,
+          // sin convertir de golpe el margen táctico en distancia de emergencia.
+          const desired = o.v + (rel - gap) * 0.8;
+          const follow = (desired - car.v) / 0.45;
+          // El margen opcional por sí solo no pide más de 1,5 m/s² de deceleración.
+          const ease = Math.max(-1.5, (desired - car.v - extra * 0.8) / 0.45);
+          I.followAccel = Math.min(I.followAccel, follow, ease);
+        }
+        const cap = Math.max(0, o.v + (rel - gap) * 1.4);
+        if (straight) I.trafficLimit = Math.min(I.trafficLimit, cap);
+        else if (cap < target) target = cap;
       } else if (o === car.giveWay) {
         // le deja la curva: se descuelga lo justo para meterse detrás
         const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
