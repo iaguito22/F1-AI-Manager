@@ -22,7 +22,13 @@ export class Pit {
       target = 0; car.v = 0; car.pitT += DT;
       if (car.pitT >= car.stopTime) {
         // suelta segura: no salir si viene alguien por el carril rápido
-        const busy = this.cars.some((o) => o !== car && o.team !== car.team && o.inPit && live(o) && o.v > 5 && (o.pitPhase === 'in' || o.pitPhase === 'out') && T.rel(car.s, o.s) < 4 && T.rel(car.s, o.s) > -110);   // (45 m no daba: tarda ~4 s en llegar al carril y el otro llega antes)
+        // En unos 4 s llega al carril rápido. Quien se detiene antes no cruza su salida.
+        const busy = this.cars.some((o) => {
+          if (o.team === car.team || !o.inPit || !live(o) || o.v <= 5) return false;
+          const gap = T.rel(car.s, o.s);
+          if (gap <= -110 || gap >= 4) return false;
+          return o.pitPhase === 'out' || (o.pitPhase === 'in' && T.rel(box.s, p.boxes[TEAMS.indexOf(o.team)].s) > 0);
+        });
         if (!busy) this.endStop(car);
       }
     } else if (car.pitPhase === 'out') {
