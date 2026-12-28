@@ -24,7 +24,7 @@ try {
     const wait = p.waitForFunction(() => window.__app && window.__sim?.session && window.renderFrame, null, { timeout: 240000 }), bad = setInterval(() => { if (errs.size) { console.error([...errs][0]); process.exit(1); } }, 500);
     try { await wait; } finally { clearInterval(bad); }
     await p.evaluate(({ hz, t, speed }) => {
-      const s = __sim, d = __dir, A = __app, V3 = __THREE.Vector3; __render.render = () => {}; A.replay.auto = false; A.ui?.setTV?.(false); if (A.ui) A.ui.update = () => {}; A.audio.update = () => {}; __fx.update = () => {};
+      const s = __sim, d = __dir, A = __app, V3 = __THREE.Vector3; __render.render = () => {}; __render.busy = () => false; A.replay.auto = false; A.ui?.setTV?.(false); if (A.ui) A.ui.update = () => {}; A.audio.update = () => {}; __fx.update = () => {};
       for (let k = 0; k < t * 60 && !s.session.done; k++) A.stepOnce(); A.setSpeed(speed);
       let now = performance.now(); window.__ev = []; s.on((e) => { if (e.type === 'overtake') __ev.push([s.t, e.car.i, e.other?.i ?? -1]); });
       const pt = new V3(), f = new V3(), q = new __THREE.Quaternion(), qi = new __THREE.Quaternion();
