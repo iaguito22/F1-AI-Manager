@@ -7,7 +7,7 @@ export const DEFAULTS = {
   // sonido
   sound: true, vol: 1, volCar: 1, volAmb: 1, volRadio: 1, volMus: 1, voice: true, voiceRate: 1, bgMute: true,
   // interfaz
-  scale: '1', alpha: 1, tower: true, towerMode: 'interval', map: true, titles: true, unit: 'kmh', keys: true,
+  scale: '1', alpha: 1, tower: true, towerMode: 'interval', map: true, mapTurns: false, mapSize: 'normal', mapBg: 'soft', titles: true, unit: 'kmh', keys: true,
   nOver: true, nPits: true, nFast: true, nErr: true, noteT: 1,
   // carrera
   pauseOn: 'no', slow: true, undo: true,
@@ -35,6 +35,8 @@ export function applyPrefs() {
   if (typeof document === 'undefined') return;
   window.f1CameraPrefs = { shake: P.shake, wide: P.wide, hold: P.hold };   // lo lee la realización (js/show)
   const S = document.documentElement.style, C = document.body.classList;
+  S.setProperty('--mapScale', P.mapSize === 'small' ? '1' : P.mapSize === 'large' ? '1.55' : '1.25');
+  S.setProperty('--mapBg', P.high || P.mapBg === 'panel' ? 'var(--panel)' : P.mapBg === 'none' ? 'transparent' : 'rgba(10,14,20,.46)');
   S.setProperty('--ui', P.scale); S.setProperty('--panel', `rgba(18, 19, 20, ${P.high ? 1 : +(.93 * P.alpha).toFixed(3)})`);
   for (const [c, on] of [['noKeys', !P.keys], ['noTower', !P.tower], ['noMap', !P.map], ['noTitles', !P.titles], ['high', P.high], ['cvd', P.cvd], ['calm', P.calm]]) C.toggle(c, on);
 }

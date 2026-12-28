@@ -20,7 +20,7 @@ import { prefs } from './settings.js';
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
 const LEVERS = [
   ['pace', 'Ritmo', [['save', 'Cuidar'], ['normal', 'Normal'], ['push', 'Atacar']]],
-  ['ers', 'Motor', [['charge', 'Recargar'], ['normal', 'Normal'], ['boost', 'Ataque']]],
+  ['ers', 'Batería', [['charge', 'Recargar'], ['normal', 'Normal'], ['boost', 'Ataque']]],
   ['fight', 'Pelea', [['calm', 'Prudente'], ['normal', 'Normal'], ['hard', 'Agresivo']]],
 ];
 // lo que cuesta cada opción (medido solo en pista y sin aprender, media de 4 circuitos): [en el botón, debajo al elegirla]
@@ -43,7 +43,7 @@ const SUSPS = [[-1, 'Blanda'], [0, 'Media'], [1, 'Dura']];
 const TRIM_N = { '-1': 'Poca', '-0.5': 'Media−', 0: 'Media', 0.5: 'Media+', 1: 'Mucha' };
 const SUSP_N = { '-1': 'Blanda', 0: 'Media', 1: 'Dura' };
 const PACE_N = { save: 'Cuidar', normal: 'Normal', push: 'Atacar' }, ERS_N = { charge: 'Recargar', normal: 'Normal', boost: 'Ataque' };
-const LEV_N = { pace: 'ritmo', ers: 'motor', fight: 'pelea' };
+const LEV_N = { pace: 'ritmo', ers: 'batería', fight: 'pelea' };
 const VAL_N = { push: 'atacar', normal: 'normal', save: 'cuidar', boost: 'ataque', charge: 'recargar', calm: 'prudente', hard: 'agresiva' };
 const WHY = { pelea: 'está en plena pelea', goma: 'no le quedan gomas', orden: 'no quiere ceder' };
 // agua en la trazada en esa vuelta y condición: seco (< 20 %) o mojado; la vuelta vale si la goma era la de esa agua
@@ -877,7 +877,7 @@ export class Manager {
   // una fila por opción con cada vuelta como un punto en un eje de tiempo común (marca grande: media de sus 3 mejores)
   compareTable() {
     const laps = this.perfLaps();
-    const DIM = { setup: 'Reglaje', c: 'Goma', pace: 'Ritmo', ers: 'Motor', all: 'Todo junto' };
+    const DIM = { setup: 'Reglaje', c: 'Goma', pace: 'Ritmo', ers: 'Batería', all: 'Todo junto' };
     const ctl = `<div class="cmpctl"><span class="k">Comparar por</span><div class="row seg mini">${Object.entries(DIM).map(([v, l]) => `<button data-a="pg" data-v="${v}" class="${this.pg === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div>
       <div class="row seg mini">${[['all', 'Todas las vueltas'], ['test', 'Solo consistentes']].map(([v, l]) => `<button data-a="pt" data-v="${v}" class="${this.pt === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>`;
     if (!laps.length) return ctl + `<p class="lock">Aún no hay vueltas limpias ${this.pw === 'dry' ? 'en seco' : 'en mojado (con intermedios o lluvia)'} con este filtro.</p>`;
@@ -932,7 +932,7 @@ export class Manager {
           <td class="num">${fmt(l.t)}</td><td class="num"><b>${fmt(l.tf)}</b></td><td class="why">${l.test ? '<small class="tst">consist.</small> ' : ''}${!l.ok ? l.why || 'no cuenta' : !rightTyre(l) ? 'goma equivocada' : isBest ? 'mejor' : ''}${condOf(l) === 'wet' && ok ? ' <small class="wetc">mojado</small>' : ''}</td></tr>`;
       }).join('');
       return `<div class="lblk" style="--tcol:${car.team.c1}"><div class="cmph"><span class="bar" style="background:${car.team.c1}"></span><b>${esc(car.drv.last)}</b><span class="k">${CL.length} vueltas, mejor ${best ? fmt(best.tf) : '—'}</span></div>
-        <div class="ltw"><table class="pt lt"><thead><tr>${this.po === 'fast' ? '<th>Sesión</th>' : ''}<th class="num">V</th><th>Goma</th><th class="num">Agua</th><th class="num">Desg.</th><th class="num">Gas.</th><th>Alerón</th><th>Susp.</th><th>Ritmo</th><th>Motor</th><th class="num">S1</th><th class="num">S2</th><th class="num">S3</th><th class="num">Tiempo</th><th class="num">Corregido</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+        <div class="ltw"><table class="pt lt"><thead><tr>${this.po === 'fast' ? '<th>Sesión</th>' : ''}<th class="num">V</th><th>Goma</th><th class="num">Agua</th><th class="num">Desg.</th><th class="num">Gas.</th><th>Alerón</th><th>Susp.</th><th>Ritmo</th><th>Batería</th><th class="num">S1</th><th class="num">S2</th><th class="num">S3</th><th class="num">Tiempo</th><th class="num">Corregido</th><th></th></tr></thead><tbody>${body}</tbody></table></div></div>`;
     };
     return seg + this.cars.map(block).join('') + '<p class="leg">Morado: su mejor sector. Verde: su mejor vuelta. En gris, las que no cuentan (error, tráfico, bandera, paso por boxes, salida o goma equivocada para el agua que había). Las de mojado con la goma buena cuentan, pero se comparan aparte (filtro Seco/Mojado).</p>';
   }

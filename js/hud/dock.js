@@ -13,7 +13,7 @@ const fmt = (t) => (isFinite(t) && t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toF
 export const tyre = (c) => `<span class="ty" style="--tc:${COMPOUNDS[c].color}" title="${COMPOUNDS[c].name}">${c}</span>`;
 const LEVERS = [
   ['pace', 'Ritmo', [['save', 'Cuidar', '0,9 s más lento por vuelta y un 40 % menos de desgaste'], ['normal', 'Normal', 'Ritmo normal'], ['push', 'Atacar', '0,6 s más rápido por vuelta y un 30 % más de desgaste']]],
-  ['ers', 'Motor', [['charge', 'Recargar', '0,6 s más lento por vuelta; recarga la batería'], ['normal', 'Normal', 'Batería estable'], ['boost', 'Ataque', '0,6 s más rápido por vuelta; vacía la batería en dos vueltas']]],
+  ['ers', 'Batería', [['charge', 'Recargar', '0,6 s más lento por vuelta; recarga la batería'], ['normal', 'Normal', 'Batería estable'], ['boost', 'Ataque', '0,6 s más rápido por vuelta; vacía la batería en dos vueltas']]],
   ['fight', 'Pelea', [['calm', 'Prudente', 'No arriesga ni defiende'], ['normal', 'Normal', 'Según su carácter'], ['hard', 'Agresivo', 'Ataca y defiende más, con más riesgo de toque']]],
 ];
 // tecla de cada opción (la pelea va con una sola, que pasa a la siguiente)
@@ -129,7 +129,7 @@ export class Dock {
       return `<button data-a="lev" data-k="${key}" data-v="${v}" data-i="${c.i}" class="${v} ${m[key] === v ? 'on' : ''} ${pend ? 'pend' : ''}" ${off ? 'disabled' : ''} title="${pend ? 'Aún no hace caso. Pulsa otra vez para insistir' : cost}">${l}</button>`;
     }).join('')}</div></div>`;
     const fp = isFP(ss.id), focus = fp ? `<div class="lv fc"><span>Practica</span><div class="seg">${FOCUS.map(([v, l, t]) => `<button data-a="lfocus" data-v="${v}" data-i="${c.i}" class="${(m.focus || '') === v ? 'on' : ''}" ${off ? 'disabled' : ''} title="${t}">${l}</button>`).join('')}</div></div>` : '';
-    return head + this.gaps(c) + `<div class="levers">${focus}${LEVERS.filter(([key]) => !(fp && key === 'ers')).map(lever).join('')}</div>`
+    return head + this.gaps(c) + `<div class="levers">${focus}${LEVERS.map(lever).join('')}</div>`
       + `<div class="foot">${this.action(c)}${race ? this.sayLine(c) : this.learnLine(c)}</div>`;
   }
 
@@ -153,11 +153,19 @@ export class Dock {
     return talk ? this.sayLine(c) : `<div class="lrn"><p>${now}</p>${cmp}</div>`;
   }
 
+  lapDelta(c, race) {
+    if (c.state === 'garage' || c.inPit || c.retired || c.finished || c.out || (!race && c.lapKind !== 'push')) return '';
+    if (!race && !c.lapClean) return '<span class="lapDelta">Vuelta anulada</span>';
+    const diff = (d, label, title) => `<span class="lapDelta" title="${title}">${label} <b class="${d == null ? '' : d < 0 ? 'gain' : 'loss'}">${d == null ? '—' : (d < 0 ? '−' : '+') + nf(Math.abs(d), 3)}</b></span>`;
+    return diff(c.deltaOwn, 'Δ mejor', 'Diferencia con su mejor vuelta en este punto') +
+      (race ? '' : diff(c.delta, 'Δ P1', 'Diferencia con la mejor vuelta de la sesión en este punto'));
+  }
+
   gaps(c) {
     const M = this.M, sim = M.sim;
     if (!M.race()) {
       const last = c.laps?.length ? c.laps[c.laps.length - 1] : NaN;
-      return `<div class="gaps"><span>Mejor <b>${fmt(c.best)}</b></span><span>Última <b>${fmt(last)}</b></span><span>${c.laps.length} ${c.laps.length === 1 ? 'vuelta' : 'vueltas'}</span></div>`;
+      return `<div class="gaps practiceGaps">${this.lapDelta(c, false)}<span>Mejor <b>${fmt(c.best)}</b></span><span class="lastLap">Última <b>${fmt(last)}</b></span><span class="lapCount">${c.laps.length} ${c.laps.length === 1 ? 'vuelta' : 'vueltas'}</span></div>`;
     }
     if (M.onGrid()) return `<div class="gaps"><span>Sale <b>${c.gridPos}.º</b></span><span>${c.strategy.stints.map((s) => s.c).join(' → ')}</span><span class="pl">${c.strategy.stints.length - 1} ${c.strategy.stints.length === 2 ? 'parada' : 'paradas'}</span></div>`;
     const { ah, bh } = M.around(c);
@@ -168,7 +176,7 @@ export class Dock {
     const arrow = (d, good) => (d == null || Math.abs(d) < 0.1 ? '' : `<i class="${d < 0 === good ? 'good' : 'bad'}">${d < 0 ? '↓' : '↑'}${nf(Math.abs(d))}</i>`);
     const sts = c.strategy.stints, st = sts[c.stint], next = c.stint < sts.length - 1 ? (c.lap + 1 > st.to ? `<b class="warn">Toca parar</b> ${tyre(sts[c.stint + 1].c)}` : `Parada en la ${st.to} ${tyre(sts[c.stint + 1].c)}`) : 'Sin más paradas';
     const rub = (o) => `<em title="${COMPOUNDS[o.tyre.c].name}, ${o.tyre.age} vueltas">${tyre(o.tyre.c)}${o.tyre.age}</em>`;
-    return `<div class="gaps"><span>${ah ? `${ah.code} <b>+${nf(gA ?? 0)}</b>${arrow(t.ha, true)}${rub(ah)}` : '<b>Líder</b>'}</span><span>${bh && !bh.retired ? `${bh.code} <b>−${nf(gB ?? 0)}</b>${arrow(t.hb, false)}${rub(bh)}` : 'Nadie detrás'}</span><span class="pl">${c.retired ? '' : next}</span></div>`;
+    return `<div class="gaps raceGaps">${this.lapDelta(c, true)}<span>${ah ? `${ah.code} <b>+${nf(gA ?? 0)}</b>${arrow(t.ha, true)}${rub(ah)}` : '<b>Líder</b>'}</span><span>${bh && !bh.retired ? `${bh.code} <b>−${nf(gB ?? 0)}</b>${arrow(t.hb, false)}${rub(bh)}` : 'Nadie detrás'}</span><span class="pl">${c.retired ? '' : next}</span></div>`;
   }
 
   action(c) {
