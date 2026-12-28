@@ -21,7 +21,8 @@ export class Photo {
     cv.addEventListener('pointerup', (e) => { if (this.on && this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) < 5) this.aim(e); });
   }
   key(e, down) {
-    if (!this.on) return; if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (!this.on || (down && document.querySelector('.modal'))) return;
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
     const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey || k === 'f5' || k === 'f11' || k === 'f12') return;
     if (k === 'tab') return; e.stopImmediatePropagation(); if ('wasdqe'.includes(k) || k === 'shift') { if (down) this.keys.add(k); else this.keys.delete(k); return; }
     if (k.startsWith('arrow') && e.target.type === 'range') return; if (!down) return;

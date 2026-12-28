@@ -4,6 +4,7 @@
 // Garaje (botón o G): plan de paradas con el desgaste previsto (se cambia en directo), reglaje (solo con el coche en el
 // garaje en libres y clasificación, o en la parrilla), rendimiento real por compuesto y desgaste, y radar de lluvia.
 // La estrategia es siempre manual: el equipo no para por su cuenta (ni por lluvia ni por daños): te avisa y decides tú.
+import { gameKey } from './hud/keys.js';
 import { COMPOUNDS } from './teams.js';
 import { MGR, idealTyre, isFP } from './sim.js';
 import { WEAR_LAPS } from './sim/const.js';
@@ -85,8 +86,7 @@ export class Manager {
     // pointerdown (no click): el panel se redibuja 4 veces por segundo y un clic a medias se perdía
     this.gel.addEventListener('pointerdown', (e) => { if (e.button === 0) this.onAct(e); });
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
-      const k = e.key.toLowerCase();
+      const k = gameKey(e);
       if (k === 'g') { this.toggleGarage(); e.stopImmediatePropagation(); }
       else if (k === 'escape' && this.gOpen && !document.querySelector('.modal')) { this.toggleGarage(false); e.stopImmediatePropagation(); }
     }, true);

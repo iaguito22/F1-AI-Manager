@@ -8,7 +8,7 @@ import { theoLap } from './theo.js';
 import { forecast, rainWord } from './wall/intel.js';
 import { prefs, setPref, teamColor } from './settings.js';
 import { openPrefs } from './hud/prefs.js';
-import { keysHTML, kbd } from './hud/keys.js';
+import { gameKey, keysHTML, kbd } from './hud/keys.js';
 
 const MODES = ['interval', 'leader', 'last'], MODE_L = { interval: 'Intervalo', leader: 'Al líder', last: 'Última vuelta' };
 
@@ -122,8 +122,8 @@ export class UI {
       requestAnimationFrame(() => this.setTab(null));
     }
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key.toLowerCase();
+      const k = gameKey(e);
+      if (!k) return;
       if (k === 'a') this.dir.setAuto(!(this.dir.auto && !this.dir.lockFocus));
       else if (k === 'p') this.dir.setAutoDriver(!this.dir.lockFocus);
       else if (k >= '1' && k <= '9') this.dir.setType(CAM_TYPES[+k - 1]);
@@ -133,7 +133,7 @@ export class UI {
       else if (k === '+' || k === '=') { this.setTV(false); this.app.reqSpeed(Math.min(32, Math.max(1, this.app.speed * 2))); }
       else if (k === '-') { this.setTV(false); this.app.reqSpeed(Math.max(1, this.app.speed / 2)); }
       else if (k === 'l') this.showLearning();
-      else if (k === 'n') { if (!e.repeat && !document.querySelector('.modal')) this.app.adv?.toggle(); }
+      else if (k === 'n') { if (!e.repeat) this.app.adv?.toggle(); }
       else if (k === 'i') this.nextMode();
       else if (k === 'k') { if (!e.repeat) setPref('fps', prefs().fps === 'no' ? 'fps' : 'no'); }
       else if (k === '?') this.help();
