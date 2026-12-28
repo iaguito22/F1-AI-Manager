@@ -25,6 +25,7 @@ import { buildWeather } from './weather.js';
 import { buildFx } from './fx.js';
 import { loadNature } from './nature/index.js';
 import { MP } from './net.js';
+import { CG } from './physics/rigid.js';
 import { startScreen, configureGame, saveStars, reopenAt } from './paddock.js';
 import { challengeById, applyChallenge, judge } from './challenges.js';
 import { loadSeason, saveSeason, openOnReload } from './season/store.js';
@@ -144,13 +145,16 @@ async function main(choice) {
         const p = previous[car.i];
         p.s = car.s; p.d = car.d; p.v = car.v;
         p.yaw = car.yaw; p.steer = car.steer; p.slide = car.slide; p.roll = car.roll;
-        p.jump = car.jumpD; p.hidden = car.state === 'garage' || car.out;
+        p.fly = car.fly; p.qx = car.qx; p.qy = car.qy; p.qz = car.qz; p.qw = car.qw; p.jump = car.jumpD; p.hidden = car.state === 'garage' || car.out;
       }
       sim.step();
       // golpes y toques cambian el rumbo de golpe (ningún giro normal pasa de ~1,5 rad/s): se reparte en ~0,1 s al dibujar
       for (const car of sim.cars) {
         const p = previous[car.i], jump = car.yaw - p.yaw;
-        if (Math.abs(jump) > 2.5 * DT) { p.yaw = car.yaw; visuals[car.i].offYaw = (visuals[car.i].offYaw || 0) - jump; }
+        if (car.wreck || Math.abs(jump) <= 2.5 * DT) continue;
+        // un golpe desvía la marcha, no el morro: lo que se dibuja es la suma, y solo se suaviza lo que salte ella
+        const turn = car.yawRate * DT, both = jump + car.slide - p.slide, extra = Math.abs(both - turn) > 0.02 ? both - turn : 0;
+        p.yaw = car.yaw; p.slide = car.slide - (both - extra); visuals[car.i].offYaw = (visuals[car.i].offYaw || 0) - extra;
       }
       for (const m of this.managers) m.tickLogic();
     },
@@ -220,7 +224,7 @@ async function main(choice) {
 
   // --- colocación de los coches cada frame
   const P = [0, 0, 0], P2 = [0, 0, 0];
-  const camWorld = new THREE.Vector3();
+  const camWorld = new THREE.Vector3(), up = new THREE.Vector3(), tilt = new THREE.Quaternion();
   function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
     const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
@@ -269,7 +273,13 @@ async function main(choice) {
     const grade = (yA - P2[1]) / 4;
     const bank = Math.abs(V.trackD) <= T.hwAt(sv) + 0.5 ? T.lerp(T.bank, sv) : 0;
     root.position.set(P[0], P[1], P[2]);
-    root.rotation.set(-Math.atan(grade), trackYaw + yaw + V.offYaw + slide, -bank, 'YXZ');
+    // accidentado o colgando de la grúa: postura completa en 3D (sim/crash.js)
+    const lerp = (k) => (interpolate ? mix(p[k] || 0, car[k] || 0, alpha) : car[k] || 0), fly = lerp('fly');
+    if (car.qw || car.qz) {
+      root.rotation.set(-Math.atan(grade), trackYaw, -bank, 'YXZ'); up.set(0, 1, 0).applyQuaternion(root.quaternion);
+      root.quaternion.multiply(tilt.set(lerp('qy'), lerp('qz'), lerp('qx'), lerp('qw')).normalize());
+      root.position.addScaledVector(up, fly + CG).addScaledVector(up.set(0, 1, 0).applyQuaternion(root.quaternion), -CG);
+    } else { root.position.y += fly; root.rotation.set(-Math.atan(grade), trackYaw + yaw + V.offYaw + slide, -bank, 'YXZ'); }
     updateCar(V.visSteer);
   }
 

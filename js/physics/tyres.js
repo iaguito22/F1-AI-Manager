@@ -1,8 +1,9 @@
-// Gomas: dos masas térmicas por rueda (superficie y carcasa), desgaste por trabajo de deslizamiento,
+// Gomas: cuatro masas térmicas por rueda (superficie por dentro, centro y fuera, y carcasa), presión, calor del freno, desgaste por trabajo de deslizamiento,
 // graining (superficie que resbala con la carcasa fría), ampollas (carcasa pasada) y planos por bloqueo.
 // Se integra a 10 Hz con el calor acumulado en cada paso por las fuerzas reales de contacto.
 import { COMPOUNDS } from '../teams.js';
 import { wetGrip } from '../sim/const.js';
+import { TYRE } from './spec.js';
 
 // opt: temperatura de trabajo · win: medio ancho de la ventana · cook: carcasa a la que empieza a ampollarse
 export const RUBBER = {
@@ -22,12 +23,15 @@ export const tempGrip = (R, t) => { const x = (t - R.opt) / R.win; return 1 - Ma
 export const CLIFF = 0.74;
 export const wearGrip = (w, wet) => Math.max(wet ? 0.82 : 0.66, (1 - 0.04 * w - 0.10 * w * w) * (w > CLIFF ? 1 - (w - CLIFF) * 1.15 : 1));
 
+// la presión sube con la temperatura del aire de dentro (gas ideal) y se pone para que sea la ideal en caliente
+export const pressure = (c, t, axle) => (TYRE.psi[axle] + 14.7) * (t + 273) / (RUBBER[c].opt + 277) - 14.7;
+
 export function mountTyre(car, c, wear = 0, temp = BLANKET[c]) {
   car.tyre = { c, wear, temp: (temp - 30) / 68, age: 0, flat: 0, used: car.tyre?.used || new Set() };
   car.tyre.used.add(c); car.fitted = car.tyre;
   car.puncture = false;
   for (const w of car.w) {
-    w.temp = w.core = temp; w.wear = wear; w.flat = w.grain = w.blister = w.dirt = 0;
+    w.temp = w.core = w.tIn = w.tMid = w.tOut = temp; w.psi = pressure(c, temp, w === car.w[0] || w === car.w[1] ? 0 : 1); w.wear = wear; w.flat = w.grain = w.blister = w.dirt = 0;
     w.slip = w.lock = w.heat = w.roll = 0; w.puncture = false;
     w.grip = w.base = tempGrip(RUBBER[c], temp) * wearGrip(wear, COMPOUNDS[c].wet);
   }
@@ -49,9 +53,15 @@ export function updateTyres(car, env, dt, wearK, manage, wearDry = wearK) {
     const onRoad = w.load > 0 ? 1 : 0;
     // goma de agua sin agua: los tacos se mueven y se cuece por dentro en un par de vueltas (un charco la alivia)
     const arid = C.wet ? clamp((0.22 - wat) / 0.2, 0, 1) : 0;
-    w.temp += dt * (q * R.heat * 0.00125 * (1 + 0.5 * arid) - (w.temp - env.air) * cool * (1 + 3.2 * wat) - (w.temp - env.road) * 0.055 * onRoad * (1 + 2.5 * wat) - (w.temp - w.core) * 0.16);
-    w.core += dt * ((w.temp - w.core) * 0.021 + roll * 1.32e-6 * R.heat * (1 + 1.25 * arid) - (w.core - env.air) * 0.0052 * (1 + 0.8 * wat));
-    w.temp = clamp(w.temp, env.air - 5, 190); w.core = clamp(w.core, env.air - 5, 170);
+    // el calor no entra parejo: la caída carga el hombro de dentro, y la presión alta el centro (baja, los dos hombros)
+    const ax = j < 2 ? 0 : 1, in_ = clamp((side ? w.lean : -w.lean) * 2.6, -0.2, 0.2), mid = clamp((w.psi / TYRE.psi[ax] - 1) * 0.9, -0.12, 0.12);
+    const gain = q * R.heat * 0.00125 * (1 + 0.5 * arid), air = cool * (1 + 3.2 * wat), road = 0.055 * onRoad * (1 + 2.5 * wat), tm = w.temp;
+    const zone = (t, share) => clamp(t + dt * (gain * share - (t - env.air) * air - (t - env.road) * road - (t - w.core) * 0.16 - (t - tm) * 0.22), env.air - 5, 190);
+    w.tIn = zone(w.tIn, 1 + in_ - mid); w.tMid = zone(w.tMid, 1 + 2 * mid); w.tOut = zone(w.tOut, 1 - in_ - mid);
+    w.temp = (w.tIn + w.tMid + w.tOut) / 3;
+    // (la llanta le pasa a la carcasa parte del calor del freno)
+    w.core += dt * ((w.temp - w.core) * 0.021 + roll * 1.32e-6 * R.heat * (1 + 1.25 * arid) + (w.brakeT - 320) * 0.00022 - (w.core - env.air) * 0.0052 * (1 + 0.8 * wat));
+    w.core = clamp(w.core, env.air - 5, 170); w.psi = pressure(c, w.core, ax);
     // desgaste: normalizado para que la media de una carrera sea la de antes (WEAR_K de MGR)
     const cold = clamp((R.opt - 16 - w.core) / 30, 0, 1), hot = clamp((w.core - R.cook) / 14, 0, 1.5);
     const rate = C.wet ? wearK + wearDry * (c === 'W' ? 4.4 : 2.6) * arid : wearK * (1 - 0.5 * wat);
@@ -64,7 +74,7 @@ export function updateTyres(car, env, dt, wearK, manage, wearDry = wearK) {
     const st = w.surf, get = st === 1 ? 1 : st === 0 ? 0.8 : st === 2 ? 0.25 : env.dirt[side];
     w.dirt = get > w.dirt ? w.dirt + (get - w.dirt) * Math.min(1, dt * v * 0.02) : Math.max(0, w.dirt - dt * v * 0.0035);
     w.water = wat;
-    w.base = tempGrip(R, 0.42 * w.temp + 0.58 * w.core) * wearGrip(w.wear, C.wet) * (1 - 0.045 * w.grain) * (1 - 0.07 * w.blister) * (1 - 0.03 * w.flat);
+    w.base = (tempGrip(R, 0.42 * w.tIn + 0.58 * w.core) + tempGrip(R, 0.42 * w.tMid + 0.58 * w.core) + tempGrip(R, 0.42 * w.tOut + 0.58 * w.core)) / 3 * wearGrip(w.wear, C.wet) * (1 - 0.045 * w.grain) * (1 - 0.07 * w.blister) * (1 - 0.03 * w.flat);
     w.grip = w.base * (1 - 0.055 * w.dirt) * env.lane[side] * wetGrip(c, wat);
     real += w.base * w.load; load += w.load; temp += w.core;
     wear += w.wear; wmax = Math.max(wmax, w.wear);

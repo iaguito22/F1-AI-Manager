@@ -84,7 +84,7 @@ export class Calls {
       return;
     }
     if (!race) {
-      if (e.type === 'debris' && mine && e.broken && c.state !== 'garage') this.card(c, 'dmg' + e.part, 'Daños', `${c.code}: ${DMG[e.part]} roto.`, [{ l: 'Box ya', op: ['boxNow', c.i], reply: 'Vuelve a boxes con cuidado.' }, { l: 'Seguir' }], { urgent: true, tone: 'damage' });
+      if (e.type === 'debris' && mine && e.broken && !c.retired && c.state !== 'garage') this.card(c, 'dmg' + e.part, 'Daños', `${c.code}: ${DMG[e.part]} roto.`, [{ l: 'Box ya', op: ['boxNow', c.i], reply: 'Vuelve a boxes con cuidado.' }, { l: 'Seguir' }], { urgent: true, tone: 'damage' });
       return;
     }
     // carrera
@@ -102,7 +102,7 @@ export class Calls {
       return;
     }
     if (!mine) return;
-    if (e.type === 'debris' && e.broken && !c.inPit) {
+    if (e.type === 'debris' && e.broken && !c.inPit && !c.retired) {
       this.card(c, 'dmg' + e.part, 'Daños', `${DMG[e.part][0].toUpperCase() + DMG[e.part].slice(1)} roto en ${c.code}. La reparación se hace durante el cambio de neumáticos sin alargar la parada.`,
         [this.stop(c, null, 'Reparar', 'box ya'), { l: 'Seguir así', s: 'con cuidado', reply: 'Seguimos. Cuidado en las rápidas.' }], { urgent: true, ttl: 22, tone: 'damage', valid: () => !c.inPit });
       return;

@@ -58,4 +58,21 @@ for (const t of ['night', 'gp']) {
 // 5. Misma semilla, misma carrera
 const run = () => { const s = race('mount', 21, 3); let n = 0; s.on((e) => { if (e.type === 'overtake') n++; }); while (!s.session.done) s.step(); return JSON.stringify([n, s.t, s.rng.s, s.cars.map((c) => [c.dist, c.d, c.v, c.tyre.wear, c.ers])]); };
 assert.equal(run(), run(), 'determinismo');
+// 6. Le cierran el interior con la trazada de ataque ya puesta: cambia si cabe y, si no cabe, sigue con la suya
+for (const fits of [true, false]) {
+  const sim = race('gp', 5), [c, o] = sim.cars, z = 0, T = sim.T; sim.rng = () => 0;
+  Object.assign(c, { mode: 'attack', target: o, s: T.wrap(T.corners[z].sIn - 200), v: 80, feint: null, feintT: sim.t, alt: { z, type: 'inside' }, atk: { type: 'inside', z, o } });
+  Object.assign(o, { s: T.wrap(c.s + 9), defMoved: true, cover: 1 }); let said = 0; sim.on((e) => { if (e.type === 'rethink') said++; });
+  sim.setAlt = (q, zz, type) => { if (fits) q.alt = { z: zz, type }; else q.atk.late = true; };
+  sim.mindGames(c, true, 200, 100);
+  assert.equal(c.atk.type !== 'inside', fits); assert.equal(c.alt.type, c.atk.type); assert.equal(said, fits ? 1 : 0); assert.ok(!c.atk.late);
+}
+
+// 7. Con una rueda pinchada vuelve a boxes a buen paso (llegó a quedarse a 43 km/h) y sin dar por bloqueo cada vuelta de rueda
+{
+  const sim = race('gp', 5); let n = 0, low = 99, locks = 0; while (sim.raceStart == null || sim.t < sim.raceStart + 60 || sim.flag !== 'GREEN') sim.step();
+  const c = sim.cars.find((q) => !q.retired && !q.inPit); sim.cutTyre(c, 1); sim.on((e) => { if (e.type === 'lockup' && e.car === c) locks++; });
+  while (n++ < 60 * 40 && !c.inPit && !c.retired) { sim.step(); if (n > 600 && c.vprof[sim.T.idx(c.s)] > 60) low = Math.min(low, c.v); }
+  assert.ok(low > 22 && low < 99, `pinchado va a ${low.toFixed(1)} m/s en recta`); assert.ok(locks <= 1, `${locks} bloqueos`);
+}
 console.log('OK: trazadas de ataque, distancia para comprometerse, activación de Agresivo y determinismo');

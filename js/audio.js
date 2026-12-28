@@ -97,16 +97,14 @@ function space(car, root, camera, pos = root?.position, listener = null) {
 
 // La simulación normaliza cada marcha a 7000–12200. Recuperar la menor caída
 // de vueltas entre marchas largas antes de afinar tanto el V6 como las muestras.
-const gearFloor = [4000, 6200, 8950, 9650, 10050, 10300, 10800, 11050, 10900];
 function revs(c, lights, t, launch = 0) {
   if (c.state === 'grid') return 4600 + lights * 950 + (220 + lights * 54) * Math.sin(10 * t + (c.i || 0));
   // El piloto sostiene el gas con el embrague abierto. Las rpm caen al morder el embrague.
   if (launch > 0 && c.v < 5) return 9300 - 1650 * ramp(c.v, 0, 5);
   if (c.pitPhase === 'stop' || (c.v < .5 && !c.throttle)) return 4000;
   const rpm = clamp(c.rpm || 4800, 3600, 12800);
-  const floor = gearFloor[Math.round(c.gear)] ?? 7000;
-  if (classic && rpm < 7000) return 3600 + (rpm - 3600) * (floor - 3600) / 3400;
-  return rpm < 7000 ? rpm : floor + (13200 - floor) * (rpm - 7000) / 5200;
+  // vueltas de verdad del cigüeñal (js/physics/chassis.js): ya caen al subir marcha y se disparan si patina
+  return rpm * 1.08;
 }
 
 // El primer gesto en el paddock desbloquea el contexto que luego usa la carrera.

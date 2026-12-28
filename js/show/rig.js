@@ -71,8 +71,12 @@ export class CameraRig {
     this.rate = d.clockT != null ? clamp(SHOW.now.rate || 1, .2, 2) : clamp(globalThis.window?.__app?.speed || 1, 1, 16);
     const race = sim.session?.id === 'RACE', launch = now - (sim.raceStart ?? now);
     let kind = d.type;
+    // volcado, a bordo no se ve nada: se cuenta desde fuera hasta el siguiente corte
+    if (d.first || this.index !== car.i) this.rolled = false;
+    if ((car.qw || car.qz) && 1 - 2 * (root.quaternion.x ** 2 + root.quaternion.z ** 2) < .45) this.rolled = true;
     if (kind !== 'free') {
       if (car.state === 'garage' || car.out) kind = 'garage';
+      else if (this.rolled && isBoard(kind)) kind = 'track';
       // la cámara del box ya está puesta cuando el coche llega: se ve entrar y clavarse, sin otro corte al pararse
       else if (car.inPit && !isBoard(kind) && (car.pitPhase === 'stop' || car.pitPhase === 'in' && T.rel(car.s, T.pit.boxes[Math.max(0, TEAMS.indexOf(car.team))].s) < 58 && (d.first || this.index !== car.i || this.kind === 'pit' || this.age > 2.2))) kind = 'pit';
       else if (kind === 'heli' && race && (car.state === 'grid' || launch < (d.auto ? 0 : 3.1))) kind = 'grid';
@@ -228,7 +232,7 @@ export class CameraRig {
   chase() {
     const c = this.car, cam = this.cam, f = this.front, T = this.T;
     const { trackS, speed, slide, roll } = this.V;
-    const spin = c.mistake?.type === 'spin', v = clamp(speed / 88);
+    const spin = c.mistake?.type === 'spin' || !!(c.qw || c.qz), v = clamp(speed / 88);
     const yaw = Math.atan2(f.x, f.z) - (spin ? slide : 0);
     if (this.snap || this.cyaw == null) this.cyaw = yaw;
     this.cyaw += angle(yaw - this.cyaw) * ease(spin ? 4 : 9, this.step);
@@ -237,7 +241,7 @@ export class CameraRig {
     cam.position.copy(this.pos).addScaledVector(this.dir, -length);
     cam.position.y += 2.05 + .27 * (1 - v) + (T.lerp(T.y, trackS - length) - T.lerp(T.y, trackS));
     this.look.copy(this.pos).addScaledVector(this.dir, 4.7);
-    this.look.y += .71 + 4.7 * f.y;
+    this.look.y += .71 + 4.7 * (spin ? 0 : f.y);
     cam.lookAt(this.look);
     cam.rotateZ(.18 * (roll || 0));
     return 57 + 8 * v;

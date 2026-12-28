@@ -17,10 +17,12 @@ leer a cada paso. No escribir en ellos desde dibujo, cámaras, efectos o HUD.
 | `susp` | Compresión en m respecto al reposo, positiva al subir la rueda respecto al chasis |
 | `surf` | −1 pista, 0 hierba, 1 grava, 2 escapatoria pintada, 3 boxes, 4 piano |
 | `puncture` | Booleano, pinchazo |
+| `tIn`, `tMid`, `tOut` | Superficie por zonas: hombro de dentro, centro y hombro de fuera (°C). `temp` es la media |
+| `psi`, `brakeT` | Presión en caliente (psi) y temperatura del disco (°C) |
 
 Además, por coche: `beta` (deriva del chasis, + hacia la izquierda), `yawRate`, `understeer`, `oversteer`, `wheelspin`,
 `tyreSlip`, `lock` (0–1), `brakeBias`, `diff`, `wake` (aire sucio, 0–0,15), `towK` (resistencia con rebufo, 1 = aire limpio),
-`rideHeight`, `giveWay` (a quién le está dejando la curva). La geometría de todos los circuitos se consume sin modificarla.
+`rideHeight`, `plank` (fuerza de la tabla contra el asfalto, N), `steerTorque` (par autoalineante, N·m), `gearN`, `rpm` (cigüeñal), `giveWay` (a quién le está dejando la curva). La geometría de todos los circuitos se consume sin modificarla.
 
 Cambios compartidos mínimos en `main.js`. El arranque elige semilla (o acepta
 `?seed=7`, con prioridad para la sala multijugador). El dibujo recuerda el acumulado
@@ -39,13 +41,37 @@ En Node, `new Sim(T)` sin semilla equivale a `seed: 7`.
 | `js/sim/control.js` | Amarillas por sector, VSC y coche de seguridad |
 | `js/safetycar.js` | Modelo 3D del coche de seguridad (solo lee `sim.sc`) |
 | `js/sim/{timing,contacts,weather,sessions,strategy,pit}.js` | Lo que dice el nombre |
-| `js/physics/wheels.js` | Cargas de las cuatro ruedas, suspensión, pianos, baches |
-| `js/physics/dynamics.js` | Fuerzas de cada rueda y equilibrio del chasis |
+| `js/physics/spec.js` | Ficha del coche: muelles, amortiguadores, gomas, motor, frenos, aerodinámica. Aquí se ajusta |
+| `js/physics/chassis.js` | El bucle: 14 grados de libertad, motor, diferencial, frenos y carga aerodinámica |
+| `js/physics/tyreModel.js` | Fórmula de Pacejka normalizada, su tabla y su inversa |
+| `js/physics/driver.js` | Manos y pies: de lo que pide la cabeza a volante, y reflejos al patinar o bloquear |
+| `js/physics/wheels.js` | Qué pisa cada rueda, pianos, baches y estado en reposo |
 | `js/physics/tyres.js` | Superficie y carcasa, desgaste, graining, ampollas, planos |
 | `js/physics/trackstate.js` | Rejilla de goma, restos y agua: 20 m × 11 carriles |
 
 Plan del piloto → intención → volante y pedales → cuatro ruedas → movimiento. El piloto trabaja con el agarre que cree
 tener y el coche con el que hay. Subviraje, sobreviraje, bloqueos, patinazos y trompos salen de esa diferencia, no se sortean.
+
+### Chasis
+
+Tres movimientos en el plano, tres de la carrocería (altura, balanceo, cabeceo), cuatro ruedas que suben y bajan y cuatro
+que giran. La IA pide aceleraciones; el coche solo recibe volante, par de motor y presión de freno.
+
+- **Suspensión**: muelle por rueda, tercer elemento progresivo, barras, amortiguador con compresión, extensión y rodilla,
+  topes, centros de balanceo, antihundimiento, caída que cambia con el recorrido, convergencia y Ackermann parcial.
+- **Goma**: Pacejka con deslizamiento combinado por similitud, sensibilidad a la carga, longitud de relajación, caída,
+  presión, par autoalineante y huella que se quema al deslizar. Tres zonas de superficie más carcasa, y calor del disco.
+- **Aire**: el suelo depende de la altura de cada eje, se ahoga si va demasiado bajo y responde con retraso. El centro de
+  presión se adelanta al clavar el morro. La carga es fuerza: con el depósito lleno rinde menos por kilo (`aeroM`).
+- **Motor**: ocho marchas, corte al subir, retención, embrague en la salida, inercia y autoblocante con precarga y rampas.
+- **Frenos**: presión con retraso, discos de carbono (fríos muerden menos, pasados se desvanecen), freno trasero electrónico.
+- **Agua**: aquaplaning por velocidad, presión y dibujo, además de la media de `wetGrip`.
+
+El paso es adaptativo: 360 Hz en asfalto y, si alguna rueda pisa piano, hierba o grava, hasta 960 Hz según la velocidad. Contra una
+referencia a 4.800 Hz, 360 Hz se desvía un 0,3 % o menos en asfalto; sobre los dientes del piano hacen falta más.
+Todos los campos del coche se declaran en `Sim.makeCar`: añadir uno sobre la marcha dejaba coches en el modo lento de V8.
+
+Los datos son estimaciones, no de un equipo real. `node tools/fisica.mjs` mide las maniobras y `tools/fisica.test.mjs` las acota.
 
 ### Lo que prueba cada piloto
 
@@ -217,3 +243,14 @@ libres. `fp=900` acorta las libres a 15 minutos. No comparar duraciones diferent
 
 Son referencias conceptuales. Las ecuaciones reducidas y los parámetros de juego son propios,
 sin código, datos de coches ni recursos de terceros.
+
+## Accidentes
+
+Desde que se retira por accidente o daños, el coche es un sólido rígido en 3D (`js/physics/rigid.js`, 960 Hz): conserva la velocidad y el giro que llevaba y se apoya en ruedas, bañera, alerones y arco. De ahí salen los trompos, los rebotes, los vuelcos y el arrastre. `js/sim/crash.js` lo une a la carrera:
+
+- Cada apoyo que golpea decide qué se rompe: ruedas (`car.lost`, un bit por rueda), alerones (`car.parts`) y chapa (`car.dentF/B/L/R`). La rueda arrancada emite `wheelOff`.
+- La postura va en `car.fly` y `car.qx…qw` (a cero cuando no hay accidente) y se graba en las repeticiones.
+- Un golpe fuerte contra el muro del que se sale es un choque de la esquina que llega primero (`wallBounce`).
+- Averías: el coche se aparta rodando; de lado solo se mueve lo que avanza. Si se queda en la pista lo saca la grúa (`hoist`).
+
+Lo que se ve además del coche (ruedas y alas sueltas, chispas, vapor, grúa) está en `js/show/wreck.js`; la chapa arrugada, en el shader de `js/car/materials.js`. `node tools/choques.mjs [pista]` resume siete accidentes tipo y `node --test tools/choques.test.mjs` los comprueba.

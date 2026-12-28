@@ -95,7 +95,7 @@ export class Pit {
   enterGarage(car) {
     car.state = 'garage'; car.pitPhase = 'box'; car.v = 0; car.inPit = true; car.drs = false; car.mistake = null; car.slide = 0; car.psi = 0; car.beta = 0;
     car.d = this.T.pit.d - 9; car.lapKind = 'out'; car.pitReq = false; car.ers = 1; car.testRun = false;
-    car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 };   // en el garaje se arregla todo
+    car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; this.clearWreck(car);   // en el garaje se arregla todo
     if (car.mgr) { car.mgr.boxReq = false; this.emit({ type: 'garage', car }); }
     if (car.plan) {
       car.plan.idx++; let nx = car.plan.runs[car.plan.idx]; if (nx && isFP(this.session.id)) nx.go = 0;
@@ -130,7 +130,7 @@ export class Pit {
         M.stopNow = false;
         M.stopsLog.push({ lap: L, from: car.tyre.c, c, wear: car.tyre.wear, time: car.stopTime, pos: car.pos });
         mountTyre(car, c);
-        car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.pitReq = false;
+        car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.dentF = car.dentB = 0; car.pitReq = false;
         car.pitPhase = 'out'; car.lapKind = 'race';
         this.rebuildProfile(car);
         this.emit({ type: 'pitdone', car, time: car.stopTime, c });
@@ -154,7 +154,7 @@ export class Pit {
       const wc = idealTyre(Math.max(car.wetEst || 0, this.wx.line));
       if (wc && !COMPOUNDS[c].wet) { c = wc; car.strategy.stints = car.strategy.stints.slice(0, car.stint).concat([{ c, from: car.lap, to: this.raceLaps }]); }
       mountTyre(car, c);
-      car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.pitReq = false;
+      car.tyre.used.add(c); car.stops++; car.dmg = 0; car.parts = { fw: 0, rw: 0, susp: 0 }; car.dentF = car.dentB = 0; car.pitReq = false;
       car.pitPhase = 'out'; car.lapKind = 'race';
       this.rebuildProfile(car);
       this.emit({ type: 'pitdone', car, time: car.stopTime, c });

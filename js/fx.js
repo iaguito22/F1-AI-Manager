@@ -12,12 +12,14 @@ import { buildMarks } from './show/marks.js';
 import { buildMarbles } from './show/marbles.js';
 import { surface, SURFACE, clamp } from './show/tyres.js';
 import { SHOW } from './show/signals.js';
+import { buildWreck } from './show/wreck.js';
 
 const rnd = Math.random, spread = (a) => (rnd() - 0.5) * 2 * a;
 const WX = [0.8, -0.8, 0.78, -0.78], WZ = [1.8, 1.8, -1.8, -1.8], WW = [0.15, 0.15, 0.19, 0.19];
 
 export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   const R3 = world.render, soft = buildSoft(R3.post, scene, quality), bits = buildBits(scene, quality), marks = buildMarks(scene, soft, quality), marbles = buildMarbles(scene, T, sim, quality);
+  const wreck = buildWreck(scene, T, sim, visuals, soft, bits);
   const LOW = quality === 'low', night = !!world.night, autumn = !!T.meta?.autumn;
   const DETAIL = { low: 0.4, medium: 0.7, high: 1, ultra: 1.35 }[quality] || 1;
   const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), tmpE = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
@@ -44,11 +46,11 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   })();
   const dMesh = new THREE.InstancedMesh(plate, new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.15 }), MAXD);
   dMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dMesh.castShadow = true; dMesh.receiveShadow = true; dMesh.frustumCulled = false; scene.add(dMesh);
-  const pieces = Array.from({ length: MAXD }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, rest: false, g: 0 }));
+  const pieces = Array.from({ length: MAXD }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, rest: false, g: 0, rep: false, born: 0 }));
   for (let i = 0; i < MAXD; i++) { dMesh.setMatrixAt(i, zero); dMesh.setColorAt(i, new THREE.Color(0x181818)); }
   let dNext = 0; const cC = new THREE.Color(0x101113), cT = new THREE.Color();
   function piece(x, y, z, vx, vy, vz, sx, sy, sz, color, gy) {
-    const q = pieces[dNext]; q.on = true; q.rest = false; q.life = 0; q.g = gy; q.p.set(x, y, z); q.v.set(vx, vy, vz); q.s.set(sx, sy, sz); q.r.set(rnd() * 6.3, rnd() * 6.3, rnd() * 6.3); q.w.set(spread(14), spread(9), spread(14));
+    const q = pieces[dNext]; q.on = true; q.rest = false; q.life = 0; q.rep = again; q.born = sim.t; q.g = gy; q.p.set(x, y, z); q.v.set(vx, vy, vz); q.s.set(sx, sy, sz); q.r.set(rnd() * 6.3, rnd() * 6.3, rnd() * 6.3); q.w.set(spread(14), spread(9), spread(14));
     dMesh.setColorAt(dNext, color); dMesh.instanceColor.needsUpdate = true; dNext = (dNext + 1) % MAXD;
   }
   function breakUp(car, part, sev, broken) {
@@ -57,15 +59,18 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     const [f, l, u] = part === 'fw' ? [2.8, 0, 0.18] : part === 'rw' ? [-2.4, 0, 0.8] : [1.6, 0.85, 0.35], x = o.x + F.x * f + L.x * l, y = o.y + u, z = o.z + F.z * f + L.z * l;
     cT.set(car.team?.c1 ?? 0x282828); const v = car.v || 20, n = broken ? 14 + Math.floor(rnd() * 8) : 5 + Math.floor((sev || 0.2) * 9);
     for (let i = 0; i < n; i++) { const k = v * (0.25 + rnd() * 0.5), s = 0.04 + rnd() * rnd() * 0.16; piece(x + spread(0.5), y + rnd() * 0.2, z + spread(0.5), F.x * k + spread(4.5), 1.5 + rnd() * 6, F.z * k + spread(4.5), s * (0.6 + rnd()), 0.05 + s * 0.3, s * (0.8 + rnd() * 1.4), rnd() < 0.4 ? cT : cC, o.y); }
-    // el plano entero del alerón sale volando
+    // un trozo largo de cada plano; el ala entera, cuando se arranca, la lleva show/wreck.js
     if (broken && part !== 'susp') for (let i = 0; i < 2; i++) piece(x + L.x * spread(0.5), y + 0.2, z + L.z * spread(0.5), F.x * v * 0.45 + spread(4), 4 + rnd() * 5, F.z * v * 0.45 + spread(4), 0.62, 0.22, 0.13, i ? cC : cT, o.y);
     // polvo de carbono
     for (let i = 0; i < (broken ? 16 : 6); i++) soft.emit(x + spread(0.4), y + rnd() * 0.3, z + spread(0.4), F.x * v * 0.3 + spread(3), 0.5 + rnd() * 2, F.z * v * 0.3 + spread(3), 0.7 + rnd() * 0.9, 0.12, 0.8 + rnd() * 0.8, 0.35, 2.5, 0, 0.05, 0.05, 0.055, PUFF + Math.floor(rnd() * 8));
   }
+  // en una repetición no están las piezas que aún no se han roto; al volver, fuera las repetidas
+  let shown = null;
+  const swap = () => { for (let i = 0; i < MAXD; i++) { const q = pieces[i]; if (!q.on) continue; if (q.rep) { q.on = false; dMesh.setMatrixAt(i, zero); } else dMesh.setMatrixAt(i, again && q.born > (window.__app?.replay?.t ?? 0) ? zero : tmpM.compose(q.p, tmpQ.setFromEuler(tmpE.set(q.r.x, q.r.y, q.r.z)), q.s)); } dMesh.instanceMatrix.needsUpdate = true; };
   function movePieces(dt) {
-    let dirty = false;
+    let dirty = false; if (shown !== again) { shown = again; swap(); }
     for (let i = 0; i < MAXD; i++) {
-      const q = pieces[i]; if (!q.on) continue; q.life += dt;
+      const q = pieces[i]; if (!q.on || again && !q.rep) continue; q.life += dt;
       if (q.life > 75) { q.on = false; dMesh.setMatrixAt(i, zero); dirty = true; continue; }
       if (q.rest) continue;
       const air = Math.exp(-dt * 0.9); q.v.x *= air; q.v.z *= air; q.v.y -= 9.81 * dt; q.p.addScaledVector(q.v, dt); q.r.addScaledVector(q.w, dt);
@@ -183,7 +188,9 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   function tyres(car, st, V, o, lod, near, dt) {
     const wet = sim.wx?.wet || 0, dry = 1 - clamp(wet * 2.2), v = car.v, spin = car.mistake?.type === 'spin', w4 = car.w;
     let smoke = 0;
+    if (car.fly > 0.15) return;
     for (let i = 0; i < 4; i++) {
+      if (car.lost >> i & 1) continue;
       const w = w4?.[i], rear = i > 1, surf = surface(T, car, i), load = clamp((w?.load ?? 2500) / 2600, 0, 1.4);
       W.set(o.x + L.x * WX[i] + F.x * WZ[i], o.y + 0.03, o.z + L.z * WX[i] + F.z * WZ[i]);
       const lock = Math.max(w?.lock ?? 0, rear ? 0 : car.lock || 0), slip = Math.max(0, w?.slip ?? 0), ang = Math.abs(w?.ang ?? car.beta ?? 0), sl = Math.abs(car.slide || 0);
@@ -225,7 +232,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
 
   // ---------------------------------------------------------------- fondo contra el suelo
   function floor(car, st, V, o, lod, dt) {
-    const v = car.v; if (v < 55 || car.inPit) { st.scrape = 0; return; }
+    const v = car.v; if (v < 55 || car.inPit || car.retired) { st.scrape = 0; return; }
     const i = T.idx(car.s), wet = sim.wx?.wet || 0, dry = Math.max(0.05, 1 - wet * 1.1);
     const comp = v * v * d2y[i], kerb = Math.max(0, Math.abs(car.d) - T.hwAt(car.s) + 1.4), susp = Math.max(0, ((car.w?.[2]?.susp ?? 0) + (car.w?.[3]?.susp ?? 0)) * 0.5 - 0.03) * 40;
     // aplastado por la carga + compresión del terreno + bache de ese metro de pista + morro clavado al frenar + depósito
@@ -257,6 +264,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     if (!e) return;
     if (e.type === 'session' || e.type === 'sessionEnd') { if (!replaying) reset(e.type === 'session'); return; }
     if (!replaying && !live()) return;
+    wreck.event(e, replaying);
     if (e.type === 'debris') { breakUp(e.car, e.part, e.sev, e.broken); SHOW.emit('debris', { car: e.car, k: e.sev, broken: !!e.broken }); }
     else if (e.type === 'barrier') barrier(e);
     else if (e.type === 'contact' && !e.wall && (e.sev || 0) > 2) {
@@ -268,11 +276,11 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     }
   }
   sim.on((e) => onEvent(e, false));
-  function clearAir() { soft.clear(); bits.clear(); marks.lift(); haze = 0; for (const s of state) { s.acc = {}; s.scrape = 0; s.mist = 0; } }
+  function clearAir() { wreck.fresh(); if (pieces.some((q) => q.on && q.rep)) shown = null; soft.clear(); bits.clear(); marks.lift(); haze = 0; for (const s of state) { s.acc = {}; s.scrape = 0; s.mist = 0; } }
   function reset(all = true) {
     for (let i = 0; i < MAXD; i++) { pieces[i].on = false; dMesh.setMatrixAt(i, zero); } dMesh.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < MAXB; i++) tec.setMatrixAt(i, zero); tec.instanceMatrix.needsUpdate = true;
-    clearAir(); if (all) marks.clear(); gKey = '';
+    wreck.reset(); clearAir(); if (all) marks.clear(); gKey = '';
   }
 
   // luz para las nubes: la del sol y el cielo del render; de noche, los focos
@@ -320,7 +328,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     vap.sort((a, b) => a.eff - b.eff); marks.vapour(simDt, vap, 0.5, 0.93, -2.55);
     hazeAt(window.__dir?.focus, onboard, dt, cut || isReplay !== wasReplay); lighting(camera);
     const fc = window.__dir?.focus; if (fc) marbles.update(fc, onboard ? 1 : cam.y - visuals[fc.i].root.position.y, sim.raceOrder?.[0]?.lap ?? (sim.t / 500));
-    movePieces(simDt); gravel(dt); marks.flush();
+    movePieces(simDt); wreck.update(simDt, cam, zoom, isReplay); gravel(dt); marks.flush();
     const cv = R3.renderer.domElement; bits.update(simDt, cv.width, cv.height);
   }
   // cambio de ángulo en una repetición: se vuelve atrás en el tiempo, fuera lo que quedaba en el aire

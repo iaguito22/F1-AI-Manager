@@ -78,6 +78,8 @@ const views = {
   quarter: ['', [4.1, 1.62, -5.7], [0, 0.44, -0.4], 32],
   wing: ['', [1.46, 0.54, 4.05], [0.24, 0.2, 2.64], 36],
   wheel: ['', [2.26, 0.47, 2.39], [0.78, 0.34, 1.8], 34],
+  band: ['', [1.25, 0.62, 3.05], [0.8, 0.38, 1.95], 24],
+  bandRear: ['', [1.3, 0.75, -3.4], [0.78, 0.4, -1.95], 26],
   helmet: ['', [1.11, 1.1, 0.78], [0, 0.78, 0.04], 25],
   pod: ['', [2.63, 1.1, 1.86], [0.55, 0.43, 0], 26],
   diffuser: ['', [1.12, 0.55, -4.25], [0, 0.5, -2.35], 34],
@@ -168,6 +170,10 @@ function render(now = performance.now()) {
     rpm: speed ? 7600 + (speed % 41) * 112 : 4400, throttle: speed ? 1 - brake : 0, brake,
     drs, ers: 0.68, lap: 5, tyre: { c: compound, wear }, parts: { fw: damage, rw: damage, susp: damage },
   };
+  const defects = { grain: +$('grain').value, blister: +$('blister').value, flat: +$('flat').value };
+  if (defects.grain + defects.blister + defects.flat > 0) state.w = [0, 1, 2, 3].map(() => ({ wear, ...defects }));
+  // En parado el plano quedaría contra el suelo: se enseña a media altura, hacia fuera.
+  if (car.wheels) for (const w of car.wheels) if (w.spots && !w.spots[1]) w.spots.splice(0, 2, w.front ? 0.35 : 2.8, 1e-5);
   if(car===cars.get('sc'))car.update(speed/3.6,dt,steer,speed?elapsed:0.06,true,brake>0.15);
   else car.update(state, { dt, time: elapsed, steer, lod, camera: preset, dirt: +$('dirt').value, studio: true });
   renderer.render(scene, cam);

@@ -4,7 +4,7 @@ import { Manager } from '../js/manager.js';
 import { buildTrack } from '../js/track.js';
 
 const T = buildTrack('gp');
-function duel({ rel = 5, lateral = 2.9, psi = 0, speed = 67, exit = false } = {}) {
+function duel({ rel = 5, lateral = 2.9, psi = 0, own = 0, speed = 67, exit = false } = {}) {
   const sim = new Sim(T, { seed: 7, raceLaps: 10 });
   const m = new Manager(sim, null, 'tan', {}, { headless: true });
   sim.weatherMode = 'dry';
@@ -21,7 +21,7 @@ function duel({ rel = 5, lateral = 2.9, psi = 0, speed = 67, exit = false } = {}
     Object.assign(car, { s: x, d: y, v, dist: T.L + x, lap: 1, state: 'track', inPit: false,
       psi: 0, dev: 0, devTarget: 0, throttle: 1, brake: 0, targetAbs: d, nb: [] });
   }
-  o.psi = psi;
+  o.psi = psi; c.psi = own;
   c.nb.push({ o, rel });
   m.exec({ a: 'lev', i: c.i, x: 'fight', v: 'hard' });
   assert.equal(c.mgr.fight, 'hard');
@@ -37,6 +37,9 @@ function duel({ rel = 5, lateral = 2.9, psi = 0, speed = 67, exit = false } = {}
 assert.equal(duel().brake, 0, 'Dos carriles libres');
 assert.equal(duel({ psi: 0.04 }).brake, 0, 'El rival se está alejando de lado');
 assert.ok(duel({ psi: -0.05 }).brake > 0, 'El rival se cruza');
+assert.equal(duel({ lateral: 3.2, own: 0.05, speed: 64 }).brake, 0, 'Ya abierto y a su altura: no frena para volver detrás');
+assert.equal(duel({ lateral: 3.2, own: 0.02, psi: -0.018, speed: 64 }).brake, 0, 'Los dos derivan un poco hacia el mismo carril');
+assert.equal(duel({ rel: 11, lateral: 1.95, own: -0.06, speed: 58 }).brake, 0, 'Sale de detrás con hueco al llegar');
 assert.ok(duel({ lateral: 0, rel: 12, speed: 40 }).brake > 0, 'Rival frenando delante');
 const exit = duel({ lateral: 0, rel: 18, exit: true });
 assert.equal(exit.brake, 0, 'Preparar la salida no exige un frenazo');

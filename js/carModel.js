@@ -10,7 +10,7 @@ import { paint } from './car/materials.js';
 import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
-import { tread, treadFragment, treadRelief } from './car/rubber.js';
+import { tread, treadFragment, treadRelief, scars } from './car/rubber.js';
 
 const chassisCache=new Map();
 // steer = 2,2 × giro de las ruedas. Dirección 10:1, como un F1: 1° en la rueda son 10° en las manos.
@@ -20,7 +20,7 @@ export function buildCar(team,drv,quality='high') {
   const d=design(team), slot=Number(DRIVERS.find(p=>p.team===team.id)?.code!==drv.code);
   const root=new THREE.Group(), body=group(root), lod=group(body), hi=group(lod), lo=group(lod);
   // Suciedad, carga aerodinámica y posición del piloto en el atlas.
-  const signals = new THREE.Vector3(0,0,slot);
+  const signals = new THREE.Vector3(0,0,slot), dent = signals.dent = new THREE.Vector4();
   const near=paint(d,signals,quality!=='low'), far=paint(d,signals,false);
   const levels=[0,1,2].map(n=>{
     const parent=group(n===2?lo:hi), mat=n?far:near;
@@ -51,7 +51,9 @@ export function buildCar(team,drv,quality='high') {
     update(car,opts){
       const {time,dt,steer,camera,studio}=opts;
       const eff=(opts.distance??0)*(quality==='low'?1.7:1);
-      const n=opts.lod??(eff>(this.level===2?69:86)?2:eff>(this.level?16:21)?1:0);
+      const lost=car.lost??0, far=opts.lod??(eff>(this.level===2?69:86)?2:eff>(this.level?16:21)?1:0);
+      const n=lost&&far===2?1:far;   // (el coche lejano lleva las cuatro ruedas en una pieza)
+      dent.set(car.dentF??0,car.dentB??0,car.dentL??0,car.dentR??0);
       this.level=n; this.detailed=n!==2; this.mid=n===1;
       hi.visible=n!==2;lo.visible=n===2;
       for(let j=0;j<3;j++)levels[j].parent.visible=j===n;
@@ -69,10 +71,11 @@ export function buildCar(team,drv,quality='high') {
       front.rotation.z=fw>0.15?fw*(0.047+0.009*Math.sin(time*29)):0;
       rear.rotation.z=rw>0.24?rw*(0.121+0.023*Math.sin(time*26)):0;
       rear.position.y=-0.013*pressure;
-      flap.visible=rw<0.81;
+      rear.visible=rw<0.92;flap.visible=rw<0.81;
       this.opening+=((car.drs?1:0)-this.opening)*(studio?1:1-Math.exp(-dt*15));
       flap.rotation.x=0.78-this.opening*0.68;
       rain.material.emissiveIntensity=(car.inPit||opts.vsc||car.v<15)&&Math.floor(time*4)%2===0?4:opts.wet>0.15?3:0.03;
+      rain.visible=dent.y<0.3;
       pilot.head.visible=camera!=='cockpit';
       pilot.trim.visible=n===0;
       // La cabeza sigue a la curva con calma: no copia cada corrección de las manos.
@@ -86,6 +89,9 @@ export function buildCar(team,drv,quality='high') {
   V.update({v:0,tyre:{c:'M'}},{time:0,dt:0,steer:0,lod:0});
   return V;
 }
+
+const TREAD = 13;   // números por banda: contacto 4, lesiones 4, planos 4, molde 1
+const sendFirst = (buffer, count) => { buffer.clearUpdateRanges(); buffer.addUpdateRange(0, count); buffer.needsUpdate = true; };
 
 // Pool GPU instanciado para los 22 monoplazas: agrupa todas las piezas con geometría y material compartidos
 // (o materiales lisos del mismo roughness/metalness mediante instanceColor) en ~25 InstancedMesh en vez de ~700 mallas.
@@ -265,7 +271,7 @@ export function createCarPool(scene, visuals, layer = 1) {
   const staticPools = [];
   for (const b of buckets.values()) {
     if (b.entries.length < 2) continue;
-    let mat = b.mat, geo = b.geo, aLayer = null, aSignals = null;
+    let mat = b.mat, geo = b.geo, aLayer = null, aSignals = null, aDent = null;
     if (b.paintKey) {
       const pg = paintGroups.get(b.paintKey);
       if (!pg?.mat) continue;
@@ -279,6 +285,8 @@ export function createCarPool(scene, visuals, layer = 1) {
       aSignals.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aLayer', aLayer);
       geo.setAttribute('aSignals', aSignals);
+      aDent = new THREE.InstancedBufferAttribute(new Float32Array(b.entries.length*4), 4);
+      aDent.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aDent', aDent);
     } else if (b.arrKey) {
       const ag = arrGroups.get(b.arrKey);
       if (!ag?.mat) continue;
@@ -305,7 +313,7 @@ export function createCarPool(scene, visuals, layer = 1) {
     im.userData.dynamic = true;
     scene.add(im);
     for (const e of b.entries) e.m.layers.set(31);   // oculta la malla original al render sin tocar .visible
-    staticPools.push({ im, colored: b.colored, aLayer, aSignals, entries: b.entries });
+    staticPools.push({ im, colored: b.colored, aLayer, aSignals, aDent, dented: false, entries: b.entries });
   }
 
   // Pool de 88 bandas de rodadura (2 geometrías: delante/detrás × 3 dibujos dry/I/W) con aContact por instancia
@@ -323,15 +331,16 @@ export function createCarPool(scene, visuals, layer = 1) {
       tm.customProgramCacheKey = () => 'car-tread-inst';
       tm.onBeforeCompile = (sh) => {
         sh.uniforms.worn = { value: wornTex };
-        sh.vertexShader = 'attribute vec4 aContact; attribute float aMould; varying float mould; varying vec4 contact;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+        sh.uniforms.scarMap = { value: scars() };
+        sh.vertexShader = 'attribute vec4 aContact; attribute float aMould; attribute vec4 aDefect; attribute vec4 aFlats; varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
-          contact = aContact; mould = aMould;
+          contact = aContact; mould = aMould; defect = aDefect; flats = aFlats;
           vec2 down = vec2(-cos(aContact.x),sin(aContact.x));
           float dy = dot(position.yz,down);
           transformed.yz -= down * max(0.0,dy-aContact.y);
           transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-aContact.y)*3.2;
         `);
-        sh.fragmentShader = 'varying float mould; varying vec4 contact;\n' + treadFragment(sh.fragmentShader);
+        sh.fragmentShader = 'varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + treadFragment(sh.fragmentShader);
       };
       treadMats.set(map.uuid, tm);
     }
@@ -340,18 +349,18 @@ export function createCarPool(scene, visuals, layer = 1) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
         if (geo.index) g.setIndex(geo.index);
-        const aContact = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 4), 4);
-        aContact.setUsage(THREE.DynamicDrawUsage);
-        g.setAttribute('aContact', aContact);
-        const aMould = new THREE.InstancedBufferAttribute(new Float32Array(cnt), 1);
-        aMould.setUsage(THREE.DynamicDrawUsage);
-        g.setAttribute('aMould', aMould);
+        // Todo lo de la rueda en un solo búfer: una subida por fotograma y solo de las que se ven.
+        const data = new THREE.InstancedInterleavedBuffer(new Float32Array(cnt * TREAD), TREAD);
+        data.setUsage(THREE.DynamicDrawUsage);
+        for (const [name, size, at] of [['aContact', 4, 0], ['aDefect', 4, 4], ['aFlats', 4, 8], ['aMould', 1, 12]]) g.setAttribute(name, new THREE.InterleavedBufferAttribute(data, size, at));
         const im = new THREE.InstancedMesh(g, tm, cnt);
         im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true;
         im.layers.set(layer); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         im.count = 0; im.visible = false; im.userData.dynamic = true;
         scene.add(im);
-        treadPools.set(gu + '|' + mu, { im, aContact, aMould, n: 0 });
+        const tp = { im, data, n: 0 };
+        treadPools.set(gu + '|' + mu, tp);
+        for (const e of dynTreadEntries) if (e.geo === geo) (e.pools ??= new Map()).set(tm.map, tp);
       }
     }
   }
@@ -413,8 +422,8 @@ export function createCarPool(scene, visuals, layer = 1) {
     update() {
       for (let i = 0; i < visuals.length; i++) visuals[i].root.updateMatrixWorld();
       for (let p = 0; p < staticPools.length; p++) {
-        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored, aLayer = pool.aLayer, aSignals = pool.aSignals;
-        let n = 0;
+        const pool = staticPools[p], im = pool.im, entries = pool.entries, colored = pool.colored, aLayer = pool.aLayer, aSignals = pool.aSignals, aDent = pool.aDent;
+        let n = 0, dented = false;
         for (let i = 0; i < entries.length; i++) {
           const e = entries[i];
           if (!isVisChain(e.m, e.root)) continue;
@@ -422,6 +431,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           if (colored) im.setColorAt(n, e.color);
           if (aLayer) aLayer.setX(n, e.layer);
           if (aSignals) aSignals.setXYZ(n, e.signals.x, e.signals.y, e.signals.z);
+          if (aDent) { const q = e.signals.dent; aDent.setXYZW(n, q.x, q.y, q.z, q.w); if (q.x + q.y + q.z + q.w > 0) dented = true; }
           n++;
         }
         im.count = n;
@@ -434,6 +444,7 @@ export function createCarPool(scene, visuals, layer = 1) {
           if (colored) im.instanceColor.needsUpdate = true;
           if (aLayer) aLayer.needsUpdate = true;
           if (aSignals) aSignals.needsUpdate = true;
+          if (dented || pool.dented) { aDent.needsUpdate = true; pool.dented = dented; }   // (casi nunca hay ninguno abollado)
         }
       }
       if (dynTreadEntries.length) {
@@ -441,19 +452,18 @@ export function createCarPool(scene, visuals, layer = 1) {
         for (let i = 0; i < dynTreadEntries.length; i++) {
           const e = dynTreadEntries[i];
           if (!isVisChain(e.m, e.root)) continue;
-          const tp = treadPools.get(e.geo.uuid + '|' + e.m.material.map.uuid);
+          const tp = e.pools.get(e.m.material.map);
           if (tp) {
-            const st = e.state.value;
+            const st = e.state.value, a = tp.data.array, o = tp.n * TREAD;
             tp.im.setMatrixAt(tp.n, e.m.matrixWorld);
-            tp.aMould.setX(tp.n, e.mould.value);
-            tp.aContact.setXYZW(tp.n, st.x, st.y, st.z, st.w);
+            st.toArray(a, o); e.defect.value.toArray(a, o + 4); e.flats.value.toArray(a, o + 8); a[o + 12] = e.mould.value;
             tp.n++;
           }
         }
         for (const tp of treadPools.values()) {
           tp.im.count = tp.n;
           tp.im.visible = tp.n > 0;
-          if (tp.n > 0) { tp.im.computeBoundingSphere(); tp.im.instanceMatrix.needsUpdate = true; tp.aContact.needsUpdate = tp.aMould.needsUpdate = true; }
+          if (tp.n > 0) { tp.im.computeBoundingSphere(); sendFirst(tp.im.instanceMatrix, tp.n * 16); sendFirst(tp.data, tp.n * TREAD); }
         }
       }
       if (discPool) {

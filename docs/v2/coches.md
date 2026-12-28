@@ -78,3 +78,17 @@ La [foto del volante de Cadillac](https://www.jornada.com.mx/noticia/2026/09/28/
 El [primer plano de la rueda de Ferrari](https://it.motorsport.com/f1/news/f1-ferrari-i-nuovi-cerchi-posteriori-bbs-japan-utili-a-controllare-lusura-delle-gomme-/10830726/) guio el cambio del perfil del flanco, la garganta de la llanta y el cierre. La textura del neumático incluye marcas de molde, testigos y variación de rugosidad. Los surcos de lluvia siguen siendo texturizados. Se mantienen los puntos de contacto, la batalla y los compuestos de la simulación.
 
 Durante esta revisión, en carrera en GP a 1600 × 900 con el comando anterior limitado a cockpit y tcam, se midieron 152,2 y 133,1 FPS respectivamente, con percentiles 95 de 11,2 y 11,6 ms. Esta tanda precede al último ajuste de los pontones y los filetes del morro. Los resultados dependen del tráfico, la parte del circuito y la carga del equipo.
+
+## Lesiones de la goma
+
+El graining, las ampollas y los planos se dibujan aparte del desgaste, en la banda de rodadura (`js/car/rubber.js`). Salen de `car.w[i].grain`, `.blister` y `.flat`, rueda a rueda.
+
+- **Graining**: crestas de goma arrastrada, atravesadas a la marcha. Nace a manchas en la parte interior de la banda y se abre hacia fuera.
+- **Ampollas**: cráteres con el labio levantado, en anillo por la zona más caliente. Más nivel, más ampollas y más ancho el anillo.
+- **Planos**: parche limado de lado a lado, con estrías. En un plano muy profundo asoma la trama de la carcasa. El dibujo recuerda hasta dos sitios por rueda y los marca donde toca el suelo al bloquear.
+
+En carrera los valores son bajos (0,02–0,1), así que `visible()` los realza. Con la rueda girando deprisa se funden en anillos; en pausa se ven nítidos. Las repeticiones graban los tres campos. Solo se dibujan en el detalle cercano.
+
+`node tools/gomas-foto.mjs out=shots/gomas` saca la lámina de casos. En el estudio (`tools/carview.html`) hay un control para cada uno.
+
+Coste, con `node tools/gomas-coste.mjs antes=carpeta` (compara con otra versión de los tres archivos): en GPU, menos de 0,1 ms con una rueda llenando 1600×900, casi dentro del ruido; el mapa de daños se genera en unos 15 ms al cargar. La goma sana se salta todo el cálculo y el relieve solo se lee con la rueda lenta y cerca. Los datos por rueda van en un solo búfer.

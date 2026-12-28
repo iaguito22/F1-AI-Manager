@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Batch, arm, rod, box, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
 import { skin, surface, clamp, mix } from './surface.js';
-import { tyreSide, wheelCover, tread, treadFragment, treadRelief } from './rubber.js';
+import { tyreSide, wheelCover, tread, treadFragment, treadRelief, scars, visible, markFlats } from './rubber.js';
 import { changePhase } from './service.js';
 import { COMPOUNDS } from '../teams.js';
 
@@ -71,12 +71,15 @@ function tyreGeo(w,steps) {
 function contactMaterial() {
   const m=new THREE.MeshStandardMaterial({map:tread('dry',false),roughness:0.75});
   const state={value:new THREE.Vector4()};
-  const mould={value:0};
-  m.userData.carTread={state,mould};
+  const mould={value:0}, defect={value:new THREE.Vector4()}, flats={value:new THREE.Vector4()};
+  m.userData.carTread={state,mould,defect,flats};
   m.customProgramCacheKey=()=>'car-tread';
   m.onBeforeCompile=shader=>{
     shader.uniforms.contact=state;
     shader.uniforms.mould=mould;
+    shader.uniforms.defect=defect;
+    shader.uniforms.flats=flats;
+    shader.uniforms.scarMap={value:scars()};
     shader.uniforms.worn={value:tread('dry',true)};
     shader.vertexShader='uniform vec4 contact;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -85,9 +88,9 @@ function contactMaterial() {
       transformed.yz -= down * max(0.0,dy-contact.y);
       transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-contact.y)*3.2;
     `);
-    shader.fragmentShader='uniform float mould; uniform vec4 contact;\n'+treadFragment(shader.fragmentShader);
+    shader.fragmentShader='uniform float mould; uniform vec4 contact; uniform vec4 defect; uniform vec4 flats;\n'+treadFragment(shader.fragmentShader);
   };
-  return {m,state,mould};
+  return {m,state,mould,defect,flats};
 }
 
 function suspension(s,front,x,z) {
@@ -144,7 +147,7 @@ export function makeWheels(hi,lo,d,paint) {
   for(const front of [true,false]) for(const s of [1,-1]){
     const w=front?0.1525:0.2025, z=front?1.8:-1.8, x=front?0.8:0.78;
     const steer=group(hi,x*s,0.36,z), spin=group(steer);
-    const {m,state,mould}=contactMaterial();
+    const {m,state,mould,defect,flats}=contactMaterial();
     const band=mesh(spin,shared('tread'+w,()=>tyreGeo(w,64)),m);
     const midBand=mesh(spin,shared('mid'+w,()=>tyreGeo(w,28)),rubber);
     const side=sign=>{
@@ -178,7 +181,9 @@ export function makeWheels(hi,lo,d,paint) {
     const duct=mesh(steer,shared('duct'+w+s,()=>hub(w,s)),paint,false);
     const arms=mesh(hi,shared('arms'+w+s,()=>suspension(s,front,x-w,z)),paint,false);
     arms.matrixAutoUpdate=false;
-    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,midBand,lip,midLip,state,mould,duct,arms,disc,heat:0});
+    // Cuelgan de la rueda sin moverse respecto a ella: su matriz local se calcula una vez.
+    for(const part of [...spin.children,disc,duct]){part.updateMatrix();part.matrixAutoUpdate=false;}
+    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,midBand,lip,midLip,state,mould,defect,flats,spots:[0,0,0,0],duct,arms,disc,heat:0});
   }
   return {wheels,loWheels};
 }
@@ -194,16 +199,22 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     const phase=progress?changePhase(progress,i):0, fresh=phase>=0.59;
     const compound=fresh?incoming:mounted;
     w.spin.visible=phase<=0.26||fresh;
+    // Arrancada: queda el muñón de los brazos, caído.
+    const gone=(car.lost??0)>>i&1;
+    w.steer.visible=!gone;
     if(i===1) w.steer.rotation.z=(car.parts?.susp??0)*0.38;
     const omega=car.inPit?car.v/0.36:data?.omega??car.v/0.36;
     const lock=data?.lock??car.lock??0;
-    w.spin.rotation.x=(w.spin.rotation.x+clamp(omega*dt,-0.91,0.91))%(Math.PI*2);
+    const turned=clamp(omega*dt,-0.91,0.91);
+    w.spin.rotation.x=(w.spin.rotation.x+turned)%(Math.PI*2);
+    markFlats(w.spots,fresh?0:data?.flat??0,w.spin.rotation.x-Math.PI/2,Math.abs(omega)<0.35*car.v/0.36);
     w.tyre.material=w.tyreIn.material=(fast&&lock<0.7?S.tyreFast:S.tyre)[compound];
     const deflection=clamp(0.002+(data?.load??2200)*0.000002,0,0.019)+(data?.puncture?0.062:0);
     const travel=progress?0:(data?.susp??0)-deflection;
     w.steer.position.y=0.36+travel;
     if(w.front)w.steer.rotation.y=clamp(steer/2.2,-0.395,0.395);
-    const gradient=travel/(w.x-w.w-0.13);
+    const gradient=gone?-0.34:travel/(w.x-w.w-0.13);
+    w.arms.matrix.elements[0]=gone?0.72:1;
     w.arms.matrix.elements[1]=gradient*w.s;
     w.arms.matrix.elements[13]=-0.13*gradient;
     w.arms.matrixWorldNeedsUpdate=true;
@@ -217,8 +228,11 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     const wet=compound==='W'||compound==='I';
     w.band.material.map=tread(wet?compound:'dry',false);
     treadRelief(w.band.material,compound);
-    const wear=fresh?0:clamp((data?.wear??car.tyre?.wear??0)+(data?.grain??0)+(data?.blister??0)+0.25*(data?.flat??0));
+    const wear=fresh?0:clamp(data?.wear??car.tyre?.wear??0);
     w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,fresh?0:clamp(data?.dirt??0));
+    // Graining, ampollas y planos se dibujan aparte del desgaste; girando deprisa se funden en anillos.
+    w.defect.value.set(fresh?0:visible(data?.grain,7),fresh?0:visible(data?.blister,5),0.86*clamp((Math.abs(turned)-0.06)/0.4),w.s);
+    w.flats.value.set(w.spots[0],visible(w.spots[1],9),w.spots[2],visible(w.spots[3],9));
     // Solo los slicks sin rodar tienen la superficie pulida del molde.
     w.mould.value=wet?0:w.s*clamp(1-wear/0.009-3*w.state.value.w);
     w.band.material.roughness=(wet?0.39:0.58)+0.12*wear-0.09*clamp(((data?.temp??90)-85)/50);

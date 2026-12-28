@@ -105,7 +105,7 @@ for (const id of ['RACE', 'FP', 'Q1']) test(id + ' ofrece parar tras un pinchazo
 });
 
 test('parar antes de meta en la última vuelta cuenta para la regla de dos compuestos', () => {
-  const sim = new Sim(track, { seed: 3, raceLaps: 3 });
+  const sim = new Sim(track, { seed: 4, raceLaps: 3 });
   sim.weatherMode = 'dry';
   const M = new Manager(sim, null, 'aur', { speed: 1 }, { headless: true });
   sim.startSession('RACE');

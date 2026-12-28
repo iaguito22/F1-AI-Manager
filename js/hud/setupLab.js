@@ -29,7 +29,7 @@ function estimate(T, team, trim, susp) {
     kl: new Float64Array(N), len: new Float64Array(N), vprof: new Float64Array(N) };
   lineGeometry(T, T.ideal, car.kl, car.len);
   model.rebuildProfile(car);
-  const mass = MASS + car.fuel, drag = CD * model.dragK(car) / mass, aero = AEROP * model.aeroK(car);
+  const mass = MASS + car.fuel, drag = CD * model.dragK(car) / mass, aero = AEROP * model.aeroM(car);
   const power = team.power * 1000 * POWER / mass, { grade, crest } = roadData(T);
   const dt = new Float64Array(N);
   // Primera pasada para llegar lanzado a meta. La segunda mide también la aceleración en recta.

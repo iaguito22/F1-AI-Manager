@@ -62,7 +62,7 @@ Las tomas `track` y `heli` no se comparan entre ejecuciones: cada una congela un
 ## Segunda ronda: reconstrucción temporal y Direct3D (28-12-2026)
 
 - **`WEBGL_provoking_vertex`** (`render/index.js`): en Windows, un `flat varying` obligaba a ANGLE a meter un paso de geometría por triángulo. En City eran 60 de 87 ms en la AMD. Un `flat` nuevo tiene que valer lo mismo en los tres vértices, o contar con que manda el primero.
-- **`render/temporal.js`** (`Q.taa`, solo en alta): la escena va a 0,8 de lado, sin MSAA y con la cámara movida dentro del píxel; se junta con los fotogramas anteriores a resolución completa. Suavizado de bordes en 2× o 4× vuelve al dibujo directo.
+- **`render/temporal.js`** (`Q.taa`, solo si el jugador elige Suavizado de bordes «Rápido»; de serie estuvo un día en alta y se quitó porque en marcha se veía blando, y a 1920×1080 ahorra un 15-25 % de gráfica): la escena va a 0,8 de lado, sin MSAA y con la cámara movida dentro del píxel; se junta con los fotogramas anteriores a resolución completa. Suavizado de bordes en 2× o 4× vuelve al dibujo directo.
   - Lo que dura uno o dos fotogramas (lluvia, chispas) se borraría: `despues(malla)` lo pinta detrás, a resolución completa.
   - Una pantalla o espejo que cambia sola lleva `defines.PANTALLA` para renovarse antes. Lo que se mueve por su cuenta delante de la cámara necesita su propia velocidad, como el volante.
   - Las rayas de menos de un píxel no salen en todos los fotogramas. El recorte del historial mira también los dos anteriores (unos 0,5 ms); si no, desaparecen. Junto a un coche en marcha no se hace, porque deja estela. Un vehículo nuevo que no sea de carrera va en `post.temporal.mas`, como el safety car.
@@ -98,3 +98,5 @@ Probado sin ganancia: pasada previa de profundidad para árboles e impostores, y
 - Una ráfaga en `night` mojado T-cam (11 fotogramas de ~95 ms seguidos) vista una sola vez, sin causa conocida.
 - **`forest` mojado en `track` no asegura los 60 FPS**: 54-60 y p95 de 25 ms en tres pasadas (antes 58-61). Manda la tarjeta (~15 ms,
   más de 5 M de triángulos con teleobjetivo).
+
+Los vídeos de la vista previa de Ajustes (`assets/ajustes`, `js/hud/muestra.js`) los graba `tools/clips.mjs`. Si cambia el aspecto del juego hay que regrabar todos los de una misma toma, desde un árbol que no se esté editando: si no, dejan de coincidir.

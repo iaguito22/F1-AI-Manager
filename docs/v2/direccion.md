@@ -5,7 +5,7 @@ El giro parecía robótico por cuatro causas distintas, y solo una era de dibujo
 | Causa | Qué se veía | Arreglo |
 |---|---|---|
 | El piloto calcaba la curvatura de su trazada, con pliegues de 1 cm cada 15 m (los nodos) y de hasta 12 cm en recta | Volante serrando a 6-7 Hz en curva y bandazos de 1 g en plena recta | `steerTo`: curvatura media de lo que abarca con la vista (~0,35 s, nunca menos de un nodo) |
-| El volante saltaba en un paso a donde lo pedía el control, y cada toque de pedal lo movía | Temblor a 30 Hz | `dynamics.js`: brazos con inercia (0,035 s) y pedales notados por el cuerpo (`axFeel`, 0,06 s) |
+| El volante saltaba en un paso a donde lo pedía el control, y cada toque de pedal lo movía | Temblor a 30 Hz | `driver.js`: brazos con inercia (0,035 s) y pedales notados por el cuerpo (`axFeel`, 0,06 s) |
 | `main.js` filtraba el rumbo (0,1 s) y el volante (0,125 s), pero no la posición | El coche iba hasta 3,8° cruzado sin derrapar y las manos giraban tarde | Rumbo y volante se interpolan en el mismo instante que la posición. Solo los golpes se reparten (`V.offYaw`) |
 | Las manos giraban 6,6° por grado de rueda | Poco volante en horquillas | Dirección 10:1 (`STEER_RATIO`) y ruedas al ángulo exacto de la física |
 

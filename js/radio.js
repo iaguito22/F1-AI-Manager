@@ -46,8 +46,26 @@ export class Radio {
     return { mins: Math.max(1, Math.round((nx.t - this.sim.t) / 60)), rain: nx.rain, more: nx.rain > W.target + 0.05 };
   }
 
-  // Solo radios de estrategia: plan, ventana de parada, rivales que paran, huecos que se abren o se cierran,
-  // degradación, lluvia, VSC y daños que obligan a parar. Nada de «buen adelantamiento».
+  battleRadio(c, e) {
+    if (this.sim.flag !== 'GREEN' || c.inPit || c.retired || c.finished || !e.other) return;
+    const rival = e.other.code;
+    const move = { inside: 'voy por dentro', outside: 'pruebo por fuera', cutback: 'busco el cruce', exit: 'priorizo la salida' }[e.plan];
+    let lines;
+    if (e.type === 'overtake') {
+      if (e.how !== 'pista' || !this.once(c, 'pass', 24)) return;
+      lines = c === e.car ? [['e', e.where === 'recta' ? 'Ya estás delante. Bien en la recta.' : 'Posición ganada. Buen trabajo.']]
+        : [['d', e.where === 'frenada' ? 'Me ha ganado la frenada.' : 'Se ha puesto delante.']];
+    } else {
+      if (!this.once(c, 'battle', 22)) return;
+      if (e.type === 'feint') lines = [['d', pick(['Le he enseñado el coche. A ver si se mueve.', 'Le he hecho un amago.'])]];
+      else if (e.type === 'energy') lines = [['d', e.plan === 'guarda' ? `Guardo batería para atacar a ${rival}.` : `Voy a por ${rival} con la batería.`]];
+      else if (e.reason === 'cover') lines = [['d', `Me ha cerrado el interior, ${move}.`]];
+      else lines = [['e', `En ${e.corner} no salió contra ${rival}.`], ['d', `Esta vez ${move}.`]];
+    }
+    this.q = this.q.filter(m => m.car !== c || m.prio !== 0);
+    if (this.q.length < 4) this.say(c, lines, 0);
+  }
+
   onEvent(e) {
     const s = this.sim, c = e.car, race = s.session?.id === 'RACE', f = this.dir.focus;
     const T = (x) => COMPOUNDS[x]?.name.toLowerCase() || x;
@@ -81,6 +99,11 @@ export class Radio {
       else if (e.what === 'rainStop' && f && this.once(f, 'dry', 90)) this.say(f, [['e', 'Ha parado de llover. En cuanto se seque la trazada, lisos. Dinos qué notas.']], 2);
       return;
     }
+    if (race && c && ['rethink', 'feint', 'energy', 'overtake'].includes(e.type)) {
+      if (this.mine(c)) this.battleRadio(c, e);
+      else if (e.type === 'overtake' && e.other && this.mine(e.other)) this.battleRadio(e.other, e);
+      return;
+    }
     if (!c || !this.mine(c)) {
       // un rival directo entra a boxes: cubrir o alargar
       if (race && e.type === 'pitin' && c) for (const m of this.app.manager?.cars || [f]) {
@@ -98,14 +121,10 @@ export class Radio {
     }
     const eng = c.drv.first;
     switch (e.type) {
-      // cómo reparte la batería quien va atascado: se cuenta para que se entienda por qué no ataca todavía
-      case 'energy':
-        if (race && e.other && this.once(c, 'energy' + e.plan, 60)) this.say(c, [['d', e.plan === 'guarda' ? `No paso a ${e.other.code} así. Guardo batería y le ataco en un par de vueltas.` : `Batería llena. Voy a por ${e.other.code}.`]], 1);
-        break;
       case 'puncture':
         this.say(c, [['d', 'Pinchazo, tengo una rueda en el suelo.'], ['e', this.mgr(c) ? 'Recibido. Tráelo despacio.' : 'Recibido. Tráelo despacio y a boxes.']], 3); break;
       case 'debris':
-        if (e.broken && this.once(c, 'dmg' + e.part, 60)) {
+        if (e.broken && !c.retired && this.once(c, 'dmg' + e.part, 60)) {
           const what = e.part === 'fw' ? 'el alerón delantero' : e.part === 'rw' ? 'el alerón trasero' : 'la suspensión';
           if (this.mgr(c)) this.say(c, [['d', `Tengo daños, ${what}.`]], 3);
           else this.say(c, [['d', `Tengo daños, ${what}.`], ['e', race ? `Box, box. Cambiamos ${e.part === 'susp' ? 'lo que podamos' : 'el alerón'} y ponemos ${T(this.nextTyre(c))}.` : 'Recibido, vuelve a boxes.']], 3);
@@ -198,6 +217,14 @@ export class Radio {
     // mensajes viejos (la sim va rápida) se descartan
     while (this.q.length && this.sim.t - this.q[0].t > 25) this.q.shift();
     if (this.gap > 0 || !this.q.length) return;
+    const next = this.q[0];
+    if (next.prio === 0) {
+      const c = next.car;
+      if (this.sim.t - next.t > 7 || this.sim.t < next.t || !this.mine(c) || this.sim.flag !== 'GREEN' || c.inPit || c.retired || c.finished) {
+        this.q.shift(); return;
+      }
+      if (c.brake > 0.2 || c.duelT > 0.3) return;
+    }
     const m = this.cur = this.q.shift();
     const c = m.car, col = c.team.c1 === '#141414' ? c.team.c2 : c.team.c1;
     // con muro solo se oyen los tuyos

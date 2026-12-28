@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack } from '../js/track.js';
 import { Sim, DT } from '../js/sim.js';
-import { drive, spinForces } from '../js/physics/dynamics.js';
-import { newWheels, resetChassis } from '../js/physics/wheels.js';
+import { SPIN } from '../js/physics/chassis.js';
+import { pad, newCar, step as move, settle } from './fisica.mjs';
 
 const deg = 180 / Math.PI;
 const hash = (sim) => sim.cars.map((c) => [c.s, c.d, c.v, c.beta, c.deltaSteer, c.steer, c.I?.kFb ?? 0].join()).join('|') + sim.rng.s;
@@ -33,18 +33,14 @@ test('Curvas y rectas: sin serrar el volante, y dos simulaciones iguales', () =>
   assert.ok(wrong / corner < 0.02, `contravolante sin derrape: ${wrong / corner}`);
 });
 
-const mass = 850;
-const chassis = (v) => {
-  const car = { v, w: newWheels(), drv: { cons: 0.8 }, inPit: false, bank: 0, grade: 0, beta: 0 };
-  resetChassis(car, mass); for (const w of car.w) { w.load *= 1.8; w.surf = -1; }
-  return car;
-};
+const F = pad();
+const chassis = (v) => { const car = newCar(v); settle(F, car); return car; };
 test('Contravolante: si se va la zaga, las ruedas giran al lado contrario y se caza', () => {
   for (const side of [1, -1]) {
     const car = chassis(45); car.beta = side * 0.17; car.yawRate = side * 0.35;
     let peak = 0, step = 0;
     for (let q = 0; q < 2 / DT; q++) {
-      const was = car.deltaSteer; drive(car, mass, 1.7, 0, 0, 0.6, false, DT);
+      const was = car.deltaSteer; move(F, car, 0, 0);
       peak = Math.min(peak, car.deltaSteer * side); step = Math.max(step, Math.abs(car.deltaSteer - was));
     }
     assert.ok(peak < -0.05, `giro ${peak}`);
@@ -54,9 +50,9 @@ test('Contravolante: si se va la zaga, las ruedas giran al lado contrario y se c
 });
 test('Trompo: contravolante mientras mira hacia delante y volante suelto al pasarse', () => {
   const car = chassis(50); car.beta = 0.6; car.yawRate = 1; car.w.forEach((w) => { w.base = 1; });
-  for (let q = 0; q < 12; q++) spinForces(car, mass, 1.7, DT);
+  for (let q = 0; q < 12; q++) move(F, car, 0, 0, { mode: SPIN });
   assert.ok(car.deltaSteer < -0.1, `giro ${car.deltaSteer}`);
   car.beta = Math.PI; car.yawRate = 0;
-  for (let q = 0; q < 60; q++) { car.beta = Math.PI; spinForces(car, mass, 1.7, DT); }
+  for (let q = 0; q < 60; q++) { car.beta = Math.PI; move(F, car, 0, 0, { mode: SPIN }); }
   assert.ok(Math.abs(car.deltaSteer) < 0.02, `giro ${car.deltaSteer}`);
 });
