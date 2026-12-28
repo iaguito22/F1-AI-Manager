@@ -248,7 +248,7 @@ export class Driving {
   speedTarget(car, i, z) {
     const T = this.T, ss = this.session, race = ss.id === 'RACE', I = car.I;
     // punto de frenada: a veces se pasa o se queda corto unos metros
-    const late = z >= 0 && z === car.zoneIn ? car.brkLate || 0 : 0;
+    const late = (z >= 0 && z === car.zoneIn ? car.brkLate || 0 : 0) + (car.lunge || 0);
     let target = car.vprof[T.idx(car.s - late + Math.max(2, car.v * DT * 3))];
     if (race && ss.phase === 'green' && this.t - this.raceStart < car.react) target = 0;
     if (car.lapKind === 'out') target *= car.inPit ? 1 : 0.86;

@@ -29,6 +29,8 @@ export class Energy {
     const left = this.raceLaps - car.lap, end = left <= 1 ? 1 : 0, bat = car.ers, D = car.drv;
     // rato pegado al mismo coche sin poder con él
     if (ahead && gA < 1.4) car.stuckT = ahead === car.stuckO ? car.stuckT + 0.1 : 0; else car.stuckT = Math.max(0, car.stuckT - 0.3);
+    // (el hartazgo aparte: al acabar cada asalto stuckT vuelve a cero, pero sigue detrás del mismo)
+    car.fedT = ahead && gA < 1.6 ? (ahead === car.stuckO ? car.fedT + 0.1 : 0) : Math.max(0, car.fedT - 0.3);
     car.stuckO = ahead && gA < 1.4 ? ahead : car.stuckO;
     if (!car.ersPlan && car.stuckT > 16 + 26 * D.agg && left > 1 && !(M && bat > 0.7)) this.ersPhase(car, bat > 0.72 ? 'asalto' : 'guarda');
     else if (car.ersPlan === 'guarda' && (bat > 0.8 || left <= 1)) this.ersPhase(car, gA < 1.8 ? 'asalto' : null);

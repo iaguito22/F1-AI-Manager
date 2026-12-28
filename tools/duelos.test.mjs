@@ -31,6 +31,7 @@ for (const t of Object.keys(tracks)) {
     c.drv = { ...c.drv, agg: 0.9 }; sim.think(c); return c;
   };
   assert.equal(at(45).alt, null, 'a 45 m no se tira'); assert.equal(at(9).mode, 'attack'); assert.ok(at(9).alt, 'a 9 m, sí');
+  assert.ok(at(9).lunge > 0 && at(9).lunge < 6, 'por dentro y a tiro apura unos metros'); assert.equal(at(45).lunge, 0);
 }
 
 // 3. Activar Agresivo en plena recta no hace frenar (muchas situaciones reales, dos circuitos)
@@ -47,7 +48,14 @@ for (const t of ['night', 'gp']) {
   assert.ok(tried > 5, `${t}: solo ${tried} activaciones`); console.log(t, 'activaciones de Agresivo en recta:', tried);
 }
 
-// 4. Misma semilla, misma carrera
+// 4. Acabar un asalto de batería no borra el rato que lleva detrás del mismo
+{
+  const sim = race('gp', 5), [c, o] = sim.cars; sim.flag = 'GREEN'; Object.assign(c, { v: 60, dist: 5000, ers: 0.1, ersPlan: 'asalto', stuckO: o, stuckT: 80, fedT: 80, target: o }); o.dist = 5020;
+  sim.energy(c, [{ o, rel: 20 }], true, 500);
+  assert.equal(c.ersPlan, null); assert.equal(c.stuckT, 0); assert.ok(c.fedT > 80 && sim.fedUp(c) > 0.5, 'el hartazgo sobrevive al asalto');
+}
+
+// 5. Misma semilla, misma carrera
 const run = () => { const s = race('mount', 21, 3); let n = 0; s.on((e) => { if (e.type === 'overtake') n++; }); while (!s.session.done) s.step(); return JSON.stringify([n, s.t, s.rng.s, s.cars.map((c) => [c.dist, c.d, c.v, c.tyre.wear, c.ers])]); };
 assert.equal(run(), run(), 'determinismo');
 console.log('OK: trazadas de ataque, distancia para comprometerse, activación de Agresivo y determinismo');

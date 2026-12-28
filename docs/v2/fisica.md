@@ -84,6 +84,14 @@ Medias de 24 carreras secas de 10 vueltas (los mismos circuitos y semillas), ant
 en la vuelta 1, 39 → 19; sin toque, 91 → 95 %; devueltos antes de 90 s, 14,5 → 5,4; toques, 12,2 → 8,3; toques fuertes,
 4,8 → 2,0; salidas, 7,0 → 7,2; frenadas de más de 0,1 s en recta sin motivo, 27 → 5,5. Pendiente: los trenes duran más
 (máximo por carrera, 70 → 210 s) y en mojado, sin DRS, quedan unos dos coches por carrera más de 2,5 vueltas tras el mismo.
+
+Segunda pasada. Quien persigue sin estar a tiro ya no se abre en la curva (perdía 0,4-0,9 s y tardaba una vuelta en
+recuperarlos); por dentro y a tiro apura la frenada 2-5 m (`lunge`); y el hartazgo (`fedT`) no se borra al acabar un asalto de
+batería. Mojado, 12 carreras con semillas no usadas para ajustar (11 y 29): pases en pista 18,7 → 25,2; toques 6,7 → 6,2;
+salidas 4,3 → 4,6. Seco, 24 carreras: pases tras la vuelta 1, 40,3 → 41,8; toques 8,3 → 7,3; el resto, igual dentro del ruido.
+Los trenes largos no bajan de forma clara. Probado y descartado: apurar el doble, acortar la distancia del cruce y reservar
+el cruce para cuando el rival cierra.
+
 Pruebas: `node tools/duelos.test.mjs` y `node tools/duelo-recta.mjs`.
 
 ### Energía

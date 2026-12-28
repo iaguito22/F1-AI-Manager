@@ -6,6 +6,7 @@ export class Tactics {
   // --------------------------------------------------------------------- IA táctica
   think(car) {
     const T = this.T, ss = this.session;
+    car.lunge = 0;
     if (car.retired || car.state === 'grid') return;
     this.senseWet(car);
     const race = ss.id === 'RACE';
@@ -105,6 +106,12 @@ export class Tactics {
       if (plan === 'exit') { if (approaching || (inAtk && !pastApex)) car.followGap = Math.min(9, car.v * 0.32); if (pastApex) car.exitBoost = 0.014; }
       car.atkPhase = pastApex ? 'exit' : inAtk || approaching ? 'corner' : 'setup';
     }
+    // por dentro y a tiro apura la frenada unos metros (2-5 según carácter y pelea): con la trazada cerrada y frenando donde
+    // el otro no se emparejaba casi nunca. Lo paga a la salida, y si se pasa, con el morro
+    if (race && car.alt?.type === 'inside' && car.mode === 'attack' && car.target && car.atk?.z === car.alt.z && !car.giveWay && T.rel(car.s, T.corners[car.alt.z].apex) > 0) {
+      const g = T.rel(car.s, car.target.s);
+      if (g > -LEN && g < LEN + 9) car.lunge = 3 * (0.5 + car.drv.agg) * (fight.dive + 1) / 2;
+    }
     // La maniobra ya no llega (se le fue, le han dejado o no hay hueco): vuelve a su trazada antes del vértice si le da tiempo
     if (race && car.alt && !(car.atk && car.target && car.atk.z === car.alt.z && reach < this.reachMax(car, car.alt.type) + 6)) {
       const c = T.corners[car.alt.z], beside = near.some(({ o, rel }) => Math.abs(rel) < LEN + 3 && Math.abs(o.d - car.d) < 6);
@@ -189,6 +196,7 @@ export class Tactics {
           if (pullOut) { nPull[q] = 1; nPen[q] = 9 * (1 - Math.min(rel, 110) / 130); }
           else if (onStraight && toCorner > brakeDist + (clearAdv ? 260 : 110) && rel < 60) nPen[q] = -(clearAdv ? 0.3 : 1.2);
           else if ((plan === 'exit' || plan === 'cutback') && car.atkPhase !== 'exit' && !clearAdv) nPen[q] = 0.3;
+          else if (!inReach && !clearAdv) nPen[q] = 0.3;        // sin llegar a tiro, abrirse en la curva solo le costaba tiempo
           else nPen[q] = 7 * (1 - Math.min(rel, 110) / 130);
         } else {
           const need = closing > 0 ? closing * closing / (2 * Math.max(0.5, rel - LEN - 1)) : 0;
@@ -442,7 +450,7 @@ export class Tactics {
   }
 
   // 0-1: lo harto que está de ir detrás del mismo (a la vuelta y media ya acepta perder algo por intentarlo)
-  fedUp(car) { return car.target && car.stuckO === car.target ? Math.min(1, car.stuckT / 150) : 0; }
+  fedUp(car) { return car.target && car.stuckO === car.target ? Math.min(1, car.fedT / 150) : 0; }
 
   // vuelve a la trazada buena a mitad de aproximación, solo si a esta velocidad aún cabe
   dropAlt(car) {
