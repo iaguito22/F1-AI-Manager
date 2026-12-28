@@ -77,7 +77,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       const s = post.soft, d = post.dof, k = [air[2], air[3], s?.haze, d && { on: d.on, heat: d.heat, air: d.air, focus: d.focus }];
       R._skip = post.precarga = true; air[2] = 1e-3; air[3] = 1; if (s) s.haze = 1e-3; if (d) { d.on = true; d.heat = d.air = 1; d.focus = 0.6; }
       try { R.render(1 / 60, f); R.render(1 / 60, f); } finally {
-        R._skip = post.precarga = false; [air[2], air[3]] = k; if (s) s.haze = k[2]; if (d) Object.assign(d, k[3]); post.hasPrev = false; post.lumNew = true; post.carPrev.clear(); post.carPrev0 = null; }
+        R._skip = post.precarga = false; [air[2], air[3]] = k; if (s) s.haze = k[2]; if (d) Object.assign(d, k[3]); post.hasPrev = false; post.lumNew = true; if (post.carPrev) { post.carPrev.clear(); post.carPrev0 = null; } }
     },
     // cola de la tarjeta: sin vsync se amontonan decenas de fotogramas y el navegador acaba parando la página de golpe (40 a 150 ms).
     // Con vsync casi nunca pasa de cuatro: el límite no debe actuar (con 3 empeora el p99).
