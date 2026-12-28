@@ -25,7 +25,7 @@ const args = process.argv.slice(isSea ? 1 : 2);
 const PORT = +(args.find((a) => /^\d+$/.test(a)) || process.env.PORT || 8765);
 const OPEN = !args.includes('--no-open');
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.gz': 'application/octet-stream', '.glb': 'model/gltf-binary' };
+const TYPES = { '.webm': 'video/webm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.gz': 'application/octet-stream', '.glb': 'model/gltf-binary' };
 
 function lanIPs() {
   const out = [];

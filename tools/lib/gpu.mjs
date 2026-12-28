@@ -31,7 +31,7 @@ export async function acquireGPU({ exclusive = false } = {}) {
 
 // servidor estático del árbol de trabajo desde el que se ejecuta, en un puerto libre
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MIME = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', woff2: 'font/woff2' };
+const MIME = { webm: 'video/webm', html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', woff2: 'font/woff2' };
 export async function serve() {
   const srv = http.createServer((q, r) => {
     const f = path.join(ROOT, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
