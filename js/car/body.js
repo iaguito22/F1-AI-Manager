@@ -146,15 +146,19 @@ function surround(b,d,l) {
   b.add(surface(l?8:20,l?20:64,(u,v)=>fairing(v,u*Math.PI*2),{wrapU:true}),CF,HALO);
   // Carenado aerodinámico del aro y visera superior con ranura de aire.
   if(!l){
-    const lip=Array.from({length:19},(_,i)=>{
-      const x=(i-9)*0.024;
-      return [x,0.998-x*x*0.26,0.492-x*x*2.35];
-    });
-    b.add(tube(lip,0.009,36,9),CF,HALO);
-    b.add(tube(lip.map(([x,y,z])=>[x,y+0.003,z-0.007]),0.002,36,6),d.b,'paint');
-    for(const i of [1,9,17]){
-      const [x,y,z]=lip[i];
-      b.add(rod([x,y-0.022,z+0.012],[x,y,z],0.006),DARK);
+    // Perfil fino de carbono, con borde de ataque redondeado y salida afilada.
+    const lip=(x,a,h=1)=>{
+      const t=(1-Math.cos(a))*.5;
+      return [x,.998-x*x*.26+.005*(t-.5)+.0045*h*Math.sin(a)*(1-.68*t),
+        .492-x*x*2.35+.046*(.5-t)];
+    };
+    b.add(surface(36,20,(u,v)=>lip((u-.5)*.432,v*2*Math.PI),{wrapV:true}),CF,HALO);
+    for(const s of [-1,1]){
+      b.add(surface(10,1,(u,v)=>lip(s*.216,u*Math.PI,2*v-1),{flip:s<0}),CF,HALO);
+    }
+    for(const x of [-.192,0,.192]){
+      const [,y,z]=lip(x,Math.PI/2,-1);
+      b.add(rod([x,y-.032,z+.012],[x,y+.002,z],.004),DARK);
     }
     for(const s of [-1,1]){
       b.add(surface(26,6,(u,v)=>{
