@@ -96,18 +96,17 @@ export function openPrefs(el, host) {
     img.style.setProperty('--jolt', (cam || tab === 'acc') && !p.calm ? p.shake * 1.8 + 'px' : '0px');
     box.querySelector('.sampleShade').hidden = !p.vig;
     box.querySelector('.sampleHud').innerHTML = hud ? `
-      <div style="font-size:${12 * p.scale}px;background:rgba(9,14,22,${p.high ? 1 : p.alpha})">
+      <div style="font-size:clamp(12px, ${3.2 * p.scale}cqw, 28px);background:rgba(9,14,22,${p.high ? 1 : p.alpha})">
       ${p.tower ? 'P1 &nbsp; ' + ({interval:'+0.421',leader:'+1.862',last:'1:23.405'}[p.towerMode]) + '<br>' : ''}
       <b style="color:${p.cvd ? '#75beff' : '#67efa7'}">${p.unit === 'mph' ? '162 mph' : '260 km/h'}</b></div>
-      ${p.map ? `<svg viewBox="0 0 64 54" width="${({small:35,normal:46,large:59})[p.mapSize]}" style="background:rgba(7,12,20,${({none:0,soft:.4,panel:.9})[p.mapBg]})"><path d="M7 39L22 10Q25 6 30 10L55 24Q60 28 54 32L38 32L25 44Q5 51 7 39Z" fill="none" stroke="white" stroke-width="3"/><circle cx="38" cy="32" r="4" fill="#ffb132"/>${p.mapTurns ? '<text x="21" y="24" fill="white" font-size="12">2</text>' : ''}</svg>` : ''}` : '';
+      ${p.map ? `<svg viewBox="0 0 64 54" width="${({small:17,normal:24,large:31})[p.mapSize]}%" style="background:rgba(7,12,20,${({none:0,soft:.4,panel:.9})[p.mapBg]})"><path d="M7 39L22 10Q25 6 30 10L55 24Q60 28 54 32L38 32L25 44Q5 51 7 39Z" fill="none" stroke="white" stroke-width="3"/><circle cx="38" cy="32" r="4" fill="#ffb132"/>${p.mapTurns ? '<text x="21" y="24" fill="white" font-size="12">2</text>' : ''}</svg>` : ''}` : '';
     box.querySelector('small').textContent = 'Ejemplo · ' + (cam ? 'Amplitud y vibración' : hud ? 'Interfaz' : 'Color, luz y resolución');
   };
   const draw = () => {
     const [, name, groups] = CATS.find((c) => c[0] === tab);
-    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small></div>` : ''}</nav>
+    el.innerHTML = `<nav class="prefTabs" aria-label="Categorías">${CATS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-current="${id === tab}">${symbol(id)}${n}</button>`).join('')}</nav>${['gfx','cam','hud','acc'].includes(tab) ? `<div class="prefSample"><div><img alt="" src="assets/menu/mount.webp"><i class="sampleShade"></i><div class="sampleHud"></div></div><small></small></div>` : ''}
       <div class="prefMain"><div class="prefs">${tab === 'keys' ? keyRows() : groups.map(([t, rows]) => `<section><h3>${t}</h3>${rows.map(row).join('')}</section>`).join('')}</div>
       <footer class="prefFoot"><button class="btn ghost" data-reset="${tab}">${sure === tab ? 'Pulsa otra vez para confirmar' : `Restaurar ${name.toLowerCase()}`}</button><button class="btn ghost" data-reset="all">${sure === 'all' ? 'Pulsa otra vez para confirmar' : 'Restaurar todo'}</button></footer></div>`;
-    if (window.innerWidth <= 720 && el.querySelector('.prefSample')) el.querySelector('.prefMain').prepend(el.querySelector('.prefSample'));
     preview();
   };
   const put = (k, v) => { if (k === 'quality') { host.quality = v; host.setQuality(v); } else setPref(k, v); preview(); };
