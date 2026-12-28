@@ -21,7 +21,7 @@ export class Post {
   constructor(renderer, Q, grade) {
     this.r = renderer; this.Q = Q; this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(TRI, null); this.quad.frustumCulled = false; this.scene.add(this.quad); this.scene.matrixWorldAutoUpdate = false;
-    this.w = this.h = 0; this.exposure = 1; this.rev = renderer.capabilities.reversedDepthBuffer ? 1 : 0; this.prevVP = new THREE.Matrix4(); this.hasPrev = false; this.shutter = 1 / 110; this.time = 0; this.lens = 0; this.lensAir = 0; this.mood = 0; this.rain = 0;
+    this.w = this.h = 0; this.exposure = 1; this.rev = renderer.capabilities.reversedDepthBuffer ? 1 : 0; this.prevVP = new THREE.Matrix4(); this.hasPrev = false; this.shutter = 1 / 110; this.time = 0; this.lens = 0; this.lensAir = 0; this.lensTime = 0; this.mood = 0; this.rain = 0;
     this.U = { uProj: { value: new THREE.Vector4() }, uRev: { value: this.rev } };
     const T = (v = null) => ({ value: v }), V2 = () => ({ value: new THREE.Vector2() });
     const mk = (uniforms, fs, defines = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader: '#undef texture2D\n#define texture2D( t, u ) textureLod( t, u, 0.0 )\nvarying vec2 vUv;\n' + fs, defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false, fog: false });
@@ -123,14 +123,11 @@ export class Post {
       vec4 h4( vec2 p ) { vec4 q = fract( vec4( p.xyxy ) * vec4( 0.1031, 0.1030, 0.0973, 0.1099 ) ); q += dot( q, q.wzxy + 33.33 ); return fract( ( q.xxyz + q.yzzw ) * q.zywx ); }
       // gotas en la lente: xy desvío de la imagen (como una lupa del revés), z cuánta gota hay
       vec3 lens( vec2 uv ) { vec2 p = ( uv - 0.5 ) * vec2( uLens.w, 1.0 ); vec3 o = vec3( 0.0 );
-        for ( int k = 0; k < 3; k ++ ) { float S = k == 0 ? 5.5 : k == 1 ? 12.0 : 27.0; vec2 g = p * S + float( k ) * 7.7, c = floor( g ); vec4 h = h4( c + float( k ) * 31.0 ); float cy = uLens.z * ( 0.1 + 0.16 * h.w ) * ( 1.0 + 2.5 * uLens.y ) + h.z * 9.0, t = fract( cy ); h = h4( c + floor( cy ) * 3.7 + float( k ) * 31.0 );
+        for ( int k = 0; k < 3; k ++ ) { float S = k == 0 ? 5.5 : k == 1 ? 12.0 : 27.0; vec2 g = p * S + float( k ) * 7.7, c = floor( g ); vec4 h = h4( c + float( k ) * 31.0 ); float cy = uLens.z * ( 0.1 + 0.16 * h.w ) + h.z * 9.0, t = fract( cy ); h = h4( c + floor( cy ) * 3.7 + float( k ) * 31.0 );
           if ( h.x > uLens.x * ( k == 2 ? 0.6 : k == 1 ? 0.38 : 0.22 ) || ( k == 0 && uLens.x < 0.3 ) ) continue; vec2 m = 0.5 + ( h.yz - 0.5 ) * 0.5, dir = normalize( p + vec2( 0.0, 0.25 ) + 1e-3 ); m += dir * uLens.y * t * t * 0.45;   // con velocidad, el aire las empuja hacia fuera
           float r = ( 0.09 + 0.17 * h.w ) * smoothstep( 0.0, 0.06, t ) * ( 1.0 - smoothstep( 0.55, 1.0, t ) * 0.8 ), mg = r * 1.5 + 0.03; m = clamp( m, mg, 1.0 - mg );
           vec2 q = fract( g ) - m; q -= dir * dot( q, dir ) * uLens.y * 0.35; q.x *= 1.0 + 0.25 * sin( q.y * 14.0 + h.w * 30.0 ); float d = length( q ) / max( r, 1e-3 );
           if ( d < 1.0 ) { float e = 1.0 - smoothstep( 0.82, 1.0, d ); o.xy = mix( o.xy, - q / max( r, 1e-3 ) * d * ( 0.16 / S * 2.4 + 0.03 ), e ); o.z = max( o.z, e ); } }
-        // regueros que el aire arrastra desde el centro
-        if ( uLens.y > 0.05 ) { vec2 q = p + vec2( 0.0, 0.18 ); float an = atan( q.y, q.x ), R = length( q ), ca = floor( an * 9.0 ); vec4 h = h4( vec2( ca, 3.0 ) ); float v = fract( log( R + 0.05 ) * 0.55 - uLens.z * ( 0.35 + 0.5 * h.y ) * uLens.y + h.z ), x = ( fract( an * 9.0 ) - 0.5 + 0.12 * sin( R * 26.0 + h.w * 20.0 ) ) * R / 9.0 * 6.28, w = 0.0065 * smoothstep( 0.35, 0.95, v ) * smoothstep( 1.0, 0.96, v );
-          if ( h.x < uLens.x * 0.75 && R > 0.16 ) { float e = w > 1e-4 ? 1.0 - smoothstep( 0.6, 1.0, abs( x ) / w ) : 0.0; o.xy = mix( o.xy, vec2( - q.y, q.x ) / R * x / max( w, 1e-4 ) * -0.03, e ); o.z = max( o.z, e * 0.8 ); } }
         return o; }
        uniform vec4 uAuto, uG; uniform vec3 uSh, uLi;
       vec3 agx( vec3 c ) {   // AgX (ajuste polinómico de Benjamin Wrensch), entrada lineal sRGB
@@ -246,7 +243,9 @@ export class Post {
         const v = SV.copy(S.dir).transformDirection(camera.matrixWorldInverse), l = S.lights[0];
         if (v.z < -0.05) { p.set(0.5 + 0.5 * P[0] * v.x / -v.z, 0.5 + 0.5 * P[5] * v.y / -v.z, Math.max(0, 1 - this.mood * 1.7), this.w / this.h); u.uSunC.value.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity); u.tZ.value = this.z.texture; u.uFarS.value = Math.min(59000, camera.far * 0.96); }
       } }
-    this.mOut.uniforms.uLens.value.set(this.lens, this.lensAir, this.time, this.w / this.h);
+    // Integrar el flujo de aire evita que al frenar las gotas recorran su vida al revés.
+    this.lensTime += dt * (1 + 2.5 * this.lensAir);
+    this.mOut.uniforms.uLens.value.set(this.lens, this.lensAir, this.lensTime, this.w / this.h);
     this.pass(set(this.mOut, { tC: col.texture, tB: up.texture, tL: this.lum[0].texture, uExp: this.exposure * 2 ** this.grade.ev, uMood: ATM[20] > 0.5 ? this.mood * 0.3 : this.mood }), this.ldr);
     this.pass(set(this.mEnd, { tC: this.ldr.texture, uTx: [1 / this.w, 1 / this.h], uT: this.time }), null);
     r.autoClear = ac; r.shadowMap.autoUpdate = sm;
