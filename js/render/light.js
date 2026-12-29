@@ -24,6 +24,8 @@ export class Sun {
       const tx = (2 * r) / Q.shadow[i]; s.normalBias = tx * 1.6; s.bias = -tx * 0.9 / (1400 + r); s.radius = i === 0 ? soft * 1.6 : i === 1 ? soft : Math.min(soft, 1.4);
       this.lights.push(l); this.group.add(l, l.target);
     }
+    // chunks.js usa este canal para ensanchar el fundido bajo las copas.
+    this.lights[0].shadow.intensity = Q.canopyLight ? 0 : 1;
     this.lights.forEach((l, i) => this.cull(i, l.shadow)); this.byView = false;
     this.light = this.lights[0]; this.lights[2].shadow.autoUpdate = false;
     scene.add(this.group); this.setDir(dir);
@@ -50,11 +52,13 @@ export class Sun {
     l.target.updateMatrixWorld(); l.updateMatrixWorld();
   }
   // ¿puede una esfera dar sombra en lo que cubre la cascada i? (m: margen, para no rehacer la lista a cada paso)
-  hits(i, x, y, z, r, m = 0) {
+  hits(i, x, y, z, r, m = 0, uphill = false) {
     const t = this.lights[i].target.position, e = this.inv.elements, dx = x - t.x, dy = y - t.y, dz = z - t.z, k = this.radii[i] + r + m;
     if (Math.abs(e[0] * dx + e[4] * dy + e[8] * dz) > k || Math.abs(e[1] * dx + e[5] * dy + e[9] * dz) > k) return false;
     if (i > 1) return true; const a = this.dir.x * dx + this.dir.y * dy + this.dir.z * dz, l = this.radii[i] * ALONG[i] + m;
-    return a > -l - r && a < l + r + (2 * r + 6) / Math.max(0.1, this.dir.y);
+    // En laderas empinadas el terreno sube con el rayo. Una copa lejana
+    // puede tapar el sol hasta en el mapa fino, por delante de su zona útil.
+    return a > -l - r && (uphill || a < l + r + (2 * r + 6) / Math.max(0.1, this.dir.y));
   }
   // a qué distancia del centro de la cascada, en planta, puede haber algo que le dé sombra (sin contar el tamaño de ese algo)
   reach(i) { const h = Math.hypot(this.dir.x, this.dir.z); return Math.min(this.radii[i] * 1.5 / Math.max(0.1, this.dir.y), this.radii[i] * (1.5 + ALONG[i])) + 60 * h / Math.max(0.3, this.dir.y); }
