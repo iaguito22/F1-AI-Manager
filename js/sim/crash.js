@@ -93,7 +93,8 @@ export class Crash {
   // La grúa: lo engancha, lo endereza en el aire, lo pasa por encima de la valla y lo deja detrás
   hoist(car) {
     const T = this.T, side = car.parkSide || (car.parkSide = car.d >= 0 ? 1 : -1), goal = side * (T.wallIn(car.s, side) + 3), left = goal - car.d, there = Math.abs(left) < 0.05;
-    car.fly += there ? Math.max(-0.7 * DT, Math.min(0, -car.fly)) : clamp(3.4 - car.fly, -0.9 * DT, 0.9 * DT);
+    const i = T.idx(car.s), floor = T.yb[i] - T.y[i];           // (desde un tramo elevado lo baja a la calle)
+    car.fly += there ? Math.max((floor < 0 ? -2.2 : -0.7) * DT, Math.min(0, floor - car.fly)) : clamp(3.4 - car.fly, -0.9 * DT, 0.9 * DT);
     if (car.qw || car.qz) {
       const h = Math.hypot(car.qz, car.qw) || 1, k = car.fly > 0.8 || there ? Math.min(1, DT * 1.4) : 0;
       car.qx -= car.qx * k; car.qy -= car.qy * k; car.qz += (h > 0.02 ? car.qz / h - car.qz : 0) * k; car.qw += (h > 0.02 ? car.qw / h - car.qw : 1 - car.qw) * k;

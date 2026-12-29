@@ -38,6 +38,8 @@ const push = (x, y, z, X, Y, Z) => { fx += X; fy += Y; fz += Z; tx += y * Z - z 
 export function stepBody(T, b, shape, dt, ground, hit) {
   const n = Math.max(1, Math.ceil(dt * HZ - 1e-6)), h = dt / n, { m, I, points, discs = [] } = shape, kc = T.k[T.idx(b.s)];
   let grind = 0; b.ds = 0;
+  // curva peraltada: el peso tira hacia abajo del peralte y la propia curva lo aprieta contra él
+  const bi = T.banked ? T.idx(b.s) : 0, bt = T.banked && T.banked[bi] ? T.slope(bi, b.d) : 0, bc = 1 / Math.sqrt(1 + bt * bt);
   for (let q = 0; q < n; q++) {
     axes(b);
     // velocidad de giro a partir del momento
@@ -46,6 +48,7 @@ export function stepBody(T, b, shape, dt, ground, hit) {
     fx = fy = fz = tx = ty = tz = 0;
     const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), air = -(shape.cd ?? 0) * speed;
     fx += air * b.vx; fy += air * b.vy; fz += air * b.vz - m * G;
+    if (bt) { fy += m * G * bt * bc; fz += m * G * (1 - bc) - m * b.vx * b.vx * kc * bt * bc; }
     const side = b.d >= 0 ? 1 : -1, W = T.wallIn(b.s, side);
     const total = points.length + discs.length * 2;
     for (let i = 0; i < total; i++) {

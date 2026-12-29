@@ -23,7 +23,7 @@ export function buildWeather(scene, world, scenery, renderer, camera, quality) {
     if (first || R.wasCut) camVel.set(0, 0, 0); else camVel.lerp(tmp, Math.min(1, dt * 8));
     camPrev.copy(cam);
     // chubasco que solo cae en una parte del circuito (sim.rainCell): donde está la cámara llueve más o menos; en el túnel, nada
-    if (sim.rainCell && amt > 0) { const n = world.nearest(cam.x, cam.z, 6); if (n.i >= 0) amt = Math.min(1, amt * sim.rainCell(n.i * sim.T.ds)); }
+    if (sim.rainCell && amt > 0) { const n = world.nearest(cam.x, cam.z, 6, cam.y); if (n.i >= 0) amt = Math.min(1, amt * sim.rainCell(n.i * sim.T.ds)); }
     amt *= 1 - Math.min(1, (world.tunnelK || 0) * 1.5);
     rain.update(dt, amt, camera, camVel, sim.cars, visuals, renderer.domElement.height);
     const lt = Math.min(1, amt * 1.6) * (LENS[camType] || 0); lens = R.wasCut ? lt : lens + (lt - lens) * Math.min(1, dt * (lt > lens ? 1.5 : 0.5));

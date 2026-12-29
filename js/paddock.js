@@ -1,7 +1,7 @@
 // Flujo de entrada. Las preferencias de pantalla y la partida van por separado.
 // El modo directo de las herramientas no construye el plató ni cambia ajustes guardados.
 import { circuitCard } from './circuitCard.js';
-import { CIRCUITS } from './track.js';
+import { CIRCUITS, lapsAt } from './track.js';
 import { TEAMS, DRIVERS, teamById } from './teams.js';
 import { lobby, pendingRejoin } from './net.js';
 import { studio } from './studio.js';
@@ -129,11 +129,13 @@ export function configureGame(Sim, T, choice) {
 export async function startScreen(params) {
   const cfg = settings(), opt = defaults(params, cfg);
   const start = pick(sessions, params.get('start'));
+  // (las de la dirección, ?laps=, son exactas; las que se eligen se ajustan al largo del circuito)
+  const lapsIn = (id, n) => (params.has('laps') ? n : lapsAt(id, n));
   const load = document.getElementById('loading');
   const label = c => { document.getElementById('loadTrack').textContent = CIRCUITS[c.track].name; };
   if (params.get('autostart')) {
     label(opt);
-    return { ...opt, start: params.get('autostart'), mode: params.get('mode') === 'mgr' ? 'mgr' : 'watch',
+    return { ...opt, raceLaps: lapsIn(opt.track, opt.raceLaps), start: params.get('autostart'), mode: params.get('mode') === 'mgr' ? 'mgr' : 'watch',
       seed: params.has('seed') ? +params.get('seed') >>> 0 : nonce() };
   }
   const retry = pendingRejoin();
@@ -215,7 +217,7 @@ export async function startScreen(params) {
           ${watch ? `<h3>Empezar en</h3>${segment('viewing', [['FP','Libres'],['Q1','Clasificación'],['RACE','Carrera']], viewing)}`
             : `<h3>Tu equipo</h3>${teamButtons(opt.team)}`}
           <h3>Tiempo</h3>${segment('weather', WX, opt.weather)}
-          <h3>Vueltas de carrera</h3>${segment('raceLaps', lens.map(l => [l, l]), opt.raceLaps)}
+          <h3>Vueltas de carrera</h3>${segment('raceLaps', lens.map(l => [l, lapsIn(opt.track, l)]), opt.raceLaps)}
           ${quick ? '' : `<div class="fpLength" ${watch && viewing !== 'FP' ? 'hidden' : ''}><h3>Duración de cada sesión de libres</h3>${segment('fpMin', PRACTICE.map(v => [v, v + ' min']), opt.fpMin)}</div>`}
         `}</section>
       </div>
@@ -231,12 +233,13 @@ export async function startScreen(params) {
     if ($('.fpLength')) $('.fpLength').hidden = active === 'watch' && viewing !== 'FP';
     const id = session();
     $('#programme').innerHTML = `<b>${CIRCUITS[opt.track].name}</b>
-      <span>${id === 'FP' ? 'Tres sesiones de libres, clasificación y carrera' : id === 'RACE' ? 'Solo la carrera' : 'Clasificación y carrera'}, ${opt.raceLaps} vueltas</span>`;
+      <span>${id === 'FP' ? 'Tres sesiones de libres, clasificación y carrera' : id === 'RACE' ? 'Solo la carrera' : 'Clasificación y carrera'}, ${lapsIn(opt.track, opt.raceLaps)} vueltas</span>`;
   }
   function track(id) {
     if (!Object.hasOwn(CIRCUITS, id)) return;
     opt.track = id;
     for (const b of root.querySelectorAll('[data-track]')) tagPressed(b, b.dataset.track === id);
+    for (const b of root.querySelectorAll('[data-for="raceLaps"] button')) b.textContent = lapsIn(id, +b.dataset.v);
     $('.trackHint').textContent = CIRCUITS[id].place.replace(' · ', ', ');
     refresh();
   }
@@ -279,7 +282,7 @@ export async function startScreen(params) {
       // en la portada, flechas para cambiar de equipo
       else if (active === 'home' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) $(`[data-spin="${e.key === 'ArrowLeft' ? -1 : 1}"]`).click();
     }
-    const quickChoice = (o) => ({ ...opt, ...o, mode: 'mgr', direct: true, start: 'RACE', seed: nonce() });
+    const quickChoice = (o) => ({ ...opt, ...o, raceLaps: lapsIn(o.track, o.raceLaps), mode: 'mgr', direct: true, start: 'RACE', seed: nonce() });
     window.addEventListener('keydown', onKey);
     root.onclick = e => {
       const b = e.target.closest('button');
@@ -312,7 +315,7 @@ export async function startScreen(params) {
         refresh();
       } else if (b.id === 'iGo') {
         save(active === 'quick' ? { ...opt, lastRace: { track: opt.track, team: opt.team, raceLaps: opt.raceLaps, weather: opt.weather } } : opt);
-        leave({ ...opt, mode: active === 'watch' ? 'watch' : 'mgr', direct: session() === 'RACE', start: session(), seed: nonce() });
+        leave({ ...opt, raceLaps: lapsIn(opt.track, opt.raceLaps), mode: active === 'watch' ? 'watch' : 'mgr', direct: session() === 'RACE', start: session(), seed: nonce() });
       } else if (b.id === 'mpHost') connect('host');
       else if (b.id === 'mpJoin') connect('join');
     };

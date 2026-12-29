@@ -110,7 +110,7 @@ export function buildRain(scene, world, quality) {
       // luz media del cielo: la gota la refracta entera, por eso clarea sobre lo oscuro y casi desaparece contra el cielo
       U.uAmb.value.setRGB((ATM[0] + ATM[4]) * 0.62, (ATM[1] + ATM[5]) * 0.62, (ATM[2] + ATM[6]) * 0.62);
       if (dt <= 0) return;
-      const cam = camera.position, t = U.uT.value, n = world.nearest(cam.x, cam.z, 6), dc = n.i >= 0 ? n.d : 1e9;
+      const cam = camera.position, t = U.uT.value, n = world.nearest(cam.x, cam.z, 6, cam.y), dc = n.i >= 0 ? n.d : 1e9;
       if (dc < 60) {
         camera.getWorldDirection(v); const s0 = n.i * T.ds, fwd = v.x * T.tx[n.i] + v.z * T.tz[n.i], lead = Math.max(0, Math.min(0.25, camVel.length() * 0.0035)) * camVel.length();
         acc += dt * amount * (hi ? 6500 : 1500); let k = Math.min(400, Math.floor(acc)); acc -= Math.floor(acc);

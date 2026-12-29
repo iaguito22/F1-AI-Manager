@@ -24,7 +24,7 @@ export function buildWreck(scene, T, sim, visuals, soft, bits) {
 
   function frame(s, d, root) {
     T.pos(s + 1.5, d, P); T.pos(s - 1.5, d, Q); const dx = P[0] - Q[0], dz = P[2] - Q[2];
-    const bank = Math.abs(d) <= T.hwAt(s) + 0.5 ? T.lerp(T.bank, s) : 0;
+    const bank = T.tilt(s, d);
     root.rotation.set(-Math.atan((P[1] - Q[1]) / 3), Math.atan2(dx, dz), -bank, 'YXZ'); T.pos(s, d, root.position);
   }
   function draw(o) {
@@ -62,7 +62,7 @@ export function buildWreck(scene, T, sim, visuals, soft, bits) {
   const foot = new THREE.Vector3(), tip = new THREE.Vector3(), hook = new THREE.Vector3(), eye = new THREE.Vector3();
   function lifting(isReplay) {
     const c = isReplay ? null : sim.cars.find((x) => x.lift && x.retired && !x.out && x.state === 'track' && x.parkSide); crane.visible = !!c; if (!c) return;
-    const side = c.parkSide, root = visuals[c.i].root; T.pos(c.s, side * (T.wallIn(c.s, side) + 8.5), P); base.position.set(P[0], P[1], P[2]);
+    const side = c.parkSide, root = visuals[c.i].root; T.pos(c.s, side * (T.wallIn(c.s, side) + 8.5), P); { const i = T.idx(c.s); if (T.over[i]) P[1] = T.yb[i]; } base.position.set(P[0], P[1], P[2]);
     frame(c.s, 0, boom); base.quaternion.copy(boom.quaternion); foot.copy(base.position); foot.y += 3.2;
     tip.copy(root.position); tip.y += 7.2 - (c.fly || 0) * 0.55; hook.copy(tip).lerp(root.position, 0.45);
     span(boom, foot, tip); span(ropes[0], tip, hook);

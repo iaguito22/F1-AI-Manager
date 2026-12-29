@@ -6,7 +6,7 @@
 import { TEAMS, DRIVERS, COMPOUNDS } from './teams.js';
 import { MGR, SESSIONS } from './sim.js';
 
-const SKIP = new Set(['T', 'listeners', 'rng']);
+const SKIP = new Set(['T', 'listeners', 'rng', '_road']);   // _road: el suelo calculado del circuito, igual en todas (y lleva funciones, que no se copian)
 const TYPED = { Float64Array, Float32Array, Int32Array, Int16Array, Int8Array, Uint8Array, Uint16Array, Uint32Array, Uint8ClampedArray };
 
 // objetos comunes a todas las máquinas -> nombre (mismo nombre en todas porque se construyen igual)

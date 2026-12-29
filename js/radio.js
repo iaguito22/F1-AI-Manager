@@ -99,6 +99,14 @@ export class Radio {
       else if (e.what === 'rainStop' && f && this.once(f, 'dry', 90)) this.say(f, [['e', 'Ha parado de llover. En cuanto se seque la trazada, lisos. Dinos qué notas.']], 2);
       return;
     }
+    // rachas: una de cada tres, como mucho, y solo si va en pista
+    if (e.type === 'wind') {
+      if (!f || f.inPit || f.state !== 'track' || f.finished || (s.wx?.wet || 0) > 0.05) return;
+      const g = s.track;
+      if (e.what === 'gust' && e.k > 0.6 && this.once(f, 'gust', 420)) this.say(f, [['d', pick(['Qué viento en las eses, se me mueve de delante.', 'Una racha tremenda. El coche no va recto.'])], ['e', 'Recibido. Va a dejar arena: no te salgas de la trazada.']], 1);
+      else if (e.what === 'calm' && e.cost > 0.5 && this.once(f, 'sand', 420)) this.say(f, [['d', 'Hay arena por todas partes en las eses.'], ['e', race ? 'En un par de vueltas estará limpia. Paciencia si vas a adelantar ahí.' : `Ahora cuesta ${g.sandCost >= 0.95 ? 'más de un segundo' : `unas ${Math.round(g.sandCost * 10)} décimas`} por vuelta. Se irá limpiando con cada coche.`]], 1);
+      return;
+    }
     if (race && c && ['rethink', 'feint', 'energy', 'overtake'].includes(e.type)) {
       if (this.mine(c)) this.battleRadio(c, e);
       else if (e.type === 'overtake' && e.other && this.mine(e.other)) this.battleRadio(e.other, e);

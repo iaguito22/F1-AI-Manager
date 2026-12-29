@@ -135,7 +135,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   // Tres capas: láminas que salen de lado de las ruedas (cortas y con gotas), la cola que tiran ruedas traseras y difusor
   // (sube hasta 3-5 m) y la niebla que se queda colgada sobre la pista varios segundos, que es la que ciega al de detrás.
   // Va con el cuadrado de la velocidad: a 100 km/h moja, a 300 es un muro.
-  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
+  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; if (sim.zonas) return clamp(sim.wetAt(car)); const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
   const WHITE = [0.80, 0.83, 0.86];
   function spray(car, st, o, lod, near, dt) {
     const w = car.inPit ? (sim.wx?.wet || 0) * 0.5 : water(car), v = car.v; if (w < 0.03 || v < 5) return;
@@ -212,6 +212,8 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
         // polvo y virutas al pisar lo sucio, fuera de la trazada
         const off = Math.abs(car.dev || 0);
         if (dry > 0.3 && v > 38 && (off > 3.2 || surf === SURFACE.runoff)) for (let n = due(st, 'p' + i, lod * dry * clamp((off - 2.5) / 4) * v * 0.05 * dt * (surf === SURFACE.runoff ? 3 : 1)); n > 0; n--) soft.emit(W.x, W.y + 0.05, W.z, F.x * v * 0.3 + spread(0.8), 0.3 + rnd() * 0.8, F.z * v * 0.3 + spread(0.8), 0.9 + rnd() * 1.2, 0.15, 1.3 + rnd(), 0.09, 1.7, 0.1, 0.42, 0.37, 0.31, PUFF + Math.floor(rnd() * 8));
+        // arena en la pista: la levantan las ruedas de atrás
+        if (rear && sim.track.sand && dry > 0.3 && v > 15) { const sa = sim.track.sand[Math.max(0, car.cell) * 11 + (i % 2 ? car.lb : car.la)] || 0; if (sa > 0.1) for (let n = due(st, 'a' + i, lod * sa * v * 0.16 * dt * DETAIL); n > 0; n--) soft.emit(W.x, W.y + 0.06, W.z, F.x * v * (0.1 + 0.2 * rnd()) + spread(1.2), 0.4 + rnd() * 1.4, F.z * v * (0.1 + 0.2 * rnd()) + spread(1.2), 0.9 + rnd() * 1.3, 0.2, 1.6 + rnd() * 1.6, 0.13 * (0.4 + sa), 1.5, 0.1, 0.60, 0.52, 0.39, PUFF + Math.floor(rnd() * 8)); }
         if (near > 0 && dry > 0.3 && v > 30 && off > 3) for (let n = due(st, 'm' + i, near * v * 0.06 * dt); n > 0; n--) bits.stone(W.x + spread(0.2), W.y + 0.04, W.z + spread(0.2), F.x * v * 0.35 + spread(2.5), 0.8 + rnd() * 2.4, F.z * v * 0.35 + spread(2.5), 1.6, 0.008 + rnd() * 0.012, o.y, 1.2, 0.3, 9.81, 0, 0.02, 0.02, 0.021);
       } else if (v > 2) {
         const gravelS = surf === SURFACE.gravel, k = clamp(v / 32) * (0.45 + 0.55 * clamp(ang * 5 + lock + slip * 4 + (spin ? 1 : 0))), mud = clamp(wet * 1.6);
@@ -301,6 +303,22 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     }));
   }
 
+  // racha (Duna Brava): arena que cruza la pista a ras de suelo por donde mira la cámara, y humo y polvo que se van con ella
+  let blow = 0;
+  function gusts(dt, burst) {
+    const k = sim.wind.k, A = sim.T.aire, [wx, wz] = sim.T.meta.viento.dir, g = sim.track;
+    U.uWind.value.set(wx * (1.4 + 6 * k), 0, wz * (1.4 + 6 * k));
+    const fc = window.__dir?.focus; if (!burst || !fc || dt <= 0 || k < 0.05 || (sim.wx?.wet || 0) > 0.15) { blow = 0; return; }
+    blow += dt * 120 * k * DETAIL;
+    for (let n = Math.min(12, Math.floor(blow)); n > 0; n--) {
+      blow--;
+      const s = sim.T.wrap(fc.s + (rnd() < 0.7 ? rnd() * 150 : -rnd() * 60)), e = A.exp[Math.min(g.n - 1, Math.floor(s / g.step))]; if (rnd() > e) continue;
+      sim.T.pos(s, spread(30), P); const v = (7 + 9 * rnd()) * (0.5 + 0.6 * k);
+      soft.emit(P[0], P[1] + 0.12 + rnd() * rnd() * 1.1, P[2], wx * v, 0.15 + rnd() * 0.5, wz * v, 1.6 + rnd() * 1.8, 0.7 + rnd(), 3.2 + rnd() * 3, 0.06 + 0.07 * k * rnd(), 0.25, 0.05, 0.60, 0.52, 0.39, WISP + Math.floor(rnd() * 4), 1.6);
+    }
+    blow = Math.min(blow, 12);
+  }
+
   let wasReplay = false, vapT = 0;
   function update(dt, camera, onboard = false, cut = false) {
     if (dt <= 0 || !camera) return;
@@ -313,6 +331,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     cam.copy(camera.position); const zoom = Math.max(0.25, Math.tan(camera.fov * Math.PI / 360) / 0.577);
     const vap = [];
     soft.update(simDt);
+    if (sim.wind) gusts(simDt, burst);
     for (const car of sim.cars) {
       const V = visuals[car.i]; if (!V) continue;
       const st = state[car.i]; st.lockT -= simDt;

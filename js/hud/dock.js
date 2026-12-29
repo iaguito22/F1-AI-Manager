@@ -194,6 +194,8 @@ export class Dock {
     }
     if (ss.phase !== 'run' && c.state === 'garage') return '';
     if (c.state === 'garage') {
+      // esperando a que otros barran la arena: se puede salir ya, y el aviso dice cuánto cuesta ahora
+      if (m.wait) return `<div class="action"><button data-a="go" data-i="${c.i}" class="box on"><b>Espera pista limpia</b><small>arena: ~${nf(M.sim.track.sandCost)} s por vuelta. Pulsa para salir ya</small>${kbd('b')}</button><button data-a="qstay" data-i="${c.i}" class="mini">No salir solo</button></div>`;
       const n = m.next, prog = n.kind === 'free' ? 'hasta que le llames' : n.kind === 'quali' ? `${Math.max(1, n.laps || 1)} ${(n.laps || 1) === 1 ? 'lanzada' : 'lanzadas'}` : `tanda de ${n.laps}`;
       return `<div class="action"><button data-a="go" data-i="${c.i}" class="box go"><b>Salir a pista ${tyre(n.c)}</b><small>${prog}${n.test && isFP(ss.id) ? ', consistente' : ''}</small>${kbd('b')}</button><button data-a="garagec" data-i="${c.i}" class="mini">Programa y reglaje</button></div>`;
     }

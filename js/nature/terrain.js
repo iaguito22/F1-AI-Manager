@@ -22,7 +22,7 @@ export function fitTrack(T, relief, plan) {
   const via = plan.viaducts || [], S = [], MR = plan.mar, TU = MR && plan.tunnel, TS = [], up = plan.cut || 0.62, dn = plan.fill || 0.55;   // (mar, túnel: Punta Serena)
   const padA = T.wrap(T.pit.boxes[0].s - 95), padB = T.wrap(T.pit.boxes[10].s + 115);
   for (let k = 0; k < M; k++) {
-    const s = k * STEP, i = T.idx(s), w = T.hw[i] + 2; let v = 0;
+    const s = k * STEP, i = T.idx(s), w = T.hw[i] + (T.banked ? 3.2 : 2); let v = 0;
     for (const [a, b] of via) if (between(T, s, a, b)) v = Math.max(v, Math.min(1, T.ahead(a, s) / 10, T.ahead(s, b) / 10));
     T.pos(s, w, P); const yl = P[1]; T.pos(s, -w, P); const yr = P[1];
     // explanada horizontal más allá de la valla: paddock (hasta 152 m del eje) y gradas
@@ -30,7 +30,7 @@ export function fitTrack(T, relief, plan) {
     for (const st of plan.stands || []) { const a = T.ahead(T.wrap(st.s0 - 30), s); if (a < st.len + 60) { const f = sstep(0, 26, Math.min(a, st.len + 60 - a)) * (st.depth + 14); if (st.side > 0) fl = Math.max(fl, f); else fr = Math.max(fr, f); } }
     for (const [a, b, l, r] of plan.llanos || []) if (between(T, s, a, b)) { const f = sstep(0, 24, Math.min(T.ahead(a, s), T.ahead(s, b))); fl = Math.max(fl, l * f); fr = Math.max(fr, r * f); }
     const boca = TU ? Math.min(Math.abs(T.rel(TU[0], s)), Math.abs(T.rel(TU[1], s))) : 1e9;   // junto a las bocas del túnel, cortado en la roca
-    (TU && between(T, s, TU[0] + 1, TU[1] - 1) ? TS : S).push({ s, x: T.x[i], z: T.z[i], lx: T.lx[i], lz: T.lz[i], yl, yr, BL: T.barrier(s, 1), BR: T.barrier(s, -1), fl, fr, v, u: lerp(1.9, up, sstep(24, 95, boca)) });
+    (TU && between(T, s, TU[0] + 1, TU[1] - 1) ? TS : S).push({ i, s, x: T.x[i], z: T.z[i], lx: T.lx[i], lz: T.lz[i], yl, yr, BL: T.barrier(s, 1), BR: T.barrier(s, -1), fl, fr, v, u: lerp(1.9, up, sstep(24, 95, boca)) });
   }
   const C = 50, R = 230, grid = new Map(), RC = Math.ceil(R / C); for (const p of S) { const k = Math.floor(p.x / C) * 100003 + Math.floor(p.z / C); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); }
   // celdas cercanas a la pista: lista de muestras a menos de R (precalculada por celda, sin buscar en cada vértice)
@@ -53,6 +53,9 @@ export function fitTrack(T, relief, plan) {
     let h = floor > ceil ? (floor + ceil) / 2 : h0 < floor ? floor : h0 > ceil ? ceil : h0;
     if (near.v > 0) { if (bed) h = Math.min(h, bed(x, z)); const under = Math.min(h, base - 3.2); if (e < 6) return lerp(e < 0 ? base - 0.5 : lerp(base, h, sstep(0.8, 7, e)), e < 0 ? under : lerp(under, h, sstep(0, 6, e)), sstep(0, 0.6, near.v)); return h; }
     if (bed && e > flat + 1.5) { const b = bed(x, z); if (b < h) h = lerp(h, b, sstep(1.5, 5, e - flat)); }
+    if (e < 0 && T.banked && T.banked[near.i]) {   // peralte: el suelo va por debajo de la calzada inclinada, con holgura para la malla de 4 m
+      const i = near.i, y = (q) => T.y[i] + T.lat(T.bank[i], T.bank1[i], T.hw[i], q); return Math.min(y(lat), y(lat - 4), y(lat + 4)) - 0.06 - 0.6 * sstep(0, 1.3, -e);
+    }
     if (e < 0) return base - 0.55 * sstep(0, 1.3, -e);
     if (e < flat) return base - 0.28 * sstep(0.5, 3, e);
     const q = e - flat; if (q < 9) { h = lerp(base - (flat ? 0.28 : 0), h, sstep(1.0, 9, q)); h -= 0.55 * Math.exp(-((q - 3.4) ** 2) / 1.6) * (plan.ditch ?? 1); }

@@ -7,7 +7,7 @@ import { Kit, Sweep, glassMaterial } from './kit.js';
 import { addCrowd } from './crowd.js';
 import { roundBox } from './barriers.js';
 
-const ACC = { cascade: 0x008168, gp: 0xb3231f, urban: 0x9c2a22, coast: 0x1c6d86, mount: 0x7c1f1c, forest: 0x2c5238, night: 0xb08a4a };
+const ACC = { cascade: 0x008168, duna: 0xc9701a, gp: 0xb3231f, urban: 0x9c2a22, coast: 0x1c6d86, mount: 0x7c1f1c, forest: 0x2c5238, night: 0xb08a4a, neon: 0x8a2320 };
 const rnd = (a) => () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };

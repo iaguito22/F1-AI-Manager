@@ -104,7 +104,7 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
 
   // ---------- puente publicitario: pasarela cubierta con torres de escalera
   {
-    const s = T.wrap(T.meta.footbridge ?? (T.drs[1] ? T.drs[1].a + T.ahead(T.drs[1].a, T.drs[1].b) * 0.4 : 2000)), dL = B(s, 1) + 3.4, dR = -B(s, -1) - 3.4, W = dL - dR, mid = (dL + dR) / 2, w = 3.2, y0 = 8.3; spots.bridge.push([s, 0]); const body = { gp: 0xe4e4e0, urban: 0xdcdad4, coast: 0xe8e6df, mount: 0x6a4630, forest: 0x33473a, night: 0xe0d8c8 }[id] || 0xe4e4e0;
+    const s = T.wrap(T.meta.footbridge ?? T.meta.bridge ?? (T.drs[1] ? T.drs[1].a + T.ahead(T.drs[1].a, T.drs[1].b) * 0.4 : 2000)), dL = B(s, 1) + 3.4, dR = -B(s, -1) - 3.4, W = dL - dR, mid = (dL + dR) / 2, w = 3.2, y0 = 8.3; spots.bridge.push([s, 0]); const body = { gp: 0xe4e4e0, urban: 0xdcdad4, coast: 0xe8e6df, duna: 0xe6ddc8, mount: 0x6a4630, forest: 0x33473a, night: 0xe0d8c8, neon: 0x2a2f3a }[id] || 0xe4e4e0;
     K.box('conc', s, mid, y0, w, 0.35, W); K.box('paint', s, mid, y0 + 3.45, w + 0.7, 0.16, W + 0.4, body); K.box('matte', s, mid, y0 + 3.6, w + 0.2, 0.14, W, 0x3b4045);
     for (const f of [-1, 1]) { truss(K, [s + f * (w / 2 - 0.06), dR, y0 + 1.75], [s + f * (w / 2 - 0.06), dL, y0 + 1.75], 0.1, 3.2, 'y', 0x5d646b, 0.06, 2.6); const q = s + f * (w / 2 + 0.12), a = -HW - 5, b = HW + 5; K.box('paint', s + f * (w / 2 + 0.05), (a + b) / 2, y0 + 1.1, 0.08, 2.5, b - a + 0.2, 0x14171b); across('ads', q, a, b, y0 - 0.05, y0 + 2.25, f, [0.1, 0, 0.1 + (b - a) / 24.5, 1]); across('glow', q + f * 0.02, a, b, y0 + 2.27, y0 + 2.32, f, undefined, 0xfff2dc); }
     for (let d = dR + 1.5; d < dL; d += 3) K.box('glow', s, d, y0 + 3.33, 0.12, 0.04, 1.2, 0xffe9c8);
@@ -172,7 +172,7 @@ export function buildFurniture({ T, scene, world, pos, quality, night, HW, stand
     for (const c of T.corners) {
       const side = -(Math.sign(c.dir) || 1), s = T.wrap(c.apex ?? c.sIn); if (c.sIn - last < 160) continue; last = c.sIn;
       // manipulador telescópico: chasis, cabina, brazo con pluma y cuatro ruedas grandes
-      const s2 = T.wrap(s - 26), d2 = side * (B(s2, side) + 6.5); if (tele < 5 && id !== 'urban' && clear(s2, side, 99, 12)) {
+      const s2 = T.wrap(s - 26), d2 = side * (B(s2, side) + 6.5); if (tele < 5 && id !== 'urban' && id !== 'neon' && clear(s2, side, 99, 12)) {
         const p = G(s2, d2), h2 = G(s2, d2 + side * 3)[1] - p[1], h3 = G(T.wrap(s2 + 4), d2)[1] - p[1]; if (Math.abs(h2) > 0.9 || Math.abs(h3) > 0.9 || (world.nature?.plan?.viaducts || []).some(([a, b]) => s2 > a - 15 && s2 < b + 15)) continue; tele++; spots.tele.push([s2, d2]); claim(p, 6); block(p, 2, 2.6); const k = frame(K, p, yaw(s2)), c1 = [0xe0a800, 0x2c7a3f, 0xd8571b][tele % 3];
         k.box('paint', 0, 0, 0.95, 4.6, 0.6, 1.5, 0x26292d, { r: 0.08 }); k.box('paint', -0.3, side * 0.62, 1.42, 2.6, 0.75, 0.9, c1, { r: 0.12 }); k.box('glass', 0.1, -side * 0.62, 1.95, 1.5, 1.25, 0.86, 0, { r: 0.1 }); k.box('paint', 0.1, -side * 0.62, 2.62, 1.55, 0.09, 0.92, c1, { r: 0.03 }); k.box('paint', 0.1, -side * 0.62, 1.35, 1.6, 0.35, 0.95, c1, { r: 0.05 });
         for (const a of [-1.5, 1.5]) for (const b of [-0.98, 0.98]) { k.cyl('matte', a, b, 0.62, 0.62, 0.42, 0x131416, { rx: Math.PI / 2, n: 20 }); k.cyl('paint', a, b + Math.sign(b) * 0.02, 0.62, 0.3, 0.42, 0xd9d6cc, { rx: Math.PI / 2, n: 14 }); }

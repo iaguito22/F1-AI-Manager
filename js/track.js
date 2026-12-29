@@ -3,6 +3,7 @@
 
 export const HALF_W = 9;          // pista de 18 m: ancha, para adelantar
 import { IDEAL_NODES } from './idealNodes.js';
+import { NEON } from './tracks/neon.js';
 export const CAR_HALF = 1.0;      // medio ancho del coche
 export const PIT_D = -24;         // eje del pit lane (a la derecha de la recta)
 export const PIT_WALL_D = -13;    // muro que separa pista y pit lane
@@ -82,6 +83,13 @@ const CASCADE = [
   [-724, 1065, 58], [-505, 860, 165], [-230, 790, 106],
   [-345, 565, 115], [-530, 525, 100], [-650, 350, 80], [-805, 265, 150], [-645, 0, 105],
 ];
+// Dunas junto al mar por la mañana (Duna Brava), el más corto: frenada fuerte al final de la recta, enlazada cuesta abajo
+// y una horquilla en cuenco con dos trazadas; eses ciegas que suben y bajan entre dunas; una zona lenta y ratonera junto a
+// las casetas de la playa, y un curvón peraltado a fondo que lanza a la recta. Diseñado como tortuga (tramos y arcos) y
+// cerrado con la recta de atrás y la bajada a la playa.
+const DUNA = [[581.4, 0, 29], [553.3, 199.8, 62], [1047.9, 462.8, 37], [359, 390.4, 86], [279.1, 609.9, 88], [48.8, 507.3, 80], [-42.6, 758.4, 108], [-345.3, 737.2, 25], [-208.5, 456.7, 23], [-377.5, 486.5, 26], [-364.1, 359.1, 46], [-896.5, 0, 142]];
+// altimetría: la recta, a pie de duna; sube al cuenco, tres crestas ciegas en las eses (la más alta, 31 m) y baja hasta la playa
+const DUNA_Y = [[0, 6], [470, 6], [600, 9], [760, 5], [960, 9], [1175, 14], [1400, 19], [1640, 27], [1890, 18], [2045, 25], [2160, 20], [2310, 31], [2505, 21], [2690, 13], [2930, 8], [3120, 6], [3380, 2], [3640, 3], [3830, 6]];
 
 export const CIRCUITS = {
   gp: { id: 'gp', name: 'Neural Park', place: 'Circuito permanente · de día', laps: 20 },
@@ -96,6 +104,7 @@ export const CIRCUITS = {
     narrow: [[1250, 1640, 6.2], [3480, 4040, 6.5]],    // estrecha en Eau Rouge-Les Combes y en Stavelot
     // donde más se salían y golpeaban (medido): más escapatoria (de grava: con asfalto llegaban más rápido al muro)
     runoff: [[4, 10], [6, 9], [8, 10], [13, 8], [16, 8], [17, 9], [18, 9], [20, 10], [22, 14]] },
+  neon: NEON,                                               // js/tracks/neon.js
   coast: { id: 'coast', name: 'Punta Serena', place: 'Costa · a mediodía', coast: true, poly: COAST, yProf: COAST_Y, land: COAST_LAND, pitK: 0.8, cornerKerbs: true,
     tunnel: [2040, 2460],                                   // túnel bajo el pueblo (s)
     quay: [1795, 2040, 22],                                 // muelle: borde del agua a 22 m del borde de la pista
@@ -111,7 +120,20 @@ export const CIRCUITS = {
     narrow: [[1520, 2400, 7.3], [2920, 3790, 7.2], [4580, 5100, 7.6]],
     runoff: [[1, 21, 1], [4, 12], [5, 10], [9, 14], [11, 8], [12, 24, 1], [14, 14], [17, 7], [19, 10]],
     stands: [[-310, 570, 1, 24, true], [470, 195, 1, 17, true], [1250, 145, 1, 12, false], [4230, 110, -1, 12, true]] },
+  duna: { id: 'duna', name: 'Duna Brava', place: 'Dunas junto al mar · por la mañana', duna: true, poly: DUNA, yProf: DUNA_Y, pitK: 0.62, cornerKerbs: true, lapK: 1.4,
+    narrow: [[640, 1000, 8], [1330, 2560, 7.2], [2560, 3270, 7.6]],
+    // La 3: 18° por dentro y 15° por fuera. Al revés (más peralte arriba) por fuera se ganaba un segundo y dentro no iba
+    // nadie; así las dos trazadas tardan lo mismo. La última, 14°: con eso va a fondo (tools/peralte.mjs)
+    banks: [[3, 18, 15, 80, 80], [12, 14, 14, 90, 70]],
+    runoff: [[1, 14, 1], [3, 6, 1], [8, 8, 1], [10, 7, 1], [11, 6]],
+    // viento del mar: dirección (x, z), lo que llega a cualquier sitio y los tramos expuestos [s0, s1, cuánto] (sim/viento.js)
+    viento: { dir: [0.84, -0.54], base: 0.1, zonas: [[1330, 2560, 1], [2850, 3260, 0.35], [3750, 4100, 0.22]] },
+    // gradas: [s, largo, lado, filas, techo]: la recta, el cuenco de la 3 y la última peraltada
+    stands: [[-330, 560, 1, 20, true], [1095, 170, 1, 20, false], [3440, 250, 1, 18, false]] },
 };
+
+// Vueltas de carrera: las que se eligen valen para un circuito normal; en uno corto son más para que dure parecido
+export const lapsAt = (id, n) => Math.round(n * (CIRCUITS[id]?.lapK || 1));
 
 // Polígono con esquinas redondeadas -> puntos de control densos (arcos cada ~8 m, rectas cada ~60 m)
 function filletPath(poly) {
@@ -240,6 +262,13 @@ export function buildTrack(id = 'gp') {
     }
     y.set(smoothArr(y, 25, 2));
   }
+  // tramo elevado (meta.over: [s0, s1]): `yb` es la altura del suelo de debajo, que es de donde sale el terreno y la ciudad
+  // (en el resto del circuito, la de la pista)
+  const yb = y.slice(), over = new Uint8Array(N);
+  if (meta.over) {
+    const [a, b] = meta.over.map((s) => Math.round(s / ds));
+    for (let i = a; i <= b; i++) { over[i] = 1; yb[i] = y[a] + (y[b] - y[a]) * (i - a) / (b - a); }
+  }
   // banking suave en curvas rápidas (radianes, positivo = inclina hacia el interior)
   const bank = new Float64Array(N);
   const bk = meta.urban ? 0.3 : 1; // en la ciudad las calles apenas tienen peralte
@@ -259,7 +288,7 @@ export function buildTrack(id = 'gp') {
     }
   }
   const T = {
-    N, L: N * ds, ds, x, z, y, tx, tz, lx, lz, k, bank: bankS, hw,
+    N, L: N * ds, ds, x, z, y, yb, over, tx, tz, lx, lz, k, bank: bankS, hw,
     halfW: HALF_W, id: meta.id, meta,
   };
   T.hwAt = (s) => hw[T.idx(s)];
@@ -276,22 +305,59 @@ export function buildTrack(id = 'gp') {
     const Lx = lx[i] * (1 - f) + lx[i2] * f, Lz = lz[i] * (1 - f) + lz[i2] * f;
     const b = bankS[i] * (1 - f) + bankS[i2] * f;
     out[0] = cx + Lx * d; out[2] = cz + Lz * d;
-    out[1] = y[i] * (1 - f) + y[i2] * f + (Math.abs(d) <= hw[i] + 0.5 ? -b * d : -b * Math.sign(d) * hw[i]);
+    if (T.banked) out[1] = y[i] * (1 - f) + y[i2] * f + T.lat(b, T.bank1[i] * (1 - f) + T.bank1[i2] * f, hw[i], d);
+    else out[1] = y[i] * (1 - f) + y[i2] * f + (Math.abs(d) <= hw[i] + 0.5 ? -b * d : -b * Math.sign(d) * hw[i]);
     return out;
+  };
+  // inclinación lateral de lo que se apoye ahí (radianes, positivo = la izquierda más baja), para dibujar
+  T.tilt = (s, d) => {
+    if (!T.banked) return Math.abs(d) <= T.hwAt(s) + 0.5 ? T.lerp(bankS, s) : 0;
+    const u = T.wrap(s) / ds, i = Math.floor(u) % N, f = u - Math.floor(u); return Math.atan(T.slope(i, d) * (1 - f) + T.slope((i + 1) % N, d) * f);
   };
   // diferencia de s hacia delante (b delante de a)
   T.ahead = (a, b) => { let dd = b - a; dd -= Math.floor(dd / T.L) * T.L; return dd; };
   T.rel = (a, b) => { let dd = T.ahead(a, b); if (dd > T.L / 2) dd -= T.L; return dd; };
 
   detectCorners(T);
+  if (meta.banks) buildBanks(T);
   buildZones(T);
   T.ideal = storedIdeal(T) || idealLine(T);
-  T.sectors = [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
+  T.sectors = meta.sectors || [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
   buildPit(T);
   buildDRS(T);
   buildRunoff(T);
   T.speedTraps = Math.round(T.pit.boxes[0].s + 200);
   return T;
+}
+
+// Curvas peraltadas de verdad (meta.banks: [curva, grados en el borde de dentro, grados en el de fuera, m de rampa antes, m
+// después]). Gira sobre el eje: por dentro la pista baja y por fuera sube. T.bank es la pendiente lateral en el eje y T.bank1
+// lo que cambia por metro hacia fuera (más peralte cuanto más arriba, como un cuenco). Solo existen en los circuitos que las
+// piden: T.banked es lo que mira la física para usar las cuentas exactas en vez de las de siempre.
+const SHOULDER = 2.5;   // fuera del asfalto la pendiente se apaga en estos metros
+function buildBanks(T) {
+  const tan = (g) => Math.tan(g * Math.PI / 180), ease = (f) => { f = Math.min(1, Math.max(0, f)); return f * f * f * (f * (6 * f - 15) + 10); };
+  T.bank1 = new Float64Array(T.N); T.banked = new Uint8Array(T.N);
+  for (const [cn, gIn, gOut, before, after] of T.meta.banks) {
+    const c = T.corners[cn - 1], a = T.wrap(c.sIn - before * 0.8), len = T.ahead(a, c.sOut) + after * 0.8;
+    const mid = c.dir * (tan(gIn) + tan(gOut)) / 2, dif = -(tan(gOut) - tan(gIn)) / (2 * HALF_W);
+    for (let i = 0; i < T.N; i++) {
+      const u = T.ahead(a, i * T.ds); if (u > len) continue;
+      const f = Math.min(ease(u / before), ease((len - u) / after));
+      T.bank[i] += (mid - T.bank[i]) * f; T.bank1[i] += dif * f; T.banked[i] = 1;
+    }
+  }
+  // altura respecto al eje con esa pendiente
+  T.lat = (b, b1, w, d) => {
+    const E = w + 0.5, a = Math.abs(d); if (a <= E) return -(b + b1 * d * 0.5) * d;
+    const e = d < 0 ? -E : E, u = Math.min(a - E, SHOULDER);
+    return -(b + b1 * e * 0.5) * e - Math.sign(d) * (b + b1 * e) * (u - u * u / (2 * SHOULDER));
+  };
+  // pendiente lateral (tangente) en la muestra i a d metros del eje
+  T.slope = (i, d) => {
+    const E = T.hw[i] + 0.5, a = Math.abs(d); if (a <= E) return T.bank[i] + T.bank1[i] * d;
+    return a > E + SHOULDER ? 0 : (T.bank[i] + T.bank1[i] * (d < 0 ? -E : E)) * (1 - (a - E) / SHOULDER);
+  };
 }
 
 function detectCorners(T) {
@@ -359,7 +425,7 @@ function buildZones(T) {
 
 // Trazada ideal optimizada por tiempo de vuelta (tools/ideal.mjs), si corresponde a este trazado
 function storedIdeal(T) {
-  const st = IDEAL_NODES[T.id];
+  const st = T.meta.ideal || IDEAL_NODES[T.id];
   if (!st || Math.abs(st.L - T.L) > 0.5) return null;
   const P = st.nodes, n = P.length, step = T.L / n, out = new Float64Array(T.N);
   for (let i = 0; i < T.N; i++) {   // Catmull-Rom uniforme, igual que las trazadas de los pilotos
@@ -487,6 +553,11 @@ function buildRunoff(T) {
       arr[i] += extra * w; if (ty != null && w > 0.3) types[i] = ty;
     }
   }
+  // sitio por dentro de las curvas lentas para comerse el piano sin dar en el muro (meta.inner: metros desde el borde)
+  if (T.meta.inner) for (const c of T.corners) if (c.radius < 40) {
+    const arr = c.dir > 0 ? BL : BR, a = T.wrap(c.sIn - 30), span = T.ahead(a, c.sOut) + 25;
+    for (let i = 0; i < M; i++) if (T.ahead(a, i * STEP) < span) arr[i] = Math.max(arr[i], T.hwAt(i * STEP) + T.meta.inner);
+  }
   // muros pegados a la pista (meta.walls: [s0, s1, izquierda, derecha], metros desde el borde), con 30 m de transición;
   // tipo 4 = muro de calle (sin escapatoria ni tecpro)
   for (const [a, b, wl, wr] of T.meta.walls || []) {
@@ -504,18 +575,27 @@ function buildRunoff(T) {
   const cell = 40, grid = new Map();
   const key = (x, z) => Math.floor(x / cell) * 100003 + Math.floor(z / cell);
   for (let i = 0; i < T.N; i += 4) { const k = key(T.x[i], T.z[i]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
-  const nearest = (x, z, maxR = 6) => {
+  const scan = (x, z, maxR, skip) => {
     const cx = Math.floor(x / cell), cz = Math.floor(z / cell);
     let best = 1e9, bi = -1;
     for (let r = 0; r <= maxR; r++) {
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
         if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
         const lst = grid.get((cx + a) * 100003 + cz + b); if (!lst) continue;
-        for (const i of lst) { const dd = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (dd < best) { best = dd; bi = i; } }
+        for (const i of lst) { if (skip === T.over[i]) continue; const dd = (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2; if (dd < best) { best = dd; bi = i; } }
       }
       if (bi >= 0 && Math.sqrt(best) < (r - 1) * cell) break;
     }
     return { i: bi, d: Math.sqrt(best) };
+  };
+  // con dos niveles: si se da la altura `y`, el tramo de encima solo cuenta para lo que está a su altura (y dentro de su
+  // ancho), y el de debajo para lo demás; sin `y`, el más cercano en planta
+  const nearest = (x, z, maxR = 6, y) => {
+    if (y === undefined || !T.meta.over) return scan(x, z, maxR);
+    const up = scan(x, z, Math.min(maxR, 2), 0);
+    if (up.i >= 0 && y > T.y[up.i] - 1.5 && up.d < T.hw[up.i] + 7) return up;
+    const low = scan(x, z, maxR, 1);
+    return low.i >= 0 && (y < T.y[up.i] - 1.5 || low.d < up.d || up.i < 0) ? low : up;
   };
   T.nearest = nearest;
   for (let i = 0; i < M; i++) {
@@ -526,7 +606,7 @@ function buildRunoff(T) {
       for (let d = Math.min(W + 4, arr[i]); d < arr[i] + 8; d += 3) {
         T.pos(s, side * d, P);
         const n = nearest(P[0], P[2], 2);
-        if (n.i >= 0 && Math.abs(T.rel(s, n.i * T.ds)) > 120 && n.d < T.hw[n.i] + 10 + (d - W) * 0.3) { arr[i] = Math.max(Math.min(arr[i], W + 4), (d - W) * 0.5 + W); break; }
+        if (n.i >= 0 && Math.abs(T.rel(s, n.i * T.ds)) > 120 && T.over[n.i] === T.over[T.idx(s)] && n.d < T.hw[n.i] + 10 + (d - W) * 0.3) { arr[i] = Math.max(Math.min(arr[i], W + 4), (d - W) * 0.5 + W); break; }
       }
     }
   }
