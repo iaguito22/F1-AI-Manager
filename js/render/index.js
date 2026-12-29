@@ -25,8 +25,13 @@ export { surface, surf, SURF, surfacesReady } from './materials.js';
 
 export { ATM, CAR_LAYER };
 
-export function createRenderer(canvas, quality) {
-  const Q = QUALITY[quality] || QUALITY.high;
+export function createRenderer(canvas, quality, id) {
+  const Q = { ...(QUALITY[quality] || QUALITY.high) };
+  // Mantener el presupuesto de muestras también al cambiar los ajustes en vivo.
+  if (PROFILES[id]?.canopyLight) {
+    Q.canopyLight = true;
+    Q.vol = Q.vol ? Q.vol + 6 : Q.ao ? 12 : 8;
+  }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, stencil: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.dpr));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
@@ -56,7 +61,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       sun.set(tmp.copy(col).lerp(grey, cloud * (P.night ? 0 : 0.8)), I * k);
       const pen = P.night ? 1 : 1 + 2.2 * cloud; sun.lights[0].shadow.radius = P.soft * 1.6 * pen; sun.lights[1].shadow.radius = P.soft * pen;
       ATM[13] = P.clouds * (1 - cloud); ATM[14] += dt * 7; ATM[15] += dt * 4;
-      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : -(P.heat || 0) * Math.max(0, 1 - cloud * 1.6) * Math.max(0, 1 - wet * 3); ATM[22] = k; const umbOn = rain > 0.01; for (let i = 0; i < UMBRELLAS.length; i++) if (UMBRELLAS[i].visible !== umbOn) UMBRELLAS[i].visible = umbOn; storm.update(dt, rain * (1 - (R.dry || 0)), camera); post.mood = cloud; post.rain = rain; post.sun = sun; post.mist = ((P.mist || 0) * (1 + 0.5 * cloud) + (P.night ? 0.002 : 0.0045) * rain + 0.0015 * wet * cloud) * (R.tunnel > 0.7 ? 1 : 0); post.mistH = P.mistH || 5; post.shaft = P.night ? 0 : (P.shaft || 0) * (1 + 5 * (1 - R.tunnel)) * (1 - 0.6 * cloud);
+      ATM[16] = wet; ATM[17] = line; ATM[18] = rain; ATM[19] = (ATM[19] + dt) % 3600; ATM[20] = P.night ? 1 : -(P.heat || 0) * Math.max(0, 1 - cloud * 1.6) * Math.max(0, 1 - wet * 3); ATM[22] = k; const umbOn = rain > 0.01; for (let i = 0; i < UMBRELLAS.length; i++) if (UMBRELLAS[i].visible !== umbOn) UMBRELLAS[i].visible = umbOn; storm.update(dt, rain * (1 - (R.dry || 0)), camera); post.mood = cloud; post.rain = rain; post.sun = sun; post.mist = ((P.mist || 0) * (1 + 0.5 * cloud) + (P.night ? 0.002 : P.canopyLight ? .00225 : 0.0045) * rain + (P.canopyLight ? .00078 : .0015) * wet * cloud) * (R.tunnel > 0.7 ? 1 : 0); post.mistH = P.mistH || 5; post.shaft = P.night ? 0 : (P.shaft || 0) * (1 + 5 * (1 - R.tunnel)) * (1 - 0.6 * cloud);
       air[0] = ATM[3]; air[1] = ATM[7]; air[2] = post.mist; air[3] = post.shaft;
     },
     // lo: el modelo lejano del coche; con él, la cascada media dibuja los 22 en una llamada
@@ -117,6 +122,8 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
       R.render(1 / 60, null); m('firstRender');
       for (const o of muestras) { scene.remove(o); o.dispose?.(); o.visible = o.isInstancedMesh === true; }
       R.warmPost(); m('post');
+      // three deja para el primer uso leer las variables de cada programa, y esa lectura espera a toda la cola de la tarjeta (24 ms en carrera)
+      for (const p of renderer.info.programs || []) { p.getUniforms(); p.getAttributes(); } m('estrenar');
       wp.programs = renderer.info.programs?.length;
       wp.textures = seen.size;
       window.__warmProf = wp;

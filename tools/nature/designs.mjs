@@ -1,10 +1,58 @@
 // Diseño del relieve de cada circuito (lo que luego talla la erosión)
 import { clamp, sstep, lerp, fbm, ridged, noise2, polyDist, curve } from '../../js/nature/noise.js';
-import { RIVERS, PARK } from '../../js/nature/layout.js';
+import { RIVERS, PARK, FUJI, FALL, streamV, streamY } from '../../js/nature/layout.js';
 import { serena, playa, MAR, PUEBLO, PICO, TEMPLO, FARO, CABO, ISLAS } from '../../js/city/serena.js';
 
 const NZ = { noise2, fbm, ridged, sstep };
 export const DESIGNS = {
+  cascade(T, c, track) {
+    // Sierras concéntricas erosionadas. El circo rocoso y las dos cubetas se
+    // tallan después de la erosión para conservar el labio del salto.
+    const make = (n, cell, X, Z, up, E) => {
+      const h = new Float32Array(n * n), fixed = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = X(i), z = Z(j), k = j * n + i, r = Math.hypot(x - c[0], z - c[1]);
+        const ridge = ridged(x / 1750, z / 1750, 6, 51);
+        if (!up) {
+          const dx = x - FUJI[0], dz = z - FUJI[1], d = Math.hypot(dx, dz);
+          // Borde del cráter y barrancos que se abren en abanico al descender.
+          const a = Math.atan2(dz, dx), rim = 235 + 27 * Math.sin(4 * a) + 13 * Math.cos(7 * a);
+          const fan = a + .032 * noise2(x / 420, z / 420, 238);
+          const ravines = ridged(Math.cos(fan) * 12, Math.sin(fan) * 12, 4, 17) - .55;
+          const cone = 2050 * Math.pow(clamp(1 - Math.max(0, d - rim) / 4700), 1.67)
+            - 98 * sstep(rim, 75, d) + 36 * fbm(x / 240, z / 240, 4, 63)
+            + ravines * 112 * sstep(190, 810, d) * sstep(3550, 2000, d);
+          const ranges = (260 * sstep(750, 2200, r) + 720 * sstep(2100, 8000, r)) * (0.22 + ridge);
+          h[k] = 60 + lerp(ranges, cone + 75 * ridge, 1 - sstep(FUJI[2], FUJI[3], d));
+          continue;
+        }
+        const { y, d } = track(x, z);
+        const hills = 80 + 115 * fbm(x / 380, z / 380, 5, 23) + 48 * ridged(x / 110, z / 110, 4, 18);
+        const flank = sstep(180, 500, z) * sstep(-480, 200, x);
+        h[k] = lerp(y + hills * sstep(24, 200, d) + flank * 46 * sstep(28, 94, d), up.at(x, z), sstep(320, 940, d));
+        if (d < 40) fixed[k] = 1;
+      }
+      const area = E.fluvial(h, n, cell, { it: 6, K: 0.1, m: 0.42, fixed, talus: 1.15 });
+      if (up) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = X(i), z = Z(j), k = j * n + i;
+        // Coordenadas locales del barranco: u sigue la corriente, v cruza el cauce.
+        const u = (x - FALL.x) * FALL.cos - (z - FALL.z) * FALL.sin;
+        const v = (x - FALL.x) * FALL.sin + (z - FALL.z) * FALL.cos;
+        const b = fbm(x / 51, z / 51, 5, 39), dist = Math.abs(v - streamV(Math.min(0, u)));
+        const bank = sstep(11, 64, dist), lip = bank * (25 * b + 0.27 * v + 10 * Math.sin(v / 22));
+        const high = streamY(u) - 2.4 + sstep(7, 18, dist + b * 3) * 6 + bank * (33 + 56 * b);
+        const low = lerp(-12, 12 + 19 * b, sstep(37, 91, Math.hypot(u - 46, v * .72)));
+        const cliff = sstep(lip + 10 + 39 * bank, lip - 12 - 25 * bank, u);
+        const gorge = lerp(low, high, cliff) + bank * 13 * Math.sin(17 * cliff) * cliff * (1 - cliff);
+        const mask = (1 - sstep(104, 173, u)) * sstep(-320, -130, u) * (1 - sstep(128, 285, Math.abs(v)));
+        h[k] = lerp(h[k], gorge, mask);
+        const creek = Math.hypot((x + 240 + 9 * Math.sin((z - 1236) / 36)) / 29, (z - 1236) / 134);
+        h[k] = lerp(h[k], 18 + 4 * b, 1 - sstep(0.5, 1.45, creek));
+      }
+      return { h, area };
+    };
+    return { far: { n: 600, cell: 38, make }, near: { n: 1024, cell: 5, make } };
+  },
   // Monte Alto: rellano alpino entre un macizo con glaciar (+x+z, de cara al sol) y un valle con lago hacia el sol (−x−z)
   mount(T, c, track) {
     const ax = 0.75, az = 0.661;

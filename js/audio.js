@@ -345,9 +345,10 @@ export class EngineAudio {
       this.venue.src.stop(t + .5);
       this.venue = null;
     }
-    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(id)) return;
+    const ambience = id === 'cascade' ? 'forest' : id;
+    if (!['gp', 'forest', 'urban', 'coast', 'night', 'mount'].includes(ambience)) return;
     try {
-      const b = await sample(this.ctx, id);
+      const b = await sample(this.ctx, ambience);
       if (this.venueId === id) this.venue = loop(this.ctx, this.amb, b);
     } catch (e) { console.warn('Sin ambiente local', id, e); }
   }
@@ -775,6 +776,12 @@ export class EngineAudio {
     if (this.venue) {
       const level = onboard ? .034 : fixed ? .18 : .095;
       set(this.venue.level, level * (1 - tunnel) * (1 - rain * .65), t, .26);
+    }
+    // El rumor del salto aumenta durante la bajada y se pierde tras la horquilla.
+    if (id === 'cascade' && !this.falls) this.falls = this.band(this.amb, 880, .45);
+    if (this.falls) {
+      const flow = id === 'cascade' && s != null ? ramp(s, 3120, 3640) * (1 - ramp(s, 3700, 4080)) : 0;
+      set(this.falls.level, flow * (onboard ? .048 : .18), t, .2);
     }
     const stands = id === 'gp' ? 1.3 : id === 'urban' ? 1.1 : id === 'forest' ? .4 : .8;
     const crowd = (onboard ? .03 : fixed ? .16 : .085) * stands * (1 - tunnel);

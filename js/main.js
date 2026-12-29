@@ -58,7 +58,7 @@ async function main(choice) {
   paintTeam(choice.mode === 'watch' ? null : TEAMS.find((t) => t.id === (choice.mode === 'mp' ? choice.mp.players.find((p) => p.id === choice.mp.myId)?.team : choice.team)));
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('ngp-brains')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
   const canvas = document.getElementById('view');
-  const RR = createRenderer(canvas, quality), renderer = RR.renderer, base = RR.Q; RR.Q = { ...base };
+  const RR = createRenderer(canvas, quality, trackId), renderer = RR.renderer, base = RR.Q; RR.Q = { ...base };
   // (el tamaño sale del propio lienzo: en vertical solo ocupa la parte de arriba, ver body.portrait)
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
   TX.setAnisotropy(Math.min(RR.Q.aniso, renderer.capabilities.getMaxAnisotropy()));

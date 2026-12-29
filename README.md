@@ -73,6 +73,7 @@ agarre que se atreve a usar en cada curva y lo último que ha aprendido cada pil
 
 Se elige en la pantalla de inicio:
 
+- **Cascade Valley** recorre 6,06 km entre montañas, con 19 curvas y 84 m de desnivel. Tras la cresta de la curva 10, la pista sale del bosque y baja por el viaducto hacia la cascada de la curva 12. Disponible en carrera rápida y fin de semana.
 - **Neural Park**: permanente, de día, 5,2 km, escapatorias de grava y hierba.
 - **Puerto Alba**: ciudad de galerías blancas entre la bahía y el castillo, 5,7 km: avenida rápida junto a la playa, horquilla de la plaza y subida al casco viejo.
 - **Al Noor**: desierto de noche con torres de focos, 6 km, hotel iluminado.

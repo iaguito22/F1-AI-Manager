@@ -52,14 +52,48 @@ export class Post {
           gl_FragColor = vec4( s / w, c.g, 0.0, 1.0 ); }`);
     }
     // luz volumétrica: cuánto aire iluminado por el sol hay hasta cada punto, mirando las cascadas 1 y 2
-    if (Q.vol) this.mVol = mk({ ...this.U, ...MIST, uMOn: T(0), uVOn: T(0), tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; uniform float uMOn, uVOn; ${DEPTH} ${IGN} ${MIST_GLSL}
+    if (Q.vol) this.mVol = mk({ ...this.U, ...MIST, uBeam: V2(), uMOn: T(0), uVOn: T(0), tZ: T(), uCW: T(new THREE.Matrix4()), tS1: T(), tS2: T(), uM1: T(new THREE.Matrix4()), uM2: T(new THREE.Matrix4()), uHz: T(new THREE.Vector3()), uFr: T(0) }, `uniform highp sampler2D tZ; uniform highp sampler2DShadow tS1, tS2; uniform mat4 uCW, uM1, uM2; uniform vec3 uHz; uniform vec2 uBeam; uniform float uMOn, uVOn; ${DEPTH} ${IGN} ${MIST_GLSL}
       void main() { float z = texture2D( tZ, vUv ).r; vec3 v = vpos( vUv, 1.0 ); float k = length( v ), L = min( z * k, 170.0 ), j = ign( gl_FragCoord.xy ), s = 0.0, pt = 0.0, invN = 1.0 / float( VOL_N ); vec3 d = mat3( uCW ) * ( v / k ), o = uCW[ 3 ].xyz;
         if ( uVOn > 0.0 ) { vec3 o1 = ( uM1 * vec4( o, 1.0 ) ).xyz, d1 = mat3( uM1 ) * d, o2 = ( uM2 * vec4( o, 1.0 ) ).xyz, d2 = mat3( uM2 ) * d;
           for ( int i = 0; i < VOL_N; i ++ ) { float fi = float( i ), f1 = ( fi + 1.0 ) * invN, f = ( fi + j ) * invN, t1 = L * f1 * sqrt( f1 ), t = L * f * sqrt( f ); float py = o.y + d.y * t, vis = 1.0;
             vec3 c = o1 + d1 * t; vec2 e = abs( c.xy - 0.5 );
-            if ( max( max( e.x, e.y ), abs( c.z - 0.5 ) * ${ alongK( 1 ) } ) < 0.48 ) vis = texture( tS1, c ); else { c = o2 + d2 * t; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
+            if ( max( max( e.x, e.y ), abs( c.z - 0.5 ) * ${ alongK( Q.canopyLight ? 0 : 1 ) } ) < 0.48 ) vis = texture( tS1, c ); else { c = o2 + d2 * t; e = abs( c.xy - 0.5 ); if ( max( e.x, e.y ) < 0.49 && c.z > 0.0 && c.z < 1.0 ) vis = texture( tS2, c ); }
+            ${Q.canopyLight ? `
+            // Proyección paralela al sol. La sombra real recorta la luz y el
+            // ruido rompe los haces en filamentos estables al mover la cámara.
+            vec3 p = o + d*t;
+            vec2 uv = (p.xz - p.y * uBeam) * .043;
+            vec3 strands = textureLod(tMn,uv*.86,0.).rgb;
+            float streak = dot(strands,vec3(.57,.32,.11));
+            float height = py - textureLod(tMh, (p.xz-uMb.xy)*uMb.zw, 0.).r;
+            float air = (1.-smoothstep(8.,30.,height))*(1.-smoothstep(22.,88.,t));
+            float shaft = 0.;
+            for (int k = 0; k < 4; k++) {
+              vec3 delta = p - uOpenings[k];
+              vec2 q = delta.xz - delta.y * uBeam;
+              float radius = length(q);
+              // Huecos entre ramas que proyectan haces paralelos y desiguales.
+              vec2 pair = vec2(length(q-vec2(-2.8,.9)),length(q-vec2(2.6,-1.7)));
+              float rays = 1.-smoothstep(.47,2.1,radius);
+              rays += dot(1.-smoothstep(vec2(.26),vec2(1.9,1.5),pair),vec2(.83,.64));
+              shaft += (rays+.11*(1.-smoothstep(.5,6.6,radius))) * (1.-smoothstep(14.,26.,delta.y))
+                     * smoothstep(-1.,3.,delta.y);
+            }
+            float breakup = smoothstep(.39,.61,streak);
+            // Una pequeña componente difusa para los claros. La luz directa
+            // se recorta con las dos primeras cascadas de sombra del sol.
+            float transmitted = .31 + .69 * vis;
+            vis *= .25 + air * (.27 + 3.2 * breakup);
+            // Al atravesar el claro no llenar la vista con un velo blanco.
+            float range = smoothstep(1.,12.,t) * (1.-smoothstep(72.,110.,t));
+            vis += transmitted * shaft * (5.4 + 30.*breakup) * range;` : ''}
             s += vis * ( t1 - pt ) * exp2( - max( 0.0, py - uHz.x ) * uHz.y * 1.442695 ); pt = t1; } }
         gl_FragColor = vec4( s / 170.0, z, uMOn > 0.0 ? mistTo( o, d, min( z * k, 520.0 ), j ) : 0.0, 1.0 ); }`, { VOL_N: Q.vol });
+    if (Q.canopyLight) {
+      this.openings = Array.from({ length: 4 }, () => new THREE.Vector3(1e5, 0, 1e5));
+      this.mVol.uniforms.uOpenings = T(this.openings);
+      this.mVol.fragmentShader = 'uniform vec3 uOpenings[4];\n' + this.mVol.fragmentShader;
+    }
     if (Q.vol) this.mBlurV = mk({ tA: T(), uD: V2() }, `uniform highp sampler2D tA; uniform vec2 uD;
       void main() { vec3 c = texture2D( tA, vUv ).rgb; vec2 s = c.rb; float w = 1.0, invD = -1.442695 / ( 0.04 + c.g * 0.03 );
         for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec3 q = texture2D( tA, vUv + uD * float( i ) ).rgb; float k = exp2( abs( q.g - c.g ) * invD ) * ( 1.0 - 0.18 * abs( float( i ) ) ); s += q.rb * k; w += k; }
@@ -82,12 +116,12 @@ export class Post {
         #ifdef AO
         vec2 q = vUv / uTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uTx; float s = 0.0, w = 1e-4, invZa = -1.442695 / ( 0.03 + z * 0.02 );
         for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec2 a = texture2D( tA, b + o * uTx ).rg; float k = k2.x * k2.y * exp2( abs( a.g - z ) * invZa ) + 1e-5; s += a.r * k; w += k; }
-        col *= mix( s / w, 1.0, clamp( c.a, 0.0, 1.0 ) * 0.85 );
+        col *= mix( ${Q.canopyLight ? '(s + 1e-4) / w' : 's / w'}, 1.0, clamp( c.a, 0.0, 1.0 ) * 0.85 );
         #endif
         #ifdef VOL
         if ( uVol.w > 0.0 || uMOn > 0.0 ) { vec2 q = vUv / uVTx - 0.5, f = fract( q ), b = ( floor( q ) + 0.5 ) * uVTx; vec2 s = vec2( 0.0 ); float w = 1e-4, invZv = -1.442695 / ( 0.05 + z * 0.05 );
-          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp2( abs( a.g - z ) * invZv ) + 1e-5; s += a.rb * k; w += k; } s /= w;
-          vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = 0.72, dp = 1.0 + g * g - 2.0 * g * m, ph = 0.0796 * ( ( 1.0 - g * g ) / ( dp * sqrt( dp ) ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * s.x;
+          for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( float( i & 1 ), float( i >> 1 ) ), k2 = mix( 1.0 - f, f, o ); vec3 a = texture2D( tV, b + o * uVTx ).rgb; float k = k2.x * k2.y * exp2( abs( a.g - z ) * invZv ) + 1e-5; s += a.rb * k; w += k; } s /= ${Q.canopyLight ? 'max(4e-5,w - 1e-4)' : 'w'};
+          vec3 vd = normalize( mat3( uCW ) * vpos( vUv, 1.0 ) ); float m = dot( vd, uSunD ), g = ${Q.canopyLight ? '0.61' : '0.72'}, dp = 1.0 + g * g - 2.0 * g * m, ph = 0.0796 * ( ( 1.0 - g * g ) / ( dp * sqrt( dp ) ) * 0.75 + 0.25 ); col += uVol.rgb * uVol.w * ph * ${Q.canopyLight ? 'vec3(1.13,1.015,.82) * (s.x/(1.+.16*s.x))' : 's.x'};
           if ( uMOn > 0.0 ) { float c = 0.5 + 0.5 * dot( normalize( vd.xz + 1e-5 ), normalize( uAtm[ 2 ].xz + 1e-5 ) ); col = mix( mix( uAtm[ 1 ].rgb, uAtm[ 0 ].rgb, c * c * c ) + uMc * ( 0.3 + 0.6 * ph ), col, exp( - s.y ) ); } }
         #endif
         if ( uAir > 0.0 ) { vec3 q = vpos( vUv, min( z, 900.0 ) ); float L = length( q ); col += airGlow( mat3( uCW ) * ( q / L ), L ) * uAir; }
@@ -210,7 +244,7 @@ export class Post {
     this.U.uProj.value.set(P[0], P[5], P[10], P[14]);   // (n = (P22·z + P32) / -z  ->  -z = P32 / (n + P22))
     const set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; if (u.value?.isVector2) u.value.set(o[k][0], o[k][1]); else u.value = o[k]; } return m; };
     const tx = [1 / this.z.width, 1 / this.z.height], D = this.hdr.depthTexture;
-    if (this.Q.ao || this.Q.mb || this.Q.ssr || this.Q.taa || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
+    if (this.Q.ao || this.Q.mb || this.Q.ssr || this.Q.taa || this.Q.vol || this.soft) this.pass(set(this.mZ, { tD: D }), this.z);
     if (this.Q.ao) {
       this.pass(set(this.mAO, { tZ: this.z.texture, uTx: tx }), this.ao[0]);
       this.pass(set(this.mBlur, { tA: this.ao[0].texture, uD: [tx[0], 0] }), this.ao[1]); this.pass(set(this.mBlur, { tA: this.ao[1].texture, uD: [0, tx[1]] }), this.ao[0]);
@@ -218,8 +252,10 @@ export class Post {
     this.mRes.uniforms.uCW.value.copy(camera.matrixWorld); const S = this.sun, vk = this.Q.vol && S && this.shaft > 0 && S.lights[2].shadow.map ? this.shaft : 0, mk = this.Q.vol && S && S.lights[2].shadow.map && MIST.tMh.value && this.mist > 2e-5 ? this.mist : 0; this.mRes.uniforms.uVol.value.w = 0; this.mRes.uniforms.uMOn.value = mk ? 1 : 0;
     if (vk || mk) {
       this.mVol.uniforms.uMOn.value = mk ? 1 : 0; this.mVol.uniforms.uVOn.value = vk ? 1 : 0; MIST.uMk.value.set(mk, this.mistH || 5, ATM[19] * 1.1, ATM[19] * 0.5);
-      const u = this.mVol.uniforms, a = S.lights[1], b = S.lights[2], vtx = [1 / this.vol[0].width, 1 / this.vol[0].height];
-      u.uCW.value.copy(camera.matrixWorld); u.uM1.value.copy(a.shadow.matrix); u.uM2.value.copy(b.shadow.matrix); u.uHz.value.set(ATM[12], 1 / 30, 0); u.tS1.value = a.shadow.map.depthTexture; u.tS2.value = b.shadow.map.depthTexture;
+      const first = this.Q.canopyLight ? 0 : 1;
+      const u = this.mVol.uniforms, a = S.lights[first], b = S.lights[first + 1], vtx = [1 / this.vol[0].width, 1 / this.vol[0].height];
+      if (this.Q.canopyLight) u.uBeam.value.set(S.dir.x / S.dir.y, S.dir.z / S.dir.y);
+      u.uCW.value.copy(camera.matrixWorld); u.uM1.value.copy(a.shadow.matrix); u.uM2.value.copy(b.shadow.matrix); u.uHz.value.set(this.Q.canopyLight ? 100 : ATM[12], 1 / 30, 0); u.tS1.value = a.shadow.map.depthTexture; u.tS2.value = b.shadow.map.depthTexture;
       this.pass(set(this.mVol, { tZ: this.z.texture }), this.vol[0]); this.pass(set(this.mBlurV, { tA: this.vol[0].texture, uD: [vtx[0], 0] }), this.vol[1]); this.pass(set(this.mBlurV, { tA: this.vol[1].texture, uD: [0, vtx[1]] }), this.vol[0]);
       const c = a.color, I = a.intensity; this.mRes.uniforms.uVol.value.set(c.r * I, c.g * I, c.b * I, vk * 170); this.mRes.uniforms.uMc.value.set(c.r, c.g, c.b).multiplyScalar(I * 0.2); this.mRes.uniforms.uSunD.value.copy(S.dir); this.mRes.uniforms.tV.value = this.vol[0].texture; this.mRes.uniforms.uVTx.value.set(vtx[0], vtx[1]);
     }

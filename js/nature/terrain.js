@@ -58,7 +58,7 @@ export function fitTrack(T, relief, plan) {
     const q = e - flat; if (q < 9) { h = lerp(base - (flat ? 0.28 : 0), h, sstep(1.0, 9, q)); h -= 0.55 * Math.exp(-((q - 3.4) ** 2) / 1.6) * (plan.ditch ?? 1); }
     return h;
   };
-  if (!MR) return { G: G0, H, info, S, samples: S };
+  if (!MR) return { G: G0, H, info, S, samples: S, ...plan.fitByways?.(T, G0, info) };
   // costa: mar, muelle y colina por encima del túnel. info.z: 1 encima del túnel, 3 su ladera (se une a todo lo de tierra), 2 mar bajo la galería (entre las demás zonas no se tiende malla)
   const [gA, gB] = plan.galeria, MAR = plan.water.lake, cerca = (x, z) => { let b = null, m = 4900; for (const p of TS) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < m) { m = q; b = p; } } return b; };
   const orilla = (x, z, s, h, top) => (MR.cinta(x, z) ? lerp(MAR - 2.5, top, sstep(9.5, 13, s)) : h);   // detrás de la malla de roca
