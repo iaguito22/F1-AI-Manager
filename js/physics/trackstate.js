@@ -6,7 +6,7 @@ export const LANES = 11, CELL = 20, LW = 1.8, HALF = LANES * LW / 2;
 export const laneOf = (d) => { const l = Math.floor((d + HALF) / LW); return l < 0 ? 0 : l >= LANES ? LANES - 1 : l; };
 
 // Arena (solo donde hay viento: g.sand es null en los demás): agarre que quita pisarla, y con la que se pega a la goma
-export const SAND = { lane: 0.055, dirt: 0.7, total: 0.093, cost: 0.00125 };
+export const SAND = { lane: 0.008, dirt: 0.10, total: 0.0135, cost: 0.00017 };
 
 export const hash = (a, b) => {
   let h = (a ^ (b * 2654435761)) >>> 0;

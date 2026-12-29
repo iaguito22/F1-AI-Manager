@@ -6,7 +6,7 @@ import { Sim } from '../js/sim.js';
 import { Manager } from '../js/manager.js';
 import { snapshot, restore } from '../js/snapshot.js';
 import { windInfo } from '../js/wall/intel.js';
-import { layRubber, LANES } from '../js/physics/trackstate.js';
+import { layRubber, LANES, sandSummary } from '../js/physics/trackstate.js';
 
 const duna = buildTrack('duna');
 const nuevo = (id = 'Q1', seed = 3) => { const s = new Sim(duna, { seed, raceLaps: 8 }); s.weatherMode = 'dry'; s.startSession(id); return s; };
@@ -55,4 +55,31 @@ test('la copia del estado lleva el viento: a mitad de una racha siguen iguales',
   for (let k = 0; k < 40 * 60; k++) { A.step(); B.step(); }
   assert.deepEqual(A.cars.map((c) => [c.s, c.d, c.v]), B.cars.map((c) => [c.s, c.d, c.v])); assert.deepEqual(A.track.sand, B.track.sand); assert.ok(A.track.sandOn > 0);
   assert.equal(LANES * A.track.n, A.track.sand.length);
+});
+
+test('racha sostenida con la pista cargada de arena: menos de medio segundo por vuelta', () => {
+  function vuelta(code, conViento) {
+    const s = new Sim(duna, { only: code, seed: 5, noShuffle: true, raceLaps: 8 });
+    s.weatherMode = 'dry'; s.noWind = true; s.canLearn = () => false;
+    s.startSession('RACE');
+    const c = s.cars[0], g = s.track;
+    while (c.lap < 1 && s.t < 180) s.step();
+    assert.equal(c.lap, 1);
+    if (conViento) {
+      // Forzar una racha al máximo durante toda la lanzada, incluso en las eses.
+      racha(s, 200);
+      for (let k = 0; k < g.n; k++) for (let l = 0; l < LANES; l++)
+        g.sand[k * LANES + l] = duna.aire.exp[k] * (Math.abs(l - g.lineLane[k]) < 2 ? .78 : 1);
+      sandSummary(g, duna.aire.exp);
+      s.rebuildProfile(c);
+    }
+    const start = s.t;
+    while (c.lap < 2 && s.t - start < 140) s.step();
+    assert.equal(c.lap, 2);
+    return s.t - start;
+  }
+  for (const code of ['VER', 'HAD', 'ALO']) {
+    const delta = vuelta(code, true) - vuelta(code, false);
+    assert.ok(delta > 0 && delta <= .5, code + ' pierde ' + delta + ' s');
+  }
 });

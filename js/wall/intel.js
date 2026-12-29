@@ -35,7 +35,7 @@ export const rainWord = (r) => (r > 0.6 ? 'fuerte' : r > 0.3 ? 'moderada' : 'dé
 export function windInfo(sim) {
   const W = sim.wind, g = sim.track; if (!W || !g.sand) return null;
   const F = windCast(sim), kmh = Math.round(W.v * 3.6 / 5) * 5, wet = (sim.wx?.wet || 0) > 0.05;
-  const word = (k) => (k > 0.8 ? 'muy fuerte' : k > 0.6 ? 'fuerte' : 'moderada');
+  const word = (k) => (k > 0.8 ? 'intensa' : k > 0.6 ? 'moderada' : 'suave');
   return { kmh, gust: !!W.on, cost: wet ? 0 : g.sandCost, on: g.sandOn, off: g.sandOff, wet, next: F && !F.now ? F : null, word: F ? word(F.k) : '',
     when: F && !F.now ? (F.secs < 45 ? 'en menos de 1 min' : `en ~${Math.round(F.secs / 60) || 1} min`) : '' };
 }
