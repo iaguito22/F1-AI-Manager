@@ -57,6 +57,18 @@ export class Sessions {
 
   // ¿las decisiones de este coche las toma el mánager? (no mientras se salta la sesión: entonces lo lleva la IA)
   mgrHand(car) { return !!car.mgr && !this.autoMgr; }
+
+  // Preparar la lanzada desde la frenada de la última curva, sin empezar
+  // a cronometrar ni cambiar el tipo de vuelta hasta el paso por meta.
+  isQualiLaunch(car) {
+    if (car.lapKind !== 'out' && car.lapKind !== 'outFast' && car.lapKind !== 'cool') return false;
+    const ss = this.session;
+    if (!ss.id.startsWith('Q') || ss.phase !== 'run' || car.inPit || car.pitReq || car.finished) return false;
+    if (car.s < this.T.zones[this.T.zones.length - 1].a) return false;
+    if (!this.mgrHand(car)) return true;
+    const m = car.mgr;
+    return !m.boxReq && (!m.nextLap || m.nextLap === 'push') && (!car.run?.laps || car.pushN < car.run.laps);
+  }
   // plan de la IA para un coche del mánager a mitad de sesión (al darle a «Saltar»)
   autoPlan(car) {
     const id = this.session.id, p = this.makePlan(car, id);

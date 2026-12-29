@@ -123,7 +123,9 @@ export class Driving {
     const road = this._road || (this._road = roadData(T));
     const v = Math.max(0.1, car.v), v2 = v * v, dev = car.dev, wx = this.wx;
     const I = car.I || (car.I = { target: 0, mult: 1, k: 0, kFF: 0, kFb: 0 });
-    this.speedTarget(car, i, z);
+    const launching = !race && this.isQualiLaunch(car);
+    const coolPower = car.lapKind === 'cool' && !launching ? 0.8 : 1;
+    this.speedTarget(car, i, z, launching);
     let { target, mult } = I;
 
     // --- aire: rebufo (menos resistencia) y aire sucio (menos carga, sobre todo delante)
@@ -208,7 +210,7 @@ export class Driving {
     const slope = pit ? 0 : G * (gb ? road.grade[i] + road.gradeAt(i, car.d) : road.grade[i]);
     let axT;
     if (v < target - 0.05) {
-      const pw = car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car) / (mass * Math.max(v, 8));
+      const pw = car.team.power * 1000 * POWER * gearPower(v) * coolPower * this.ersK(car) / (mass * Math.max(v, 8));
       const launch = race && car.lap < 0 && this.t - this.raceStart < 4 ? car.launch : 1;
       const gas = pit ? 0.42 : this.gasAt(car, z) * (z >= 0 && z === car.zoneIn ? car.gasExec || 1 : 1);
       axT = Math.min(launch * gas * capP * ellipse(rl * (1 - rush)) * (1 + rush) * (1 - car.throttleLift * (1 - rush)), pw, (target - v) / DT + res + slope);
@@ -234,7 +236,7 @@ export class Driving {
     const F = car.brain.feel, wm = Math.min(1, wx.wet * 3), feel = F ? F.d * (1 - wm) + F.w * wm : 0.5;
     E.mass = mass; E.mu = mu; E.wake = wake; E.roll = ROLL; E.ax = axT; E.ay = ayCmd; E.feel = feel;
     // (un 3 % más de lo que llega al suelo: al cambiar cae de vueltas y no siempre está en la potencia máxima)
-    E.power = 1.03 * car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car);
+    E.power = 1.03 * car.team.power * 1000 * POWER * gearPower(v) * coolPower * this.ersK(car);
     if (gusty) E.drag *= drag; else { E.aero = aero; E.drag = drag; }
     stepCar(T, car, i, E, pit ? RAILS : DRIVE, DT);
     if (gusty) { E.gf = E.gr = 1; E.side = 0; }
@@ -279,17 +281,17 @@ export class Driving {
   }
 
   // velocidad a la que quiere ir ahora: su plan y todo lo que lo recorta (tráfico, banderas, boxes, fuera de trazada)
-  speedTarget(car, i, z) {
+  speedTarget(car, i, z, launching = this.isQualiLaunch(car)) {
     const T = this.T, ss = this.session, race = ss.id === 'RACE', I = car.I;
     // punto de frenada: a veces se pasa o se queda corto unos metros
     const late = (z >= 0 && z === car.zoneIn ? car.brkLate || 0 : 0) + (car.lunge || 0);
     let target = car.vprof[T.idx(car.s - late + Math.max(2, car.v * DT * 3))];
     if (race && ss.phase === 'green' && this.t - this.raceStart < car.react) target = 0;
-    if (car.lapKind === 'out') target *= car.inPit ? 1 : 0.86;
-    if (car.lapKind === 'in' || car.lapKind === 'cool') target *= 0.8;
+    if (car.lapKind === 'out' && !launching && !car.inPit) target *= 0.86;
+    if (car.lapKind === 'in' || (car.lapKind === 'cool' && !launching)) target *= 0.8;
     if (car.finished) target *= 0.7;
     if (car.puncture && !car.inPit) target = Math.min(target * 0.7, 33);   // rueda pinchada: a rastras hasta el box
-    if (!race && car.lapKind === 'out') {
+    if (!race && car.lapKind === 'out' && !launching) {
       // hacer hueco para la vuelta rápida
       for (const { o, rel } of car.nb) {
         if (o.inPit) continue;

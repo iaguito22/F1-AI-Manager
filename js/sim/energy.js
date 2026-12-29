@@ -12,8 +12,9 @@ export class Energy {
     if (manual) { car.ersMode = M.ers; car.ersWhy = 'muro'; car.ersPlan = null; if (!race) return; }
     const set = (m, why) => { car.ersMode = m; car.ersWhy = why; };
     if (!race) {
-      const q = car.lapKind === 'push' && !isFP(this.session.id) && !M;
-      return set(q ? (onStraight && toCorner > 120 && car.ers > 0.02 ? 'boost' : 'normal') : car.lapKind === 'push' ? 'normal' : 'charge', q ? 'vuelta' : '');
+      const pushing = car.lapKind === 'push' || this.isQualiLaunch(car);
+      const q = pushing && !isFP(this.session.id) && !M;
+      return set(q ? (onStraight && toCorner > 120 && car.ers > 0.02 ? 'boost' : 'normal') : pushing ? 'normal' : 'charge', q ? 'vuelta' : '');
     }
     // rivales que cuentan: los que van en su misma vuelta (o casi), delante y detrás, en segundos
     let gA = 9, gB = 9, ahead = null;
