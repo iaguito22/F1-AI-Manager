@@ -6,9 +6,9 @@ import { DT, isFP } from './const.js';
 import { LANES, SAND, hash, sandSummary } from '../physics/trackstate.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const RISE = 3, FALL = 4;        // segundos que tarda en levantarse y en caer
-const BREEZE = 6, PEAK = 13;     // m/s: la brisa de siempre y lo que suma la racha más fuerte
-const PUSH = 7;                  // m/s que de verdad le llegan al coche, a ras de suelo, con la racha a tope
+const RISE = 4, FALL = 5;        // segundos que tarda en levantarse y en caer
+const BREEZE = 3, PEAK = 6;      // m/s: la brisa de siempre y lo que suma la racha más fuerte
+const PUSH = 1.4;                // m/s que de verdad le llegan al coche, a ras de suelo, con la racha a tope
 
 // la próxima racha, como se ve desde el muro: cuanto más lejos, menos exacto. null = nada a la vista
 export function windCast(sim, horizon = 240) {
@@ -27,7 +27,7 @@ export class Viento {
     const r0 = Math.floor(hash(this.seed, id.length * 131 + id.charCodeAt(id.length - 1) * 7) * 1e9);
     let n = 0; const r = () => hash(r0, ++n);
     const ev = [], dur = id === 'RACE' ? this.raceLaps * 120 : 4000;
-    if (!this.noWind) for (let t = 40 + r() * 190; t < dur; t += 150 + r() * 170) ev.push({ t, dur: 13 + r() * 12, k: 0.45 + 0.55 * r(), ph: r() * 6.28 });
+    if (!this.noWind) for (let t = 40 + r() * 190; t < dur; t += 150 + r() * 170) ev.push({ t, dur: 13 + r() * 12, k: 0.35 + 0.65 * r(), ph: r() * 6.28 });
     this.wind = { ev, next: 0, on: null, k: 0, v: BREEZE, cur: 0 };
     const off = this.noWind ? 0 : 0.45, on = this.noWind ? 0 : id === 'RACE' ? 0.1 : 0.25, E = this.T.aire.exp;
     for (let c = 0; c < g.n; c++) for (let l = 0; l < LANES; l++) g.sand[c * LANES + l] = E[c] * (Math.abs(l - g.lineLane[c]) < 2 ? on : off);
@@ -52,13 +52,13 @@ export class Viento {
         const k = c * LANES + l, wet = g.wat[k], x = sand[k];
         if (wet > 0.12) { if (x > 0) sand[k] = x * (1 - Math.min(0.5, dt * 0.012 * wet)); continue; }
         const near = Math.abs(l - line) < 2, cap = e * (near ? 0.78 : 1);
-        if (W.k > 0.05) { if (x < cap) sand[k] = x + (cap - x) * Math.min(1, dt * 0.13 * W.k); }
+        if (W.k > 0.05) { if (x < cap) sand[k] = x + (cap - x) * Math.min(1, dt * 0.085 * W.k); }
         else if (!near && !this.noWind && x < 0.5 * e) sand[k] = x + (0.5 * e - x) * Math.min(1, dt / 260);
       }
       if (++W.cur >= g.n) { W.cur = 0; sandSummary(g, A.exp); }
     }
     // con la racha encima o la trazada sucia, lo que tarde en esa curva no dice nada de cómo la ha tomado
-    if (W.cur < 5 && (W.k > 0.25 || g.sandCost > 0.25)) for (const car of this.cars) if (car.zoneIn >= 0 && A.exp[Math.min(g.n - 1, Math.floor(car.s / g.step))] > 0.4) car.zoneClean = false;
+    if (W.cur < 5 && (W.k > 0.5 || g.sandCost > 0.15)) for (const car of this.cars) if (car.zoneIn >= 0 && A.exp[Math.min(g.n - 1, Math.floor(car.s / g.step))] > 0.4) car.zoneClean = false;
   }
 
   // por tramos, lo que cree que agarra la trazada con la arena que ve (la calcula a ojo; los que tienen oficio, mejor)
@@ -68,7 +68,7 @@ export class Viento {
     if (this.t - car.sandT > 3 || this.t < car.sandT) {
       car.sandT = this.t; const see = 0.62 + 0.36 * car.drv.craft; let most = 0;
       for (let c = 0; c < g.n; c++) { const x = 1 - SAND.total * g.sandLine[c] * see, d = Math.abs(x - car.sandK[c]); if (d > most) most = d; car.sandK[c] = x; }
-      if (most > 0.012) car.sandNew = true;
+      if (most > SAND.total * .13) car.sandNew = true;
     }
     return car.sandK;
   }
@@ -81,9 +81,9 @@ export class Viento {
     const t = this.t, g1 = 0.6 + 0.4 * Math.sin(t * 2.3 + car.s * 0.031), g2 = Math.sin(t * 3.1 + car.s * 0.047 + 1.7);
     const u = PUSH * k * g1, q = 1 - u * A.along[c] / Math.max(28, v), q2 = clamp(q * q, 0.8, 1.2);
     E.aero *= q2; E.drag *= q2;
-    E.gf = 1 + 0.085 * k * g2; E.gr = 1 - 0.05 * k * g2;
+    E.gf = 1 + 0.017 * k * g2; E.gr = 1 - 0.01 * k * g2;
     E.side = 0.0016 * u * A.cross[c] * v;
-    return 1 - k * (0.012 + 0.03 * (1 - car.drv.agg));
+    return 1 - k * (0.0024 + 0.006 * (1 - car.drv.agg));
   }
 
   // cuánto barrerá otro antes de que él pase lanzado por las eses: el que va muy pegado, poco
@@ -104,8 +104,8 @@ export class Viento {
     let ahead = 0; for (const o of this.cars) if (o !== car && !o.retired && !o.inPit && o.state !== 'garage' && o.lapKind !== 'in') ahead += this.trackAhead(car, o);
     const cost = g.sandCost * Math.pow(0.95, ahead), F = windCast(this);
     if (F) F.secs *= 0.8 + 0.4 * hash(car.i, W.next + 40);     // y cada muro lee el viento a su manera
-    if (F && !F.now && F.secs > out + 0.75 * lap && F.secs < out + 1.6 * lap && cost < 0.3) return -1;     // cabe justo antes
+    if (F && !F.now && F.secs > out + 0.75 * lap && F.secs < out + 1.6 * lap && cost < 0.1) return -1;     // cabe justo antes
     if (F && !F.now && F.secs > 0.55 * out && F.secs < out + 0.7 * lap && spare > F.secs - out + 45) return 1;   // le pillaría en la buena
-    return cost > (run ? 0.15 + 0.6 * (1 - nerve) : 0.2) ? 1 : 0;
+    return cost > (run ? 0.07 + 0.15 * (1 - nerve) : 0.1) ? 1 : 0;
   }
 }

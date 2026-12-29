@@ -401,8 +401,8 @@ export class UI {
       }
       case 'wind': {
         if (sim.wx?.wet > 0.05) break;
-        if (e.what === 'gust' && e.k > 0.55) this.note('yellow', 'Racha de viento', 'Entra arena en las eses', 6000);
-        else if (e.what === 'calm' && e.cost > 0.4) this.note('yellow', 'Arena en las eses', `Cuesta ~${e.cost.toFixed(1).replace('.', ',')} s por vuelta hasta que la barran`, 6000);
+        if (e.what === 'gust' && e.k > 0.75) this.note('yellow', 'Racha de viento', 'Entra arena en las eses', 6000);
+        else if (e.what === 'calm' && e.cost > 0.15) this.note('yellow', 'Arena en las eses', `Cuesta ~${e.cost.toFixed(1).replace('.', ',')} s por vuelta hasta que la barran`, 6000);
         break;
       }
       case 'lap': if (!race && c === this.dir.focus && this.dir.auto) this.lapPop(c, e); break;

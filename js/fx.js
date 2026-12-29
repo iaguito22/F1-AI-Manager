@@ -307,13 +307,13 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   let blow = 0;
   function gusts(dt, burst) {
     const k = sim.wind.k, A = sim.T.aire, [wx, wz] = sim.T.meta.viento.dir, g = sim.track;
-    U.uWind.value.set(wx * (1.4 + 6 * k), 0, wz * (1.4 + 6 * k));
+    U.uWind.value.set(wx * (1 + 3 * k), 0, wz * (1 + 3 * k));
     const fc = window.__dir?.focus; if (!burst || !fc || dt <= 0 || k < 0.05 || (sim.wx?.wet || 0) > 0.15) { blow = 0; return; }
-    blow += dt * 120 * k * DETAIL;
+    blow += dt * 48 * k * DETAIL;
     for (let n = Math.min(12, Math.floor(blow)); n > 0; n--) {
       blow--;
       const s = sim.T.wrap(fc.s + (rnd() < 0.7 ? rnd() * 150 : -rnd() * 60)), e = A.exp[Math.min(g.n - 1, Math.floor(s / g.step))]; if (rnd() > e) continue;
-      sim.T.pos(s, spread(30), P); const v = (7 + 9 * rnd()) * (0.5 + 0.6 * k);
+      sim.T.pos(s, spread(30), P); const v = (4 + 5 * rnd()) * (0.5 + 0.5 * k);
       soft.emit(P[0], P[1] + 0.12 + rnd() * rnd() * 1.1, P[2], wx * v, 0.15 + rnd() * 0.5, wz * v, 1.6 + rnd() * 1.8, 0.7 + rnd(), 3.2 + rnd() * 3, 0.06 + 0.07 * k * rnd(), 0.25, 0.05, 0.60, 0.52, 0.39, WISP + Math.floor(rnd() * 4), 1.6);
     }
     blow = Math.min(blow, 12);

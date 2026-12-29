@@ -865,7 +865,7 @@ export class Manager {
     if (showLab) html += this.lab.html(sim.T, c, count, this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (!race) {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
-      const wi = !isFP(sim.session?.id) && windInfo(sim), A = wi && (wi.cost > 0.2 || M.wait) ? wi : null;   // arena en la pista: salir ya o esperar
+      const wi = !isFP(sim.session?.id) && windInfo(sim), A = wi && (wi.cost > 0.1 || M.wait) ? wi : null;   // arena en la pista: salir ya o esperar
       const used = c.tyre.c === M.next.c && c.tyre.wear > 0;
       html += `<div class="gtitle sub"><b>Próxima salida</b><span>Neumático, juego y programa de vueltas.</span></div>
         <div class="sset"><div class="sh"><b>Neumático</b><span>${COMPOUNDS[M.next.c].name}${M.next.fresh || !used ? ', juego nuevo' : `, usado (${Math.round((1 - c.tyre.wear) * 100)} % de goma)`}</span></div>
@@ -1031,7 +1031,7 @@ export class Manager {
     const A = windInfo(this.sim), sec = A && A.cost.toFixed(1).replace('.', ',');
     const wind = A ? `<div class="gtitle"><b>Viento y arena</b><span>${A.gust ? `Racha ${A.word}: ${A.kmh} km/h` : A.next ? `Racha ${A.word} ${A.when}` : `Brisa de ${A.kmh} km/h, sin rachas a la vista`}</span></div>
       <div class="rw"><span>Arena en la trazada <b>${Math.round(A.on * 100)} %</b></span><span>Fuera <b>${Math.round(A.off * 100)} %</b></span><span>Cuesta por vuelta <b>${A.wet ? 'nada, la fija el agua' : `~${sec} s`}</b></span></div>
-      <p class="leg">Cada racha llena de arena las eses. Los coches la barren de la trazada al pasar: quien sale primero paga por los demás; quien espera puede encontrarse otra racha o la bandera. Fuera de la trazada se queda.</p>` : '';
+      <p class="leg">Las rachas dejan algo de arena en las eses. Los coches limpian la trazada al pasar. Si esperas a que se limpie, deja margen para completar la vuelta de salida.</p>` : '';
     return wind + `<div class="gtitle"${wind ? ' style="margin-top:22px"' : ''}><b>Lluvia prevista en 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
       <div class="rw"><span>Agua en la trazada <b>${Math.round(W.line * 100)} %</b></span><span>Fuera <b>${Math.round(W.wet * 100)} %</b></span><span>Goma ideal ahora <b>${rec}</b></span></div></div>`;
   }

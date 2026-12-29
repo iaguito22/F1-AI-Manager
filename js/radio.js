@@ -102,9 +102,8 @@ export class Radio {
     // rachas: una de cada tres, como mucho, y solo si va en pista
     if (e.type === 'wind') {
       if (!f || f.inPit || f.state !== 'track' || f.finished || (s.wx?.wet || 0) > 0.05) return;
-      const g = s.track;
-      if (e.what === 'gust' && e.k > 0.6 && this.once(f, 'gust', 420)) this.say(f, [['d', pick(['Qué viento en las eses, se me mueve de delante.', 'Una racha tremenda. El coche no va recto.'])], ['e', 'Recibido. Va a dejar arena: no te salgas de la trazada.']], 1);
-      else if (e.what === 'calm' && e.cost > 0.5 && this.once(f, 'sand', 420)) this.say(f, [['d', 'Hay arena por todas partes en las eses.'], ['e', race ? 'En un par de vueltas estará limpia. Paciencia si vas a adelantar ahí.' : `Ahora cuesta ${g.sandCost >= 0.95 ? 'más de un segundo' : `unas ${Math.round(g.sandCost * 10)} décimas`} por vuelta. Se irá limpiando con cada coche.`]], 1);
+      if (e.what === 'gust' && e.k > 0.75 && this.once(f, 'gust', 420)) this.say(f, [['d', 'Se nota el viento en las eses.'], ['e', 'Recibido. Ojo con la arena fuera de la trazada.']], 1);
+      else if (e.what === 'calm' && e.cost > 0.15 && this.once(f, 'sand', 420)) this.say(f, [['d', 'Hay algo de arena en las eses.'], ['e', race ? 'Se irá limpiando con el paso de los coches.' : `Ahora cuesta unas ${Math.round(e.cost * 10)} décimas por vuelta.`]], 1);
       return;
     }
     if (race && c && ['rethink', 'feint', 'energy', 'overtake'].includes(e.type)) {

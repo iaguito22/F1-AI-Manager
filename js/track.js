@@ -89,7 +89,7 @@ const CASCADE = [
 // cerrado con la recta de atrás y la bajada a la playa.
 const DUNA = [[581.4, 0, 29], [553.3, 199.8, 62], [1047.9, 462.8, 37], [359, 390.4, 86], [279.1, 609.9, 88], [48.8, 507.3, 80], [-42.6, 758.4, 108], [-345.3, 737.2, 25], [-208.5, 456.7, 23], [-377.5, 486.5, 26], [-364.1, 359.1, 46], [-896.5, 0, 142]];
 // altimetría: la recta, a pie de duna; sube al cuenco, tres crestas ciegas en las eses (la más alta, 31 m) y baja hasta la playa
-const DUNA_Y = [[0, 6], [470, 6], [600, 9], [760, 5], [960, 9], [1175, 14], [1400, 19], [1640, 27], [1890, 18], [2045, 25], [2160, 20], [2310, 31], [2505, 21], [2690, 13], [2930, 8], [3120, 6], [3380, 2], [3640, 3], [3830, 6]];
+const DUNA_Y = [[0, 6], [470, 6], [600, 9], [760, 7], [970, 13], [1380, 13], [1640, 25], [1890, 18], [2045, 25], [2160, 20], [2310, 31], [2505, 21], [2690, 13], [2930, 8], [3120, 6], [3890, 6]];
 
 export const CIRCUITS = {
   gp: { id: 'gp', name: 'Neural Park', place: 'Circuito permanente · de día', laps: 20 },
@@ -124,7 +124,9 @@ export const CIRCUITS = {
     narrow: [[640, 1000, 8], [1330, 2560, 7.2], [2560, 3270, 7.6]],
     // La 3: 18° por dentro y 15° por fuera. Al revés (más peralte arriba) por fuera se ganaba un segundo y dentro no iba
     // nadie; así las dos trazadas tardan lo mismo. La última, 14°: con eso va a fondo (tools/peralte.mjs)
-    banks: [[3, 18, 15, 80, 80], [12, 14, 14, 90, 70]],
+    // En la horquilla se gira sobre el eje. En la rápida se conserva la cota
+    // de la trazada interior hasta la recta, incluso al deshacer el peralte.
+    banks: [[3, 18, 15, 175, 175], [12, 14, 14, 155, 190, 6.7]],
     runoff: [[1, 14, 1], [3, 6, 1], [8, 8, 1], [10, 7, 1], [11, 6]],
     // viento del mar: dirección (x, z), lo que llega a cualquier sitio y los tramos expuestos [s0, s1, cuánto] (sim/viento.js)
     viento: { dir: [0.84, -0.54], base: 0.1, zonas: [[1330, 2560, 1], [2850, 3260, 0.35], [3750, 4100, 0.22]] },
@@ -331,20 +333,26 @@ export function buildTrack(id = 'gp') {
 }
 
 // Curvas peraltadas de verdad (meta.banks: [curva, grados en el borde de dentro, grados en el de fuera, m de rampa antes, m
-// después]). Gira sobre el eje: por dentro la pista baja y por fuera sube. T.bank es la pendiente lateral en el eje y T.bank1
+// después, pivote hacia el interior en metros]). T.bank es la pendiente lateral en el eje y T.bank1
 // lo que cambia por metro hacia fuera (más peralte cuanto más arriba, como un cuenco). Solo existen en los circuitos que las
 // piden: T.banked es lo que mira la física para usar las cuentas exactas en vez de las de siempre.
 const SHOULDER = 2.5;   // fuera del asfalto la pendiente se apaga en estos metros
 function buildBanks(T) {
   const tan = (g) => Math.tan(g * Math.PI / 180), ease = (f) => { f = Math.min(1, Math.max(0, f)); return f * f * f * (f * (6 * f - 15) + 10); };
   T.bank1 = new Float64Array(T.N); T.banked = new Uint8Array(T.N);
-  for (const [cn, gIn, gOut, before, after] of T.meta.banks) {
+  for (const [cn, gIn, gOut, before, after, pivot = 0] of T.meta.banks) {
     const c = T.corners[cn - 1], a = T.wrap(c.sIn - before * 0.8), len = T.ahead(a, c.sOut) + after * 0.8;
     const mid = c.dir * (tan(gIn) + tan(gOut)) / 2, dif = -(tan(gOut) - tan(gIn)) / (2 * HALF_W);
     for (let i = 0; i < T.N; i++) {
       const u = T.ahead(a, i * T.ds); if (u > len) continue;
       const f = Math.min(ease(u / before), ease((len - u) / after));
       T.bank[i] += (mid - T.bank[i]) * f; T.bank1[i] += dif * f; T.banked[i] = 1;
+      if (pivot) {
+        // Compensar la altura lateral en el pivote, también en el terreno.
+        const d = c.dir * pivot;
+        T.y[i] += (mid + dif * d * 0.5) * d * f;
+        if (!T.over[i]) T.yb[i] = T.y[i];
+      }
     }
   }
   // altura respecto al eje con esa pendiente

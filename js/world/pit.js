@@ -134,7 +134,7 @@ export function buildPit({ T, scene, world, pos, quality, night, sunset }) {
     fill(-31.9, -34.2, 6.5, 2.6); fill(-30.9, -31.6, 10.8, 0.95); fill(-31.6, -33.6, 10.8, 1.7); addCrowd(scene, ppl, { seed: 5, fans: 0, colors: cols }); addCrowd(scene, crew, { seed: 9 }); }
   // ---- torre de control
   { const ts = bB + 32, d = -44, c = pos(ts, d, 0), y0 = K.yaw(ts); K.box('conc', ts, d, 12, 7, 24, 7);
-    if (id === 'cascade') K.box('conc', ts, d, -0.5, 7.8, 1.3, 7.8);
+    if (id === 'cascade' || id === 'duna') K.box('conc', ts, d, -0.5, 7.8, 1.3, 7.8);
     for (const o of [-1, 1]) { W.face('glass', pos(ts + o * 3.56, d - 1.2, 0.5), pos(ts + o * 3.56, d + 1.2, 0.5), pos(ts + o * 3.56, d + 1.2, 23.5), pos(ts + o * 3.56, d - 1.2, 23.5)); W.face('glass', pos(ts - 1.2, d + o * 3.56, 0.5), pos(ts + 1.2, d + o * 3.56, 0.5), pos(ts + 1.2, d + o * 3.56, 23.5), pos(ts - 1.2, d + o * 3.56, 23.5)); }
     const N = 12, P = (R, y, i) => { const a = y0 + ((i + 0.5) / N) * Math.PI * 2; return [c[0] + Math.sin(a) * R, c[1] + y, c[2] + Math.cos(a) * R]; }, ring = (k, r0, h0, r1, h1) => { for (let i = 0; i < N; i++) W.face(k, P(r0, h0, i), P(r0, h0, i + 1), P(r1, h1, i + 1), P(r1, h1, i)); };
     ring('soffit', 3.6, 21.6, 8.6, 23.4); ring('panel', 8.6, 23.4, 8.6, 24.1); ring('glass', 7.6, 24.1, 9.2, 28.0); ring('panel', 9.9, 28.0, 9.9, 28.6); ring('soffit', 9.2, 28, 9.9, 28); ring('roof', 9.9, 28.6, 0.2, 29.4); ring('deck', 8.6, 24.1, 7.4, 24.1); ring('rail', 8.5, 24.15, 8.5, 25.2);
