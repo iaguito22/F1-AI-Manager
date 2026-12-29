@@ -40,7 +40,7 @@ export function surfaces() {
       uSK: { value: SURF.map((s) => DETAIL[s.n] ?? 1) },
       uPal: { value: null }, uM0: { value: null }, uM1: { value: null }, uM2: { value: null }, uRule: { value: null }, uFlag: { value: null }, uEye: { value: new THREE.Vector4(0, 0, 0, 1) }, uEyeK: { value: 1 },
       uLit: { value: blanco() }, uLitB: { value: new THREE.Vector4(0, 0, 0, 0) }, uLitF: { value: 'NIGHT' in CHUNKS ? 1 : 0 },   // mapa de luz de la noche (city/noor.js)
-      uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
+      uUrbe: { value: 0 }, uVano: { value: 1 }, uNight: { value: 0 }, uIn: { value: 0.35 }, uTime: { value: 0 }, uDist: { value: new THREE.Vector2(1e6, 1e6) },
     },
   };
   return shared;
@@ -99,8 +99,8 @@ export function leafDepth() {
 // ---------------------------------------------------------------- trozos de GLSL
 // luz de la noche: cuánto llega de los focos (factor del color) y lo que añaden las farolas (irradiancia por el color)
 export const LIT_F = /* glsl */`
-  uniform sampler2D uLit; uniform vec4 uLitB; uniform float uLitF;
-  float litAt(vec3 p, float ny, out vec3 add){ vec4 m = texture2D(uLit, (p.xz - uLitB.xy) * uLitB.zw); m.rgb *= m.rgb * 4.0; float h = max(0.0, p.y - (m.a * 63.75 - 4.0)), f = exp(-h / 7.5) * (0.62 + 0.38 * ny); add = (vec3(1.0, 0.56, 0.23) * m.g + vec3(0.16, 0.62, 1.0) * m.b) * f; return mix(m.r * exp(-h / 90.0), 1.0, uLitF); }
+  uniform sampler2D uLit; uniform vec4 uLitB; uniform float uLitF, uUrbe;
+  float litAt(vec3 p, float ny, out vec3 add){ vec4 m = texture2D(uLit, (p.xz - uLitB.xy) * uLitB.zw); m.rgb *= m.rgb * 4.0; float h = max(0.0, p.y - (m.a * 63.75 - 4.0)), f = exp(-h / 7.5) * (0.62 + 0.38 * ny); add = ((uUrbe > 0.0 ? vec3(0.92, 0.68, 0.44) : vec3(1.0, 0.56, 0.23)) * m.g + vec3(0.16, 0.62, 1.0) * m.b) * f; if (uUrbe > 0.0) { float a = max(0.0, p.y - 4.0); add += uUrbe * (vec3(0.95, 0.73, 0.5) * 0.2 * exp(-a / 15.0) + vec3(0.95, 0.8, 0.66) * 0.07 * exp(-a / 95.0) + vec3(0.42, 0.56, 0.9) * 0.022); } return mix(m.r * exp(-h / 90.0), 1.0, uLitF) * (uUrbe > 0.0 ? 0.06 + 0.72 * exp(-max(0.0, h - 2.0) / 7.5) : 1.0); }
   // tira de LED: 0 fija · 1 ola de color en altura · 2 celosía · 3 luces que corren · 9 foco
   vec3 ledPal(float t){ return max(vec3(0.0), vec3(0.42, 0.34, 0.5) + vec3(0.5, 0.36, 0.5) * cos(6.2832 * (t * vec3(1.0, 1.0, 1.0) + vec3(0.0, 0.42, 0.62)))); }
   vec3 ledAt(int p, vec3 c, vec3 w, vec2 uv, float seed, float T){
@@ -120,7 +120,7 @@ export const FADE = { fachada: 0.78, pieza: 0.8, tejado: [205, 260] };
 export const packLod = (hasta, desde = 0) => Math.round(hasta) + 4096 * Math.round(desde);
 const COMMON_F = /* glsl */`
   precision highp sampler2DArray;
-  uniform sampler2DArray uSA, uSB, uM1; uniform vec4 uSI[${NL}]; uniform float uSK[${NL}]; uniform float uNight, uIn, uTime;
+  uniform sampler2DArray uSA, uSB, uM1; uniform vec4 uSI[${NL}]; uniform float uSK[${NL}]; uniform float uNight, uIn, uTime, uVano;
   ${LIT_F}
   varying vec3 vWP; varying vec3 vWN; flat varying vec4 vInst; flat varying vec3 vFN;
   float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -164,7 +164,7 @@ const GLASS_F = /* glsl */`
     vec3 lampC = mix(vec3(1.0, 0.62, 0.28), mix(vec3(1.0, 0.82, 0.6), vec3(0.75, 0.87, 1.0), step(0.8, w)), smoothstep(0.35, 0.8, w));
     if (uNight > 0.0) { float bt = ch(vec2(seed, 3.7)); lampC = mix(lampC, mix(vec3(0.66, 0.84, 1.0), vec3(1.0, 0.93, 0.82), step(0.62, bt)), 0.85 * step(0.3, bt)); }
     dif = vec3(0.01); rough = 0.06;
-    emi += r * uIn + r * lampC * lamp * on * (0.05 + uNight * (1.4 + 1.6 * w));
+    emi += r * uIn + r * lampC * lamp * on * (0.05 + uNight * uVano * (1.4 + 1.6 * w));
   }`;
 const FAR_F = /* glsl */`
   // de noche y de lejos, cuando varias ventanas caen en un píxel: grupos de vanos con su media, para que no centelleen
@@ -174,7 +174,7 @@ const FAR_F = /* glsl */`
     float n = max(0.0, log2(px * 2.2)), a = exp2(floor(n)); vec3 r = vec3(0.0); float m = fract(n);
     for (int i = 0; i < 2; i++) { vec2 c = floor(fu / a) + seed; float h = ch(c * 1.31 + a), w = ch(c * 2.7 + 5.0), v = mix(step(1.0 - lit, h) / max(lit, 0.05), 1.0, min(0.75, log2(a + 1.0) * 0.22)); r += (i == 0 ? 1.0 - m : m) * v * mix(vec3(1.0, 0.66, 0.34), vec3(0.8, 0.9, 1.0), step(0.7, w)); a *= 2.0; }
     float bt = ch(vec2(seed, 3.7)); r *= mix(vec3(1.0), mix(vec3(0.62, 1.05, 1.9), vec3(1.0, 1.2, 1.7), step(0.62, bt)), 0.85 * step(0.3, bt)) * (0.7 + 0.9 * ch(vec2(seed * 1.7, 8.1)));
-    return mix(near, r * lit * uNight * 0.75, k);
+    return mix(near, r * lit * uNight * uVano * 0.75, k);
   }`;
 const SURFACE_F = /* glsl */`
   // detalle del material de la capa: modula el color, devuelve la normal en el mundo y la rugosidad

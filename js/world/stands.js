@@ -6,7 +6,7 @@ import { addCrowd, addFlags, addUmbrellas } from './crowd.js';
 import { boardMaterial, chunked } from './barriers.js';
 import { TEAMS } from '../teams.js';
 
-const SEAT = { gp: [0x1f3f6e, 0xb9bdc2], urban: [0x9c2a22, 0xc3c5c8], coast: [0x1c6d86, 0xd5d2c8], mount: [0x7c1f1c, 0xb9bdc2], forest: [0x2c5238, 0xb9bdc2], night: [0x6b5230, 0xc9c2b2], neon: [0x7a1748, 0x9aa6b8] };
+const SEAT = { gp: [0x1f3f6e, 0xb9bdc2], urban: [0x9c2a22, 0xc3c5c8], coast: [0x1c6d86, 0xd5d2c8], mount: [0x7c1f1c, 0xb9bdc2], forest: [0x2c5238, 0xb9bdc2], night: [0x6b5230, 0xc9c2b2], neon: [0x2b3f5c, 0xb4b8bd] };
 const rnd = (a) => () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
 
 class Mesher {

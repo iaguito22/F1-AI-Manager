@@ -36,7 +36,7 @@ export function neonGround(world, L, oscuro) {
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   const m = world.terrain.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); m.userData.suelo = true;
   m.onBeforeCompile = (sh) => {
-    const U = surfaces().u; for (const k of ['uSA', 'uSB', 'uLit', 'uLitB', 'uLitF', 'uTime']) sh.uniforms[k] = U[k]; Object.assign(sh.uniforms, NEON);
+    const U = surfaces().u; for (const k of ['uSA', 'uSB', 'uLit', 'uLitB', 'uLitF', 'uUrbe', 'uTime']) sh.uniforms[k] = U[k]; Object.assign(sh.uniforms, NEON);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray uSA, uSB; varying vec3 vWP; vec3 gN, gE; float gR; ${LIT_F} ${NEON_GLSL}
