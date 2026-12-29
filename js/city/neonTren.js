@@ -13,7 +13,7 @@ export function trazaTren(L) {
 }
 export const pasilloTren = (occ, V, w = 8) => { for (let k = 0; k < V.length - 1; k++) { const a = V[k], b = V[k + 1], q = (p, s) => [p.x - p.tz * s, p.z + p.tx * s]; occ.fill([q(a, -w), q(b, -w), q(b, w), q(a, w)], 3); } occ.fill([[ESTACION[0] - 62, 748], [ESTACION[0] + 62, 748], [ESTACION[0] + 62, 779], [ESTACION[0] - 62, 779]], 3); };
 export function viaTren(V, L, world) {
-  const parts = []; let G = new Geo().pal(0, 1), acc = 0; const at = (p, o, h) => [p.x - p.tz * o, p.y + h, p.z + p.tx * o], W = 4.6, tira = led('#8a6f4e', 0);
+  const parts = []; let G = new Geo().pal(0, 1), acc = 0; const at = (p, o, h) => [p.x - p.tz * o, p.y + h, p.z + p.tx * o], W = 4.6, tira = led('#8a5bff', 0);
   for (let k = 0; k < V.length - 1; k++) {
     const a = V[k], b = V[k + 1], q = (o0, h0, o1, h1) => G.quad(at(a, o0, h0), at(b, o0, h0), at(b, o1, h1), at(a, o1, h1));
     G.use(con2); q(W, 0, -W, 0); G.use(con); q(W + 0.3, -1, W + 0.3, 0.95); q(W, 0.95, W, 0); q(W + 0.3, 0.95, W, 0.95); q(-W - 0.3, 0.95, -W - 0.3, -1); q(-W, 0, -W, 0.95); q(-W, 0.95, -W - 0.3, 0.95); G.use(con2); q(-W - 0.3, -1, -2, -2.1); q(-2, -2.1, 2, -2.1); q(2, -2.1, W + 0.3, -1);
@@ -23,7 +23,7 @@ export function viaTren(V, L, world) {
   }
   // estación: andenes, marquesina y cartela de luz
   { const [x, z] = ESTACION, p = V.reduce((m, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(m.x - x, m.z - z) ? q : m)), y = p.y; G.at(x, 0, z, 0); for (const s of [-1, 1]) { G.use(con).box(-56, y - 0.9, s > 0 ? 5 : -12, 56, y + 1.05, s > 0 ? 12 : -5); G.use(led('#ffd27a', 0)).box(-56, y + 0.9, s > 0 ? 4.92 : -5, 56, y + 1.02, s > 0 ? 5 : -4.92, 'FB'); G.use(con2); for (let u = -48; u <= 48; u += 24) { const g = L.G(x + u, z + s * 9) - 1; G.box(u - 0.7, g, s * 9 - 0.7, u + 0.7, y - 0.9, s * 9 + 0.7, 'FBLR'); } for (let u = -52; u <= 52; u += 8) G.use(carril).bar([u, y + 1, s * 10.6], [u, y + 6, s * 10.6], 0.14, 5).bar([u, y + 6, s * 10.6], [u, y + 7.2, s * 2], 0.12, 5); G.use(vid).box(-55, y + 5.55, s * 8 - 0.18, 55, y + 5.65, s * 8 + 0.18, 'D'); G.use(con).box(-56, y + 1.05, s > 0 ? 11.7 : -12, 56, y + 2.2, s > 0 ? 12 : -11.7); }
-    G.use(M('#1c2430', { r: 0.3, m: 0.4 })); G.quad([-57, y + 6, 12.4], [57, y + 6, 12.4], [57, y + 7.6, 0], [-57, y + 7.6, 0]).quad([57, y + 6, -12.4], [-57, y + 6, -12.4], [-57, y + 7.6, 0], [57, y + 7.6, 0]).quad([57, y + 5.98, 12.4], [-57, y + 5.98, 12.4], [-57, y + 7.5, 0], [57, y + 7.5, 0]).quad([-57, y + 5.98, -12.4], [57, y + 5.98, -12.4], [57, y + 7.5, 0], [-57, y + 7.5, 0]); G.use(led('#8a6f4e', 0)); for (const s of [-1, 1]) G.bar([-57, y + 6, s * 12.45], [57, y + 6, s * 12.45], 0.1, 4); G.reset(); world.addOccluder(x, z, 57, 12.5, 0, y - 1, y + 8); }
+    G.use(M('#1c2430', { r: 0.3, m: 0.4 })); G.quad([-57, y + 6, 12.4], [57, y + 6, 12.4], [57, y + 7.6, 0], [-57, y + 7.6, 0]).quad([57, y + 6, -12.4], [-57, y + 6, -12.4], [-57, y + 7.6, 0], [57, y + 7.6, 0]).quad([57, y + 5.98, 12.4], [-57, y + 5.98, 12.4], [-57, y + 7.5, 0], [57, y + 7.5, 0]).quad([-57, y + 5.98, -12.4], [57, y + 5.98, -12.4], [57, y + 7.5, 0], [-57, y + 7.5, 0]); G.use(led('#27d8ff', 0)); for (const s of [-1, 1]) G.bar([-57, y + 6, s * 12.45], [57, y + 6, s * 12.45], 0.1, 4); G.reset(); world.addOccluder(x, z, 57, 12.5, 0, y - 1, y + 8); }
   parts.push(G); return parts;
 }
 // vagón con las ventanas encendidas; cab: con morro
@@ -32,5 +32,5 @@ export function vagon(cab) {
   for (const [a, b, m] of S) { G.use(m).box(-L / 2, a, -w, x1, b, w, 'FB'); G.box(-L / 2, a, -w, x1, b, w, cab ? 'L' : 'LR'); if (cab) { const k = 0.72, e = x1, f = L / 2 + (a < 1.5 ? 0.3 : a < 2.7 ? -0.25 : -0.9), f1 = L / 2 + (b < 1.6 ? 0 : b < 2.8 ? -0.7 : -1.3); G.quad([e, a, w], [f, a, w * k], [f1, b, w * k], [e, b, w]).quad([f, a, -w * k], [e, a, -w], [e, b, -w], [f1, b, -w * k]).quad([f, a, w * k], [f, a, -w * k], [f1, b, -w * k], [f1, b, w * k]); } }
   G.use(cl).quad([-L / 2, 3.5, w], [x1, 3.5, w], [x1, 3.75, 0], [-L / 2, 3.75, 0]).quad([x1, 3.5, -w], [-L / 2, 3.5, -w], [-L / 2, 3.75, 0], [x1, 3.75, 0]); if (cab) G.quad([x1, 3.5, w], [L / 2 - 1.3, 3.5, w * 0.72], [L / 2 - 1.3, 3.5, -w * 0.72], [x1, 3.5, -w]);
   G.use(vid); for (let x = -L / 2 + 0.7; x < x1 - 1.2; x += 2.05) for (const s of [-1, 1]) { const z = s * (w + 0.015), q = [[x, 1.62, z], [x + 1.6, 1.62, z], [x + 1.6, 2.62, z], [x, 2.62, z]]; G.quad(...(s > 0 ? q : q.reverse())); }
-  G.use(led('#8a6f4e', 0)); for (const s of [-1, 1]) G.bar([-L / 2, 1.2, s * (w + 0.02)], [x1, 1.2, s * (w + 0.02)], 0.05, 4); if (cab) { G.use(led('#fff2d8', 0)); for (const s of [-1, 1]) G.cbox(L / 2 + 0.05, 0.9, s * 0.7, 0.3, 0.18, 0.4); } return G;
+  G.use(led('#ff2f8e', 0)); for (const s of [-1, 1]) G.bar([-L / 2, 1.2, s * (w + 0.02)], [x1, 1.2, s * (w + 0.02)], 0.05, 4); if (cab) { G.use(led('#fff2d8', 0)); for (const s of [-1, 1]) G.cbox(L / 2 + 0.05, 0.9, s * 0.7, 0.3, 0.18, 0.4); } return G;
 }

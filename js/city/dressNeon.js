@@ -9,10 +9,10 @@ import { REFL } from './water.js';
 import { rng } from './plan.js';
 import { MAR, PASEO, orilla } from './neonMap.js';
 import { vagon } from './neonTren.js';
-import { VIEJO } from './buildNeon.js';
+import { VIEJO, LED } from './buildNeon.js';
 import { sobrePista } from './neonVia.js';
 import * as LN from './landNoor.js';
-import { Fuegos, puntos, resplandor } from './luces.js';
+import { Fuegos, Haces, puntos, resplandor } from './luces.js';
 import { NeonMap } from './neonSuelo.js';
 import { Carteles, cuelga } from './neonCarteles.js';
 import { vapor } from './neonVapor.js';
@@ -20,7 +20,7 @@ import * as PZ from './neonPiezas.js';
 import { detalle, PUERTAS } from './neonDetalle.js';
 import { Gente, despeja } from './gente.js';
 
-const led = LN.led, C3 = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, ROJO = led('#8c1e0c', 0), CAL = led('#7c5022', 0);
+const led = LN.led, C3 = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, ROJO = M('#ff4a24', { k: 'glow' }), CAL = M('#ffb868', { k: 'glow' });
 // farolillo redondo de papel, con borla
 const SOMBRA = new Map([[ROJO, led('#5a1206', 0)], [CAL, led('#523414', 0)]]);
 export const farolillo = (G, x, y, z, s = 1, m = ROJO) => { const n = s > 0.8 ? 14 : 9; G.use(m).lathe(x, z, [[0.35 * s, y - 0.44 * s], [0.4 * s, y - 0.28 * s], [0.35 * s, y - 0.12 * s]], n); G.use(SOMBRA.get(m) || m).lathe(x, z, [[.02 * s, y - .63 * s], [0.14 * s, y - 0.6 * s], [0.27 * s, y - 0.54 * s], [0.35 * s, y - 0.44 * s]], n).lathe(x, z, [[0.35 * s, y - 0.12 * s], [0.27 * s, y - 0.03 * s], [0.14 * s, y + 0.02 * s], [.02 * s, y + .03 * s]], n); G.use(M('#c89a3c', { r: 0.4, m: 0.5 })).cbox(x, y - 0.95 * s, z, 0.06 * s, 0.37 * s, 0.06 * s, 'FBLR'); };
@@ -54,7 +54,7 @@ export function dressNeon(ctx, C, V) {
   const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a), lamp = (x, y, z, k = 1, R = 11) => { LU.add('farol', x, y, z, r() * 6); luz(1, x, z, R, 1.1 * k); }, chispas = [];
   const stat = cityMaterial('static'), put = (G, o = {}) => { if (!G.v) return; const m = new THREE.Mesh(G.build(), stat); m.castShadow = !!o.sombra; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.matrixAutoUpdate = false; scene.add(m); };
 
-  const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (x, z, R, c, k, nx, nz) => NM.add(x, z, R, c, k * 0.5, nx, nz);
+  const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (x, z, R, c, k, nx, nz) => NM.add(x, z, R, c, k, nx, nz);
   // ------------------------------------------------------------ carteles de las fachadas, y el color que dejan en la calle
   const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
 
@@ -168,13 +168,14 @@ export function dressNeon(ctx, C, V) {
   for (let k = 0; k < 500; k++) { const a = r() * 6.283, d = 1700 + r() * 2600, x = 180 + Math.cos(a) * d, z = 330 + Math.sin(a) * d; chispas.push([x, L.G(x, z) + 6 + r() * 10, z, ...C3(r() < 0.7 ? '#ffb468' : '#dfe9ff', 1.2 + r() * 2)]); }
   const DE = detalle(ctx, C, { put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
   for (const [x, y, z, a] of DE.plaza) { S.add('carrito', x, y, z, a, 1.15, pick(TOL), x); puestos.push([x, y + 1.6, z]); luz(1, x, z, 8, 0.8); for (let q = 0; q < 6; q++) { const e = r() * 6.283, d = 18 + r() * 26, X = 94 + Math.cos(e) * d, Z = 584 + Math.sin(e) * d; man(r() < 0.6 ? 'anda' : 'pie', X, y, Z, r() * 6); } }
-  const lejos = puntos(scene, chispas); resplandor(scene, [100, -20, -1800], 5600, 1300, '#ffb27a', 0.05); resplandor(scene, [300, -20, 2300], 6000, 1300, '#d8b48a', 0.045);
+  const lejos = puntos(scene, chispas); resplandor(scene, [100, -20, -1800], 5600, 1300, '#ff5aa0', 0.05); resplandor(scene, [300, -20, 2300], 6000, 1300, '#4a9aff', 0.045);
   // vapor: planchas de los puestos y rejillas de la acera
   const rej = []; for (let s = 700, k = 0; s < 2780; s += 31 + r() * 24, k++) { const d = k % 2 ? 1 : -1, p = T.pos(s, d * (world.barrier(s, d) + 1.7)); if (!trk.at(...tp(s, d * (world.barrier(s, d) + 4.6)))) rej.push([p[0], p[1] + 0.1, p[2], 1.7, k % 3 ? '#b3aea8' : '#c4b8aa']); }
   const VA = vapor(scene, [...puestos.map((p) => [...p, 1]), ...rej], low ? 3 : 5);
-  // fuegos sobre la bahía al ganar
+  // reflectores en las 5 azoteas más altas y fuegos sobre la bahía al ganar (exactos de 9f19044)
+  const altas = C.torres.slice().sort((a, b) => b.top - a.top).filter((t, k, l) => l.slice(0, k).every((q) => Math.hypot(q.x - t.x, q.z - t.z) > 260)).slice(0, 5), haces = new Haces(scene, altas.flatMap((t, k) => [0, 1].map((e) => ({ p: [t.x, t.top + 2, t.z], az: k * 1.3 + e * 2.6, el: 0.95, l: 1000, w0: 1.4, w1: 34, c: LED[(k + e) % 4], k: 0.16, v: 0.16 + 0.05 * k, d: 0.7, e: 0.24 }))));
   const fuegos = new Fuegos(scene, [[-380, MAR, -330], [-120, MAR, -400], [140, MAR, -340], [420, MAR, -400], [680, MAR, -330], [900, MAR, -260]]);
   NM.bake(L.G); gen.finish(); for (const s of [S, PE, VI, CARS, LU, FO]) s.finish(); movers.finish(); C.fin();
   const cams = (list) => despeja([near, far], Object.fromEntries(Object.entries(id).filter(([n]) => n !== 'focos' && n !== 'pilon')), list);
-  return { cams, near, far, movers, fuegos, nT, carteles: K.n, DE, event(e, sim) { if (sim.session && sim.session.id !== 'RACE') return; if (e.type === 'finish' && e.pos === 1) { fuegos.lanza(45); DE.fiesta(); } }, update(dt, cam) { K.u.uT.value += dt; VA.update(dt); const sun = world.render.sun, h = world.render.post?.lh || world.renderer.domElement.height; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); lejos.update(dt, h); fuegos.update(dt, h); DE.update(dt, h, cam); } };
+  return { cams, near, far, movers, fuegos, nT, carteles: K.n, DE, event(e, sim) { if (sim.session && sim.session.id !== 'RACE') return; if (e.type === 'finish' && e.pos === 1) { fuegos.lanza(45); DE.fiesta(); } }, update(dt, cam) { K.u.uT.value += dt; VA.update(dt); haces.update(dt); const sun = world.render.sun, h = world.render.post?.lh || world.renderer.domElement.height; near.focus(sun); far.focus(sun); near.update(cam); far.update(cam); movers.update(dt); gen.ver(cam); lejos.update(dt, h); fuegos.update(dt, h); DE.update(dt, h, cam); } };
 }

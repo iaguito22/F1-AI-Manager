@@ -200,7 +200,7 @@ export class Torres {
   imposta(P, y, h, d, m) { const Q = fuera(P, d), G = this.geo(P[0][0], P[0][1]); G.use(m); for (let k = 0; k < P.length; k++) { const j = (k + 1) % P.length, a = P[k], b = P[j], c = Q[k], e = Q[j]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3) continue; G.quad([c[0], y, c[1]], [e[0], y, e[1]], [e[0], y + h, e[1]], [c[0], y + h, c[1]]); G.quad([c[0], y + h, c[1]], [e[0], y + h, e[1]], [b[0], y + h, b[1]], [a[0], y + h, a[1]]); G.quad([a[0], y, a[1]], [b[0], y, b[1]], [e[0], y, e[1]], [c[0], y, c[1]]); } }
   /** azotea: pretil, cubierta y maquinaria */
   azotea(P, y, { c, pretil = 1.1, gordo = 1, x, z, yaw = 0, w, d }) {
-    const r = this.r, muro = M('#a9a59d', { l: 'concrete', r: 0.9 }), I = fuera(P, -0.32), G = this.geo(P[0][0], P[0][1]); this.anillo(P, y, y + pretil, { e: F.liso, sd: 0.31, bw: 6, fh: 9, lit: 0, c }); this.tapa(I, y + 0.05, M(r() < 0.5 ? '#6d6a66' : '#5b5e62', { l: 'gravel', r: 0.95 }));
+    const r = this.r, muro = M('#a9a59d', { l: 'concrete', r: 0.9 }), I = fuera(P, -0.32), G = this.geo(P[0][0], P[0][1]); this.anillo(P, y, y + pretil, { e: F.liso, sd: 0.31, bw: 6, fh: 9, lit: 0, c, foco: gordo > 1 ? 0.25 : 0, base: y }); this.tapa(I, y + 0.05, M(r() < 0.5 ? '#6d6a66' : '#5b5e62', { l: 'gravel', r: 0.95 }));
     G.use(muro); for (let k = 0; k < P.length; k++) { const j = (k + 1) % P.length, a = P[k], b = P[j], e = I[j], f = I[k]; G.quad([a[0], y + pretil, a[1]], [b[0], y + pretil, b[1]], [e[0], y + pretil, e[1]], [f[0], y + pretil, f[1]]); G.quad([e[0], y, e[1]], [f[0], y, f[1]], [f[0], y + pretil, f[1]], [e[0], y + pretil, e[1]]); }
     if (!gordo) return; G.at(x, y + 0.05, z, yaw); const W = w * 0.5, D = d * 0.5, ch = 3 + r() * 3.5; G.use(muro).cbox((r() - 0.5) * W * 0.4, 0, (r() - 0.5) * D * 0.3, W * (0.5 + r() * 0.35), ch, D * (0.45 + r() * 0.3), 'FBLRU');
     const cha = M('#8f9498', { r: 0.5, m: 0.4 }), osc = M('#2c2e31', { r: 0.7 }); for (let k = 0; k < 2 + gordo * 3; k++) { const u = (r() - 0.5) * 1.6 * W, v = (r() < 0.5 ? -1 : 1) * D * (0.62 + r() * 0.2); G.use(cha).cbox(u, 0.3, v, 1.8 + r() * 1.6, 1.3 + r() * 0.9, 1.3, 'FBLRU'); G.use(osc).cyl(u, 1.6, v, 0.5, 1.72 + r() * 0.8, 0.5, 9); }
@@ -225,8 +225,13 @@ export class Torres {
         yy += h; left -= f; P = Q;
         if (n < cuerpos.length - 1) { this.anillo(Q, yy, yy + 1.1, { e: F.liso, sd, bw: 6, fh: 9, lit: 0, c: col }); this.tapa(Q, yy + 0.4, M('#56595e', { l: 'gravel', r: 0.95 })); k *= achica; const R = Wd(base(w * k, d * k)); this.anillo(R, yy, yy + fh * 1.3, { e: F.lamas, sd, bw: 3, fh, lit: 0, c: col }); yy += fh * 1.3; P = R; }
       });
-      // coronación: pantalla de vidrio o de lamas, con luz blanca suave por dentro en unas pocas
-      const hc = alta ? 4 + r() * 6 : 1.4; if (alta) { this.anillo(P, yy, yy + hc, { e: r() < 0.5 ? F.lamas : F.liso, sd, bw: 3, fh: 4, lit: 0, c: col.map((q) => 0.12 + q * 0.9), foco: r() < 0.6 ? 1.6 : 0, base: yy }); }
+      // coronación: rascacielos altos con corona/arista LED de 9f19044 (hash determinista); nada en casas bajas
+      const LED9 = ['#ff2f8e', '#27d8ff', '#a855ff', '#ffd23f', '#2fff9a', '#ff6a2a', '#4a8cff'];
+      const hsh = (n) => Math.abs(Math.sin(sd * 127.1 + n * 311.7) * 43758.5453) % 1;
+      const c9 = LED9[Math.floor(hsh(1) * 7) % 7], p9 = hsh(2) < 0.48 ? 0 : 1;
+      const hc = alta ? 4 + r() * 6 : 1.4; if (alta) { this.anillo(P, yy, yy + hc, { e: r() < 0.5 ? F.lamas : F.liso, sd, bw: 3, fh: 4, lit: 0, c: col.map((q) => 0.12 + q * 0.9), foco: hsh(3) < 0.6 ? 0.55 : 0, base: yy }); }
+      if (fl > 26 && hsh(4) < 0.68) { const G = this.geo(x, z); G.use(M(c9, { k: 'led', p: p9 })); for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; G.bar([a[0], yy + (alta ? hc : 1.2) + 0.25, a[1]], [b[0], yy + (alta ? hc : 1.2) + 0.25, b[1]], 0.4, 4); } }
+      if (fl > 26 && hsh(5) > 0.55) { const G = this.geo(x, z), nF = P.length > 6 ? 4 : 2, idxs = Array.from({ length: nF }, (_, j) => Math.floor(j * P.length / nF)); G.use(M(c9, { k: 'led', p: 1 })); for (const idx of idxs) { const pt = P[idx]; G.bar([pt[0], y + 6, pt[1]], [pt[0], yy + (alta ? hc : 1.0), pt[1]], 0.34, 4); } }
       this.azotea(P, yy, { c: col, pretil: alta ? hc : 1.2, gordo: alta ? 2 : 1, x, z, yaw, w: w * k, d: d * k }); top = yy + (alta ? hc : 1.2);
       if (fl > 40 || (alta && r() < 0.3)) { const G = this.geo(x, z), hh = 10 + r() * 24; G.use(M('#8d9296', { r: 0.4, m: 0.6 })).bar([x, yy, z], [x, top + hh, z], 0.55, 6, 0.12); this.focos.push([x, top + hh, z]); }
       else if (fl > 30) this.focos.push([P[0][0], top + 0.8, P[0][1]]);
