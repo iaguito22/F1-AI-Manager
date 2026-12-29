@@ -298,7 +298,7 @@ export class Driving {
         if (rel > 0 && rel < 200 && o.lapKind !== 'in') { target *= 0.9; break; }
       }
     }
-    if (car.mode === 'yield') target *= 0.93;
+    if (car.mode === 'yield' && car.yieldLift) target *= 0.93;
     if (this.flag !== 'GREEN') target = Math.min(target, this.neutralSpeed(car, i));
     else if (race && this.yellowAt(car.s)) target *= 0.955;   // amarilla: levanta un poco
     let mult = 1;
@@ -313,10 +313,12 @@ export class Driving {
     if (Math.abs(dev) <= 0.6) car.olT = 0;
     else if (!car.inPit && (car.olT = (car.olT || 0) - 1) <= 0) {
       car.olT = 4; car.olCap = Infinity;
-      const aero = AEROP * this.aeroM(car), mu = car.muPlan * 0.98 * this.offLineK(car), vv = car.v, zb = z >= 0 ? z : T.zoneNext[i];
+      // (el margen crece con el desvío: a un metro de su línea no hay que frenar antes)
+      const mg = Math.min(1, (Math.abs(dev) - 0.6) / 1.6);
+      const aero = AEROP * this.aeroM(car), mu = car.muPlan * (1 - 0.02 * mg) * this.offLineK(car), vv = car.v, zb = z >= 0 ? z : T.zoneNext[i];
       // frena como en su trazada (la carga crece con la velocidad), con un 8 % de margen: contaba con 26 m/s² donde da 45,
       // y salirse a adelantar costaba levantar 50 m antes que el de delante
-      const bk = 0.92 * this.brkAt(car, zb), fa = bk * mu * aero + CD * this.dragK(car) / (MASS + car.fuel), f0 = bk * mu * G / fa;
+      const bk = (1 - 0.08 * mg) * this.brkAt(car, zb), fa = bk * mu * aero + CD * this.dragK(car) / (MASS + car.fuel), f0 = bk * mu * G / fa;
       // (el desvío no se queda fijo: vuelve hacia el carril que ha elegido en unos 35 m)
       const dT = car.devTarget ?? dev, Pq = Math.max(10, Math.min(42, 8 + vv * 0.42)) * 1.3;
       for (let q = 0; q < 170; q += 6) {
@@ -332,7 +334,7 @@ export class Driving {
     // En recta, acercarse al rebufo se regula con el gas. El freno sigue disponible
     // si de verdad se agota el espacio o llega la frenada de la curva.
     I.followAccel = I.trafficLimit = Infinity;
-    const straight = race && !car.inPit && this.flag === 'GREEN' && car.v > 25 &&
+    const straight = !car.inPit && this.flag === 'GREEN' && car.v > 25 &&
       (z < 0 || T.ahead(T.corners[z].sOut, car.s) < 120) && Math.abs(T.k[i]) < 0.0015;
     // Tras el limitador, enlaza a ritmo de relevo del SC y anticipa la fila de pista.
     const pitMerge = this.flag !== 'GREEN' && car.inPit && car.pitPhase === 'out' &&
@@ -348,7 +350,7 @@ export class Driving {
         if (cap < target) target = Math.max(pitMerge ? 4 : 0, cap);
       }
       if (car.inPit !== o.inPit && !(o.inPit && Math.abs(o.d) < HALF_W + 1)) continue;
-      if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + (rel - LEN - 1.2) * 0.6; if (cap < target) target = Math.max(0, cap); }
+      if (rel <= 0 && o === car.giveWay && rel > -3 && !car.inPit) { const cap = o.v + Math.max((rel - LEN - 1.2) * 0.6, Math.abs(o.d - car.d) > SEP - 0.1 ? -3 : -Infinity); if (cap < target) target = Math.max(0, cap); }
       if (rel <= 0 || rel > 90) continue;
       const lat = Math.abs(o.d - car.d), latT = Math.abs(o.targetAbs - car.targetAbs);
       // En la escapatoria un retirado puede seguir encajonado sin llegar a aparcar.
@@ -360,8 +362,8 @@ export class Driving {
       // (en recta, a 2,05 m de lado ya cabe: el que se ha abierto no frena por el que lleva al costado)
       let sameLane = lat < (straight ? SEP - 0.1 : SEP + 0.1); const beside = straight && rel < 3.5 && lat > SEP - 0.25;
       let merging = latT < SEP && lat < SEP + 1.5 && rel < 25 && car.passOut !== o;
-      if (straight && (sameLane || merging)) {
-        // Un destino común a 50 m no implica que se estén cerrando ahora.
+      if ((straight || !sameLane) && !car.inPit && this.flag === 'GREEN' && (sameLane || merging)) {
+        // Un destino común a 50 m no implica que se estén cerrando ahora (tampoco en curva: con hueco de lado se pasa, no se frena).
         const side = Math.sign(o.d - car.d), his = -side * o.v * Math.sin(o.psi), lateral = side * car.v * Math.sin(car.psi) + his, closing = car.v - o.v;
         // Ya abierto y llegando a su altura, no frena para meterse detrás: steerTo le guarda el sitio con el
         // volante. Solo si es el otro quien se le echa encima
@@ -381,17 +383,19 @@ export class Driving {
           const ease = Math.max(-1.5, (desired - car.v - extra * 0.8) / 0.45);
           I.followAccel = Math.min(I.followAccel, follow, ease);
         }
+        // En curva, igual con menos margen: mantener 11 m a 340 km/h obligaba a frenar 50 m antes y se contagiaba a toda la fila.
         // En recta el freno es el último recurso: solo si con el hueco que queda no basta con levantar (12 m/s² de
         // diferencia). Con la regla de curva pisaba a fondo una décima por llegar 4 m/s más rápido al rebufo.
-        const room = rel - LEN - 1.5;
-        const cap = Math.max(0, o.v + (straight && room > 0 ? Math.sqrt(24 * room) : straight ? room * 1.4 : (rel - gap) * 1.4));
+        const room = rel - LEN - (straight ? 1.5 : 1.2);
+        const cap = Math.max(0, o.v + (straight && room > 0 ? Math.sqrt(24 * room) : straight ? room * 1.4 : room > 0 ? Math.max((rel - gap) * 1.4, Math.min(2.2 * room, Math.sqrt(14 * room))) : room * 1.4));
         if (straight) I.trafficLimit = Math.min(I.trafficLimit, cap);
         else if (cap < target) target = cap;
       } else if (o === car.giveWay) {
         // le deja la curva: se descuelga lo justo para meterse detrás
-        const cap = o.v + (rel - LEN - 1.2 - car.v * 0.03) * 0.9;
+        // (si aún van separados de lado, le basta con perder 3 m/s respecto al otro: clavar el freno arrastraba a toda la fila)
+        const apart = lat > SEP - 0.1, cap = o.v + Math.max((rel - LEN - 1.2 - car.v * 0.03) * 0.9, apart ? -3 : -Infinity);
         // (en recta, antes de su frenada, le basta con levantar: ceder no es clavar el freno con el otro a 5 m de lado)
-        if (straight && car.vprof[i] > car.v + 1) I.followAccel = Math.min(I.followAccel, (cap - car.v) / 0.45);
+        if ((straight || apart) && car.vprof[i] > car.v + 1) I.followAccel = Math.min(I.followAccel, (cap - car.v) / 0.45);
         else if (cap < target) target = Math.max(0, cap);
       }
     }

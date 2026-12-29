@@ -137,6 +137,8 @@ export class Tactics {
     // --- elección de carril
     const hwC = Math.min(T.hwAt(car.s), T.hwAt(car.s + 25)), lim = hwC - CAR_HALF - 0.15;
     const yMove = T.zoneOf[i] < 0 && toCorner > brakeDist + 40;   // ceder apartándose: solo en recta
+    // el que cede levanta en la recta, donde le pasan; frenar antes en la curva solo estorbaba a los dos
+    car.yieldLift = yMove || (!race && car.lapKind !== 'push');
     const wl = car.alt ? 0.1 : car.mode === 'attack' ? 0.03 : car.mode === 'defend' ? 0.05 : car.mode === 'yield' && yMove ? 0.015 : 0.12;
     // primera vuelta: el pelotón se ordena en fila en vez de ir tres en paralelo por toda la pista
     const lap1 = race && car.lap < 1 && this.raceStart != null && this.t - this.raceStart < 60;

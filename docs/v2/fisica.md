@@ -118,7 +118,12 @@ salidas 4,3 → 4,6. Seco, 24 carreras: pases tras la vuelta 1, 40,3 → 41,8; t
 Los trenes largos no bajan de forma clara. Probado y descartado: apurar el doble, acortar la distancia del cruce y reservar
 el cruce para cuando el rival cierra.
 
-Pruebas: `node tools/duelos.test.mjs` y `node tools/duelo-recta.mjs`.
+Tercera pasada. Con tráfico ya no se frena sin motivo: dentro de la zona de una curva la distancia se regula por el hueco que
+queda (antes, 11 m fijos a 340 km/h), con hueco de lado se pasa, quien cede pierde como mucho 3 m/s mientras vaya separado y el
+doblado levanta solo en recta. En clasificación vale la misma regla de recta que en carrera. Nueve circuitos, tres semillas, seco:
+segundos por carrera frenando donde el plan iba a fondo, 168 → 77; toques fuertes, 3,4 → 1,7; toques leves, algo más.
+
+Pruebas: `node tools/duelos.test.mjs`, `node tools/duelo-recta.mjs` y `node --test tools/trafico.test.mjs`.
 
 ### Energía
 
