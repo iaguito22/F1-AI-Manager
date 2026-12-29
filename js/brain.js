@@ -28,8 +28,8 @@ export function newBrain(T, drv, rng) {
     const ideal = aligned ? reference[i] : T.ideal[T.idx(i * step)];
     // número entero de ondas por vuelta: la trazada cierra sin escalón en la meta
     let noise = 0; for (const w of waves) noise += w.a * Math.sin((i * step) / T.L * 6.283 * Math.max(1, Math.round(T.L / w.l)) + w.p);
-    const lim = Math.min(LIM, T.hwAt(i * step) - CAR_HALF - 0.25);   // (más estrecha donde la pista lo es)
-    nodes[i] = Math.max(-lim, Math.min(lim, ideal * k0 + noise));
+    const limL = T.lineLim(i * step, 1, 0.25), limR = T.lineLim(i * step, -1, 0.25);
+    nodes[i] = Math.max(-limR, Math.min(limL, ideal * k0 + noise));
   }
   const nz = T.zones.length;
   const commit = new Float32Array(nz);
