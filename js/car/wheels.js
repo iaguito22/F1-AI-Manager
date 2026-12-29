@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Batch, arm, rod, box, group, mesh, CF, DARK, STEEL, TI } from './kit.js';
 import { skin, surface, clamp, mix } from './surface.js';
-import { tyreSide, wheelCover, tread, treadFragment, treadRelief, scars, visible, markFlats } from './rubber.js';
+import { tyreSide, wheelCover, tread, treadFragment, treadRelief, blankRelief, CHANNEL_SPEC, scars, visible, markFlats } from './rubber.js';
 import { changePhase } from './service.js';
 import { COMPOUNDS } from '../teams.js';
 
@@ -58,9 +58,31 @@ function rimFace(steps=56){
   return b.bake();
 }
 
-function tyreGeo(w,steps) {
+function tyreGeo(w,steps,kind='dry') {
   const ring=[[0.229,-w+0.013],[0.299,-w],[0.323,-w+0.003],[0.336,-w+0.007],[0.346,-w+0.014],[0.354,-w+0.024],[0.358,-w+0.036],[0.36,-w+0.052],[0.361,-w*0.32]];
-  const profile=ring.concat(ring.slice().reverse().map(([r,x])=>[r,-x]));
+  let profile=ring.concat(ring.slice().reverse().map(([r,x])=>[r,-x]));
+  const spec=CHANNEL_SPEC[kind];
+  if(spec) {
+    // Esculpe los canales circunferenciales en 3D en el propio perfil de la banda (visible en silueta y con sombras reales).
+    const crown=x=>{
+      const t=Math.min(1,Math.abs(x)/(w*0.32));
+      return 0.361+(1-t*t)*0.0005;
+    };
+    const mid=[];
+    const sorted=spec.centers.slice().sort((a,b)=>a-b);
+    for(const c of sorted) {
+      const cx=c*w, hw=spec.halfW*w, b=hw*0.26, d=spec.geoDepth;
+      mid.push(
+        [crown(cx-hw-b),cx-hw-b],
+        [crown(cx-hw+b)-d,cx-hw+b],
+        [crown(cx+hw-b)-d,cx+hw-b],
+        [crown(cx+hw+b),cx+hw+b],
+      );
+    }
+    const left=ring.slice(0,-1), right=ring.slice(0,-1).reverse().map(([r,x])=>[r,-x]);
+    profile=left.concat([[crown(-w*0.68),-w*0.68]],mid,[[crown(w*0.68),w*0.68]],right);
+    profile.sort((a,b)=>a[1]-b[1]);
+  }
   const geo=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),steps);
   geo.rotateZ(Math.PI/2);
   const a=geo.attributes;
@@ -68,17 +90,23 @@ function tyreGeo(w,steps) {
   return geo;
 }
 
-function contactMaterial() {
+function contactMaterial(w,geos) {
   const m=new THREE.MeshStandardMaterial({map:tread('dry',false),roughness:0.75});
   const state={value:new THREE.Vector4()};
   const mould={value:0}, defect={value:new THREE.Vector4()}, flats={value:new THREE.Vector4()};
-  m.userData.carTread={state,mould,defect,flats};
+  const relief={map:{value:blankRelief()},on:{value:0},depth:{value:0}};
+  m.userData.relief=relief;
+  m.userData.carTread={state,mould,defect,flats,geos,width:w*2};
   m.customProgramCacheKey=()=>'car-tread';
   m.onBeforeCompile=shader=>{
     shader.uniforms.contact=state;
     shader.uniforms.mould=mould;
     shader.uniforms.defect=defect;
     shader.uniforms.flats=flats;
+    shader.uniforms.reliefMap=relief.map;
+    shader.uniforms.reliefOn=relief.on;
+    shader.uniforms.reliefDepth=relief.depth;
+    shader.uniforms.treadWidth={value:w*2};
     shader.uniforms.scarMap={value:scars()};
     shader.uniforms.worn={value:tread('dry',true)};
     shader.vertexShader='uniform vec4 contact;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -147,8 +175,13 @@ export function makeWheels(hi,lo,d,paint) {
   for(const front of [true,false]) for(const s of [1,-1]){
     const w=front?0.1525:0.2025, z=front?1.8:-1.8, x=front?0.8:0.78;
     const steer=group(hi,x*s,0.36,z), spin=group(steer);
-    const {m,state,mould,defect,flats}=contactMaterial();
-    const band=mesh(spin,shared('tread'+w,()=>tyreGeo(w,64)),m);
+    const geos={
+      dry:shared('tread'+w,()=>tyreGeo(w,64,'dry')),
+      I:shared('tread'+w+'I',()=>tyreGeo(w,64,'I')),
+      W:shared('tread'+w+'W',()=>tyreGeo(w,64,'W')),
+    };
+    const {m,state,mould,defect,flats}=contactMaterial(w,geos);
+    const band=mesh(spin,geos.dry,m);
     const midBand=mesh(spin,shared('mid'+w,()=>tyreGeo(w,28)),rubber);
     const side=sign=>{
       const g=shared('side',()=>{
@@ -183,7 +216,7 @@ export function makeWheels(hi,lo,d,paint) {
     arms.matrixAutoUpdate=false;
     // Cuelgan de la rueda sin moverse respecto a ella: su matriz local se calcula una vez.
     for(const part of [...spin.children,disc,duct]){part.updateMatrix();part.matrixAutoUpdate=false;}
-    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,midBand,lip,midLip,state,mould,defect,flats,spots:[0,0,0,0],duct,arms,disc,heat:0});
+    wheels.push({front,s,x,z,w,steer,spin,tyre,tyreIn,band,geos,midBand,lip,midLip,state,mould,defect,flats,spots:[0,0,0,0],duct,arms,disc,heat:0});
   }
   return {wheels,loWheels};
 }
@@ -226,8 +259,10 @@ export function updateWheels(V,car,opts,level,progress,incoming) {
     if(level)continue;
     w.disc.material.emissiveIntensity=Math.max(0,w.heat-0.16)**2*6;
     const wet=compound==='W'||compound==='I';
-    w.band.material.map=tread(wet?compound:'dry',false);
-    treadRelief(w.band.material,compound);
+    const kind=wet?compound:'dry';
+    w.band.material.map=tread(kind,false);
+    if(w.band.geometry!==w.geos[kind])w.band.geometry=w.geos[kind];
+    treadRelief(w.band.material,kind);
     const wear=fresh?0:clamp(data?.wear??car.tyre?.wear??0);
     w.state.value.set(w.spin.rotation.x,0.36-deflection,wet?wear*0.38:wear,fresh?0:clamp(data?.dirt??0));
     // Graining, ampollas y planos se dibujan aparte del desgaste; girando deprisa se funden en anillos.

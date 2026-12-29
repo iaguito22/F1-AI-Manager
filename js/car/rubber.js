@@ -6,74 +6,197 @@ function once(key, create) { if (!cache.has(key)) cache.set(key, create()); retu
 const canvas = (w,h) => paintCanvas(w,h).canvas;
 const tex = c => texture(c.getContext('2d'));
 
-// El dibujo y el relieve comparten el mismo molde, incluida la unión de la vuelta.
-function grooves(g,kind,height=false) {
-  const full=kind==='W';
-  for(const inset of height?[0,1,2]:[0]) {
-    g.strokeStyle=g.fillStyle=height?['#aaa','#444','#000'][inset]:'#101216';
-    g.lineWidth=Math.max(1,(full?7:4)-2*inset);
-    for(let i=-1;i<34;i++) for(const s of [-1,1]) {
-      const x=i*32;
-      g.beginPath(); g.moveTo(x,128+s*9);
-      g.bezierCurveTo(x+36,128+s*46,x-8,128+s*64,x+27,128+s*99);g.stroke();
-    }
-    for(const y of full?[61,103,153,195]:[86,170]) g.fillRect(0,y+inset,1024,7-2*inset);
+// Geometría compartida de canales circunferenciales (en fracción normalizada [-1, 1] del ancho de banda).
+// La usan tanto el lienzo/mapa de relieve como el perfil 3D de LatheGeometry en wheels.js.
+export const CHANNEL_SPEC = {
+  W: { centers: [-0.53125, -0.203125, 0.203125, 0.53125], halfW: 0.036, geoDepth: 0.0046, pomDepth: 0.0062, latW: 0.032 },
+  I: { centers: [-0.328125, 0.328125], halfW: 0.026, geoDepth: 0.0032, pomDepth: 0.0046, latW: 0.021 },
+};
+
+// Dibuja los surcos simétricos de lluvia (W) o intermedio (I) con repetición exacta en X (32 pasos).
+function grooves(g, kind, W, H, height = false) {
+  const spec = CHANNEL_SPEC[kind];
+  if (!spec) return;
+  const full = kind === 'W', sx = W / 1024, sy = H / 256, cy = H * 0.5;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = g.fillStyle = height ? '#000' : '#090a0d';
+  g.lineWidth = spec.latW * H;
+  for (let i = -2; i <= 34; i++) for (const s of [-1, 1]) {
+    const x = i * 32 * sx;
+    g.beginPath();
+    g.moveTo(x, cy + s * 9 * sy);
+    g.bezierCurveTo(x + 36 * sx, cy + s * 46 * sy, x - 8 * sx, cy + s * 64 * sy, x + 27 * sx, cy + s * 99 * sy);
+    g.stroke();
+  }
+  const chHalf = spec.halfW * cy;
+  for (const c of spec.centers) {
+    const y = cy - c * cy;
+    g.fillRect(0, y - chHalf, W, chHalf * 2);
+  }
+  // Pequeños chaflanes en el centro para no cortar el dibujo de golpe en la cresta.
+  if (!full && !height) {
+    g.globalAlpha = 0.25;
+    g.fillRect(0, cy - chHalf * 0.22, W, chHalf * 0.44);
+    g.globalAlpha = 1;
   }
 }
 
-export function treadRelief(material,kind) {
-  const wet=kind==='I'||kind==='W';
-  const bump=wet?once('grooves'+kind,()=>{
-    const g=paintCanvas(1024,256);
-    g.fillStyle='white';g.fillRect(0,0,1024,256);
-    grooves(g,kind,true);
-    const map=texture(g);
-    map.colorSpace=''; // datos de altura lineales
-    return map;
-  }):null;
-  if(material.bumpMap===bump)return;
-  if(Boolean(material.bumpMap)!==Boolean(bump))material.needsUpdate=true;
-  material.bumpMap=bump;
-  material.bumpScale=kind==='W'?0.005:0.003;
+function wrapBlurX(src, dst, W, H, r) {
+  const inv = 1 / (r * 2 + 1);
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    let sum = 0;
+    for (let x = -r; x <= r; x++) sum += src[row + ((x + W) % W)];
+    for (let x = 0; x < W; x++) {
+      dst[row + x] = sum * inv;
+      sum += src[row + ((x + r + 1) % W)] - src[row + ((x - r + W) % W)];
+    }
+  }
 }
 
-// Banda desenrollada. La UV horizontal da una vuelta, la vertical cruza la huella.
-export function tread(kind, worn) {
-  return once('tread'+kind+worn,()=>{
-    const g=paintCanvas(1024,256), img=g.createImageData(1024,256);
-    let seed=3813;
-    const rnd=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-    for(let y=0;y<256;y++) {
-      const shoulder=Math.abs(y-128)/128;
-      const shade=42+rnd()*8+Math.sin(y*.18)*2-12*shoulder**3+5*Math.cos(y*.071);
-      for(let x=0;x<1024;x++) {
-        const n=(x+y*1024)*4, v=shade+(rnd()-0.5)*(worn?46:23)
-          +3*Math.sin(x*.021+Math.sin(y*.04))+2*Math.sin(x*.13+y*.37)+2*Math.cos(x*.033-y*.52);
-        img.data.set([v,v+1,v+3,255],n);
+function clampBlurY(src, dst, W, H, r) {
+  const inv = 1 / (r * 2 + 1);
+  for (let x = 0; x < W; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) sum += src[Math.max(0, Math.min(H - 1, y)) * W + x];
+    for (let y = 0; y < H; y++) {
+      dst[y * W + x] = sum * inv;
+      sum += src[Math.min(H - 1, y + r + 1) * W + x] - src[Math.max(0, y - r) * W + x];
+    }
+  }
+}
+
+// Mapa RGBA de relieve 3D por compuesto (R: nx, G: ny, B: altura, A: oclusión ambiental en el fondo del surco).
+export function reliefMap(kind) {
+  if (kind !== 'I' && kind !== 'W') return null;
+  return once('relief3d' + kind, () => {
+    const W = 2048, H = 512, N = W * H;
+    const g = paintCanvas(W, H);
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, W, H);
+    grooves(g, kind, W, H, true);
+    const px = g.getImageData(0, 0, W, H).data;
+    const raw = new Float32Array(N), tmp = new Float32Array(N), h = new Float32Array(N), ao = new Float32Array(N);
+    for (let i = 0; i < N; i++) raw[i] = px[i * 4] / 255;
+
+    // Bisel suave en dos pasadas (hombros de bloque redondeados y paredes firmes).
+    wrapBlurX(raw, tmp, W, H, 2);
+    clampBlurY(tmp, h, W, H, 2);
+    wrapBlurX(h, tmp, W, H, 2);
+    clampBlurY(tmp, h, W, H, 1);
+    for (let i = 0; i < N; i++) {
+      // Mantiene el fondo plano oscuro y endurece un poco la pared para un corte tipo molde F1.
+      const v = Math.min(raw[i] * 0.6 + h[i] * 0.4, h[i] * 1.15);
+      h[i] = Math.max(0, Math.min(1, v * v * (3 - 2 * v)));
+    }
+
+    // Oclusión ambiental amplia para oscurecer el fondo del canal y las esquinas de los tacos.
+    wrapBlurX(raw, tmp, W, H, 7);
+    clampBlurY(tmp, ao, W, H, 6);
+
+    const out = new Uint8Array(N * 4);
+    // Escala física del gradiente (circunferencia ~2.26 m, ancho ~0.35 m).
+    const depth = kind === 'W' ? 0.0085 : 0.0062;
+    const kU = depth / (2.262 / W);
+    const kV = depth / (0.355 / H);
+    for (let y = 0; y < H; y++) {
+      const ym = Math.max(0, y - 1) * W, yp = Math.min(H - 1, y + 1) * W, row = y * W;
+      for (let x = 0; x < W; x++) {
+        const xm = (x - 1 + W) % W, xp = (x + 1) % W;
+        // Sobel horizontal (envuelto en X) y vertical (invertido porque v crece hacia arriba).
+        const gx = (h[ym + xp] + 2 * h[row + xp] + h[yp + xp] - h[ym + xm] - 2 * h[row + xm] - h[yp + xm]) * 0.125;
+        const gy = (h[ym + xm] + 2 * h[ym + x] + h[ym + xp] - h[yp + xm] - 2 * h[yp + x] - h[yp + xp]) * 0.125;
+        let nx = -gx * kU, ny = -gy * kV, nz = 1.0;
+        const invL = 1 / Math.hypot(nx, ny, nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const i = row + x, o = i * 4;
+        const occ = Math.max(0.14, Math.min(1, 0.14 + 0.86 * Math.pow(Math.min(1, ao[i] * 0.72 + h[i] * 0.28), 1.15)));
+        out[o] = Math.round((nx * 0.5 + 0.5) * 255);
+        out[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        out[o + 2] = Math.round(h[i] * 255);
+        out[o + 3] = Math.round(occ * 255);
       }
     }
-    g.putImageData(img,0,0);
-    // Estrías de molde, testigos de profundidad y grano arrastrado.
-    for(let i=0;i<1650;i++){
-      const x=rnd()*1024,y=15+rnd()*226;
-      g.fillStyle=rnd()<.42?'#0c090844':'#b8b1a52a';
-      g.fillRect(x,y,1+rnd()**4*30,.25+rnd());
+    const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.colorSpace = THREE.NoColorSpace;
+    t.flipY = true;
+    t.needsUpdate = true;
+    return t;
+  });
+}
+
+let dummyRelief = null;
+export function blankRelief() {
+  if (!dummyRelief) {
+    const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1, THREE.RGBAFormat);
+    t.colorSpace = THREE.NoColorSpace;
+    t.needsUpdate = true;
+    dummyRelief = t;
+  }
+  return dummyRelief;
+}
+
+export function treadRelief(material, kind) {
+  const wet = kind === 'I' || kind === 'W';
+  const r = material.userData?.relief;
+  if (r) {
+    r.map.value = wet ? reliefMap(kind) : blankRelief();
+    r.on.value = wet ? 1 : 0;
+    r.depth.value = wet ? CHANNEL_SPEC[kind].pomDepth : 0;
+  }
+  if (material.bumpMap) { material.bumpMap = null; material.needsUpdate = true; }
+}
+
+// Banda desenrollada. La UV horizontal da una vuelta sin costura, la vertical cruza la huella.
+export function tread(kind, worn) {
+  return once('tread' + kind + worn, () => {
+    const W = 1024, H = 256, g = paintCanvas(W, H), img = g.createImageData(W, H);
+    let seed = 3813;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const turn = Math.PI * 2 / W;
+    for (let y = 0; y < H; y++) {
+      const shoulder = Math.abs(y - 128) / 128;
+      const shade = 42 + rnd() * 8 + Math.sin(y * .18) * 2 - 12 * shoulder ** 3 + 5 * Math.cos(y * .071);
+      for (let x = 0; x < W; x++) {
+        const a = x * turn;
+        const n = (x + y * W) * 4, v = shade + (rnd() - 0.5) * (worn ? 46 : 23)
+          + 3 * Math.sin(a * 3 + Math.sin(y * .04)) + 2 * Math.sin(a * 21 + y * .37) + 2 * Math.cos(a * 5 - y * .52);
+        img.data.set([v, v + 1, v + 3, 255], n);
+      }
     }
-    for(const y of [32,37,219,224]){
-      g.fillStyle='#13141688';g.fillRect(0,y,1024,1.3);
-      g.fillStyle='#acaba949';g.fillRect(0,y+1.3,1024,.75);
+    g.putImageData(img, 0, 0);
+    // Estrías de molde, testigos de profundidad y grano arrastrado (envueltas en X).
+    for (let i = 0; i < 1650; i++) {
+      const x = rnd() * W, y = 15 + rnd() * 226, len = 1 + rnd() ** 4 * 30, th = .25 + rnd();
+      g.fillStyle = rnd() < .42 ? '#0c090844' : '#b8b1a52a';
+      g.fillRect(x, y, len, th);
+      if (x + len > W) g.fillRect(x - W, y, len, th);
     }
-    for(let x=14;x<1024;x+=128)for(const y of [68,188]){
-      g.fillStyle='#99958e';g.beginPath();g.ellipse(x,y+1,1.7,2.4,0,0,7);g.fill();
-      g.fillStyle='#080809';g.beginPath();g.ellipse(x,y,1.7,2.4,0,0,7);g.fill();
+    for (const y of [32, 37, 219, 224]) {
+      g.fillStyle = '#13141688'; g.fillRect(0, y, W, 1.3);
+      g.fillStyle = '#acaba949'; g.fillRect(0, y + 1.3, W, .75);
     }
-    if(kind!=='dry') grooves(g,kind);
-    if(worn) for(let i=0;i<3200;i++){
-      const y=128+(rnd()>0.5?1:-1)*Math.pow(rnd(),0.45)*85;
-      g.fillStyle=rnd()>0.48?'#171619ab':'#67615d80';
-      g.beginPath(); g.ellipse(1024*rnd(),y,1+rnd()*7,0.3+rnd()**5*3,0.18*rnd(),0,7);g.fill();
+    for (let x = 14; x < W; x += 128) for (const y of [68, 188]) {
+      g.fillStyle = '#99958e'; g.beginPath(); g.ellipse(x, y + 1, 1.7, 2.4, 0, 0, 7); g.fill();
+      g.fillStyle = '#080809'; g.beginPath(); g.ellipse(x, y, 1.7, 2.4, 0, 0, 7); g.fill();
     }
-    return texture(g);
+    if (kind !== 'dry') grooves(g, kind, W, H, false);
+    if (worn) for (let i = 0; i < 3200; i++) {
+      const y = 128 + (rnd() > 0.5 ? 1 : -1) * Math.pow(rnd(), 0.45) * 85;
+      g.fillStyle = rnd() > 0.48 ? '#171619ab' : '#67615d80';
+      g.beginPath(); g.ellipse(W * rnd(), y, 1 + rnd() * 7, 0.3 + rnd() ** 5 * 3, 0.18 * rnd(), 0, 7); g.fill();
+    }
+    const t = texture(g);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
   });
 }
 
@@ -185,8 +308,89 @@ export function scars() {
 
 // Acabado común al visor y a las ruedas instanciadas en carrera.
 // defect: graining, ampollas, giro borroso y lado del coche · flats: ángulo y tamaño de dos planos
-export function treadFragment(source) {
-  return `uniform sampler2D worn;
+export function treadFragment(source, { relief = true } = {}) {
+  const reliefDecls = relief ? `uniform sampler2D reliefMap;
+uniform float reliefOn;
+uniform float reliefDepth;
+uniform float treadWidth;
+` : '';
+  const reliefMapBlock = relief ? `
+      float grooveMask = 0.0;
+      float reliefAO = 1.0;
+      float reliefBlend = 0.0;
+      vec2 treadUv = vMapUv;
+      vec3 reliefNrm = vec3(0.0, 0.0, 1.0);
+      vec3 rTan = vec3(1.0, 0.0, 0.0), rBit = vec3(0.0, 1.0, 0.0);
+      bool hasFrame = false;
+      vec2 rGx = dFdx(vMapUv), rGy = dFdy(vMapUv);
+      float rPix = max(abs(rGx.x) + abs(rGy.x), 0.35 * (abs(rGx.y) + abs(rGy.y)));
+      if (reliefOn > 0.5) {
+        reliefBlend = (1.0 - smoothstep(0.28, 0.68, defect.z)) * (1.0 - smoothstep(0.012, 0.032, rPix));
+        // Marco tangente exacto para orientación física de las paredes y paralaje 3D sin distorsión.
+        vec3 ex = dFdx(-vViewPosition), ey = dFdy(-vViewPosition);
+        float det = rGx.x * rGy.y - rGy.x * rGx.y;
+        if (abs(det) > 1e-10) {
+          float invD = 1.0 / det;
+          rTan = normalize((ex * rGy.y - ey * rGx.y) * invD);
+          rBit = normalize((ey * rGx.x - ex * rGy.x) * invD);
+          hasFrame = true;
+          vec3 vDir = normalize(vViewPosition);
+          vec3 vN = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          // Parallax Occlusion Mapping: desplaza el fondo del surco dentro de la goma al mirar en ángulo.
+          float depthEff = reliefDepth * (1.0 - 0.35 * contact.z) * reliefBlend;
+          if (reliefBlend > 0.05 && rPix < 0.014 && depthEff > 0.0005) {
+            float vt = dot(vDir, rTan), vb = dot(vDir, rBit), vn = max(0.32, abs(dot(vDir, vN)));
+            // Aspecto físico real: U = 2*pi*0.36 m, V = treadWidth m.
+            vec2 pDir = vec2(vt / 2.262, vb / max(0.25, treadWidth)) * (depthEff / vn);
+            // Limita el paso máximo para no estirar en ángulos rasantes.
+            float pLen = length(pDir);
+            if (pLen > 0.014) pDir *= 0.014 / pLen;
+            const int STEPS = 8;
+            float layerD = 1.0 / float(STEPS), curD = 0.0;
+            vec2 dUv = pDir * layerD;
+            vec2 cUv = treadUv;
+            float hCur = textureGrad(reliefMap, cUv, rGx, rGy).b;
+            float hPrev = hCur, dPrev = 0.0;
+            for (int i = 0; i < STEPS; i++) {
+              if (curD >= 1.0 - hCur) break;
+              dPrev = curD; hPrev = hCur;
+              curD += layerD;
+              cUv -= dUv;
+              hCur = textureGrad(reliefMap, cUv, rGx, rGy).b;
+            }
+            float after = (1.0 - hCur) - curD;
+            float before = (1.0 - hPrev) - dPrev;
+            float w = clamp(after / (after - before + 1e-5), 0.0, 1.0);
+            treadUv = mix(cUv, cUv + dUv, w);
+            treadUv.y = clamp(treadUv.y, 0.002, 0.998);
+          }
+        }
+        vec4 rTex = textureGrad(reliefMap, treadUv, rGx, rGy);
+        reliefNrm = normalize(vec3((rTex.rg * 2.0 - 1.0) * reliefBlend * 1.18, 1.0));
+        float hNow = mix(1.0, rTex.b + contact.z * 0.22 * (1.0 - rTex.b), reliefBlend);
+        grooveMask = 1.0 - smoothstep(0.16, 0.86, hNow);
+        reliefAO = mix(1.0, mix(0.18, 1.0, rTex.a) * mix(0.32, 1.0, smoothstep(0.0, 0.85, rTex.b)), reliefBlend);
+        // En giro rápido atenúa suavemente los canales circunferenciales sin estroboscopio.
+        float blurBand = smoothstep(0.28, 0.68, defect.z);
+        if (blurBand > 0.01) {
+          float avgA = textureGrad(reliefMap, vec2(0.0, vMapUv.y), rGx, rGy).a;
+          reliefAO = min(reliefAO, mix(1.0, 0.55 + 0.45 * avgA, blurBand));
+        }
+      }
+` : `
+      float grooveMask = 0.0;
+      float reliefAO = 1.0;
+      vec2 treadUv = vMapUv;
+`;
+  const reliefNormalBlock = relief ? `
+        if (reliefOn > 0.5 && reliefBlend > 0.01 && hasFrame) {
+          vec3 nBase = normalize(normal);
+          vec3 T = normalize(rTan - nBase * dot(rTan, nBase));
+          vec3 B = normalize(rBit - nBase * dot(rBit, nBase));
+          normal = normalize(T * reliefNrm.x + B * reliefNrm.y + nBase * reliefNrm.z);
+        }
+` : '';
+  return `${reliefDecls}uniform sampler2D worn;
 uniform sampler2D scarMap;
 const vec2 TWICE = vec2(2.0,1.0);
 vec4 scarTex(vec2 uv, vec2 gx, vec2 gy) { return textureGrad(scarMap, uv*TWICE, gx*TWICE, gy*TWICE); }
@@ -201,20 +405,22 @@ float flatAt(float turn, float across, vec2 spot, float streak) {
 }
 `+source.replace('#include <map_fragment>',`
       #include <map_fragment>
+      ${reliefMapBlock}
       // La caída deja el hombro exterior sin estrenar algo más de tiempo.
-      float across = (vMapUv.y - 0.5) * 2.0;
+      float across = (treadUv.y - 0.5) * 2.0;
       float gloss = (1.0 - smoothstep(0.65, 0.93, abs(across))) *
         smoothstep(0.0, 1.0, abs(mould) + mould * across * (1.0 - abs(mould)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012,0.013,0.016), gloss);
-      vec3 wear = texture2D(worn,vMapUv).rgb;
-      diffuseColor.rgb = mix(diffuseColor.rgb,wear,contact.z) + contact.w*vec3(0.058,0.035,0.012);
+      vec3 wear = texture2D(worn,treadUv).rgb;
+      // El desgaste actúa sobre la superficie de los tacos; no borra los surcos moldeados.
+      diffuseColor.rgb = mix(diffuseColor.rgb,wear,contact.z * (1.0 - 0.85 * grooveMask)) + contact.w*vec3(0.058,0.035,0.012);
       vec2 slope = vec2(0.0);
       float hurt = 0.0, filed = 0.0, scars = defect.x+defect.y, spots = flats.y+flats.w;
       // Una goma sana no paga nada de esto.
       if (scars+spots > 0.0) {
-        vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
-        vec4 t = scarTex(vMapUv,gx,gy);
-        float turn = vMapUv.x*6.2831853;
+        vec2 gx = dFdx(treadUv), gy = dFdy(treadUv);
+        vec4 t = scarTex(treadUv,gx,gy);
+        float turn = treadUv.x*6.2831853;
         if (scars > 0.0) {
           float inner = -across*defect.w;
           // El graining nace en el hombro interior y se va abriendo a manchas por la banda.
@@ -231,7 +437,7 @@ float flatAt(float turn, float across, vec2 spot, float streak) {
           float hole = shown*smoothstep(0.3,0.52,t.g), lip = shown*smoothstep(0.02,0.24,t.g)*(1.0-hole);
           // Relieve: dos lecturas más, solo donde hay lesión, la rueda gira despacio y la cresta ocupa más de un píxel.
           if (defect.z < 0.5 && cover+shown > 0.01 && max(abs(gx.x)+abs(gy.x),0.4*(abs(gx.y)+abs(gy.y))) < 0.004) {
-            vec4 tx = scarTex(vMapUv+gx,gx,gy), ty = scarTex(vMapUv+gy,gx,gy);
+            vec4 tx = scarTex(treadUv+gx,gx,gy), ty = scarTex(treadUv+gy,gx,gy);
             vec3 g = vec3(t.g,tx.g,ty.g), pit = smoothstep(0.3,0.52,g);
             vec3 h = cover*0.0016*vec3(t.r,tx.r,ty.r) + shown*(smoothstep(0.02,0.24,g)*(1.0-pit)*0.0011-pit*0.0028);
             slope = (h.yz-h.x)*(1.0-2.0*defect.z);
@@ -248,21 +454,26 @@ float flatAt(float turn, float across, vec2 spot, float streak) {
           vec3 bare = vec3(0.098,0.094,0.088)*(0.45+0.95*t.a);
           // En un plano muy profundo asoma la trama de la carcasa.
           float deep = one > two ? flats.y : flats.w;
-          if (deep > 0.8) bare = mix(bare,vec3(0.3,0.26,0.19),0.6*smoothstep(0.8,0.97,deep)*smoothstep(0.1,0.7,sin(vMapUv.y*330.0+vMapUv.x*420.0))
+          if (deep > 0.8) bare = mix(bare,vec3(0.3,0.26,0.19),0.6*smoothstep(0.8,0.97,deep)*smoothstep(0.1,0.7,sin(treadUv.y*330.0+treadUv.x*420.0))
             *smoothstep(0.75,1.0,filed)*(1.0-smoothstep(0.25,0.6,abs(across+0.35*defect.w)+0.3*t.a))*(1.0-defect.z));
           diffuseColor.rgb = mix(diffuseColor.rgb,bare,filed);
           slope *= 1.0-filed;
         }
         gloss *= 1.0-max(filed,hurt);
       }
+      // Sombra de cavidad en el fondo y las paredes de los surcos (después de desgaste/lesiones).
+      diffuseColor.rgb *= reliefAO;
     `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (diffuseColor.g - 0.032)*3.2 + contact.z*0.1,0.27,0.91);
         roughnessFactor = mix(roughnessFactor, 0.185, gloss);
+        // Dentro del surco la goma queda mate y sin brillo; los tacos superiores conservan el reflejo húmedo.
+        roughnessFactor = mix(roughnessFactor, 0.94, grooveMask * 0.92);
         roughnessFactor = mix(roughnessFactor, 0.94, hurt);
         roughnessFactor = mix(roughnessFactor, 0.5, filed);
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
+        ${reliefNormalBlock}
         if (scars > 0.0 && defect.z < 0.5) {
           vec3 ex = dFdx(-vViewPosition), ey = dFdy(-vViewPosition);
           vec3 rx = cross(ey,normal), ry = cross(normal,ex);

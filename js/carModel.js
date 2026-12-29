@@ -10,7 +10,7 @@ import { paint } from './car/materials.js';
 import { service, nextCompound } from './car/service.js';
 import { cockpit } from './car/cockpit.js';
 import { getSharedMats, makeWheels, updateWheels } from './car/wheels.js';
-import { tread, treadFragment, treadRelief, scars } from './car/rubber.js';
+import { tread, treadFragment, treadRelief, reliefMap, blankRelief, CHANNEL_SPEC, scars } from './car/rubber.js';
 
 const chassisCache=new Map();
 // steer = 2,2 × giro de las ruedas. Dirección 10:1, como un F1: 1° en la rueda son 10° en las manos.
@@ -316,36 +316,44 @@ export function createCarPool(scene, visuals, layer = 1) {
     staticPools.push({ im, colored: b.colored, aLayer, aSignals, aDent, dented: false, entries: b.entries });
   }
 
-  // Pool de 88 bandas de rodadura (2 geometrías: delante/detrás × 3 dibujos dry/I/W) con aContact por instancia
+  // Pool de 88 bandas de rodadura (2 anchos: delante/detrás × 3 dibujos dry/I/W con perfil 3D propio) con aContact por instancia
   const treadPools = new Map();
   if (dynTreadEntries.length) {
     const treadGeos = new Map();
-    for (const e of dynTreadEntries) if (!treadGeos.has(e.geo.uuid)) treadGeos.set(e.geo.uuid, { geo: e.geo, cnt: 0 });
-    for (const e of dynTreadEntries) treadGeos.get(e.geo.uuid).cnt++;
-    const wornTex = tread('dry', true);
-    const treadMats = new Map();
-    for (const kind of ['dry', 'I', 'W']) {
-      const map = tread(kind, false);
-      const tm = new THREE.MeshStandardMaterial({ map, roughness: kind === 'dry' ? 0.58 : 0.39 });
-      treadRelief(tm, kind);
-      tm.customProgramCacheKey = () => 'car-tread-inst';
-      tm.onBeforeCompile = (sh) => {
-        sh.uniforms.worn = { value: wornTex };
-        sh.uniforms.scarMap = { value: scars() };
-        sh.vertexShader = 'attribute vec4 aContact; attribute float aMould; attribute vec4 aDefect; attribute vec4 aFlats; varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
-          #include <begin_vertex>
-          contact = aContact; mould = aMould; defect = aDefect; flats = aFlats;
-          vec2 down = vec2(-cos(aContact.x),sin(aContact.x));
-          float dy = dot(position.yz,down);
-          transformed.yz -= down * max(0.0,dy-aContact.y);
-          transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-aContact.y)*3.2;
-        `);
-        sh.fragmentShader = 'varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + treadFragment(sh.fragmentShader);
-      };
-      treadMats.set(map.uuid, tm);
+    for (const e of dynTreadEntries) {
+      const k = e.geos.dry.uuid;
+      if (!treadGeos.has(k)) treadGeos.set(k, { geos: e.geos, width: e.width, cnt: 0 });
+      treadGeos.get(k).cnt++;
     }
-    for (const [gu, { geo, cnt }] of treadGeos) {
-      for (const [mu, tm] of treadMats) {
+    const wornTex = tread('dry', true);
+    for (const [gu, { geos, width, cnt }] of treadGeos) {
+      for (const kind of ['dry', 'I', 'W']) {
+        const wet = kind !== 'dry';
+        const map = tread(kind, false);
+        const geo = geos[kind];
+        const tm = new THREE.MeshStandardMaterial({ map, roughness: wet ? 0.39 : 0.58 });
+        tm.userData.relief = { map: { value: wet ? reliefMap(kind) : blankRelief() }, on: { value: wet ? 1 : 0 }, depth: { value: wet ? CHANNEL_SPEC[kind].pomDepth : 0 } };
+        treadRelief(tm, kind);
+        tm.customProgramCacheKey = () => wet ? 'car-tread-inst-wet' : 'car-tread-inst-dry';
+        tm.onBeforeCompile = (sh) => {
+          sh.uniforms.worn = { value: wornTex };
+          sh.uniforms.scarMap = { value: scars() };
+          if (wet) {
+            sh.uniforms.reliefMap = tm.userData.relief.map;
+            sh.uniforms.reliefOn = tm.userData.relief.on;
+            sh.uniforms.reliefDepth = tm.userData.relief.depth;
+            sh.uniforms.treadWidth = { value: width };
+          }
+          sh.vertexShader = 'attribute vec4 aContact; attribute float aMould; attribute vec4 aDefect; attribute vec4 aFlats; varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+            #include <begin_vertex>
+            contact = aContact; mould = aMould; defect = aDefect; flats = aFlats;
+            vec2 down = vec2(-cos(aContact.x),sin(aContact.x));
+            float dy = dot(position.yz,down);
+            transformed.yz -= down * max(0.0,dy-aContact.y);
+            transformed.x *= 1.0 + smoothstep(0.24,0.35,dy)*(0.36-aContact.y)*3.2;
+          `);
+          sh.fragmentShader = 'varying float mould; varying vec4 contact; varying vec4 defect; varying vec4 flats;\n' + treadFragment(sh.fragmentShader, { relief: wet });
+        };
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
         if (geo.index) g.setIndex(geo.index);
@@ -359,11 +367,12 @@ export function createCarPool(scene, visuals, layer = 1) {
         im.count = 0; im.visible = false; im.userData.dynamic = true;
         scene.add(im);
         const tp = { im, data, n: 0 };
-        treadPools.set(gu + '|' + mu, tp);
-        for (const e of dynTreadEntries) if (e.geo === geo) (e.pools ??= new Map()).set(tm.map, tp);
+        treadPools.set(gu + '|' + map.uuid, tp);
+        for (const e of dynTreadEntries) if (e.geos.dry === geos.dry) (e.pools ??= new Map()).set(map, tp);
       }
     }
   }
+
 
   // Pool de 88 discos de freno en 1 InstancedMesh con aHeat por instancia
   let discPool = null;
