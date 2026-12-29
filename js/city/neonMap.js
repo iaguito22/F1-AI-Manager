@@ -24,7 +24,9 @@ export function neonTerrain(T) {
   const G = (x, z) => {
     const s = sd(x, z); if (s < 0) return Math.max(-8, lejos(x, z));
     let y = top(x, z) - 0.5 * (1 - sstep(20, 27, s)); const q = T.nearest(x, z, 5);
-    if (q.i >= 0 && q.d < 110) { const e = sstep(26, 90, q.d - T.hw[q.i]); y = (T.yb[q.i] - 0.47) * (1 - e) + y * e; }
+    if (q.i >= 0 && q.d < 110) { const e = sstep(26, 90, q.d - T.hw[q.i]); y = (T.yb[q.i] - 0.47) * (1 - e) + y * e;
+      // en el cruce manda la calle de abajo aunque en planta quede más cerca el viaducto
+      if (q.d < 60) { const b = T.nearest(x, z, 5, -50); if (b.i >= 0 && b.i !== q.i) y = Math.min(y, T.yb[b.i] - 0.47 + 0.12 * Math.max(0, b.d - T.hw[b.i] - 9)); } }
     return y - (s < 12 ? 0.6 : 0);
   };
   return { G, sd, top, E, SEA: MAR };

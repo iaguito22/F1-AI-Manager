@@ -45,3 +45,8 @@ test('la grúa baja a la calle el coche retirado en el viaducto', () => {
   c.s = up * T.ds; c.d = -6; c.fly = 0; c.qx = c.qy = c.qz = 0; c.qw = 1; c.parkSide = 0; for (let k = 0; k < 60 * 60; k++) sim.hoist(c);
   assert.ok(Math.abs(T.y[T.idx(c.s)] + c.fly - T.yb[T.idx(c.s)]) < 0.05); assert.ok(Math.abs(c.d) > T.barrier(c.s, c.parkSide) + 1);
 });
+
+test('el suelo de la ciudad no asoma sobre la calzada, tampoco bajo el viaducto', async () => {
+  const { neonTerrain } = await import('../js/city/neonMap.js'), G = neonTerrain(T).G, P = [0, 0, 0];
+  for (let s = 0; s < T.L; s += 2) { const i = T.idx(s); if (T.over[i]) continue; for (const d of [-13, -8, -4, 0, 4, 8, 13]) { T.pos(s, d, P); assert.ok(G(P[0], P[2]) < T.yb[i] - 0.3, `s=${s} d=${d}`); } }
+});
