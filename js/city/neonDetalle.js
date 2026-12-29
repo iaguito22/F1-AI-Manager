@@ -52,7 +52,7 @@ export function fachadasLed(T, lots, low) {
   return paneles;
 }
 
-export function detalle(ctx, C, { paneles, M: _, put, luz, tinte, r, low, trk, occ, movers, puntosLuz }) {
+export function detalle(ctx, C, { conCartel, paneles, M: _, put, luz, tinte, r, low, trk, occ, movers, puntosLuz }) {
   const { T, world, scene } = ctx, { L, lots } = C, mat = cityMaterial('static'), pick = (l) => l[Math.floor(r() * l.length)], FI = new Trozos(scene, mat, 90, low ? 90 : 210), GR = new Trozos(scene, mat, 260, 2400, true);
   const plaza = [], two = (G, a, b, c, d) => G.quad(a, b, c, d).quad(b, a, d, c);
 
@@ -82,7 +82,7 @@ export function detalle(ctx, C, { paneles, M: _, put, luz, tinte, r, low, trk, o
   FI.finish();
 
   // ------------------------------------------------------------ postes con la maraña de cables y sus transformadores
-  { const PO = new Trozos(scene, mat, 120, low ? 140 : 330); for (const side of [1, -1]) { let p0 = null; for (let s = 950; s < 2560; s += 27) { const B = world.barrier(s, side), p = T.pos(s, side * (B + 5.0)), q = T.pos(s, side * (B + 7.5)); if (occ.at(q[0], q[2]) !== 2 || trk.at(...[0, 2].map((k) => T.pos(s, side * (B + 5.4))[k]))) { p0 = null; continue; } const G = PO.g(p[0], p[2]), i = T.idx(s), y = p[1] - 0.2, H = 8.6; G.use(M('#6f6a62', { l: 'concrete', r: 0.9 })).cyl(p[0], y, p[2], 0.17, y + H, 0.11, 7); const N = (d, h, a = 0) => [p[0] + side * T.lx[i] * d + T.tx[i] * a, y + h, p[2] + side * T.lz[i] * d + T.tz[i] * a]; G.use(osc).bar(N(-0.8, 8.1), N(0.4, 8.1), 0.05, 4).bar(N(-0.8, 7.4), N(0.4, 7.4), 0.05, 4); if (Math.round(s / 27) % 2) { const t = N(-0.42, 6.1); G.use(M('#7d8488', { r: 0.6, m: 0.3 })).cyl(t[0], t[1], t[2], 0.27, t[1] + 0.95, 0.27, 9); } const E = [N(-0.75, 8.15), N(-0.35, 8.15), N(0.35, 8.15), N(-0.7, 7.45), N(0.3, 7.45), N(0, 6.6), N(0.1, 6.3)];
+  { const PO = new Trozos(scene, mat, 120, low ? 140 : 330); for (const side of [1, -1]) { let p0 = null; for (let s = 950; s < 2560; s += 27) { const B = world.barrier(s, side), p = T.pos(s, side * (B + 5.0)), q = T.pos(s, side * (B + 7.5)); if (conCartel(p[0], p[2], 1) || occ.at(q[0], q[2]) !== 2 || trk.at(...[0, 2].map((k) => T.pos(s, side * (B + 5.4))[k]))) { p0 = null; continue; } const G = PO.g(p[0], p[2]), i = T.idx(s), y = p[1] - 0.2, H = 8.6; G.use(M('#6f6a62', { l: 'concrete', r: 0.9 })).cyl(p[0], y, p[2], 0.17, y + H, 0.11, 7); const N = (d, h, a = 0) => [p[0] + side * T.lx[i] * d + T.tx[i] * a, y + h, p[2] + side * T.lz[i] * d + T.tz[i] * a]; G.use(osc).bar(N(-0.8, 8.1), N(0.4, 8.1), 0.05, 4).bar(N(-0.8, 7.4), N(0.4, 7.4), 0.05, 4); if (Math.round(s / 27) % 2) { const t = N(-0.42, 6.1); G.use(M('#7d8488', { r: 0.6, m: 0.3 })).cyl(t[0], t[1], t[2], 0.27, t[1] + 0.95, 0.27, 9); } const E = [N(-0.75, 8.15), N(-0.35, 8.15), N(0.35, 8.15), N(-0.7, 7.45), N(0.3, 7.45), N(0, 6.6), N(0.1, 6.3)];
       if (p0) E.forEach((e, k) => { const a = p0[k], f = 0.5 + (k % 3) * 0.28, q = (t) => [a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t - f * 4 * t * (1 - t), a[2] + (e[2] - a[2]) * t]; for (let j = 0; j < 6; j++) G.use(cable).bar(q(j / 6), q((j + 1) / 6), k > 4 ? 0.035 : 0.018, 3); }); p0 = E; } } PO.finish(); }
 
   // ------------------------------------------------------------ tiras de luz en lo alto de los muros (9f19044)

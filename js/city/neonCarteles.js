@@ -75,12 +75,13 @@ export function cruzan(A, B) {
 }
 
 /** Cuelga los carteles de los edificios. luz(x, z, r, color, k, nx, nz): dónde deja su color en el suelo. Devuelve el armazón (Geo) */
-export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
+export function cuelga(C, K, G, { reservas, paneles, M, luz, luzB, trk }) {
   const { lots, r } = C, T = K.T, pick = (l) => l[Math.floor(r() * l.length)], caja = M('#15161c', { r: 0.5, m: 0.4 }), hierro = M('#24262c', { r: 0.6, m: 0.5 });
   K.banderas = [];
   // Hueco de cada cartel, con aire por delante: ni dentro del edificio de al lado ni encima de otro cartel
   const huecos = K.huecos = [], cabe = (x, z, nx, nz, d0, d1, ancho, y0, y1, lote) => {
     const e = ancho / 2, Q = [[-e, d0], [e, d0], [e, d1], [-e, d1]].map(([t, d]) => [x + nz * t + nx * d, z - nx * t + nz * d]);
+    if (reservas.some((h) => h.y0 < y1 && h.y1 > y0 && cruzan(Q, h.Q))) return false;
     if (lots.some((o) => o !== lote && o.y < y1 && o.top + 0.2 > y0 && Math.hypot(o.x - x, o.z - z) < (o.w + o.dp) / 2 + ancho + d1 && cruzan(Q, o.P))) return false;
     if (huecos.some((h) => h.y0 < y1 && h.y1 > y0 && Math.hypot(h.x - x, h.z - z) < 30 && cruzan(Q, h.Q))) return false;
     huecos.push({ x, z, y0, y1, Q }); return true;
@@ -95,7 +96,9 @@ export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
   };
   const pendientes = [];
   const bandera = (lote, x, y, z, w, h, nx, nz, q, sep, e) => {
-    if (!cabe(x, z, nx, nz, 0.05, sep + w + 0.3, 1.6, y - h / 2 - 0.1, y + h / 2 + 0.1, lote)) return false;
+    // En las calles con balcones y tendidos, reservar 1,25 m delante de cada cara.
+    const ancho = lote.s != null ? 2.9 : 1.6;
+    if (!cabe(x, z, nx, nz, 0.05, sep + w + 0.3, ancho, y - h / 2 - 0.1, y + h / 2 + 0.1, lote)) return false;
     K.banderas.push({ x, z, nx, nz, top: y + h / 2, reach: sep + w }); const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx;
     G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, undefined, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, undefined, e); return true; };
   // Sortear la animación en el orden original para no desplazar el resto de la ciudad.
