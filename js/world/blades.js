@@ -31,7 +31,7 @@ export function buildBlades({ T, scene, world, quality, night, urban, nearest })
   let dirtySlot = SL;
   const bP = new THREE.InstancedBufferAttribute(mountain ? new Float32Array(N*4) : aP, 4);
   const bS = new THREE.InstancedBufferAttribute(mountain ? new Float32Array(N*4) : aS, 4); bP.setUsage(THREE.DynamicDrawUsage); bS.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', bP); g.setAttribute('aS', bS); g.instanceCount = 0;
-  const U = { uC0: { value: new THREE.Vector4(0, 0, 0, 1) }, uC1: { value: new THREE.Vector4(0, 0, 0, 1) }, uTone: { value: new THREE.Vector3(...R.grass) }, uDust: { value: new THREE.Vector3(...R.dust) }, uH: { value: T.id === 'coast' ? 0.13 : 0.085 } };
+  const U = { uC0: { value: new THREE.Vector4(0, 0, 0, 1) }, uC1: { value: new THREE.Vector4(0, 0, 0, 1) }, uTone: { value: new THREE.Vector3(...R.grass) }, uDust: { value: new THREE.Vector3(...R.dust) }, uH: { value: T.id === 'coast' ? 0.13 : T.id === 'duna' ? 0.16 : 0.085 } };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }); m.defines = { ...m.defines, NO_WET: '', SSS: '0.7' };
   if (mountain) {
     U.uH.value = .235;

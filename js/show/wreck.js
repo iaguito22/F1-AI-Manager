@@ -24,7 +24,7 @@ export function buildWreck(scene, T, sim, visuals, soft, bits) {
 
   function frame(s, d, root) {
     T.pos(s + 1.5, d, P); T.pos(s - 1.5, d, Q); const dx = P[0] - Q[0], dz = P[2] - Q[2];
-    const bank = Math.abs(d) <= T.hwAt(s) + 0.5 ? T.lerp(T.bank, s) : 0;
+    const bank = T.tilt(s, d);
     root.rotation.set(-Math.atan((P[1] - Q[1]) / 3), Math.atan2(dx, dz), -bank, 'YXZ'); T.pos(s, d, root.position);
   }
   function draw(o) {

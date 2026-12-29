@@ -1,6 +1,7 @@
 // Temporada: el estado y sus reglas (puntos, dinero, mejoras, pilotos, rivalidades, objetivos y fichajes).
 // Todo puro y sembrado: lo mismo en el navegador que en node (tools/season.mjs). Ni Math.random ni reloj.
 import { TEAMS, DRIVERS } from '../teams.js';
+import { lapsAt } from '../track.js';
 import { CALENDAR, CAL6, PTS, RAIN_P, TIERS, TEAM_TIER, AREAS, MAX_LEVEL, FAIL_P, RISK_GAIN, FOCUS, STAT_NAME } from './data.js';
 
 const CAR_KEYS = ['power', 'aero', 'grip', 'drag', 'crew', 'rel'];
@@ -26,6 +27,7 @@ export const driversOf = (S, team) => Object.keys(S.drivers).filter((c) => S.dri
 export const mine = (S) => driversOf(S, S.team);
 export const tier = (S, team = S.team) => TIERS[TEAM_TIER[team]];
 export const trackOf = (S, round = S.round) => { const C = S.cal || CAL6; return C[round % C.length]; };
+export const lapsOf = (S) => lapsAt(trackOf(S), S.laps);
 export const over = (S) => S.round >= S.races || S.fired;
 
 // ---------------------------------------------------------------- nueva temporada
@@ -72,7 +74,7 @@ export function weatherOf(S, round = S.round) {
 export function failures(S) {
   const r = rngFor(S, 23), out = [];
   for (const code of Object.keys(S.drivers)) {
-    const p = clamp((1 - S.cars[S.drivers[code].team].rel) * 30, 0, 0.3), roll = r(), lap = 1 + Math.floor(r() * Math.max(1, S.laps - 1));
+    const p = clamp((1 - S.cars[S.drivers[code].team].rel) * 30, 0, 0.3), roll = r(), lap = 1 + Math.floor(r() * Math.max(1, lapsOf(S) - 1));
     if (roll < p) out.push({ code, lap });
   }
   return out;

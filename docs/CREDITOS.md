@@ -68,7 +68,7 @@ Los relieves (`<circuito>.bin.gz`) son propios: `tools/nature/erode.mjs`.
 
 Las tres piezas instrumentales (`portada`, `parrilla`, `podio`) y las herramientas de boxes (`pistola`, `gato`) son composiciones y síntesis originales para el juego. Se generaron por código con Python, NumPy y SciPy y se codificaron con FFmpeg. Los demás efectos procedurales se sintetizan en Web Audio.
 
-Los seis ambientes de circuito (`gp`, `urban`, `forest`, `coast`, `mount`, `night`) son también síntesis original con NumPy y SciPy. Cubren motores lejanos, puerto y tráfico, pájaros, oleaje, viento de montaña con cencerros e insectos nocturnos.
+Los siete ambientes de circuito (`gp`, `urban`, `forest`, `coast`, `mount`, `night`, `duna`) son también síntesis original con NumPy y SciPy. Cubren motores lejanos, puerto y tráfico, pájaros, oleaje, viento de montaña con cencerros e insectos nocturnos.
 
 Las siguientes grabaciones de Freesound se publicaron bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). En `assets/audio/` se incluyen recortes de las preescuchas de alta calidad, filtrados, afinados y normalizados con SciPy y codificados en Ogg Opus con FFmpeg.
 

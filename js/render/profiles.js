@@ -24,6 +24,8 @@ export const PROFILES = {
     grade: { ev: 0.5, contrast: 1.12, sat: 1.1, temp: 0.03, shadows: [0.98, 1.0, 1.04], lights: [1.04, 1.0, 0.95], bloom: 0.08, vig: 0.2 } },
   forest: { sky: 'cubierto', k: 0.74, az: 200, el: 34, sun: 1, sunE: [2.9, 2.35, 1.65], air: [0.97, 1.02, 1.03], veil: 1, soft: 2.6, clouds: 0, haze: [1.7e-4, 90, 5.5e-5], shaft: 1.6e-3, mist: 0.0105, mistH: 4.5, ground: [0.12, 0.11, 0.08],
     grade: { ev: 0.5, contrast: 1.14, sat: 1.1, temp: 0.015, shadows: [0.97, 1.0, 1.04], lights: [1.03, 1.0, 0.97], bloom: 0.07, vig: 0.2 } },
+  duna: { sky: 'cumulos', k: 1.0, az: 62, el: 21, sun: 1.3, tint: [1.05, 0.97, 0.84], air: [0.98, 1.0, 1.0], soft: 1.3, clouds: 0.2, haze: [7e-5, 80, 4.0e-5], shaft: 3.5e-4, mist: 0.0046, mistH: 3.4, ground: [0.2, 0.18, 0.13],
+    grade: { ev: 0.66, contrast: 1.13, sat: 1.12, temp: 0.0, shadows: [0.97, 1.0, 1.05], lights: [1.03, 1.0, 0.96], bloom: 0.06, vig: 0.16 } },
   night: { sky: 'noche', night: true, k: 0.022, az: 150, el: 64, sun: 1, sunE: [3.1, 3.2, 3.35], soft: 2.0, clouds: 0, haze: [6e-5, 70, 1.5e-5], ground: [0.16, 0.14, 0.11],
     fog: [[0.062, 0.043, 0.03], [0.015, 0.018, 0.027]],
     grade: { ev: 0.5, contrast: 1.1, sat: 1.1, temp: -0.01, shadows: [0.96, 0.99, 1.06], lights: [1.01, 1.0, 1.0], bloom: 0.11, vig: 0.24 } },

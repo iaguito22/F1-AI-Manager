@@ -9,7 +9,7 @@ export class TeamSim {
   constructor(sim, car, laps) {
     this.car = car; this.target = laps; this.done = 0;
     const g = this.g = new Sim(sim.T, { seed: ((sim.t * 1000) | 0) ^ (car.i * 7919), raceLaps: sim.raceLaps, brains: { [car.code]: car.brain }, noShuffle: true, only: car.code, weekend: sim.weekend });
-    g.weatherMode = 'dry';
+    g.weatherMode = 'dry'; g.noWind = true;
     g.startSession('FP');
     g.track.rub.set(sim.track.rub); g.track.marb.set(sim.track.marb);
     const me = this.me = g.cars[0];

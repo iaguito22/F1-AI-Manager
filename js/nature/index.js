@@ -14,29 +14,32 @@ import { paintWear, setEdge } from './places.js';
 import * as MOUNT from './mount.js';
 import * as FOREST from './forest.js';
 import * as GP from './gp.js';
+import * as DUNA from './duna.js';
 import { buildForest, densityMap, edgeMap } from './forestry.js';
 import { serena } from '../city/serena.js';
 import * as COAST from '../city/serenaMap.js';
 
 import * as CASCADE from './cascade.js';
 
-const SCENES = { cascade: CASCADE, mount: MOUNT, forest: FOREST, gp: GP, coast: COAST };
+const SCENES = { cascade: CASCADE, mount: MOUNT, forest: FOREST, gp: GP, coast: COAST, duna: DUNA };
 
 export async function loadNature(id, quality = 'high') {
   const plan = PLANS[id]; if (!plan) return null; const hi = quality !== 'low', size = hi ? 1024 : 512;
+  SHARED.uWind.value.set(...(plan.wind || [0.8, 0.6, 1, 0]));
   const lf = plan.leaves, lsz = hi ? 512 : 256;
   const [kit, relief, tA, tN, tFA, tFN] = await Promise.all([kitTextures(hi),loadRelief(id), loadArray(plan.layers.map((l) => `tex/${l.tex}_a.jpg`), { size, aniso: hi ? 4 : 2 }), loadArray(plan.layers.map((l) => `tex/${l.tex}_n.jpg`), { srgb: false, size, aniso: hi ? 2 : 1 }),
     loadArray(lf.map((l) => `leaf/${l}_a.jpg`), { size: lsz, aniso: 2 }), loadArray(lf.map((l) => `leaf/${l}_n.jpg`), { srgb: false, size: lsz, aniso: 2 })]);
   const n = relief.near.n, c1 = dataTex(new Uint8Array(n * n * 4), n), c2 = dataTex(new Uint8Array(n * n * 4), n), nf = relief.far.n, f1 = dataTex(new Uint8Array(nf * nf * 4), nf), f2 = dataTex(new Uint8Array(nf * nf * 4), nf);
   const rect = (g) => { const w = g.n * g.cell; return new THREE.Vector4(relief.c[0] - g.half - g.cell / 2, relief.c[1] - g.half - g.cell / 2, 1 / w, 1 / w); };
-  const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt, fields: plan.fields, mar: !!plan.mar, volcano: plan.volcano };
+  const base = { tA, tN, layers: plan.layers, rock: plan.rock, snow: plan.snow, alt: plan.alt, fields: plan.fields, mar: !!plan.mar, dunas: !!plan.dunas, volcano: plan.volcano };
   const mats = { near: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'near'), far: terrainMaterial({ ...base, c1: f1, c2: f2, rect: rect(relief.far) }, 'far'), lawn: terrainMaterial({ ...base, c1, c2, rect: rect(relief.near) }, 'lawn') };
   if (plan.mar || plan.gorge) mats.cliff = terrainMaterial({ ...base, c1, c2, rect: rect(relief.near), gorge: plan.gorge }, 'cliff');
   const nat = { id, plan, relief, mats, quality, hi, ctl: { c1, c2, f1, f2 }, leaf: { tFA, tFN }, leafNames: lf, kit, group: new THREE.Group(), flagList: [], smokes: [], uZoom: { value: 1 }, updates: [] };
   nat.build = (ctx) => build(nat, ctx);
   // cámaras de TV: se tala lo que tape la pista en el tramo que cubre cada una
   nat.clearViews = (T, cams) => { const P = [0, 0, 0], b = new THREE.Vector3(); let n = 0; for (const c of cams) { nat.trees.clearDisc(c.pos.x, c.pos.z, 7); for (const q of c.cov || []) { T.pos(q * 10, 0, P); b.set(P[0], P[1] + 0.8, P[2]); if (b.distanceTo(c.pos) > 12) n += nat.trees.clearLine(c.pos, b, 1.2); } } console.info('talados', n); };
-  nat.update = (dt, cam, focus, sim) => { SHARED.uTime.value += dt; const zoom = Math.min(4.0, 0.577 / Math.tan(cam.fov * Math.PI / 360)); nat.uZoom.value = zoom; nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom, sim); };
+  const calm = SHARED.uWind.value.z;   // con racha (sim/viento.js), la hierba, los árboles y las banderas se doblan más
+  nat.update = (dt, cam, focus, sim) => { SHARED.uTime.value += dt; if (sim?.wind) SHARED.uWind.value.z += (calm * (1 + 1.1 * sim.wind.k) - SHARED.uWind.value.z) * Math.min(1, dt); const zoom = Math.min(4.0, 0.577 / Math.tan(cam.fov * Math.PI / 360)); nat.uZoom.value = zoom; nat.terrain?.update(cam.position, zoom); nat.trees?.update(cam, focus, zoom); for (const f of nat.updates) f(dt, cam, focus, zoom, sim); };
   return nat;
 }
 

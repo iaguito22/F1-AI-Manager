@@ -11,7 +11,7 @@ import { MGR } from '../js/sim/const.js';
 
 const [mode = 'planes', ...rest] = process.argv.slice(2);
 const a = Object.fromEntries(rest.map((x) => x.split('=')));
-const tracks = (a.track || 'gp,mount,forest,urban,night,coast').split(','), Ns = (a.laps || (mode === 'planes' ? '6,10,20,30' : '10')).split(',').map(Number);
+const tracks = (a.track || 'gp,mount,forest,urban,night,coast,duna').split(','), Ns = (a.laps || (mode === 'planes' ? '6,10,20,30' : '10')).split(',').map(Number);
 const drivers = (a.piloto || 'SAI,GAS').split(',');
 const stopCost = (T) => a.pit == null ? pitCost(T) : +a.pit;
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : '—'), mean = (v) => v.reduce((x, y) => x + y, 0) / v.length;

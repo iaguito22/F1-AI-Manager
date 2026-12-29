@@ -36,6 +36,6 @@ export class Ghost {
     this.U.uK.value = this.k; this.U.uT.value = (this.U.uT.value + dt) % 700;
     const d = (x) => { const L = c.line; if (!L) return 0; const f = T.wrap(x) / T.ds, i = Math.floor(f) % T.N; return L[i] + (L[(i + 1) % T.N] - L[i]) * (f - Math.floor(f)); }, { P, Q } = this;
     T.pos(s + 1.8, d(s + 1.8), Q); T.pos(s - 1.8, d(s - 1.8), P); const dx = Q[0] - P[0], dy = Q[1] - P[1], dz = Q[2] - P[2];
-    mesh.position.set((P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2 + 0.01, (P[2] + Q[2]) / 2); mesh.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), -T.lerp(T.bank, s), 'YXZ');
+    mesh.position.set((P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2 + 0.01, (P[2] + Q[2]) / 2); mesh.rotation.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), -T.tilt(s, d(s)), 'YXZ');
   }
 }

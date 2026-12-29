@@ -2,7 +2,7 @@
 // Responderlas manda un comando (igual en multijugador); no responder deja las cosas como están. Aquí no se toca la
 // simulación: cada máquina genera solo las tarjetas de su propio equipo.
 import { COMPOUNDS } from '../teams.js';
-import { rejoin, forecast, tyreLaps, rainWord, pitLoss } from './intel.js';
+import { rejoin, forecast, windInfo, tyreLaps, rainWord, pitLoss } from './intel.js';
 import { owesCompound } from '../sim/timing.js';
 import { CROSS, slickFor, waterLoss, waterNext, lapLoss, pitCost } from '../sim/goma.js';
 import { RUBBER } from '../physics/tyres.js';
@@ -76,6 +76,7 @@ export class Calls {
       }
       return;
     }
+    if (e.type === 'wind') return this.wind(e, race);
     if (e.type === 'badlap' && mine) {
       const run = c.run || {};
       this.card(c, 'bad' + c.lap, e.why === 'tráfico' ? 'Tráfico' : 'Vuelta mala', `${c.code} perdió la lanzada ${e.why === 'tráfico' ? 'por el tráfico' : 'con un error'} y la repetirá (${c.pushN || 0}/${run.laps} hechas).`,
@@ -108,6 +109,34 @@ export class Calls {
       return;
     }
     if (e.type === 'lap' && !c.finished && !c.inPit) this.lap(c);
+  }
+
+  // viento: tras la racha, la pista queda con arena. En clasificación, ¿sales ya o esperas a que la barran otros?
+  // En carrera, si toca parar pronto, parar con la racha encima sale más barato: mientras, limpian los demás
+  wind(e, race) {
+    const M = this.M, sim = this.sim, ss = sim.session, A = windInfo(sim); if (!A || A.wet || ss.id.startsWith('FP')) return;
+    if (!race) {
+      const left = ss.dur - sim.t; if (e.what !== 'calm' || ss.phase !== 'run' || A.cost < 0.3 || left < 150) return;
+      const out = sim.cars.filter((o) => o.state === 'track' && !o.retired && !o.inPit && o.lapKind !== 'in').length;
+      for (const m of M.cars) {
+        if (m.state !== 'garage' || m.out || m.retired || m.mgr.wait) continue;
+        const t = `Ha pasado la racha y las eses tienen arena: ahora cuesta ~${nf(A.cost)} s por vuelta. ${out > 3 ? `Hay ${out} coches limpiándola.` : 'Casi nadie en pista para limpiarla.'}${A.next ? ` Puede venir otra racha ${A.when}.` : ''} Quedan ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}.`;
+        this.card(m, 'arena' + Math.floor(sim.t / 60), 'Arena en la pista', t, [
+          { l: 'Salir ya', s: 'pista libre, pero sucia', op: ['qout', m.i], reply: 'Salimos ya. Con cuidado en las eses, hay arena.', kind: 'go' },
+          { l: 'Que limpien otros', s: 'sale solo al limpiarse', op: ['qwait', m.i], reply: 'Esperamos a que la barran. Preparado.', kind: 'calm' },
+          { l: 'Lo decido luego', s: 'en el garaje' }], { urgent: true, ttl: 40, tone: 'rain', valid: () => m.state === 'garage' && !m.mgr.wait });
+      }
+      return;
+    }
+    if (e.what !== 'gust' || sim.flag !== 'GREEN') return;
+    for (const m of M.cars) {
+      const sts = m.strategy?.stints, left = sim.raceLaps - m.lap; if (!sts || m.inPit || m.retired || m.finished || m.lap < 3 || left < 3 || m.mgr.stopNow || !this.free(m)) continue;
+      const toStop = m.stint < sts.length - 1 ? sts[m.stint].to - m.lap : null, R = rejoin(sim, m);
+      const acts = [this.set(m, 'pace', 'save', 'Pasar con cuidado', 'menos goma y menos sustos', 'Racha en las eses. Levanta un poco y no te salgas de la trazada.'), { l: 'Mantener ritmo', s: 'es buen momento para atacar', reply: 'Hay viento en las eses. Sigue a tu ritmo.' }];
+      if (toStop != null && toStop <= 4 && this.once(m, 'gustbox' + m.stint)) this.card(m, 'gust', 'Racha y parada cerca', `Racha ${A.word} en las eses: dejará arena un par de vueltas. El plan para en la V${sts[m.stint].to}. Si para ahora, la limpian los demás mientras está en boxes.`,
+        [this.stop(m, null, 'Box ya', R ? `sale ${R.pos}.º` : ''), ...acts], { tone: 'pit', ttl: 18, valid: () => !m.inPit && !m.mgr.stopNow });
+      else if (e.k > 0.75 && this.once(m, 'gust' + Math.floor(sim.t / 600))) this.card(m, 'gust', 'Racha en las eses', `Viento de ${Math.round((6 + 13 * e.k) * 3.6 / 5) * 5} km/h: se mueve el coche y deja arena, sobre todo fuera de la trazada. Goma al ${pct(m.tyre.wear)} %.`, acts, { ttl: 14, valid: () => !m.inPit });
+    }
   }
 
   // en la parrilla: cómo quieres la salida de cada uno

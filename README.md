@@ -81,6 +81,7 @@ Se elige en la pantalla de inicio:
 - **Val d'Ambre**: bosque en otoño, nublado; la lluvia llega por zonas.
 - **Bahía Neón**: ciudad asiática de noche, calles estrechas entre bloques de viviendas, rótulos y rascacielos, y una autopista elevada que cruza por encima de la propia pista; chaparrón corto y fuerte que cae sobre el barrio viejo.
 - **Punta Serena**: costa a mediodía, 6,2 km sobre el acantilado; bajada al puerto, muelle entre casas de colores y túnel bajo el pueblo.
+- **Duna Brava**: dunas junto al mar, por la mañana con bruma; el más corto, 4,1 km y vueltas de 1:12. Horquilla en cuenco (15-18°) con dos trazadas que tardan lo mismo, eses ciegas entre dunas, una zona lenta junto a las casetas de la playa y un curvón final peraltado (14°) que se hace a fondo. Hay viento: las rachas mueven el coche en las eses y las llenan de arena, que cuesta hasta ~1,4 s por vuelta y se va barriendo con el paso de los coches (en un par de vueltas de carrera; fuera de la trazada se queda). En clasificación toca elegir entre salir ya o esperar a que limpien otros.
 
 | | |
 |---|---|
@@ -108,7 +109,7 @@ muro en el paso exacto en que se aplican (`js/net.js`, `server.js`). Pausar es i
 sesión, pasar de sesión y volver a la sala se votan; la salida de la carrera espera a que todos los muros estén listos.
 Instrucciones para jugadores: `LEEME-MULTIJUGADOR.txt`. Comprobación sin gráficos: `node tools/mpsync.mjs` y `node tools/mpsnap.mjs`.
 
-Opciones por URL: `?q=low` (calidad baja), `?laps=10`, `?track=gp|urban|night|mount|forest|coast|neon`, `?wx=dry|mixed|wet`, `?start=Q1`.
+Opciones por URL: `?q=low` (calidad baja), `?laps=10`, `?track=gp|urban|night|mount|forest|coast|cascade|neon|duna`, `?wx=dry|mixed|wet`, `?start=Q1`.
 
 ## Controles
 

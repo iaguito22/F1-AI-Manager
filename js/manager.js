@@ -15,7 +15,7 @@ import { Outcomes } from './wall/outcomes.js';
 import { SetupLab, progress } from './hud/setupLab.js';
 import { Dock } from './hud/dock.js';
 import { refusal, refuseLine, acceptLine, initiative, TRUST0 } from './wall/pilots.js';
-import { forecast, rainWord } from './wall/intel.js';
+import { forecast, rainWord, windInfo } from './wall/intel.js';
 import { prefs } from './settings.js';
 
 const DRY = ['S', 'M', 'H'], TYRES = ['S', 'M', 'H', 'I', 'W'];
@@ -68,7 +68,7 @@ export class Manager {
     this.sim = sim; this.dir = dir; this.app = app; this.teamId = teamId; this.headless = !!opts.headless;
     this.cars = sim.cars.filter((c) => c.team.id === teamId);
     for (const c of this.cars) {
-      c.mgr = { pace: 'normal', ers: 'normal', fight: 'normal', laps: [], stopsLog: [], stopNow: false, boxReq: false, go: null, next: { c: 'M', fresh: true, kind: 'free', laps: 8, test: false, cool: true, repeat: true }, draft: null, owed: 0, simLaps: 0, trust: opts.trust?.[c.drv.code] ?? TRUST0, pend: null, startMode: null, lapSeen: -9 };
+      c.mgr = { pace: 'normal', ers: 'normal', fight: 'normal', laps: [], stopsLog: [], stopNow: false, boxReq: false, go: null, wait: null, next: { c: 'M', fresh: true, kind: 'free', laps: 8, test: false, cool: true, repeat: true }, draft: null, owed: 0, simLaps: 0, trust: opts.trust?.[c.drv.code] ?? TRUST0, pend: null, startMode: null, lapSeen: -9 };
       c.trim = 0; c.susp = 0;
     }
     sim.managed = teamId; this.ord = { hold: false, yield: null };
@@ -258,6 +258,8 @@ export class Manager {
         if (all.every((m) => ready.has(m.teamId) || sim.dropped?.has(m.teamId))) { sim.gridHold = false; for (const m of all) m.release(); }
         break;
       }
+      case 'qstay': M.wait = null; break;
+      case 'qwait': this.runOp(['qwait', car.i]); break;
       case 'op': this.runOp(c.op); if (car && c.txt) this.note(car, String(c.txt).slice(0, 80)); break;
       case 'stmove': {
         const P = this.plan(car), k = +c.x; if (!P.st[k] || !P.st[k + 1] || !Number.isFinite(+v)) break;
@@ -335,6 +337,8 @@ export class Manager {
       case 'next': Object.assign(M.next, x); break;
       case 'boxNow': M.boxReq = true; car.pitReq = true; break;
       case 'okLap': { const run = car.run || {}; car.pushN = (car.pushN || 0) + 1; if (run.laps && car.pushN >= run.laps && car.lapKind !== 'in') { car.lapKind = 'in'; car.pitReq = true; } break; }
+      // espera en el garaje a que otros barran la arena; sale solo cuando está limpia o si se acaba el tiempo (sim/viento.js)
+      case 'qwait': if (car.state === 'garage' && this.sim.wind) { this.goOut(car); if (M.go) { M.wait = M.go; M.go = null; this.note(car, 'Espera a que se limpie la pista'); } } break;
       case 'qout': Object.assign(M.next, { c: 'S', fresh: true, kind: 'quali', laps: 1, test: false }); this.goOut(car); break;
     }
   }
@@ -427,6 +431,7 @@ export class Manager {
   goOut(car) {
     const M = car.mgr, p = prog(M.next);
     if (car.state !== 'garage' || this.sim.session?.phase !== 'run') return;
+    M.wait = null;
     if (!M.next.test) this.applySim(car); else this.endJob(car);
     M.go = { c: M.next.c, fresh: M.next.fresh, kind: p.kind, laps: p.laps, fuel: p.fuel + (p.kind === 'quali' && M.next.repeat ? 4 : 0), test: M.next.test && isFP(this.sim.session.id), cool: M.next.cool, repeat: M.next.repeat };
     M.nextLap = null;
@@ -860,6 +865,7 @@ export class Manager {
     if (showLab) html += this.lab.html(sim.T, c, count, this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (!race) {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
+      const wi = !isFP(sim.session?.id) && windInfo(sim), A = wi && (wi.cost > 0.2 || M.wait) ? wi : null;   // arena en la pista: salir ya o esperar
       const used = c.tyre.c === M.next.c && c.tyre.wear > 0;
       html += `<div class="gtitle sub"><b>Próxima salida</b><span>Neumático, juego y programa de vueltas.</span></div>
         <div class="sset"><div class="sh"><b>Neumático</b><span>${COMPOUNDS[M.next.c].name}${M.next.fresh || !used ? ', juego nuevo' : `, usado (${Math.round((1 - c.tyre.wear) * 100)} % de goma)`}</span></div>
@@ -877,7 +883,8 @@ export class Manager {
         ${M.owed || M.simLaps ? `<div class="simrow"><p class="leg">Simulador del equipo: ${M.owed ? `<b>${M.owed} vueltas de aprendizaje pendientes</b> de las tandas en modo consistente. Se aplican al salir en modo «Aprende», al acabar la sesión o ahora. Mientras sigas en modo consistente, todas las tandas se comparan con el mismo piloto.` : 'al día.'} ${M.simLaps} vueltas hechas en total.</p>${M.owed ? `<button data-a="simnow" data-i="${c.i}" class="btn ghost">Aplicar ahora</button>` : ''}</div>` : ''}
         ${isFP(sim.session?.id) ? `<div class="sset"><div class="sh"><b>Piloto</b><span>${M.next.test ? 'Modo consistente: conduce igual todas las vueltas (no prueba nada en pista). Las vueltas con tráfico quedan marcadas y no cuentan. Lo que no aprende en pista lo recupera luego en el simulador del equipo. Con pelea agresiva no cede y se quita a los lentos.' : 'Aprende: prueba trazadas y frenadas en pista (mejora, pero sus vueltas varían).'}</span></div>
           <div class="row seg"><button data-a="ntest" data-v="0" data-i="${c.i}" class="${M.next.test ? '' : 'on'}"><b>Aprende</b><small>mejora cada vuelta</small></button><button data-a="ntest" data-v="1" data-i="${c.i}" class="${M.next.test ? 'on' : ''}"><b>Modo consistente</b><small>vueltas iguales</small></button></div></div>` : ''}
-        <button data-a="go" data-i="${c.i}" class="startBtn" ${can ? '' : 'disabled'}>${c.state === 'garage' ? 'Salir a pista' : 'En pista'}</button>`;
+        <button data-a="go" data-i="${c.i}" class="startBtn" ${can ? '' : 'disabled'}>${c.state === 'garage' ? 'Salir a pista' : 'En pista'}${can && A ? ` (arena: ~+${nf(A.cost)} s)` : ''}</button>
+        ${can && A ? `<div class="row seg waitSand"><button data-a="${M.wait ? 'qstay' : 'qwait'}" data-i="${c.i}" class="${M.wait ? 'on' : ''}"><b>Que limpien otros</b><small>${M.wait ? 'esperando: sale solo al limpiarse; pulsa para cancelar' : 'sale solo cuando la barran o si se acaba el tiempo'}</small></button></div>` : ''}`;
     } else if (this.onGrid()) html += this.startBtn();
     return html;
   }
@@ -1021,7 +1028,11 @@ export class Manager {
     }).join('');
     const txt = F ? (F.kind === 'stop' ? `Puede escampar en ~${F.mins} min (${F.prob} %)` : F.kind === 'less' ? `Aflojará en ~${F.mins} min (${F.prob} %)` : `Lluvia ${rainWord(F.rain)} en ~${F.mins} min (${F.prob} %)`) : W.rain > 0.05 ? 'Sigue lloviendo' : 'Sin lluvia a la vista';
     const rec = { I: 'intermedios', W: 'lluvia extrema' }[idealTyre(W.line)] || 'lisos';
-    return `<div class="gtitle"><b>Lluvia prevista en 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
+    const A = windInfo(this.sim), sec = A && A.cost.toFixed(1).replace('.', ',');
+    const wind = A ? `<div class="gtitle"><b>Viento y arena</b><span>${A.gust ? `Racha ${A.word}: ${A.kmh} km/h` : A.next ? `Racha ${A.word} ${A.when}` : `Brisa de ${A.kmh} km/h, sin rachas a la vista`}</span></div>
+      <div class="rw"><span>Arena en la trazada <b>${Math.round(A.on * 100)} %</b></span><span>Fuera <b>${Math.round(A.off * 100)} %</b></span><span>Cuesta por vuelta <b>${A.wet ? 'nada, la fija el agua' : `~${sec} s`}</b></span></div>
+      <p class="leg">Cada racha llena de arena las eses. Los coches la barren de la trazada al pasar: quien sale primero paga por los demás; quien espera puede encontrarse otra racha o la bandera. Fuera de la trazada se queda.</p>` : '';
+    return wind + `<div class="gtitle"${wind ? ' style="margin-top:22px"' : ''}><b>Lluvia prevista en 15 minutos</b><span>${txt}</span></div><div class="rad big"><div class="rb">${bars}</div><div class="rx"><span>ahora</span><span>+5 min</span><span>+10 min</span><span>+15</span></div>
       <div class="rw"><span>Agua en la trazada <b>${Math.round(W.line * 100)} %</b></span><span>Fuera <b>${Math.round(W.wet * 100)} %</b></span><span>Goma ideal ahora <b>${rec}</b></span></div></div>`;
   }
 

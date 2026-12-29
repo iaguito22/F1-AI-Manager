@@ -1,6 +1,7 @@
 // Lo que el muro sabe (con margen de error) antes de decidir: dónde saldría tras parar, cuánto aguanta la goma y qué
 // dice el radar. Solo lee la simulación; no toca nada ni consume su azar.
 
+import { windCast } from '../sim/viento.js';
 import { CLIFF, pitCost } from '../sim/goma.js';
 
 export const pitLoss = (sim) => (sim.flag !== 'GREEN' ? 0.5 : 1) * pitCost(sim.T);
@@ -29,6 +30,15 @@ const hash = (a, b) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 export const rainWord = (r) => (r > 0.6 ? 'fuerte' : r > 0.3 ? 'moderada' : 'débil');
+
+// viento y arena (circuitos con meta.viento), dicho para el muro: qué pasa ahora, qué viene y lo que cuesta. null = sin viento
+export function windInfo(sim) {
+  const W = sim.wind, g = sim.track; if (!W || !g.sand) return null;
+  const F = windCast(sim), kmh = Math.round(W.v * 3.6 / 5) * 5, wet = (sim.wx?.wet || 0) > 0.05;
+  const word = (k) => (k > 0.8 ? 'muy fuerte' : k > 0.6 ? 'fuerte' : 'moderada');
+  return { kmh, gust: !!W.on, cost: wet ? 0 : g.sandCost, on: g.sandOn, off: g.sandOff, wet, next: F && !F.now ? F : null, word: F ? word(F.k) : '',
+    when: F && !F.now ? (F.secs < 45 ? 'en menos de 1 min' : `en ~${Math.round(F.secs / 60) || 1} min`) : '' };
+}
 
 // parte meteorológico: acierta más cuanto menos falta.
 export function forecast(sim, horizon = 15 * 60) {

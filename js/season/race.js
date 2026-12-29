@@ -1,13 +1,13 @@
 // Temporada: el enlace con la carrera. Antes, la partida que hay que montar; durante, lo que hay que anotar (contactos,
 // adelantamientos, averías, órdenes) y al acabar, el informe que aplica state.processRace. No toca la pantalla.
-import { failures, weatherOf, trackOf, rngFor, mine, rivalOf } from './state.js';
+import { failures, weatherOf, trackOf, lapsOf, rngFor, mine, rivalOf } from './state.js';
 import { TIERS } from './data.js';
 
 // lo que la portada entrega a main.js para correr el gran premio que toca
 export function raceChoice(S, format = 'race') {
   const r = rngFor(S, 61);
   return {
-    mode: 'mgr', season: true, team: S.team, track: trackOf(S), raceLaps: S.laps, weather: weatherOf(S).kind,
+    mode: 'mgr', season: true, team: S.team, track: trackOf(S), raceLaps: lapsOf(S), weather: weatherOf(S).kind,
     seed: Math.floor(r() * 4294967296) >>> 0, start: format === 'full' ? 'FP' : format === 'quali' ? 'Q1' : 'RACE', direct: format === 'race', fpMin: 15,
     trust: Object.fromEntries(mine(S).map((c) => [c, S.drivers[c].trust])),
     rivals: Object.fromEntries(mine(S).map((c) => [c, rivalOf(S, c)?.code]).filter(([, r]) => r)),

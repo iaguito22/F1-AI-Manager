@@ -37,7 +37,7 @@ export class SafetyCar {
     T.pos(T.wrap(s + 2), S.d, P); const y1 = P[1]; T.pos(T.wrap(s - 2), S.d, P); const grade = (y1 - P[1]) / 4;
     T.pos(s, S.d, Q);
     root.position.set(Q[0], Q[1], Q[2]);
-    root.rotation.set(-Math.atan(grade), Math.atan2(T.lerp(T.tx, s), T.lerp(T.tz, s)) + S.yaw, Math.abs(S.d) < T.hwAt(s) + 0.5 ? -T.lerp(T.bank, s) : 0, 'YXZ');
+    root.rotation.set(-Math.atan(grade), Math.atan2(T.lerp(T.tx, s), T.lerp(T.tz, s)) + S.yaw, -T.tilt(s, S.d), 'YXZ');
     const steer = Math.atan(T.lerp(T.k, s) * 2.825) + S.yaw;
     this.model.update(S.v, dt, steer, sim.t, S.lights, S.v < this.speed - 1.8*dt);
     this.speed = S.v;

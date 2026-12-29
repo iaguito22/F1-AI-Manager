@@ -9,7 +9,7 @@ import { buildTrack } from '../js/track.js';
 import { Sim, DT } from '../js/sim.js';
 
 const a = Object.fromEntries(process.argv.slice(2).map(x => x.split('=')));
-const tracks = ['gp', 'mount', 'forest', 'urban', 'night', 'coast', 'neon'];
+const tracks = ['gp', 'mount', 'forest', 'urban', 'night', 'coast', 'cascade', 'neon', 'duna'];
 const list = (v, d) => v == null ? d : [...new Set(v.split(','))];
 const [part, parts] = (a.part || '1/1').split('/').map(Number);
 const laps = +(a.laps || 10), fp = +(a.fp || 3600), mode = a.mode || 'weekend';

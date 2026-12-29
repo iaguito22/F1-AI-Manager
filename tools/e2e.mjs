@@ -83,7 +83,7 @@ async function run() {
   if (mode === 'home') {
     for (const id of ['quick', 'weekend', 'watch', 'mp']) {
       await click(`[data-mode="${id}"]`);
-      check(id + ' · seis circuitos', await p.locator('.tcard').count() === 6);
+      check(id + ' · siete circuitos', await p.locator('.tcard').count() === 7);
       if (id === 'mp') {
         await click('#mpJoin');
         check('multijugador exige dirección', (await p.textContent('.mpErr')).length > 0);
@@ -96,7 +96,7 @@ async function run() {
   if (mode === 'season') return season();
   if (!['mgr','watch','quick'].includes(mode)) throw new Error('Modo de prueba desconocido: ' + mode);
   await click(`[data-mode="${mode === 'mgr' ? 'weekend' : mode}"]`);
-  check('seis circuitos', await p.locator('.tcard').count() === 6);
+  check('siete circuitos', await p.locator('.tcard').count() === 7);
   await click(`[data-track="${track}"]`);
   if (mode === 'watch') await set('viewing','FP');
   else await click(`[data-team="${team}"]`);
@@ -109,7 +109,7 @@ async function run() {
   check('plató cerrado', !await p.$('#studio'));
   check('elige circuito', await ev(id => __app.choice.track === id, track));
   if (mode === 'quick') {
-    check('carrera rápida', await ev(id => __sim.raceLaps === 6 && __sim.session.id === 'RACE' && __app.manager.teamId === id, team));
+    check('carrera rápida', await ev(id => __sim.raceLaps === Math.round(6 * (__app.T.meta.lapK || 1)) && __sim.session.id === 'RACE' && __app.manager.teamId === id, team));
     check('parrilla sin tapar la pista', !await ev(() => __app.manager.gOpen));
     check('parrilla: tarjeta de salida de cada piloto', await p.locator('#calls .call.tone-start').count() === 2);
     await shot('03-parrilla');
@@ -146,7 +146,7 @@ async function run() {
     return;
   }
   check('empieza en libres', await ev(() => window.__sim.session?.id === 'FP'));
-  check('10 vueltas de carrera', await ev(() => window.__sim.raceLaps === 10));
+  check('10 vueltas de carrera', await ev(() => window.__sim.raceLaps === Math.round(10 * (__app.T.meta.lapK || 1))));
   check('tiempo variable', await ev(() => window.__sim.weatherMode === 'mixed'));
   if (mode === 'mgr') {
     check('panel mánager', !!(await p.$('#dock')));

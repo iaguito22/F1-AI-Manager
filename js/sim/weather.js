@@ -8,14 +8,14 @@ import { zonasChaparron, guionChaparron } from './chaparron.js';
 import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
 
 // aire y asfalto (°C) de cada circuito a su hora
-const CLIMA = { cascade: [13, 21], gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47], neon: [29, 34] };
+const CLIMA = { cascade: [13, 21], gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47], neon: [29, 34], duna: [19, 29] };
 
 export class Weather {
   // ---------------------------------------------------------------- tiempo: lluvia y agua en pista
   // mode: 'dry' | 'mixed' | 'wet' | 'random'. Guion de la sesión: momentos en que cambia la intensidad de la lluvia.
   initWeather(id) {
     const r = this.rng, mode = this.weatherMode || 'random';
-    const dur = id === 'RACE' ? this.raceLaps * 95 : SESSIONS[id].dur;
+    const dur = id === 'RACE' ? this.raceLaps * (this.T.meta?.lapK ? 82 : 95) : SESSIONS[id].dur;
     let kind = mode;
     if (mode === 'random') { const x = r(), dry = this.T.meta?.autumn ? 0.6 : this.T.meta?.neon ? 0.55 : this.T.meta?.coast ? 0.9 : 0.82; kind = x < dry ? 'dry' : x < dry + (1 - dry) * 0.72 ? 'mixed' : 'wet'; }
     // en el bosque el chubasco no cubre todo el circuito: un núcleo que se desplaza despacio a lo largo de la vuelta
@@ -42,6 +42,7 @@ export class Weather {
     for (let k = 0; k < g.marb.length; k++) g.marb[k] *= 0.25;      // barren la pista entre sesiones
     for (let c = 0; c < g.n; c++) { const s = (c + 0.5) * g.step, w = Math.min(1, w0 * this.puddle(s) * this.rainCell(s)); for (let l = 0; l < LANES; l++) g.wat[c * LANES + l] = w; g.lineWat[c] = w; }
     summarize(g); this.wx.wet = g.meanOff; this.wx.line = g.meanLine; this.watN = 0;
+    this.initWind(id);
   }
 
   updateWeather() {
@@ -61,6 +62,7 @@ export class Weather {
     }
     else if ((g.cur = (g.cur + 1) % g.n) === 0) summarize(g);
     W.wet = g.meanOff; W.line = g.meanLine;
+    if (g.sand) this.updateWind();
     const nd = W.line > 0.3 || (W.noDRS && W.line > 0.2);
     if (nd !== W.noDRS) { W.noDRS = nd; this.emit({ type: 'weather', what: nd ? 'drsOff' : 'drsOn' }); }
   }

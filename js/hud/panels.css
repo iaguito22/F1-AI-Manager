@@ -114,3 +114,4 @@ body.portrait #garage [data-a="trim"] small { font-size:10px; }
 #garage .labScale { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-evenly; font-size:12px; margin-top:6px; }
 #garage .labPicks strong { display:block; font-size:17px; font-variant-numeric:tabular-nums; margin-top:3px; }
 #garage .labBody svg { margin-top:8px; }
+.waitSand { margin-top: 8px; } .waitSand button { flex: 1; }

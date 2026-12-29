@@ -2,6 +2,7 @@
 import { clamp, sstep, lerp, fbm, ridged, noise2, polyDist, curve } from '../../js/nature/noise.js';
 import { RIVERS, PARK, FUJI, FALL, streamV, streamY } from '../../js/nature/layout.js';
 import { serena, playa, MAR, PUEBLO, PICO, TEMPLO, FARO, CABO, ISLAS } from '../../js/city/serena.js';
+import * as DB from '../../js/nature/dunaMap.js';
 
 const NZ = { noise2, fbm, ridged, sstep };
 export const DESIGNS = {
@@ -188,6 +189,35 @@ export const DESIGNS = {
         log('cerca: base'); const t = new Float32Array(N), h0 = h.slice(); E.fluvial(h, n, cell, { it: 4, K: 0.05, m: 0.42, fixed, mask: K, talus: 0.7 }); E.smooth(h, n, 0.6, 2);
         for (let k = 0; k < N; k++) { const w = Math.max(sstep(130, 40, dT[k]), keep[k]); h[k] = lerp(h[k], h0[k], w); if (keep[k] < 0.01) h[k] = Math.max(h[k], PARK.level + 2.2); }
         const A = E.area(...(() => { const r = E.flood(h, n, fixed); return [r.rec, r.order, cell]; })()); return { h, area: A, talus: t, ice: new Float32Array(N) };
+      } },
+    };
+  },
+  // Duna Brava: cordones de dunas paralelos a la orilla, con hoyas de viento y valles de hierba; detrás, llanura baja
+  duna(T, c, track) {
+    // cordones: crestas alargadas a lo largo de la orilla, con la cara de sotavento más empinada; 0..1
+    const cordon = (x, z, s, P) => { const u = s + 46 * fbm(x / 210, z / 210, 3, 91) + 12 * noise2(x / 60, z / 60, 92), f = u / P - Math.floor(u / P), id = Math.floor(u / P), w = f < 0.62 ? sstep(0, 0.62, f) : sstep(1, 0.62, f); return w * (0.45 + 0.75 * (0.5 + 0.5 * noise2(x / 150 + id * 7.3, z / 150, 93))); };
+    const dunas = (x, z, s) => { const lejos = sstep(420, 900, s); return lerp(7.5 * cordon(x, z, s, 92) + 2.6 * cordon(z, x, s * 0.7 + x * 0.3, 41), 9 * Math.pow(1 - Math.abs(fbm(x / 165, z / 165, 3, 86)), 3), lejos) + 1.1 * fbm(x / 26, z / 26, 3, 94); };
+    const macro = (x, z, s) => (s <= 0 ? DB.playa(s) : Math.min(DB.playa(s), 3 + dunas(x, z, s) * lerp(1.25, 0.55, sstep(500, 1700, s)) + 5 * (0.5 + 0.5 * fbm(x / 700, z / 700, 3, 95)) + 70 * sstep(2600, 9500, s) * (0.45 + 0.8 * (0.5 + 0.5 * fbm(x / 1900, z / 1900, 4, 96)))));
+    const arena = (x, z, s, d) => { const hoya = sstep(0.24, 0.5, fbm(x / 120, z / 120, 3, 97) + 0.35 * noise2(x / 34, z / 34, 98)), es = DB.eses(x, z); return Math.max(sstep(96, 58, s + 16 * noise2(x / 30, z / 30, 99)), hoya * lerp(0.95, 0.5, sstep(400, 1500, s)), es * sstep(90, 40, d + 26 * noise2(x / 38, z / 38, 90)) * 0.95 * sstep(-0.3, 0.12, noise2(x / 58, z / 58, 89))); };
+    return {
+      far: { n: 520, cell: 44, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), ice = new Float32Array(N); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = X(i), z = Z(j), k = j * n + i, s = DB.costa(x, z); h[k] = macro(x, z, s); ice[k] = arena(x, z, s, 1e3); }
+        log('lejos: base'); return { h, area: null, talus: null, ice };
+      } },
+      near: { n: 1024, cell: 5, make(n, cell, X, Z, up, E, log) {
+        const N = n * n, h = new Float32Array(N), ice = new Float32Array(N), t2 = new Float32Array(N), fixed = new Uint8Array(N), h0 = new Float32Array(N), cerca = new Float32Array(N);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const x = X(i), z = Z(j), k = j * n + i, t = track(x, z), s = DB.costa(x, z), es = DB.eses(x, z), dn = t.d + 60 * fbm(x / 300, z / 300, 3, 55) * sstep(40, 180, t.d);
+          let y; if (s <= 0) { y = DB.playa(s); fixed[k] = 1; } else {
+            // hacia la playa y el faro, dunas bajas: se ven desde la horquilla
+            const vista = sstep(-150, -250, x) * sstep(-720, -640, x) * sstep(660, 720, z), D = dunas(x, z, s) * (1 - 0.9 * vista), b = macro(x, z, s), a = t.y - 1.2 + D * sstep(14, 60, t.d) * lerp(0.62, 1.05, es) + es * 6 * sstep(15, 36, t.d) * (0.3 + 0.7 * sstep(-0.3, 0.4, noise2(x / 55, z / 55, 88)));
+            y = Math.min(DB.playa(s), lerp(a, b, sstep(70, 620, dn)));
+            const f = Math.hypot(x - DB.FARO[0], z - DB.FARO[1]); y = lerp(y, 7.5 + 0.7 * noise2(x / 14, z / 14, 87), sstep(60, 30, f) * sstep(0, 9, s));   // cabo del faro
+          }
+          h[k] = h0[k] = y; cerca[k] = t.d; ice[k] = arena(x, z, s, t.d) * (1 - 0.9 * sstep(48, 26, Math.hypot(x - DB.FARO[0], z - DB.FARO[1])));
+        }
+        log('cerca: base'); E.thermal(h, n, cell, 0.62, 10, fixed, t2);   // la arena no se sostiene por encima de unos 32°
+        for (let k = 0; k < N; k++) h[k] = lerp(h[k], h0[k], sstep(40, 20, cerca[k])); return { h, area: null, talus: null, ice };
       } },
     };
   },

@@ -12,7 +12,7 @@ import fs from 'node:fs'; import path from 'node:path'; import v8 from 'node:v8'
 const mode = process.argv[2], a = Object.fromEntries(process.argv.slice(3).map((x) => x.split('=')));
 const root = pathToFileURL(path.resolve(a.root || '.') + path.sep).href;
 const { buildTrack } = await import(root + 'js/track.js'), { Sim } = await import(root + 'js/sim.js');
-const tracks = (a.track || 'gp,mount,forest,urban,night,coast').split(','), seeds = (a.seed || '3,7,11,29').split(',').map(Number);
+const tracks = (a.track || 'gp,mount,forest,urban,night,coast,duna').split(','), seeds = (a.seed || '3,7,11,29').split(',').map(Number);
 const dir = a.dir || 'shots/duelos', laps = +(a.laps || 10), [part, parts] = (a.part || '1/1').split('/').map(Number);
 const med = (v) => { v = v.slice().sort((x, y) => x - y); const n = v.length; return n ? (v[(n - 1) >> 1] + v[n >> 1]) / 2 : NaN; };
 const mean = (v) => v.reduce((x, y) => x + y, 0) / (v.length || 1);

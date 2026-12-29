@@ -5,7 +5,7 @@ import * as G from '../js/season/state.js';
 import { quickReport } from '../js/season/quick.js';
 import { AREAS, TEAM_TIER } from '../js/season/data.js';
 
-const [N = 200, races = 6, years = 3] = process.argv.slice(2).map(Number);
+const [N = 200, races = 7, years = 3] = process.argv.slice(2).map(Number);
 
 // cómo gasta el jugador cada gran premio
 const POLICIES = {

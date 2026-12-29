@@ -1,8 +1,9 @@
 // Temporada: constantes. Nada de aquí depende del navegador (corre en node para simular muchas temporadas).
-export const CALENDAR = ['gp', 'coast', 'urban', 'forest', 'mount', 'night', 'neon'];
-export const CAL6 = CALENDAR.slice(0, 6);   // el de las partidas guardadas antes de Bahía Neón: siguen con él hasta acabar el año
+export const CALENDAR = ['gp', 'coast', 'urban', 'duna', 'forest', 'mount', 'night', 'neon'];
+export const CAL6 = ['gp', 'coast', 'urban', 'forest', 'mount', 'night'];   // el de las partidas guardadas antes de Duna Brava y Bahía Neón: siguen con él hasta acabar el año
+export const CALENDAR_6 = CAL6;
 export const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-export const RAIN_P = { gp: 0.25, coast: 0.3, urban: 0.15, forest: 0.45, mount: 0.35, night: 0.1, neon: 0.5 };
+export const RAIN_P = { gp: 0.25, coast: 0.3, urban: 0.15, duna: 0.2, forest: 0.45, mount: 0.35, night: 0.1, neon: 0.5 };
 
 // cada escalón de equipo: dinero con el que se empieza, ingresos, gastos y lo que la directiva espera
 export const TIERS = {
