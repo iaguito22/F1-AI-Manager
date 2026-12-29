@@ -17,7 +17,7 @@ export function tejado(G, a, b, y, alto, vuelo, { cum = Math.max(0, a - b), m = 
   if (cum > 0.2) { G.use(oro).bar([-cum - 0.3, y + alto + 0.12, 0], [cum + 0.3, y + alto + 0.12, 0], 0.2, 5); for (const s of [-1, 1]) G.bar([s * (cum + 0.2), y + alto + 0.1, 0], [s * (cum + 0.75), y + alto + 0.95, 0], 0.17, 5, 0.05); }
   return G;
 }
-export const farolillo = (G, x, y, z, s = 1, m = FAROL) => { G.use(m).lathe(x, z, [[0.12 * s, y - 0.62 * s], [0.34 * s, y - 0.45 * s], [0.4 * s, y - 0.28 * s], [0.34 * s, y - 0.1 * s], [0.12 * s, y]], 8); G.use(oro).cbox(x, y - 0.98 * s, z, 0.07 * s, 0.36 * s, 0.07 * s, 'FBLR'); };
+export const farolillo = (G, x, y, z, s = 1, m = FAROL) => { G.use(m).lathe(x, z, [[.02 * s, y - .65 * s], [0.12 * s, y - 0.62 * s], [0.34 * s, y - 0.45 * s], [0.4 * s, y - 0.28 * s], [0.34 * s, y - 0.1 * s], [0.12 * s, y], [.02 * s, y + .02 * s]], 8); G.use(oro).bar([x, y - .03, z], [x, y + .14, z], .045, 5).cbox(x, y - 0.98 * s, z, 0.07 * s, 0.37 * s, 0.07 * s, 'FBLR'); };
 
 /** Pagoda de n pisos con galerías, celosías encendidas y faroles en las esquinas. Origen en el suelo */
 export function pagoda(n = 7, R = 9, h = 7.2) {
@@ -27,7 +27,12 @@ export function pagoda(n = 7, R = 9, h = 7.2) {
     const r = R * (1 - 0.075 * k), H = h * (1 - 0.045 * k) * (k ? 0.86 : 1.12), Y = y + H - 1.6;
     G.use(rojo2).box(-r + 0.9, y, -r + 0.9, r - 0.9, Y + 0.6, r - 0.9, 'FBLR'); G.use(papel); for (let f = 0; f < 4; f++) { const c = [1, 0, -1, 0][f], s = [0, 1, 0, -1][f], q = (u, yy, d) => [c * u + s * d, yy, -s * u + c * d], m = 5, w = (2 * r - 2.2) / m; for (let e = 0; e < m; e++) { const u0 = -r + 1.1 + e * w + 0.22, u1 = u0 + w - 0.44; G.use(papel).quad(q(u0, y + 0.9, r - 0.86), q(u1, y + 0.9, r - 0.86), q(u1, Y - 0.1, r - 0.86), q(u0, Y - 0.1, r - 0.86)); G.use(rojo); for (const t of [0.33, 0.67]) G.bar(q(u0 + (u1 - u0) * t, y + 0.9, r - 0.8), q(u0 + (u1 - u0) * t, Y - 0.1, r - 0.8), 0.06, 4); G.bar(q(u0, y + 0.9 + (Y - y - 1) * 0.5, r - 0.8), q(u1, y + 0.9 + (Y - y - 1) * 0.5, r - 0.8), 0.06, 4); }
       G.use(rojo); for (let e = 0; e <= 4; e++) { const u = -r + 0.3 + e * (2 * r - 0.6) / 4; G.bar(q(u, y, r - 0.25), q(u, Y + 0.7, r - 0.25), 0.2, 7); } G.use(oro); for (const yy of [y + 1.05, y + 0.55]) G.bar(q(-r + 0.2, yy, r - 0.1), q(r - 0.2, yy, r - 0.1), 0.06, 4); G.use(oro).bar(q(-r - 0.1, Y + 0.55, r - 0.1), q(r + 0.1, Y + 0.55, r - 0.1), 0.22, 4); }
-    const V = 2.4 - k * 0.12; tejado(G, r, r, Y + 0.8, k === n - 1 ? 5.4 : 1.9, V, { cum: 0, sube: 1.25 }); for (const a of [-1, 1]) for (const b of [-1, 1]) farolillo(G, a * (r + V - 0.5), Y + 1.2, b * (r + V - 0.5), 1.15); y = Y + (k === n - 1 ? 6 : 2.3);
+    const V = 2.4 - k * 0.12; tejado(G, r, r, Y + 0.8, k === n - 1 ? 5.4 : 1.9, V, { cum: 0, sube: 1.25 }); for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      const x = a * (r + V - .5), z = b * (r + V - .5);
+      G.use(oro).bar([x, Y + 1.2, z], [x, Y + 2.05, z], .045, 5);
+      farolillo(G, x, Y + 1.2, z, 1.15);
+    }
+    y = Y + (k === n - 1 ? 6 : 2.3);
   }
   G.use(oro).lathe(0, 0, [[0.6, y - 0.4], [0.25, y + 0.3], [0.7, y + 1], [0.2, y + 1.8], [0.5, y + 2.4], [0.12, y + 3.4], [0.05, y + 7]], 8); G.use(led('#ff3a2a', 0)).cbox(0, y + 7, 0, 0.35, 0.35, 0.35); return { G, alto: y + 7 };
 }

@@ -2,7 +2,7 @@
 // No depende de three.js: corre igual en el navegador que en node (para calibrar).
 // La clase vive aquí; cada bloque de métodos, en su módulo de js/sim/ (se añaden al prototipo al final).
 import { DRIVERS, teamById, shuffleWeekend } from './teams.js';
-import { newBrain, NODE_STEP, ensureWet } from './brain.js';
+import { newBrain, nodeCount, ensureWet } from './brain.js';
 import { newWheels, resetChassis } from './physics/wheels.js';
 import { mountTyre } from './physics/tyres.js';
 import { newTrackState } from './physics/trackstate.js';
@@ -45,7 +45,7 @@ export class Sim {
       for (let i = 0; i < T.N; i++) { let bd = Infinity; for (const zz of T.zones) { const d = T.ahead(i * T.ds, zz.a); if (d > 0.5 && d < bd) { bd = d; zn[i] = zz.id; } } }
       return zn;
     })();
-    const nN = Math.round(T.L / NODE_STEP), stepN = T.L / nN;
+    const nN = nodeCount(T), stepN = T.L / nN;
     this.zRange = T.zones.map((zz) => { const lo = Math.ceil(zz.a / stepN); return [lo, Math.ceil((zz.a + zz.len) / stepN) - 1]; });
     const brains = opts.brains || {};
     // (opts.only: solo ese piloto; lo usa el simulador del equipo del mánager)
@@ -63,7 +63,7 @@ export class Sim {
     const team = teamById[drv.team];
     const car = {
       i, drv, team, code: drv.code, w: newWheels(),
-      brain: brain && brain.v === 3 && brain.nodes.length === Math.round(T.L / NODE_STEP) ? brain : newBrain(T, drv, this.rng),
+      brain: brain && brain.v === 3 && brain.nodes.length === nodeCount(T) ? brain : newBrain(T, drv, this.rng),
       line: new Float64Array(T.N), kl: new Float64Array(T.N), len: new Float64Array(T.N), vprof: new Float64Array(T.N),
       s: 0.1, la: 5, lb: 5, lap: 0, dist: 0.1, v: 0.1, d: 0.1, dev: 0.1, devV: 0.1, devTarget: 0.1, targetAbs: 0.1,
       a: 0.1, alat: 0.1, lock: 0.1, throttle: 0.1, brake: 0.1, gear: 1, rpm: 0.1, steer: 0.1, yaw: 0.1, slide: 0.1, pitch: 0.1, roll: 0.1, psi: 0.1, beta: 0.1, exec: 1.01,

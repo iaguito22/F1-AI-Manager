@@ -21,9 +21,10 @@ export function buildCar(team,drv,quality='high') {
   const root=new THREE.Group(), body=group(root), lod=group(body), hi=group(lod), lo=group(lod);
   // Suciedad, carga aerodinámica y posición del piloto en el atlas.
   const signals = new THREE.Vector3(0,0,slot), dent = signals.dent = new THREE.Vector4();
-  const near=paint(d,signals,quality!=='low'), far=paint(d,signals,false);
+  // El nivel de detalle simplifica la malla, pero la laca sigue reflejando el entorno.
+  const mat=paint(d,signals,quality!=='low');
   const levels=[0,1,2].map(n=>{
-    const parent=group(n===2?lo:hi), mat=n?far:near;
+    const parent=group(n===2?lo:hi);
     const k=team.id+n;
     if(!chassisCache.has(k)) chassisCache.set(k,{shell:bodywork(d,n),...wings(d,n)});
     const a=chassisCache.get(k);
@@ -39,10 +40,10 @@ export function buildCar(team,drv,quality='high') {
     lampGeo=lamp.bake();
   }
   const rain=mesh(hi,lampGeo,new THREE.MeshStandardMaterial({color:0x680007,emissive:0xff2109,emissiveIntensity:0}),false);
-  const pilot=cockpit(hi,lo,d,drv,near);
+  const pilot=cockpit(hi,lo,d,drv,mat);
   const V={
     root,body,hi,lo,lod,levels,rain,pilot,signals,level:0,detailed:true,mid:false,opening:0,gaze:0,
-    ...makeWheels(hi,lo,d,near),
+    ...makeWheels(hi,lo,d,mat),
     // La portada usa la misma construcción, sin bucle de simulación.
     setCompound(c,fast=false) {
       this.loWheels[0].material=getSharedMats().lowTyre[c];

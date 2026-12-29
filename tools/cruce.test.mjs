@@ -2,8 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack, CIRCUITS } from '../js/track.js';
 import { Sim } from '../js/sim.js';
+import { newBrain, buildLine } from '../js/brain.js';
 
 const T = buildTrack('neon'), D = T.over;
+test('Bahía Neón conserva los puntos de giro de la referencia al iniciar el aprendizaje', () => {
+  const brain = newBrain(T, { know: 1 }, () => .5);
+  const line = buildLine(T, brain, new Float64Array(T.N));
+  for (let i = 0; i < T.N; i++) assert.ok(Math.abs(line[i] - T.ideal[i]) < .001, 's=' + i * T.ds);
+  const sim = new Sim(T, { seed: 11 });
+  assert.equal(sim.cars[0].brain.nodes.length, T.meta.ideal.nodes.length);
+  for (const zone of T.zones) {
+    const [lo, hi] = sim.zRange[zone.id], step = T.L / brain.nodes.length;
+    assert.equal(lo, Math.ceil(zone.a / step));
+    assert.equal(hi, Math.ceil((zone.a + zone.len) / step) - 1);
+  }
+});
+
 // dónde se cruzan en planta el tramo de arriba y el de abajo
 let up = 0, lo = 0, best = 1e9;
 for (let i = 0; i < T.N; i++) if (D[i]) for (let j = 0; j < T.N; j++) if (!D[j]) { const d = Math.hypot(T.x[i] - T.x[j], T.z[i] - T.z[j]); if (d < best) { best = d; up = i; lo = j; } }
