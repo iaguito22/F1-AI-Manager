@@ -11,6 +11,7 @@ import { buildBits } from './show/bits.js';
 import { buildMarks } from './show/marks.js';
 import { buildMarbles } from './show/marbles.js';
 import { surface, SURFACE, clamp } from './show/tyres.js';
+import { sprayWater, mistFraction } from './show/spray.js';
 import { SHOW } from './show/signals.js';
 import { buildWreck } from './show/wreck.js';
 
@@ -135,11 +136,10 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   // Tres capas: láminas que salen de lado de las ruedas (cortas y con gotas), la cola que tiran ruedas traseras y difusor
   // (sube hasta 3-5 m) y la niebla que se queda colgada sobre la pista varios segundos, que es la que ciega al de detrás.
   // Va con el cuadrado de la velocidad: a 100 km/h moja, a 300 es un muro.
-  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; if (sim.zonas) return clamp(sim.wetAt(car)); const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
   const WHITE = [0.80, 0.83, 0.86];
   function spray(car, st, o, lod, near, dt) {
-    const w = car.inPit ? (sim.wx?.wet || 0) * 0.5 : water(car), v = car.v; if (w < 0.03 || v < 5) return;
-    const q = clamp((v - 4) / 66), depth = Math.sqrt(clamp(w * 1.6)), force = depth * Math.pow(q, 1.6); if (force < 0.004) return;
+    const depth = sprayWater(sim, car), v = car.v; if (!depth || v < 5) return;
+    const q = clamp((v - 4) / 66), speed = Math.pow(q, 1.6), force = depth * speed; if (force < 0.004) return;
     const [r, g, b] = WHITE, big = 1 + (1 - lod) * 0.7, vx = F.x * v, vz = F.z * v, k = depth * (0.25 + 0.75 * q) * lod * DETAIL * v;   // por metro recorrido: la estela no se corta al ir deprisa
     const dense = 0.35 + 0.65 * depth;
     // láminas laterales de las cuatro ruedas
@@ -158,26 +158,28 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     // cola: sale de detrás de las traseras y del difusor, sube y se abre
     for (let n = due(st, 'c', k * 2.6 * dt); n > 0; n--) {
       const c = rnd(), sd = c < 0.36 ? 1 : c < 0.72 ? -1 : 0, lat = sd ? sd * 0.78 + spread(0.2) : spread(0.5), f = 0.22 + rnd() * 0.36, up = (sd ? 2 : 2.6) + rnd() * 5;
-      soft.emit(o.x - F.x * 2.2 + L.x * lat, o.y + 0.15 + rnd() * 0.4, o.z - F.z * 2.2 + L.z * lat, vx * f + spread(1.6), up * (0.2 + 0.8 * q), vz * f + spread(1.6),
-        0.8 + rnd() * 1.1, 0.42 + rnd() * 0.25, (1.5 + rnd() * 1.4) * big, 0.30 * dense * (0.35 + 0.65 * q), 1.7, -1.8, r, g, b, rnd() < 0.5 ? WISP + Math.floor(rnd() * 4) : PUFF + Math.floor(rnd() * 8));
+      soft.emit(o.x - F.x * 2.2 + L.x * lat, o.y + 0.15 + rnd() * 0.4, o.z - F.z * 2.2 + L.z * lat, vx * f + spread(1.6), up * (0.2 + 0.8 * q) * dense, vz * f + spread(1.6),
+        (0.8 + rnd() * 1.1) * dense, 0.42 + rnd() * 0.25, (1.5 + rnd() * 1.4) * big, 0.30 * dense * (0.35 + 0.65 * q), 1.7, -1.8, r, g, b, rnd() < 0.5 ? WISP + Math.floor(rnd() * 4) : PUFF + Math.floor(rnd() * 8));
     }
     // niebla que se queda: bocanadas enormes y tenues que se funden unas con otras
-    st.mist += v * dt; const gap = (1.7 + 4 * (1 - lod)) / DETAIL; if (st.mist > gap * 8) st.mist = gap * 8;
+    st.mist += v * dt * depth; const gap = (1.7 + 4 * (1 - lod)) / DETAIL; if (st.mist > gap * 8) st.mist = gap * 8;
+    const opacity = 0.17 * speed * mistFraction(sim, car, depth);
     while (st.mist > gap) {
       st.mist -= gap;
       soft.emit(o.x - F.x * (3 + rnd() * 3) + L.x * spread(1), o.y + 0.5 + rnd() * 1.2, o.z - F.z * (3 + rnd() * 3) + L.z * spread(1), vx * (0.08 + rnd() * 0.16) + spread(1.2), 0.5 + rnd() * 2 * q, vz * (0.08 + rnd() * 0.16) + spread(1.2),
-        (2.2 + rnd() * 2.8) * (0.5 + 0.5 * q), 1.3 * big, (3.4 + rnd() * 2.4) * Math.sqrt(big), 0.17 * Math.min(1, force * 1.4) * dense, 1.0, -0.08, r, g, b, PUFF + Math.floor(rnd() * 8));
+        (2.2 + rnd() * 2.8) * (0.5 + 0.5 * q), 1.3 * big, (3.4 + rnd() * 2.4) * Math.sqrt(big), opacity, 1.0, -0.08, r, g, b, PUFF + Math.floor(rnd() * 8));
     }
   }
   // lo que ve una cámara metida en la estela: bruma continua según los coches que lleva delante
   let haze = 0;
   function hazeAt(focus, onboard, dt, cut) {
     let h = 0;
-    if (sim.wx && sim.wx.wet > 0.03) for (const c of sim.cars) {
+    if (sim.wx && sim.wx.wet > .001) for (const c of sim.cars) {
       if (c.out || c.state === 'garage' || c.v < 15) continue; const p = visuals[c.i].root.position, dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, dz); if (dist > 230) continue;
       F.set(0, 0, 1).applyQuaternion(visuals[c.i].root.quaternion);
       const along = dx * F.x + dz * F.z, side = Math.abs(dx * F.z - dz * F.x); if (along < 1 || (onboard && c === focus)) continue;     // solo ciega el que va por delante
-      const v = clamp((c.v - 10) / 70); h += water(c) * v * v * Math.exp(-along / 75) * Math.exp(-((side / 6) ** 2)) * Math.exp(-(Math.max(0, cam.y - p.y - 2) / 2.5));
+      const v = clamp((c.v - 10) / 70), water = sprayWater(sim, c);
+      h += water * mistFraction(sim, c, water) * v * v * Math.exp(-along / 75) * Math.exp(-((side / 6) ** 2)) * Math.exp(-(Math.max(0, cam.y - p.y - 2) / 2.5));
     }
     const goal = Math.min(0.055, h * 0.032); haze = cut ? goal : haze + (goal - haze) * (1 - Math.exp(-dt * 2.5)); soft.haze = haze; SHOW.now.spray = clamp(haze / 0.04);
   }
