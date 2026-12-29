@@ -62,29 +62,51 @@ export class Carteles {
   finish() { for (const g of this.z.values()) { const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); G.setAttribute('aS', new THREE.Float32BufferAttribute(g.s, 2)); G.setIndex(g.i); const m = new THREE.Mesh(G, this.mat); m.layers.enable(REFL); m.raycast = () => {}; m.matrixAutoUpdate = false; m.userData.dynamic = m.userData.noOcclude = true; this.scene.add(m); } this.z.clear(); }
 }
 
+// ¿se cruzan en planta dos cuadriláteros convexos? (eje separador)
+export function cruzan(A, B) {
+  for (const P of [A, B]) for (let k = 0; k < P.length; k++) {
+    const a = P[k], b = P[(k + 1) % P.length], nx = b[1] - a[1], nz = a[0] - b[0];
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    for (const [x, z] of A) { const q = x * nx + z * nz; a0 = Math.min(a0, q); a1 = Math.max(a1, q); }
+    for (const [x, z] of B) { const q = x * nx + z * nz; b0 = Math.min(b0, q); b1 = Math.max(b1, q); }
+    if (a1 <= b0 || b1 <= a0) return false;
+  }
+  return true;
+}
+
 /** Cuelga los carteles de los edificios. luz(x, z, r, color, k, nx, nz): dónde deja su color en el suelo. Devuelve el armazón (Geo) */
 export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
   const { lots, r } = C, T = K.T, pick = (l) => l[Math.floor(r() * l.length)], caja = M('#15161c', { r: 0.5, m: 0.4 }), hierro = M('#24262c', { r: 0.6, m: 0.5 });
   K.banderas = [];
+  // Hueco de cada cartel, con aire por delante: ni dentro del edificio de al lado ni encima de otro cartel
+  const huecos = K.huecos = [], cabe = (x, z, nx, nz, d0, d1, ancho, y0, y1, lote) => {
+    const e = ancho / 2, Q = [[-e, d0], [e, d0], [e, d1], [-e, d1]].map(([t, d]) => [x + nz * t + nx * d, z - nx * t + nz * d]);
+    if (lots.some((o) => o !== lote && o.y < y1 && o.top + 0.2 > y0 && Math.hypot(o.x - x, o.z - z) < (o.w + o.dp) / 2 + ancho + d1 && cruzan(Q, o.P))) return false;
+    if (huecos.some((h) => h.y0 < y1 && h.y1 > y0 && Math.hypot(h.x - x, h.z - z) < 30 && cruzan(Q, h.Q))) return false;
+    huecos.push({ x, z, y0, y1, Q }); return true;
+  };
   const frio = (c) => /^#(2|3|4|a)/.test(c), mancha = (x, z, R, q, k, nx, nz) => { luz(x + nx * R * 0.35, z + nz * R * 0.35, R, q.c, k, nx, nz); luzB(frio(q.c) ? 2 : 1, x + nx * 2, z + nz * 2, R * 0.9, k * 0.45); };
   // cajón plano en la pared o en bandera (perpendicular), con sus dos caras
-  const plano = (x, y, z, w, h, nx, nz, q, br, vuelo = 0) => {
+  const plano = (lote, x, y, z, w, h, nx, nz, q, br, vuelo = 0) => {
     const fondo = Math.max(0.24, vuelo + 0.08);
+    if (!cabe(x, z, nx, nz, 0.05, fondo + 1.3, w + 0.2, y - h / 2 - 0.1, y + h / 2 + 0.1, lote)) { r(); return false; }
     G.at(x, y - h / 2, z, Math.atan2(nx, nz)); G.use(caja).box(-w / 2 - 0.06, -0.06, 0, w / 2 + 0.06, h + 0.06, fondo, 'FLRUD'); G.reset();
-    K.cara(x + nx * (fondo + 0.02), y, z + nz * (fondo + 0.02), w, h, nx, nz, q, br);
+    K.cara(x + nx * (fondo + 0.02), y, z + nz * (fondo + 0.02), w, h, nx, nz, q, br); return true;
   };
   const pendientes = [];
-  const bandera = (x, y, z, w, h, nx, nz, q, sep, e) => {
+  const bandera = (lote, x, y, z, w, h, nx, nz, q, sep, e) => {
+    if (!cabe(x, z, nx, nz, 0.05, sep + w + 0.3, 1.6, y - h / 2 - 0.1, y + h / 2 + 0.1, lote)) return false;
     K.banderas.push({ x, z, nx, nz, top: y + h / 2, reach: sep + w }); const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx;
-    G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, undefined, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, undefined, e); };
+    G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, undefined, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, undefined, e); return true; };
   // Sortear la animación en el orden original para no desplazar el resto de la ciudad.
   // En el barrio viejo elegir después entre los candidatos verticales y horizontales.
-  const rotulo = (viejo, x, y, z, w, h, nx, nz, q, sep) => {
+  const rotulo = (lote, viejo, x, y, z, w, h, nx, nz, q, sep) => {
     const seed = r();
     const colocar = () => {
-      bandera(x, y, z, w, h, nx, nz, q, sep, seed);
+      if (!bandera(lote, x, y, z, w, h, nx, nz, q, sep, seed)) return false;
       if (w > h) mancha(x + nx * 3, z + nz * 3, 10, q, 0.45, nx, nz);
       else mancha(x, z, 8 + h * 0.6, q, 0.5, nx, nz);
+      return true;
     };
     if (viejo) pendientes.push({ x, z, prioridad: (seed * 997) % 1, colocar });
     else colocar();
@@ -99,9 +121,8 @@ export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
       const panel = paneles.get(l)?.e === e;
       if (r() < (calle ? 0.75 : 0.4)) {
         const W = Math.min(w * 0.78, 4.4 + r() * 3), q = pick(T.h);
-        // En los bloques con miradores la cornisa de la tienda sobresale 1,3 m.
-        plano(m[0], y + 4 + W / 8, m[1], W, W / 4, nx, nz, q, undefined, l.nota?.vuelos ? 1.3 : vueloFachada(l, e));
-        mancha(m[0], m[1], 9, q, 0.55, nx, nz);
+        // En bloques y viviendas la cornisa de la tienda sobresale 1,3 m.
+        if (plano(l, m[0], y + 4 + W / 8, m[1], W, W / 4, nx, nz, q, undefined, l.tipo === 'bloque' || l.tipo === 'viviendas' ? 1.3 : vueloFachada(l, e))) mancha(m[0], m[1], 9, q, 0.55, nx, nz);
       }
       // Reservar altura para la bandera horizontal sin quitar letreros ni cambiar el sorteo.
       const vuelo = vueloFachada(l, e);
@@ -112,13 +133,13 @@ export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
         const p = at(t), q = pick(T.v), yy = y + 5.6 + H_ / 2 + r() * Math.max(0, h - (viejo ? 7.6 : 7) - H_) * 0.6;
         if (panel) { r(); continue; }
         borde = Math.max(borde, yy + H_ / 2);
-        rotulo(viejo, p[0], yy, p[1], W, H_, nx, nz, q, 0.35 + vuelo);
+        rotulo(l, viejo, p[0], yy, p[1], W, H_, nx, nz, q, 0.35 + vuelo);
       }
       if (viejo && h > 12 && r() < 0.6) {
         const q = pick(T.h), p = at(0.3 + r() * 0.4), W = 4.4;
         const alto = Math.min(y + h - 0.8, Math.max(borde + 1.15, y + 9.3 + r() * 2.5));
         if (panel) { r(); continue; }
-        rotulo(viejo, p[0], alto, p[1], W, W / 4, nx, nz, q, 0.4 + vuelo);
+        rotulo(l, viejo, p[0], alto, p[1], W, W / 4, nx, nz, q, 0.4 + vuelo);
       }
       // Los dos formatos planos ocupan la misma franja superior.
       const horizontal = !viejo && h > 22 && r() < 0.5;
@@ -126,15 +147,13 @@ export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
         const W = Math.min(w * 0.8, 15), q = pick(T.h);
         if (panel) r();
         else {
-          plano(m[0], y + h - W / 8 - 1.4, m[1], W, W / 4, nx, nz, q, 6.5, vuelo);
-          mancha(m[0], m[1], 20, q, 0.4, nx, nz);
+          if (plano(l, m[0], y + h - W / 8 - 1.4, m[1], W, W / 4, nx, nz, q, 6.5, vuelo)) mancha(m[0], m[1], 20, q, 0.4, nx, nz);
         }
       }
       if (h > 16 && r() < (viejo ? 0.16 : 0.42) && w > 7) {
         const H_ = Math.min(h * 0.55, 16), q = pick(T.v), p = at(0.3 + r() * 0.4);
         if (panel || horizontal) { r(); continue; }
-        plano(p[0], y + h - H_ / 2 - 1.5, p[1], H_ / 4, H_, nx, nz, q, 6, vuelo);
-        mancha(p[0], p[1], 14, q, 0.4, nx, nz);
+        if (plano(l, p[0], y + h - H_ / 2 - 1.5, p[1], H_ / 4, H_, nx, nz, q, 6, vuelo)) mancha(p[0], p[1], 14, q, 0.4, nx, nz);
       }
     }
     // Sin vallas ni rótulos neón en tejados/azoteas de casas (petición del usuario).
@@ -143,7 +162,6 @@ export function cuelga(C, K, G, { paneles, M, luz, luzB, trk }) {
   const elegidos = [];
   for (const p of pendientes.sort((a, b) => a.prioridad - b.prioridad)) {
     if (elegidos.some(o => Math.hypot(p.x - o.x, p.z - o.z) < 9)) continue;
-    p.colocar();
-    elegidos.push(p);
+    if (p.colocar()) elegidos.push(p);
   }
 }

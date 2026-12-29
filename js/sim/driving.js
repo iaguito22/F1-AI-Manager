@@ -329,6 +329,7 @@ export class Driving {
       }
     }
     if (Math.abs(dev) > 0.6 && !car.inPit && car.olCap < target) target = car.olCap;
+    if (!car.inPit && car.edgeV < target) target = car.edgeV;
     if (car.inPit) target = this.pitTarget(car, target);
 
     // En recta, acercarse al rebufo se regula con el gas. El freno sigue disponible
@@ -418,7 +419,10 @@ export class Driving {
     let klI = 0, q = ((q0 % N) + N) % N;
     for (let j = 0; j <= nq; j++) { klI += car.kl[q] * (j === 0 ? 1 - f0 : j === nq ? f0 : 1); if (++q === N) q = 0; }
     klI /= nq;
-    const kFF = I.kFF = klI / Math.max(0.3, 1 - klI * e);
+    let kFF = klI / Math.max(0.3, 1 - klI * e);
+    if (T.meta.kerbLine && !car.inPit && v > 8 && Math.abs(e) > 0.6) kFF = this.edgeGuard(car, kFF, e, pe, v, capP);
+    else car.edgeV = Infinity;
+    I.kFF = kFF;
     // su punto (trazada + desvío), pero nunca fuera de la pista
     const hwS = hw[i];
     const s10 = cs + 10;
@@ -456,6 +460,23 @@ export class Driving {
     // la corrección entra con las manos, no de golpe: ~0,1 s. Con un coche al lado reacciona ya
     I.kFb += (Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v))) - I.kFb) * (vHi < 1e8 || vLo > -1e8 ? 1 : Math.min(1, DT / 0.1));
     return kFF + I.kFb;
+  }
+
+  // Fuera de su trazada no puede copiar el mismo giro: la línea cruza la calle de lado a lado, y calcarla 5 m más adentro
+  // (o más afuera) acababa en el muro. Mira ~1,5 s por delante dónde saldría de la pista y corrige el giro lo justo.
+  edgeGuard(car, k, e, pe, v, capP) {
+    const T = this.T, L = T.L, tp = Math.tan(clamp(pe, -0.3, 0.3)); let left = 0, right = 0;
+    for (let x = 6; x <= Math.max(18, v * 1.5); x += 4) {
+      const s = car.s + x, y = fastLerp(car.line, s, L, T.ds, T.N) + e + tp * x, q = 2 / (x * x);
+      left = Math.max(left, (y - T.lineLim(s, 1, 0.8)) * q); right = Math.max(right, (-y - T.lineLim(s, -1, 0.8)) * q);
+    }
+    car.edgeV = Infinity;
+    if (!left && !right) return k;
+    // abrir el giro siempre se puede; cerrarlo, solo hasta donde da el agarre
+    const k2 = k + right - left, a = Math.abs(k), b = Math.abs(k2);
+    // si desde aquí la curva pide más de lo que da la goma, hay que levantar: su velocidad es la de quien va por la buena
+    if (b > a) car.edgeV = Math.sqrt(0.75 * capP / b);
+    return b <= a ? k2 : Math.sign(k2) * Math.min(b, Math.max(a, 0.9 * capP / (v * v)));
   }
 
   // agarre que ve fuera de su trazada respecto a sobre ella (más agua, restos sueltos, asfalto verde); se queda algo corto
