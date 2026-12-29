@@ -16,3 +16,24 @@ test('desde el otro lado de la calle se pasan las curvas sin tocar el muro', () 
   }
   assert.deepEqual([...new Set(golpes)], []);
 });
+
+test('el pelotón pasa las primeras chicanes sin una cadena de roces', () => {
+  let laterales = 0, fuertes = 0, adelantamientos = 0;
+  for (const seed of [11, 108, 205]) {
+    const sim = new Sim(T, { seed, raceLaps: 5 });
+    sim.weatherMode = 'dry';
+    sim.startSession('RACE');
+    sim.on(e => {
+      if (e.type === 'contact' && !e.wall) {
+        if (e.side) laterales++;
+        if (e.sev > 5) fuertes++;
+      }
+      if (e.type === 'overtake' && e.how !== 'pit') adelantamientos++;
+    });
+    for (let n = 0; n < 54 / DT; n++) sim.step();
+  }
+  // Antes sumaban 41 roces laterales y 18 golpes fuertes en las tres salidas.
+  assert.ok(laterales < 25, `${laterales} roces laterales`);
+  assert.ok(fuertes < 10, `${fuertes} golpes fuertes`);
+  assert.ok(adelantamientos > 60, `solo ${adelantamientos} adelantamientos`);
+});
