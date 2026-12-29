@@ -150,8 +150,16 @@ export class Manager {
         this.alerts = this.alerts.filter((x) => x !== al);
         if (act.op) this.remember(al.car, `${al.car.code}: ${act.l}`, al);
         if (act.op && act.op[0] !== 'stopNow' && act.op[0] !== 'trust') this.outcomes?.call(al.car, act.l, { rival: al.rival });
-        this.cmd({ a: 'op', op: act.op || null, i: al.car.i, txt: `${al.title}: ${act.l}` });
-        if (act.reply) this.say(al.car, [['e', act.reply]], 3);
+        let op = act.op || null, reply = act.reply;
+        if (op?.[0] === 'stopNow' && op[2] == null) {
+          const comp = this.chosenComp(al.car, null);
+          if (TYRES.includes(comp)) {
+            op = [op[0], op[1], comp];
+            reply = `Box, box. Ponemos el ${COMPOUNDS[comp].name.toLowerCase()}.`;
+          }
+        }
+        this.cmd({ a: 'op', op, i: al.car.i, txt: `${al.title}: ${act.l}` });
+        if (reply) this.say(al.car, [['e', reply]], 3);
         if (this.pausedBy === al.id && this.app.speed === 0) this.app.reqSpeed(this.app.lastSpeed || 1);
         break;
       }
@@ -542,8 +550,7 @@ export class Manager {
   // car.lap cuenta pasos por meta. El box puede estar justo antes de la línea.
   planState(car, racePlan) {
     const live = racePlan && !this.onGrid();
-    const wx = this.sim.wx;
-    const initial = racePlan ? car.mgr.plan0Wear ?? car.tyre.wear : (idealTyre((wx?.wet ?? 0) + (wx?.target > 0.3 ? 0.08 : 0)) ? 0 : 0.03);
+    const initial = racePlan ? car.mgr.plan0Wear ?? car.tyre.wear : 0;
     const from = live ? Math.max(0, car.lap, car.mgr.stopsLog.at(-1)?.lap ?? 0) : 0;
     const fraction = live && car.lap === from ? Math.max(0, Math.min(1, car.s / this.sim.T.L)) : 0;
     return { from, fraction, initial, wear: live ? car.tyre.wear : initial };
@@ -642,7 +649,8 @@ export class Manager {
     if ((po === 'all' || (po === 'urgent' && al.urgent)) && this.app.speed > 0 && al.tone !== 'start') { this.pausedBy = al.id; this.app.reqSpeed(0); }
     this.render();
   }
-  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[c || car.strategy.stints[car.stint + 1]?.c || car.tyre.c].name.toLowerCase()}.` }; }
+  chosenComp(car, c) { return c || this.dock?.comp?.[car.i] || car.strategy?.stints[car.stint + 1]?.c || car.tyre.c; }
+  stopAct(car, c, l) { return { l, op: ['stopNow', car.i, c], reply: `Box, box. Ponemos el ${COMPOUNDS[this.chosenComp(car, c)].name.toLowerCase()}.` }; }
   around(c) { const o = this.sim.raceOrder || [], k = o.indexOf(c); return { ah: k > 0 ? o[k - 1] : null, bh: k >= 0 && k < o.length - 1 ? o[k + 1] : null }; }
 
   onEvent(e) {
@@ -748,8 +756,9 @@ export class Manager {
     return `<button data-a="start" class="startBtn">${n > 1 ? `Listo para la salida (${ready}/${n})` : 'Dar la salida'}</button>`;
   }
   stopBtn(c) {
-    const sts = c.strategy.stints, nx = sts[c.stint + 1]?.c || c.tyre.c;
-    return `<div class="row"><button data-a="stop" data-i="${c.i}" class="${c.mgr.stopNow ? 'on' : ''}">${c.mgr.stopNow ? 'Cancelar la parada' : 'Parar en esta vuelta'} ${tyre(nx)}</button></div>`;
+    const nx = this.chosenComp(c, null);
+    const v = c.mgr.stopNow ? '' : ` data-v="${nx}"`;
+    return `<div class="row"><button data-a="stop" data-i="${c.i}"${v} class="${c.mgr.stopNow ? 'on' : ''}">${c.mgr.stopNow ? 'Cancelar la parada' : 'Parar en esta vuelta'} ${tyre(nx)}</button></div>`;
   }
 
   // ------------------------------------------------------------------ garaje
@@ -859,10 +868,9 @@ export class Manager {
       return `<button data-a="${a}" data-v="${v}" data-i="${c.i}" class="${cur === v ? 'on' : ''}" ${ok ? '' : 'disabled'}><b>${l}</b>${badge}</button>`;
     }).join('')}</div>`;
     const tr = c.trim || 0, su = c.susp || 0;
-    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Las vueltas reales se guardan en Rendimiento.'}</span></div>${lock}
+    let html = `<div class="gtitle"><b>Reglaje de ${esc(c.drv.last)}</b><span>${race ? 'Se fija en la parrilla.' : 'Las vueltas reales y los mapas de reglajes están en Rendimiento.'}</span></div>${lock}
       <div class="sset"><div class="sh"><b>Alerón</b><span>${tr > 0 ? `Más carga: +${nf(tr * 7, 1)} % de apoyo en curva, −${nf(tr * 18, 0)} km/h de punta (cuesta adelantar)` : tr < 0 ? `Menos carga: +${nf(-tr * 16, 0)} km/h de punta (adelanta y defiende mejor), −${nf(-tr * 7, 1)} % de apoyo en curva` : 'Equilibrado'}</span></div>${seg('trim', TRIMS, tr)}</div>
       <div class="sset"><div class="sh"><b>Suspensión</b><span>${su > 0 ? 'Dura: +5 % de carga en las rápidas y −1 % de agarre mecánico. Gasta un 10 % más de goma' : su < 0 ? 'Blanda: +1 % de agarre mecánico y −5 % de carga. Gasta un 10 % menos de goma' : 'Media'}</span></div>${seg('susp', SUSPS, su)}</div>`;
-    if (showLab) html += this.lab.html(sim.T, c, count, this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (!race) {
       const can = c.state === 'garage' && sim.session?.phase === 'run' && !c.out;
       const wi = !isFP(sim.session?.id) && windInfo(sim), A = wi && (wi.cost > 0.1 || M.wait) ? wi : null;   // arena en la pista: salir ya o esperar
@@ -906,10 +914,11 @@ export class Manager {
     if (!sess.some(([v]) => v === this.ps)) this.ps = 'all';
     const wetToo = has((l) => condOf(l) === 'wet'); if (!wetToo) this.pw = 'dry';
     const grp = (k, html) => `<div class="pgr"><span class="k">${k}</span>${html}</div>`;
-    const filt = `<div class="pview">${seg('pv', this.pv, [['chart', 'Gráfica'], ['cmp', 'Comparar'], ['laps', 'Vueltas']])}</div>
-      ${all.length ? `<div class="pfil">${grp('Piloto', seg('pf', this.pf, [['all', 'Los dos'], ...this.cars.map((c) => [c.code, c.code])]))}${sess.length > 2 ? grp('Sesión', seg('ps', this.ps, sess)) : ''}${this.pv !== 'laps' && wetToo ? grp('Pista', seg('pw', this.pw, [['dry', 'Seco'], ['wet', 'Mojado']])) : ''}</div>` : ''}`;
-    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Vueltas reales de cada piloto. Para comparar en las mismas condiciones, abre el mapa en Reglaje.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).' }[this.pv];
-    const head = `<div class="gtitle"><b>Rendimiento real</b><span>${sub} Tiempos corregidos por gasolina y por la goma que va dejando la pista.</span></div>${filt}`;
+    const filt = `<div class="pview">${seg('pv', this.pv, [['chart', 'Gráfica'], ['cmp', 'Comparar'], ['laps', 'Vueltas'], ['map', 'Mapas']])}</div>
+      ${this.pv !== 'map' && all.length ? `<div class="pfil">${grp('Piloto', seg('pf', this.pf, [['all', 'Los dos'], ...this.cars.map((c) => [c.code, c.code])]))}${sess.length > 2 ? grp('Sesión', seg('ps', this.ps, sess)) : ''}${this.pv !== 'laps' && wetToo ? grp('Pista', seg('pw', this.pw, [['dry', 'Seco'], ['wet', 'Mojado']])) : ''}</div>` : ''}`;
+    const sub = { chart: 'Tiempo de vuelta frente al desgaste, por goma.', cmp: 'Vueltas reales de cada piloto. Para comparar en las mismas condiciones, abre Mapas.', laps: 'Todas las vueltas hechas, también las que no cuentan (y por qué).', map: 'Comparación por tramo en las mismas condiciones (seco, medios, 20 kg).' }[this.pv];
+    const head = `<div class="gtitle"><b>${this.pv === 'map' ? 'Mapas de reglajes' : 'Rendimiento real'}</b><span>${sub}${this.pv === 'map' ? '' : ' Tiempos corregidos por gasolina y por la goma que va dejando la pista.'}</span></div>${filt}`;
+    if (this.pv === 'map') return head + this.lab.html(this.sim.T, this.car, progress(this.cars), this.lab.key === 'trim' ? TRIMS : SUSPS);
     if (this.pv === 'laps') return head + this.lapsTable();
     if (this.pv === 'cmp') return head + this.compareTable();
     const laps = this.perfLaps();

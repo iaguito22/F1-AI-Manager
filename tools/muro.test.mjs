@@ -7,6 +7,7 @@ import { Manager } from '../js/manager.js';
 import { snapshot, restore } from '../js/snapshot.js';
 
 import { Calls } from '../js/wall/calls.js';
+import { WEAR_LAPS } from '../js/sim/const.js';
 
 const track = buildTrack('gp');
 function muro(id = 'RACE') {
@@ -133,4 +134,60 @@ test('parar antes de meta en la última vuelta cuenta para la regla de dos compu
   assert.equal(c.tyre.c, 'M');
   assert.equal(c.dsq, false);
   assert.deepEqual(c.strategy.stints, [...original, { c: 'M', from: 3, to: 3 }]);
+});
+
+test('aviso sin compuesto (SC) y botón de estrategia respetan la goma elegida en el dock', () => {
+  const { M, c, i } = muro();
+  c.lap = 3;
+  c.tyre.c = 'W';
+  c.strategy.stints = [{ c: 'W', from: 0, to: 8 }];
+  M.dock = { comp: { [i]: 'S' } };
+  M.render = () => {};
+  M.renderGarage = () => {};
+  M.say = (_car, lines) => { M.lastSay = lines; };
+  M.alerts = [{
+    id: 1,
+    car: c,
+    title: 'Coche de seguridad',
+    acts: [M.stopAct(c, null, 'Box ahora')],
+  }];
+  const btn = { dataset: { a: 'al', v: '1', k: '0' } };
+  M.onAct({ target: { closest: () => btn }, preventDefault() {} });
+  assert.equal(c.mgr.stopNow, true);
+  assert.equal(c.strategy.stints[1].c, 'S');
+  assert.match(M.lastSay[0][1], /blando/);
+
+  // Si un aviso pide compuesto explícito (p. ej. lluvia → intermedios), no lo pisa el dock
+  M.exec({ a: 'stop', i });
+  assert.equal(c.mgr.stopNow, false);
+  M.alerts = [{
+    id: 2,
+    car: c,
+    title: 'Lluvia',
+    acts: [M.stopAct(c, 'I', 'Intermedios')],
+  }];
+  btn.dataset.v = '2';
+  M.onAct({ target: { closest: () => btn }, preventDefault() {} });
+  assert.equal(c.strategy.stints[1].c, 'I');
+
+  // Botón "Parar en esta vuelta" de la pestaña Estrategia
+  M.exec({ a: 'stop', i });
+  assert.match(M.stopBtn(c), /data-v="S"/);
+  M.exec({ a: 'stop', i, v: 'S' });
+  assert.doesNotMatch(M.stopBtn(c), /data-v=/);
+});
+
+test('desgaste en libres y clasificación coincide con el de la carrera', () => {
+  assert.equal(WEAR_LAPS(15, false), WEAR_LAPS(15, true));
+  assert.equal(WEAR_LAPS(15, false), 15);
+  assert.equal(WEAR_LAPS(25, false), 17.4);
+});
+
+test('en seco la parrilla sale con neumáticos nuevos (100 %)', () => {
+  const sim = new Sim(track, { seed: 4, raceLaps: 15 });
+  sim.weatherMode = 'dry';
+  const M = new Manager(sim, null, 'aur', { speed: 1 }, { headless: true });
+  sim.startSession('RACE');
+  assert.equal(M.car.tyre.wear, 0);
+  assert.equal(M.planState(M.car, false).initial, 0);
 });

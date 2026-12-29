@@ -60,9 +60,10 @@ export const MGR = {
   WEAR_K: 1,      // desgaste medio por vuelta en carrera = compuesto.wear × WEAR_K / vueltas (tools/wearlap.mjs)
 };
 
-// Vueltas entre las que se reparte el desgaste: en carreras cortas la goma dura una fracción de la carrera; a partir de
-// 17 ya se gasta por vuelta rodada y entran las dos paradas. En libres y clasificación, como repartido entre 30.
-export const WEAR_LAPS = (laps, race) => (race ? Math.min(laps, 17.4) : 30);
+// Vueltas entre las que se reparte el desgaste: igual en libres, clasificación y carrera, para que lo que se siente y se
+// mide durante el fin de semana coincida con la carrera. En carreras cortas la goma dura una fracción; a partir de 17 ya
+// se gasta por vuelta rodada y entran las dos paradas.
+export const WEAR_LAPS = (laps) => Math.min(laps, 17.4);
 
 export const isFP = (id) => id === 'FP' || id === 'FP2' || id === 'FP3';
 export const SESSIONS = {

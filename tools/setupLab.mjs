@@ -10,7 +10,8 @@ for (const track of ['gp','forest','night','mount','coast','urban','duna']) {
   m.lab = new SetupLab();
   sim.startSession('FP');
   const [a,b] = m.cars;
-  const html = () => m.setupHTML(a);
+  const html = () => { m.pv = 'map'; return m.perfHTML(); };
+  assert.doesNotMatch(m.setupHTML(a), /labBody|labHead/);
   assert.doesNotMatch(html(), /labBody/);
   if (track === 'gp') {
     for (const [car,v] of [[a,1],[b,-1]]) {
