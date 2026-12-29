@@ -1,10 +1,9 @@
 // Efectos de pista: lee la física (car.w y los campos de siempre) y reparte entre los sistemas de js/show:
 //   soft.js  humo, polvo, vapor y agua levantada      bits.js   chispas, piedras, terrones y hojas
-//   marks.js huellas de goma y vapor de aleta         aquí      daños del coche, piezas rotas, barreras movidas y grava en pista
+//   marks.js huellas de goma y vapor de aleta         aquí      daños del coche, piezas rotas y grava en pista
 // Nada de esto escribe en la simulación.
 import * as THREE from 'three';
 import { HALF_W } from './track.js';
-import * as TX from './textures.js';
 import { ATM } from './render/index.js';
 import { buildSoft, PUFF, WISP, DROPS } from './show/soft.js';
 import { buildBits } from './show/bits.js';
@@ -23,7 +22,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   const wreck = buildWreck(scene, T, sim, visuals, soft, bits);
   const LOW = quality === 'low', night = !!world.night, autumn = !!T.meta?.autumn;
   const DETAIL = { low: 0.4, medium: 0.7, high: 1, ultra: 1.35 }[quality] || 1;
-  const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), tmpE = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
+  const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4(), tmpE = new THREE.Euler();
   const F = new THREE.Vector3(), L = new THREE.Vector3(), W = new THREE.Vector3(), cam = new THREE.Vector3();
   const P = [0, 0, 0], P2 = [0, 0, 0];
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -86,13 +85,9 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     if (dirty) dMesh.instanceMatrix.needsUpdate = true;
   }
 
-  // ---------------------------------------------------------------- barreras TecPro desplazadas
-  const MAXB = 80, tec = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.95, 1.4), world.mat?.tecpro || new THREE.MeshStandardMaterial({ map: TX.tecpro(), roughness: 0.7 }), MAXB);
-  tec.castShadow = tec.receiveShadow = true; tec.frustumCulled = false; scene.add(tec); for (let i = 0; i < MAXB; i++) tec.setMatrixAt(i, zero);
-  let tNext = 0;
+  // ---------------------------------------------------------------- impacto contra la barrera (chispas y polvo)
   function barrier(e) {
     const { s, side, sev = 5 } = e, wall = side * T.wallIn(s, side);
-    // solo hay TecPro que mover donde se dibuja (escapatorias de grava o asfalto); en lo demás es muro
     const softWall = T.soft(s, side) && Math.abs(T.wall(s, side) - T.barrier(s, side)) < 0.01;
     T.pos(s, wall, P); T.pos(s + 2, wall, P2);
     const yaw = Math.atan2(P2[0] - P[0], P2[2] - P[2]), nx = -Math.cos(yaw) * side, nz = Math.sin(yaw) * side, tx = Math.sin(yaw), tz = Math.cos(yaw), v = e.car?.v || 20;
@@ -100,14 +95,6 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     if (!softWall) for (let i = 0; i < 30 + 70 * hit; i++) bits.spark(P[0] + spread(0.8) * tx, P[1] + 0.15 + rnd() * 0.5, P[2] + spread(0.8) * tz, tx * v * (0.2 + rnd() * 0.7) - nx * rnd() * 5, 0.5 + rnd() * 5, tz * v * (0.2 + rnd() * 0.7) - nz * rnd() * 5, 0.35 + rnd() * 0.7, 0.007 + rnd() * 0.006, P[1]);
     // nube de polvo de hormigón o de las lonas
     for (let i = 0; i < 10 + 26 * hit; i++) soft.emit(P[0] + spread(1.2) * tx, P[1] + 0.2 + rnd() * 0.7, P[2] + spread(1.2) * tz, tx * v * 0.25 * rnd() - nx * rnd() * 4, 0.6 + rnd() * 2.4, tz * v * 0.25 * rnd() - nz * rnd() * 4, 1.2 + rnd() * 2, 0.3, 1.6 + rnd() * 1.8, 0.35, 1.8, 0, 0.42, 0.4, 0.37, PUFF + Math.floor(rnd() * 8));
-    if (softWall) {
-      const n = Math.min(5, 2 + Math.floor(sev / 5)), push = 0.35 + Math.min(1.8, sev * 0.08);
-      for (let k = 0; k < n; k++) {
-        T.pos(s + (k - (n - 1) / 2) * 1.35, wall, P); const f = push * (0.8 + rnd() * 0.4);
-        tmpQ.setFromEuler(tmpE.set(spread(0.18), yaw + spread(0.3), spread(0.18), 'YXZ')); tec.setMatrixAt(tNext, tmpM.compose(tmpV.set(P[0] + nx * f + spread(0.15), P[1] + 0.48 + rnd() * 0.12, P[2] + nz * f + spread(0.15)), tmpQ, ONE)); tNext = (tNext + 1) % MAXB;
-      }
-      tmpE.order = 'XYZ'; tec.instanceMatrix.needsUpdate = true;
-    }
     SHOW.emit('hit', { car: e.car, wall: true, soft: softWall, k: hit, x: P[0], y: P[1], z: P[2] });
   }
 
@@ -283,7 +270,6 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   function clearAir() { wreck.fresh(); if (pieces.some((q) => q.on && q.rep)) shown = null; soft.clear(); bits.clear(); marks.lift(); haze = 0; for (const s of state) { s.acc = {}; s.scrape = 0; s.mist = 0; } }
   function reset(all = true) {
     for (let i = 0; i < MAXD; i++) { pieces[i].on = false; dMesh.setMatrixAt(i, zero); } dMesh.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < MAXB; i++) tec.setMatrixAt(i, zero); tec.instanceMatrix.needsUpdate = true;
     wreck.reset(); clearAir(); if (all) marks.clear(); gKey = '';
   }
 
