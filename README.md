@@ -79,6 +79,7 @@ Se elige en la pantalla de inicio:
 - **Al Noor**: desierto de noche con torres de focos, 6 km, hotel iluminado.
 - **Monte Alto**: montaña al atardecer, 5,9 km con desniveles fuertes.
 - **Val d'Ambre**: bosque en otoño, nublado; la lluvia llega por zonas.
+- **Bahía Neón**: ciudad asiática de noche, calles estrechas entre bloques de viviendas, rótulos y rascacielos, y una autopista elevada que cruza por encima de la propia pista; chaparrón corto y fuerte que cae sobre el barrio viejo.
 - **Punta Serena**: costa a mediodía, 6,2 km sobre el acantilado; bajada al puerto, muelle entre casas de colores y túnel bajo el pueblo.
 
 | | |
@@ -107,7 +108,7 @@ muro en el paso exacto en que se aplican (`js/net.js`, `server.js`). Pausar es i
 sesión, pasar de sesión y volver a la sala se votan; la salida de la carrera espera a que todos los muros estén listos.
 Instrucciones para jugadores: `LEEME-MULTIJUGADOR.txt`. Comprobación sin gráficos: `node tools/mpsync.mjs` y `node tools/mpsnap.mjs`.
 
-Opciones por URL: `?q=low` (calidad baja), `?laps=10`, `?track=gp|urban|night|mount|forest|coast`, `?wx=dry|mixed|wet`, `?start=Q1`.
+Opciones por URL: `?q=low` (calidad baja), `?laps=10`, `?track=gp|urban|night|mount|forest|coast|neon`, `?wx=dry|mixed|wet`, `?start=Q1`.
 
 ## Controles
 

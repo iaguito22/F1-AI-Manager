@@ -47,7 +47,7 @@ export async function createRender({ renderer, Q }, scene, camera, id) {
   scene.fog = new THREE.Fog(0xffffff, 1, 10000);                    // solo enciende la niebla: el color y la densidad salen de chunks.js
   setNight(!!PROFILES[id]?.night);
   const sky = await createSky(id, renderer, scene, Q), P = sky.profile;
-  const sun = new Sun(scene, Q, sky.sunDir, P.soft); sun.byView = id !== 'urban' && id !== 'coast';   // (allí el espejo del agua ve sombras de fuera del encuadre)
+  const sun = new Sun(scene, Q, sky.sunDir, P.soft); sun.byView = id !== 'urban' && id !== 'coast' && id !== 'neon';   // (allí el espejo del agua ve sombras de fuera del encuadre)
   const E = sky.sunE, I = Math.max(E.x, E.y, E.z), col = new THREE.Color(E.x / I, E.y / I, E.z / I), grey = new THREE.Color(1, 1, 1);
   const post = new Post(renderer, Q, P.grade), sz = new THREE.Vector2(); post.sceneRef = scene; const prev = new THREE.Vector3(), prevQ = new THREE.Quaternion(), tmp = new THREE.Color(), pv = new THREE.Matrix4(), pp = new THREE.Matrix4();
   camera.layers.enable(CAR_LAYER); const storm = new Storm(scene); const blobs = new CarShadows(scene);

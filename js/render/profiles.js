@@ -27,6 +27,9 @@ export const PROFILES = {
   night: { sky: 'noche', night: true, k: 0.022, az: 150, el: 64, sun: 1, sunE: [3.1, 3.2, 3.35], soft: 2.0, clouds: 0, haze: [6e-5, 70, 1.5e-5], ground: [0.16, 0.14, 0.11],
     fog: [[0.062, 0.043, 0.03], [0.015, 0.018, 0.027]],
     grade: { ev: 0.5, contrast: 1.1, sat: 1.1, temp: -0.01, shadows: [0.96, 0.99, 1.06], lights: [1.01, 1.0, 1.0], bloom: 0.11, vig: 0.24 } },
+  neon: { sky: 'noche', night: true, k: 0.02, az: 150, el: 64, sun: 1, sunE: [2.7, 2.95, 3.3], soft: 2.0, clouds: 0, haze: [2.3e-4, 130, 7e-5], ground: [0.12, 0.12, 0.13],
+    fog: [[0.062, 0.049, 0.040], [0.026, 0.027, 0.033]],
+    grade: { ev: 0.5, contrast: 1.1, sat: 1.02, temp: 0.0, shadows: [0.97, 0.99, 1.04], lights: [1.02, 1.0, 0.98], bloom: 0.08, vig: 0.24 } },
 };
 export const RAIN_SKY = 'lluvia';
 

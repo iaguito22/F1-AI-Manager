@@ -6,6 +6,7 @@ import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { surf, SURF } from '../render/materials.js';
 import { SSR } from '../render/chunks.js';
 import { approaches } from '../nature/byways.js';
+import { NEON, NEON_GLSL } from '../city/neonSuelo.js';
 
 // carácter del asfalto de cada circuito: tono (lineal), edad 0..1 (grietas selladas y parches), polvo de los bordes
 export const ROAD = {
@@ -15,6 +16,7 @@ export const ROAD = {
   coast: { tone: [0.108, 0.107, 0.107], age: 0.5, dust: [0.36, 0.315, 0.23], grass: [0.092, 0.122, 0.036], stone: [0.47, 0.42, 0.335] },
   mount: { tone: [0.095, 0.095, 0.1], age: 0.6, dust: [0.22, 0.2, 0.16], grass: [0.07, 0.098, 0.034], stone: [0.34, 0.33, 0.31] },
   forest: { tone: [0.09, 0.091, 0.094], age: 0.55, dust: [0.18, 0.15, 0.1], grass: [0.075, 0.094, 0.034], stone: [0.36, 0.32, 0.26] },
+  neon: { tone: [0.07, 0.071, 0.076], age: 0.6, dust: [0.2, 0.19, 0.18], grass: [0.06, 0.09, 0.034], stone: [0.36, 0.35, 0.34] },
   night: { tone: [0.082, 0.083, 0.088], age: 0.1, dust: [0.46, 0.305, 0.175], grass: [0.45, 0.285, 0.155], stone: [0.47, 0.36, 0.25] },
 };
 
@@ -143,6 +145,11 @@ const LAMPS = `
     vec3 h = normalize( l + lV ); float nh = dot( lN, h ), q = nh * nh * ( al - 1.0 ) + 1.0, vh = 1.0 - max( dot( lV, h ), 0.0 ), f = vh * vh; f = 0.025 + 0.975 * f * f * vh;
     lS += uFlC * ( uFlP[ i ].w * bm / ( d2 + 30.0 ) * nl * f * al / ( 3.1416 * q * q ) * 0.5 / ( nl * sqrt( nv * nv * ( 1.0 - al ) + al ) + nv * sqrt( nl * nl * ( 1.0 - al ) + al ) ) ); }
   reflectedLight.directSpecular += min( lS * ( 0.62 + 0.5 * rN3 ), vec3( 9.0 ) ); }
+`;
+// Bahía Neón: el color de los carteles, en seco apenas un tinte y en mojado estelas (mapa en planta de city/neonSuelo.js)
+const NEON_ROAD = `
+{ vec3 nV = normalize( - vFogW ), nN = normalize( mix( ( vec4( normal, 0.0 ) * viewMatrix ).xyz, ssrNrm, ssrWet ) ); reflectedLight.directDiffuse += rAlb * neonAt( rW, 0.0 ) * 0.9;
+  reflectedLight.directSpecular += neonRef( rW, nV, nN, material.roughness ) * mix( 0.12, 1.5, ssrWet ) * ( 0.7 + 0.45 * rN3 ); }
 `;
 // track/pit/verge comparten exactamente el mismo cuerpo ASPHALT (los parámetros van por uniform uR0/uR1, sin hinchar el CFG de FXC)
 const ASPHALT_RAGGED = `if ( uR1.z > 0.5 && vQ.z > 0.5 && vQ.w < ( rN3 * 0.35 + rN2 * 0.3 + 0.3 * sfNoise( rP * 5.3 ) + 0.12 * sfNoise( rP * 19.0 ) ) * 0.75 ) discard;\n` + ASPHALT;
@@ -278,7 +285,8 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
   const U = { tDet: { value: t.map }, tDetN: { value: t.nr }, uTone: { value: v(kind === 'grass' ? R.grass : R.tone) }, uMean: { value: v(SURF[name].mean) }, uDust: { value: v(R.dust) }, uAge: { value: R.age }, uSize: { value: SURF[name].size },
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
-  const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
+  const lamps = (id === 'night' || id === 'neon') && kind !== 'grass' && kind !== 'gravel';
+  const neon = id === 'neon' && lamps;
   // Brillo irregular del árido pulido, especialmente en los márgenes fríos.
   const drainage = id === 'cascade' && ['grass','painted','gravel','verge'].includes(kind) ? DRAINAGE : '';
   const sheen = id === 'cascade' && K.grp === 'asph' ? PASS + JUNCTIONS + `
@@ -291,10 +299,10 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
   ` + JUNCTIONS : id === 'cascade' && (kind === 'gravel' || kind === 'painted') ? JUNCTIONS : '';
   m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
+    Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null, neon ? NEON : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + PARS)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + (neon ? NEON_GLSL : '') + PARS)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : '') + (neon ? NEON_ROAD : ''))
       .replace('#include <map_fragment>', SHADE + K.body + drainage + sheen + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
@@ -302,7 +310,7 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
         vec3 dS = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), dD = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );   // hacia dónde crecen s y d
         ssrNrm = normalize( nW + 0.035 * vec3( h.x, 0.0, h.y ) - ( dS * rG.x + dD * rG.y ) * 0.35 ); nW = normalize( nW + vec3( h.x, 0.0, h.y ) - dS * rG.x - dD * rG.y ); normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }`);
   };
-  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '') + (sheen ? '-dew' : '') + (drainage ? '-drain' : '');
+  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '') + (neon ? 'N' : '') + (sheen ? '-dew' : '') + (drainage ? '-drain' : '');
   cache.set(key, m); return m;
 }
 

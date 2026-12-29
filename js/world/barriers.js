@@ -76,7 +76,7 @@ export function chunked(scene, T, geo, mat, items, { cell = 550, cast = true, re
   return out;
 }
 
-const BLOCKS = { cascade: [0x006451, 0x008970, 0xe3e6dc], gp: [0xb3231f, 0xd8d6cf, 0x24508f, 0xd8d6cf], urban: [0xd8d6cf, 0x23262b], coast: [0x1f6f8f, 0xdcd9d0, 0xdcd9d0], mount: [0xb3231f, 0xd8d6cf], forest: [0x2c5a3a, 0xd8d6cf, 0xd8d6cf], night: [0xc7a45a, 0x1d2430, 0xe0ded8] };
+const BLOCKS = { cascade: [0x006451, 0x008970, 0xe3e6dc], gp: [0xb3231f, 0xd8d6cf, 0x24508f, 0xd8d6cf], urban: [0xd8d6cf, 0x23262b], coast: [0x1f6f8f, 0xdcd9d0, 0xdcd9d0], mount: [0xb3231f, 0xd8d6cf], forest: [0x2c5a3a, 0xd8d6cf, 0xd8d6cf], night: [0xc7a45a, 0x1d2430, 0xe0ded8], neon: [0x9e2420, 0xd4d2cb, 0xd4d2cb] };
 
 function blockMaterial(dust) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.55 });
@@ -164,7 +164,7 @@ export function buildBarriers({ T, id, scene, pos, STEP, M, BL, BR, typeL, typeR
       const g0 = pos(s0, d0, -0.3), g1 = pos(s1, d1, -0.3), t0 = pos(s0, d0, height), t1 = pos(s1, d1, height), o0 = pos(s0, d0 + side * 0.4, -0.3), o1 = pos(s1, d1 + side * 0.4, -0.3), h0 = pos(s0, d0 + side * 0.4, height), h1 = pos(s1, d1 + side * 0.4, height), u0 = s0 / 48, u1 = s1 / 48;
       if (side > 0) { quad(g0, g1, t1, t0, [u0, 0, u1, 0, u1, 1, u0, 1]); quad(o1, o0, h0, h1, [-u1, 0, -u0, 0, -u0, 1, -u1, 1]); } else { quad(g1, g0, t0, t1, [-u1, 0, -u0, 0, -u0, 1, -u1, 1]); quad(o0, o1, h1, h0, [u0, 0, u1, 0, u1, 1, u0, 1]); }
       TP.push(...t0, ...t1, ...h1, ...h0); TI.push(tn, tn + 1, tn + 2, tn, tn + 2, tn + 3); tn += 4;
-      addWall(g0[0], g0[2], g0[1], g1[0], g1[2], g1[1], meshFence ? 4.5 : height+.39);
+      addWall(g0[0], g0[2], g0[1], g1[0], g1[2], g1[1], meshFence ? 4.5 : height+.39, T.over[T.idx(s0)] ? -1.6 : undefined);
       if (meshFence && Math.round(s0 / STEP) % 2 === 0) allPosts.push({ s: s0, p: pos(s0, d0 + side * 0.3, 0), yaw: yawAt(s0) + (side > 0 ? -Math.PI / 2 : Math.PI / 2) });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();

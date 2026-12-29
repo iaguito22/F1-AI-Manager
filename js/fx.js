@@ -135,7 +135,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
   // Tres capas: láminas que salen de lado de las ruedas (cortas y con gotas), la cola que tiran ruedas traseras y difusor
   // (sube hasta 3-5 m) y la niebla que se queda colgada sobre la pista varios segundos, que es la que ciega al de detrás.
   // Va con el cuadrado de la velocidad: a 100 km/h moja, a 300 es un muro.
-  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
+  const water = (car) => { const x = sim.wx; if (!x || x.wet < 0.01) return 0; if (sim.zonas) return clamp(sim.wetAt(car)); const off = clamp((Math.abs(car.dev || 0) - 1.8) / 3); return clamp((x.line + (x.wet - x.line) * off) * (sim.cell ? sim.rainCell(car.s) : 1)); };
   const WHITE = [0.80, 0.83, 0.86];
   function spray(car, st, o, lod, near, dt) {
     const w = car.inPit ? (sim.wx?.wet || 0) * 0.5 : water(car), v = car.v; if (w < 0.03 || v < 5) return;

@@ -1,5 +1,5 @@
 // Banco determinista. Cada invocación usa un solo proceso, sin navegador.
-//   node tools/banco.mjs out=shots/banco                      (6 × 2 × 2 fines de semana)
+//   node tools/banco.mjs out=shots/banco                      (7 × 2 × 2 fines de semana)
 //   node tools/banco.mjs part=1/4 out=shots/banco             (admite de 1 a 4 partes)
 //   node tools/banco.mjs track=gp seed=7 wx=dry mode=race    (parrilla sin entrenar)
 //   node tools/banco.mjs report=1 out=shots/banco             (resumen de las partes)
@@ -9,7 +9,7 @@ import { buildTrack } from '../js/track.js';
 import { Sim, DT } from '../js/sim.js';
 
 const a = Object.fromEntries(process.argv.slice(2).map(x => x.split('=')));
-const tracks = ['gp', 'mount', 'forest', 'urban', 'night', 'coast'];
+const tracks = ['gp', 'mount', 'forest', 'urban', 'night', 'coast', 'neon'];
 const list = (v, d) => v == null ? d : [...new Set(v.split(','))];
 const [part, parts] = (a.part || '1/1').split('/').map(Number);
 const laps = +(a.laps || 10), fp = +(a.fp || 3600), mode = a.mode || 'weekend';

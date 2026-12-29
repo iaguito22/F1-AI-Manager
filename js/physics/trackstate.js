@@ -53,11 +53,11 @@ export function layRubber(g, c, a, b, work, drying) {
 // un trozo de rejilla por paso: el agua tiende a lo que llueve y se evapora; el chaparrón se lleva la goma
 export function weatherSlice(T, g, dt, steps, rain, dryRate, rainAt, pudAt) {
   for (let q = 0; q < steps; q++) {
-    const c = g.cur, s = (c + 0.5) * g.step, eq = Math.min(1, rain * 1.12 * rainAt(s) * pudAt(s)), DTc = dt * g.n / steps;
+    const c = g.cur, s = (c + 0.5) * g.step, eq = Math.min(1, rain * 1.12 * rainAt(s) * pudAt(s)), DTc = dt * g.n / steps, seca = typeof dryRate === 'function' ? dryRate(s) : dryRate;
     for (let l = 0; l < LANES; l++) {
       const k = c * LANES + l, w = g.wat[k];
       if (eq > w) g.wat[k] = w + (eq - w) * Math.min(1, DTc / 70);
-      else if (w > 0) { const x = w + (eq - w) * Math.min(1, DTc * dryRate) - DTc * 0.00025; g.wat[k] = x < 0.002 ? 0 : x; }
+      else if (w > 0) { const x = w + (eq - w) * Math.min(1, DTc * seca) - DTc * 0.00025; g.wat[k] = x < 0.002 ? 0 : x; }
       if (w > 0.25) { g.rub[k] *= 1 - Math.min(0.5, DTc * 0.0005 * w); g.marb[k] *= 1 - Math.min(0.5, DTc * 0.01 * w); }
     }
     g.lineWat[c] = g.wat[c * LANES + g.lineLane[c]];

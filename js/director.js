@@ -38,7 +38,7 @@ export class Director {
     const P = [0, 0, 0];
     let k = 0;
     // nocturno: carteles altos sobre el muro: cámaras más altas y algo más atrás, y más a menudo
-    const night = T.id === 'night', hK = night ? 5 : 0, oK = night ? 3 : 0;
+    const night = T.id === 'night' || T.id === 'neon', hK = night ? 5 : 0, oK = night ? 3 : 0;
     const add = (s, side, h, off, tag) => {
       const B = this.world.barrier(s, side);
       h += hK; off = this.world.camOff ?? off + oK;

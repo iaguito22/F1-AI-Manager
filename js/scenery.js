@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { between } from './track.js';
 import { buildUrban } from './city/urban.js';
+import { buildNeon } from './city/neon.js';
 import { buildNight } from './city/night.js';
 import { buildSerena } from './city/buildSerena.js';
 import { buildPaddock, parkedCars, tvHelicopter } from './nature/paddock.js';
@@ -106,8 +107,9 @@ export function buildScenery(T, scene, world, quality, sunDir) {
     tryLot(T.wrap(cn(11).apex), -Math.sign(cn(11).dir) || 1, 70, 120, 80);
   }
   // decorado propio del circuito (ciudad y puerto / focos y desierto / montaña al atardecer)
-  if (urban) out.city = buildUrban(ctx);
-  if (night) out.city = buildNight(ctx);
+  if (world.neon) out.city = buildNeon(ctx);
+  else if (urban) out.city = buildUrban(ctx);
+  else if (night) out.city = buildNight(ctx);
   if (coast) out.city = buildSerena(ctx);
   parkedCars(scene, parked.map(([x, z, yaw]) => [x, G(x, z) + 0.18, z, yaw]));
 
