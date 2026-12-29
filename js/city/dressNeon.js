@@ -17,18 +17,24 @@ import { NeonMap } from './neonSuelo.js';
 import { Carteles, cuelga } from './neonCarteles.js';
 import { vapor } from './neonVapor.js';
 import * as PZ from './neonPiezas.js';
-import { detalle } from './neonDetalle.js';
+import { detalle, PUERTAS } from './neonDetalle.js';
 import { Gente, despeja } from './gente.js';
 
 const led = LN.led, C3 = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, ROJO = led('#8c1e0c', 0), CAL = led('#7c5022', 0);
 // farolillo redondo de papel, con borla
 const SOMBRA = new Map([[ROJO, led('#5a1206', 0)], [CAL, led('#523414', 0)]]);
-export const farolillo = (G, x, y, z, s = 1, m = ROJO) => { const n = s > 0.8 ? 14 : 9; G.use(m).lathe(x, z, [[0.35 * s, y - 0.44 * s], [0.4 * s, y - 0.28 * s], [0.35 * s, y - 0.12 * s]], n); G.use(SOMBRA.get(m) || m).lathe(x, z, [[0.14 * s, y - 0.6 * s], [0.27 * s, y - 0.54 * s], [0.35 * s, y - 0.44 * s]], n).lathe(x, z, [[0.35 * s, y - 0.12 * s], [0.27 * s, y - 0.03 * s], [0.14 * s, y + 0.02 * s]], n); G.use(M('#c89a3c', { r: 0.4, m: 0.5 })).cbox(x, y - 0.95 * s, z, 0.06 * s, 0.33 * s, 0.06 * s, 'FBLR'); };
+export const farolillo = (G, x, y, z, s = 1, m = ROJO) => { const n = s > 0.8 ? 14 : 9; G.use(m).lathe(x, z, [[0.35 * s, y - 0.44 * s], [0.4 * s, y - 0.28 * s], [0.35 * s, y - 0.12 * s]], n); G.use(SOMBRA.get(m) || m).lathe(x, z, [[.02 * s, y - .63 * s], [0.14 * s, y - 0.6 * s], [0.27 * s, y - 0.54 * s], [0.35 * s, y - 0.44 * s]], n).lathe(x, z, [[0.35 * s, y - 0.12 * s], [0.27 * s, y - 0.03 * s], [0.14 * s, y + 0.02 * s], [.02 * s, y + .03 * s]], n); G.use(M('#c89a3c', { r: 0.4, m: 0.5 })).cbox(x, y - 0.95 * s, z, 0.06 * s, 0.37 * s, 0.06 * s, 'FBLR'); };
 // junco: casco alto de popa y tres velas con sables, alumbradas desde la cubierta
 function junco() {
   const G = new Geo(), L = 24; hull(G, L, 6, 1.6, { m: M('#5a2a1c', { l: 'wood', r: 0.7 }), boot: M('#1c1a1a', { r: 0.7 }), sheer: 1.9, stern: 0.8, n: 14, dr: -0.4, rake: 0.18, flare: 1.2 }); const wd = M('#6a3a22', { l: 'wood', r: 0.8 }); G.use(wd).box(-L * 0.47, 1.6, -2.3, -L * 0.2, 4.2, 2.3).box(-L * 0.5, 4.2, -2.7, -L * 0.17, 4.4, 2.7);
   const vela = (x, h, w, b, inc) => { G.use(wd).bar([x, 1.2, 0], [x + 0.6, h + 3, 0], 0.18, 6, 0.1); const n = 7, q = (k, u) => [x - w * 0.32 + u * w + inc * k / n * 0.5, b + h * k / n + u * h * 0.09 * (k / n), 0.35 * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, k / n + 0.1)) + 0.12]; for (let k = 0; k < n; k++) { G.use(M('#ffffff', { s: 'trim', r: 0.95 })); for (let u = 0; u < 3; u++) { const a = q(k, u / 3), c = q(k, (u + 1) / 3), d = q(k + 1, (u + 1) / 3), e = q(k + 1, u / 3); G.quad(a, c, d, e).quad(c, a, e, d); } G.use(wd).bar(q(k, 0), q(k, 1), 0.06, 4); } G.use(led('#ffb35a', 0)).bar(q(n, 0), q(n, 1), 0.07, 3); };
-  vela(-L * 0.3, 8, 6, 5.6, 0.6); vela(0, 13, 9.5, 3.4, 1); vela(L * 0.32, 8.5, 6, 3.6, 1.4); for (let k = 0; k < 9; k++) farolillo(G, -L * 0.44 + k * L * 0.1, 3.3 + (k < 3 ? 2.4 : 0), k % 2 ? 2.3 : -2.3, 1.1, k % 3 ? ROJO : CAL); G.use(CAL); for (const z of [-2.33, 2.33]) for (let k = 0; k < 4; k++) G.cbox(-L * 0.44 + k * 1.5, 2.4, z, 0.8, 0.9, 0.06); return G;
+  vela(-L * 0.3, 8, 6, 5.6, 0.6); vela(0, 13, 9.5, 3.4, 1); vela(L * 0.32, 8.5, 6, 3.6, 1.4);
+  for (let k = 0; k < 9; k++) {
+    const x = -L * .44 + k * L * .1, z = k % 2 ? 2.3 : -2.3, y = k < 3 ? 5.7 : 3.3;
+    G.use(wd).bar([x, 1.3, z * .68], [x, y, z * .68], .055).bar([x, y, z * .68], [x, y, z], .055);
+    farolillo(G, x, y, z, 1.1, k % 3 ? ROJO : CAL);
+  }
+  G.use(CAL); for (const z of [-2.33, 2.33]) for (let k = 0; k < 4; k++) G.cbox(-L * 0.44 + k * 1.5, 2.4, z, 0.8, 0.9, 0.06); return G;
 }
 // transbordador de dos cubiertas con las ventanas encendidas y ribete de luz
 function ferry() {
@@ -66,10 +72,43 @@ export function dressNeon(ctx, C, V) {
 
   // ------------------------------------------------------------ barrio viejo: farolillos de fachada a fachada, puestos, bicis y paseantes
   const Gu = new Geo().pal(0, 1), cable = M('#14110f', { r: 0.9 }), puestos = [];
-  const tira = (a, b, f, n, s = 1) => { const q = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - f * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; for (let k = 0; k < n; k++) { const u = q(k / n), v = q((k + 1) / n); Gu.use(cable).bar(u, v, 0.02, 3); if (k) farolillo(Gu, u[0], u[1], u[2], s, k % 4 === 2 ? CAL : ROJO); } };
+  const tira = (a, b, f, n, s = 1) => { const q = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - f * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; for (let k = 0; k < n; k++) { const u = q(k / n), v = q((k + 1) / n); Gu.use(cable).bar(u, v, 0.045, 5); if (k) farolillo(Gu, u[0], u[1], u[2], s, k % 4 === 2 ? CAL : ROJO); } };
   world.techoDron = (x, z, y) => { const n = world.nearest(x, z, 4, y), s = n.i * T.ds; return n.i >= 0 && n.d < 24 && s > VIEJO[0] - 20 && s < VIEJO[1] + 20 ? T.y[n.i] + 8.1 : 1e9; };
   const fach = C.lots.filter((l) => l.s != null), frente = (s, side) => fach.find((l) => l.side === side && Math.abs(l.s - s) < l.w / 2 + 0.5);
-  const y0 = 11.4; let nT = 0; for (let s = VIEJO[0] + 20; s < VIEJO[1] - 20; s += 24 + r() * 22) { const a = frente(s, 1), b = frente(s, -1), s2 = s + (r() - 0.5) * 5; if (!a || !b || Math.min(a.h, b.h) < y0 + 1.6 || Math.hypot(...((p) => [p[0] - 177, p[2] - 463])(T.pos(s, 0))) < 30) continue; const B1 = world.barrier(s, 1) + C.FR, B2 = world.barrier(s2, -1) + C.FR; if (B1 + B2 > 46) continue; const p = T.pos(s, B1), q = T.pos(s2, -B2); tira([p[0], p[1] + y0 + r(), p[2]], [q[0], q[1] + y0 + r(), q[2]], 0.9, Math.round((B1 + B2) / 2.3), 0.9); luz(1, (p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 15, 0.3); tinte((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 13, '#ff5a28', 0.22); nT++; }
+  // La ocupación de una manzana incluye patios y parcelas que ha cortado
+  // la pista. Anclar a la arista construida, dejando libres las esquinas.
+  const anclaje = (l, p, y, edge = 0) => {
+    if (y > l.top - .65) return null;
+    const a = l.P[edge], b = l.P[(edge + 1) % 4], dx = b[0] - a[0], dz = b[1] - a[1];
+    const w = Math.hypot(dx, dz);
+    if (w < 1.2) return null;
+    const t = ((p[0] - a[0]) * dx + (p[2] - a[1]) * dz) / (w * w);
+    if (t * w < .6 || (1 - t) * w < .6) return null;
+    const x = a[0] + dx * t, z = a[1] + dz * t;
+    if (Math.hypot(x - p[0], z - p[2]) > 3) return null;
+    if (K.banderas.some(m => m.top > y - 1.3 && Math.hypot(x - m.x, z - m.z) < m.reach + .6)) return null;
+    return [x, y, z];
+  };
+  // Si el vano está ocupado, buscar el siguiente par de fachadas.
+  const y0 = 11.4, lucesRng = rng(329);
+  let nT = 0;
+  for (let s = VIEJO[0] + 20; s < VIEJO[1] - 20; s += 2) {
+    const s2 = s + (lucesRng() - .5) * 4, a = frente(s, 1), b = frente(s2, -1);
+    if (!a || !b || Math.min(a.h, b.h) < y0 + 1.6) continue;
+    const mid = T.pos(s, 0);
+    if (Math.hypot(mid[0] - 177, mid[2] - 463) < 30) continue;
+    const B1 = world.barrier(s, 1) + C.FR, B2 = world.barrier(s2, -1) + C.FR;
+    if (B1 + B2 > 46) continue;
+    const p = T.pos(s, B1), q = T.pos(s2, -B2);
+    const u = anclaje(a, p, p[1] + y0 + lucesRng()), v = anclaje(b, q, q[1] + y0 + lucesRng());
+    if (!u || !v || PUERTAS.some(g => Math.abs(s - g) < 9)) continue;
+    if (vueltos.some(([x, , z]) => Math.min(Math.hypot(u[0] - x, u[2] - z), Math.hypot(v[0] - x, v[2] - z)) < 4.5)) continue;
+    tira(u, v, .9, Math.round((B1 + B2) / 2.3), .9);
+    luz(1, mid[0], mid[2], 15, .3);
+    tinte(mid[0], mid[2], 13, '#ff5a28', .22);
+    nT++;
+    s += 24 + lucesRng() * 13;
+  }
   for (const side of [1, -1]) for (let s = 660, k = 0; s < 2790; s += 5.2, k++) {
     const B = world.barrier(s, side), i = T.idx(s), yaw = Math.atan2(-side * T.lx[i], -side * T.lz[i]), P = (d) => T.pos(s, side * (B + d)), p = P(3.6), at = P(C.FR + 3); if (occ.at(at[0], at[2]) !== 2 || trk.at(...tp(s, side * (B + 4.6)))) continue;
     const y = Math.max(p[1] + 0.06, 0), viejo = s > VIEJO[0] && s < VIEJO[1]; if (viejo && k % 3 === 1) { const q = P(4.3); S.add('carrito', q[0], y, q[2], yaw + (r() - 0.5) * 0.2, 1, pick(TOL), k); luz(1, p[0], p[2], 8, 0.9); tinte(p[0], p[2], 7, '#ffa050', 0.4); if (r() < 0.6) puestos.push([q[0], y + 1.5, q[2]]); } else if (k % 6 === 3) lamp(p[0], y, p[2], 1, 12);
@@ -79,7 +118,23 @@ export function dressNeon(ctx, C, V) {
   // calles de la retícula: farolas, tiras de farolillos, coches aparcados y gente
   for (const c of C.calles) {
     const { Q, W, H, st } = c, h = st / 2; for (const [u, w] of [[-W, H + 1], [2, H + 1], [W + 1, 2]]) { const [x, z] = Q(u, w); if (!libre(x, z)) continue; if (c.dist < 460) lamp(x, suelo(x, z) + 0.05, z, 1.1, 14); else luz(1, x, z, 18, 0.8); }
-    if (c.dist > 260) continue; if (c.t !== 'torres') for (let u = -W + 6; u < W; u += 12) { const [ax, az] = Q(u, H - 0.5), [bx, bz] = Q(u + 2, H + st + 0.5); if (occ.at(...Q(u, H - 2)) !== 2 || occ.at(...Q(u + 2, H + st + 2)) !== 2) continue; const y = suelo(ax, az) + 6.2; tira([ax, y, az], [bx, y + 0.4, bz], 0.6, Math.round(st / 1.5)); }
+    if (c.dist > 260) continue;
+    if (c.t !== 'torres' && c.dist > 48) {
+      // Solo edificios rectangulares de la misma calle, sin invadir el circuito.
+      const blocks = C.lots.filter(l => l.nota?.recta && l.yaw === c.a && Math.hypot(l.x - c.x, l.z - c.z) < 85);
+      const wall = (u, w, edge) => {
+        const [x, z] = Q(u, w), y = suelo(x, z) + 7;
+        for (const l of blocks) {
+          const p = anclaje(l, [x, y, z], y, edge);
+          if (p) return p;
+        }
+      };
+      for (let u = -W + 6; u < W; u += 12) {
+        const a = wall(u, H, 0), b = wall(u, H + st, 2);
+        if (!a || !b || Math.abs(a[1] - b[1]) > 2 || !libre(...Q(u, H + h), h + 4)) continue;
+        tira(a, b, .6, Math.round(st / 1.9));
+      }
+    }
     for (let k = 0; k < 5; k++) { const [x, z] = r() < 0.6 ? Q((r() * 2 - 1) * W, H + h + (r() - 0.5) * 4) : Q(W + h + (r() - 0.5) * 4, (r() * 2 - 1) * H); if (libre(x, z, 2)) man(r() < 0.7 ? 'anda' : 'pie', x, suelo(x, z) + 0.05, z, c.a + pick([0, 1.57, 3.14, 4.71])); }
     for (let u = -W + 3; u < W - 3; u += 6.4) if (r() < 0.55) { const [x, z] = Q(u, H + 1.3 + (st > 10 ? 0.8 : 0)); if (libre(x, z, 3)) CARS.add(pick(['turismo', 'suv', 'compacto', 'furgon']), x, suelo(x, z) + 0.02, z, c.a + (r() < 0.5 ? 0 : Math.PI), 1, pick(CP), u); }
   }

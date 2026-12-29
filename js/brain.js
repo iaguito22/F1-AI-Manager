@@ -6,6 +6,7 @@
 import { HALF_W, CAR_HALF } from './track.js';
 
 export const NODE_STEP = 15;
+export const nodeCount = T => Math.round(T.L / (T.meta.nodeStep ?? NODE_STEP));
 const LIM = HALF_W - CAR_HALF - 0.25;
 
 function gauss(rng) {
@@ -14,13 +15,17 @@ function gauss(rng) {
 }
 
 export function newBrain(T, drv, rng) {
-  const nNodes = Math.round(T.L / NODE_STEP); const step = T.L / nNodes;
+  const nNodes = nodeCount(T); const step = T.L / nNodes;
   const nodes = new Float32Array(nNodes);
-  const k0 = 0.7 + 0.25 * drv.know;   // la goma es su referencia: parten de ella (cada fin de semana de cero) y la afinan practicando
+  // En las calles estrechas, volver a muestrear la referencia desplaza
+  // los puntos de giro. Usar sus nodos originales cuando coinciden las mallas.
+  const reference = T.meta.ideal?.nodes;
+  const aligned = reference?.length === nNodes && Math.abs(T.meta.ideal.L - T.L) <= 0.5;
+  const k0 = aligned ? 0.9 + 0.1 * drv.know : 0.7 + 0.25 * drv.know;   // la goma es su referencia: parten de ella (cada fin de semana de cero) y la afinan practicando
   // ruido suave (ondas largas): trazada torpe, pero sin zigzag en las rectas
   const waves = [0, 1, 2, 3].map(() => ({ l: 180 + rng() * 420, p: rng() * 6.28, a: (0.4 + rng()) * 0.7 * (1 - drv.know) }));
   for (let i = 0; i < nNodes; i++) {
-    const ideal = T.ideal[T.idx(i * step)];
+    const ideal = aligned ? reference[i] : T.ideal[T.idx(i * step)];
     // número entero de ondas por vuelta: la trazada cierra sin escalón en la meta
     let noise = 0; for (const w of waves) noise += w.a * Math.sin((i * step) / T.L * 6.283 * Math.max(1, Math.round(T.L / w.l)) + w.p);
     const lim = Math.min(LIM, T.hwAt(i * step) - CAR_HALF - 0.25);   // (más estrecha donde la pista lo es)

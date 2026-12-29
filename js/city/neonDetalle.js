@@ -11,7 +11,8 @@ import * as PZ from './neonPiezas.js';
 import { Pantallas, Dragon } from './neonPantallas.js';
 
 export const PAGODA = [94, 584, 11, 11], TEMPLO = [806, 290, 6, 6.4], NORIA = [806, -2];   // x, z, pisos, media base
-const PUERTAS = [1112, 1612, 2230], ARCOS = [3560, 3990, 43];
+export const PUERTAS = [1112, 1612, 2230];
+const ARCOS = [3560, 3990, 43];
 /** Sitio de los monumentos, antes de levantar los edificios */
 export function reserva(occ) { occ.disc(PAGODA[0], PAGODA[1], 47, 3); occ.disc(TEMPLO[0], TEMPLO[1], 17, 3); occ.fill([[NORIA[0] - 15, NORIA[1] + 24], [NORIA[0] + 15, NORIA[1] + 24], [NORIA[0] + 15, NORIA[1] - 24], [NORIA[0] - 15, NORIA[1] - 24]], 3); occ.fill([[694, 26], [792, 26], [792, -34], [694, -34]], 3); }
 
@@ -66,7 +67,10 @@ export function detalle(ctx, C, { M: _, put, luz, tinte, r, low, trk, occ, mover
   const suelo = (x, z) => L.G(x, z); for (const [x, z, n, R] of [PAGODA, TEMPLO]) { const { G, alto } = PZ.pagoda(n, R, R > 8 ? 8.2 : 6.6), y = suelo(x, z) + 1; const m = new THREE.Mesh(G.build(), mat); m.position.set(x, y, z); m.rotation.y = R > 8 ? 0.12 : 0.05; m.castShadow = m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m); world.addOccluder(x, z, R + 1, R + 1, 0, y - 2, y + alto); luz(1, x, z, R * 5, 1.9); tinte(x, z, R * 5, '#ff8a38', 0.6); for (let k = 0; k < 12; k++) { const a = k * 0.5236; luz(1, x + Math.cos(a) * R * 1.9, z + Math.sin(a) * R * 1.9, 12, 1); } }
   // plaza de la pagoda: losas, corona de faroles que bajan del segundo tejado, puestos y estanque de luz
   { const [x, z, , R] = PAGODA, y = suelo(x, z) + 0.25, G = GR.g(x, z), n = 18; G.use(M('#6d6a70', { l: 'pavers', r: 0.45 })); for (let k = 0; k < 36; k++) { const a = -k / 36 * 6.2832, b = -(k + 1) / 36 * 6.2832, Q = (t, q) => [x + Math.cos(t) * q, y, z + Math.sin(t) * q]; G.quad(Q(a, 0.1), Q(a, 45), Q(b, 45), Q(b, 0.1)); }
-    for (let k = 0; k < n; k++) { const a = k / n * 6.2832, c = Math.cos(a), s = Math.sin(a), A = [x + c * (R + 1.5), y + 14, z + s * (R + 1.5)], B = [x + c * 42, y + 6, z + s * 42], q = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - 2.4 * 4 * t * (1 - t), A[2] + (B[2] - A[2]) * t]; G.use(M('#7a1a16', { r: 0.5 })).cyl(B[0], y - 0.5, B[2], 0.13, B[1] + 0.2, 0.09, 7); for (let j = 0; j < 9; j++) { const u = q(j / 9), v = q((j + 1) / 9); G.use(cable).bar(u, v, 0.02, 3); if (j) PZ.farolillo(G, u[0], u[1], u[2], 1.15, j % 3 ? undefined : led('#7c5022', 0)); } luz(1, B[0], B[2], 13, 1.1); plaza.push([x + c * 35, y, z + s * 35, -a - 1.57]); } }
+    for (let k = 0; k < n; k++) { const a = k / n * 6.2832, c = Math.cos(a), s = Math.sin(a);
+      // Alcance de la pared cuadrada de la segunda planta, girada con la pagoda.
+      const radio = (R * .925 - .9) / Math.max(Math.abs(Math.cos(a + .12)), Math.abs(Math.sin(a + .12)));
+      const A = [x + c * radio, y + 14, z + s * radio], B = [x + c * 42, y + 6, z + s * 42], q = (t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - 2.4 * 4 * t * (1 - t), A[2] + (B[2] - A[2]) * t]; G.use(M('#7a1a16', { r: 0.5 })).cyl(B[0], y - 0.5, B[2], 0.13, B[1] + 0.2, 0.09, 7); for (let j = 0; j < 9; j++) { const u = q(j / 9), v = q((j + 1) / 9); G.use(cable).bar(u, v, .04, 4); if (j) PZ.farolillo(G, u[0], u[1], u[2], 1.15, j % 3 ? undefined : led('#7c5022', 0)); } luz(1, B[0], B[2], 13, 1.1); plaza.push([x + c * 35, y, z + s * 35, -a - 1.57]); } }
   const Wn = noriaLed(38, { c: ['#8a7048', '#5c4a30', '#4a3c28', '#6a5638'], p: [0, 0, 0, 0] }), [nx, nz] = NORIA, ny = suelo(nx, nz) + 43.4, gn = new THREE.Group(); gn.position.set(nx, ny, nz); gn.rotation.y = Math.PI / 2; const aro = new THREE.Mesh(Wn.ring.build(), mat), pat = new THREE.Mesh(Wn.legs.build(), mat); for (const m of [aro, pat]) { m.layers.enable(REFL); m.castShadow = false; m.receiveShadow = true; m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; gn.add(m); } scene.add(gn); world.addOccluder(nx, nz, 6, 19, 0, ny - 45, ny - 20); tinte(nx - 10, nz, 60, '#ffd9b0', 0.25); luz(2, nx, nz, 50, 0.9); luz(1, nx, nz, 40, 0.8);
 
   // ------------------------------------------------------------ horizonte: rascacielos singulares y puente de la bahía

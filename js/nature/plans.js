@@ -163,6 +163,11 @@ PLANS.cascade = {
     : i < 2 ? { ...l, tint: [0.46, 0.64, 0.46] } : l),
   volcano: FUJI, snow: [1130, 1420, 340, 1], rock: [0.36, 0.55, 0.2, 0.33], alt: [700, 1200, 0.6, FALL.pool],
   cover: { ...green.cover, dens: 3.65,
+    // La explanada del paddock reserva también el prado tras los boxes.
+    // Mantener libres el asfalto, el pie de la torre y el vial de servicio.
+    meadow: (x, z) => x > 283 && x < 475 && z > 34 && z < 78
+      ? Math.min(x - 283, z - 34, 78 - z, Math.max(Math.abs(x - 312), Math.abs(z - 44)) - 4)
+      : 0,
     tufts: [green.cover.tufts[0],green.cover.tufts[1],{ leaf: 'fern', w: .77, h: .51, n: 3, flat: .24 }],
     mix: o => {
       const w=green.cover.mix(o);

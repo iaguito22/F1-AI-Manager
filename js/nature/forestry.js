@@ -76,11 +76,12 @@ export function buildForest(nat, ctx, renderer) {
   const CC = 48, cells = new Map(); for (let k = 0; k < M; k++) { const q = Math.floor(X[k] / CC) * 100003 + Math.floor(Z[k] / CC); let l = cells.get(q); if (!l) cells.set(q, l = { cx: (Math.floor(X[k] / CC) + 0.5) * CC, cz: (Math.floor(Z[k] / CC) + 0.5) * CC, y0: 1e9, y1: -1e9, overhang: 0, l: [] }); l.l.push(k); l.y0 = Math.min(l.y0, Yy[k]); l.y1 = Math.max(l.y1, Yy[k] + 28);
     // Las copas sobre la calzada pueden sobresalir una celda entera.
     const tree = kinds[K[k]];
-    if (tree.clearStem) {
+    if (tree.clearStem || F.grove) {
       l.y1 = Math.max(l.y1, Yy[k] + tree.H * S[k]);
       l.overhang = Math.max(l.overhang, tree.R * S[k]);
     } }
-  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 26 : -2, D0b = hi ? 46 : -1;
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), D0 = hi ? 26 : -2, D0b = hi ? (F.grove ? 62 : 46) : -1;
+  const radius = B.dims.map(([w, , h]) => Math.hypot(w, h));
   const ancha = kinds.map((kd) => clamp(kd.R / 4, 1, 1.5));   // las copas grandes cambian más lejos y más despacio: ocupan media pantalla
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
   // --- sombra de la cascada fina: los árboles que tapan el sol en ella, los mire o no la cámara y sin cambio de detalle. De la media y la
@@ -125,10 +126,15 @@ export function buildForest(nat, ctx, renderer) {
     const visit = (l) => {
       const hh = (l.y1 - l.y0) / 2; sph.center.set(l.cx, (l.y0 + l.y1) / 2, l.cz); sph.radius = Math.hypot(CC * 0.71, hh) + 4 + l.overhang; if (!fr.intersectsSphere(sph)) return;
       for (const k of l.l) {
-        if (!S[k]) continue; const dx = X[k] - cx, dy = Yy[k] + 6 - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R1) continue;
+        if (!S[k]) continue;
+        // Misma distancia al centro de la copa que usa el impostor en la GPU.
+        const centerY = Yy[k] + B.dims[K[k]][2] * S[k];
+        const dx = X[k] - cx, dy = centerY - cy, dz = Z[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R1) continue;
         const tree = kinds[K[k]];
-        sph.center.set(X[k], Yy[k] + (tree.clearStem ? tree.H * .56 : 9) * S[k], Z[k]);
-        sph.radius = (tree.clearStem ? Math.hypot(tree.R, tree.H * .5) : 15) * S[k]; if (!fr.intersectsSphere(sph)) continue; const qb = qBuf[K[k]], de = d / zT, f1 = sale((de - (front?.[k] ? 20 : 0) - uLod.value.x) / (uLod.value.y - uLod.value.x), Se[k]); if (!f1) continue;   // (cada árbol cambia a su distancia, en 20 m: ver RELEVO en flora.js)
+        sph.center.set(X[k], centerY, Z[k]);
+        sph.radius = radius[K[k]] * S[k] + 3;
+        if (!fr.intersectsSphere(sph)) continue;
+        const qb = qBuf[K[k]], de = d / zT, f1 = sale((de - (front?.[k] ? 20 : 0) - uLod.value.x) / (uLod.value.y - uLod.value.x), Se[k]); if (!f1) continue;   // (cada árbol cambia a su distancia, en 20 m: ver RELEVO en flora.js)
         const g0 = ((de - (tree.clearStem ? 8 * S[k] : 0)) / ancha[K[k]] - D0) / (D0b - D0), h0 = sale(g0, Se[k]), h1 = entra(g0, Se[k]); if (h0 > 0) { if (qb[0].n < CAP[0]) { pushQ(qb[0], k, h0, d, CAP[0]); if (h1 > 0) pushQ(qb[1], k, -h1, d, CAP[1]); continue; } }
         pushQ(qb[1], k, f1, d, CAP[1]);
       }

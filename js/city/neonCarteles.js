@@ -65,10 +65,13 @@ export class Carteles {
 /** Cuelga los carteles de los edificios. luz(x, z, r, color, k, nx, nz): dónde deja su color en el suelo. Devuelve el armazón (Geo) */
 export function cuelga(C, K, G, { M, luz, luzB, trk }) {
   const { lots, r } = C, T = K.T, pick = (l) => l[Math.floor(r() * l.length)], caja = M('#15161c', { r: 0.5, m: 0.4 }), hierro = M('#24262c', { r: 0.6, m: 0.5 });
+  K.banderas = [];
   const mancha = (x, z, R, q, k, nx, nz) => { luz(x + nx * R * 0.35, z + nz * R * 0.35, R, q.c, k, nx, nz); luzB(1, x + nx * 2, z + nz * 2, R * 0.9, k * 0.45); };
   // cajón plano en la pared o en bandera (perpendicular), con sus dos caras
   const plano = (x, y, z, w, h, nx, nz, q, br) => { G.at(x, y - h / 2, z, Math.atan2(nx, nz)); G.use(caja).box(-w / 2 - 0.06, -0.06, 0, w / 2 + 0.06, h + 0.06, 0.24, 'FLRUD'); G.reset(); K.cara(x + nx * 0.26, y, z + nz * 0.26, w, h, nx, nz, q, br); };
-  const bandera = (x, y, z, w, h, nx, nz, q, sep, br) => { const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx, e = r(); G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, br, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, br, e); };
+  const bandera = (x, y, z, w, h, nx, nz, q, sep, br) => {
+    K.banderas.push({ x, z, top: y + h / 2, reach: sep + w });
+    const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx, e = r(); G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, br, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, br, e); };
   for (const l of lots) {
     if (l.dist > 220 || (l.s == null && !l.nota?.recta)) continue; const { P, y, h } = l, cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2, calle = l.s != null, viejo = calle && l.s > 930 && l.s < 2570;
     for (let e = 0; e < (calle ? 1 : 4); e++) {
