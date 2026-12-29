@@ -8,6 +8,7 @@ import { REFL } from './water.js';
 import { MAR, orilla } from './neonMap.js';
 import { ESTACION } from './neonTren.js';
 import * as PZ from './neonPiezas.js';
+import { vueloFachada } from './neonCarteles.js';
 import { Pantallas, Dragon } from './neonPantallas.js';
 
 export const PAGODA = [94, 584, 11, 11], TEMPLO = [806, 290, 6, 6.4], NORIA = [806, -2];   // x, z, pisos, media base
@@ -26,7 +27,32 @@ class Trozos {
 const metal = M('#b4b8bb', { r: 0.5, m: 0.4 }), osc = M('#24262b', { r: 0.7 }), oxido = M('#6a4a38', { r: 0.9 }), tubo = M('#7a7d80', { r: 0.6, m: 0.3 }), agua = M('#9fb0ba', { r: 0.4, m: 0.6 }), cable = M('#0f0f11', { r: 0.9 }), hoja = M('#2f5a2a', { r: 0.9 }), maceta = M('#9a4a30', { r: 0.9 });
 const TELA = ['#e9e4d8', '#b83a3a', '#2f6a9a', '#e0b04a', '#4a8a6a', '#c86a9a', '#5a5f8a', '#d8d2c2'].map((c) => M(c, { r: 0.95 })), TOLDO = ['#2f7a6a', '#a8322a', '#2a5a8a', '#c98a2a', '#6a6d70'].map((c) => M(c, { r: 0.85 }));
 
-export function detalle(ctx, C, { M: _, put, luz, tinte, r, low, trk, occ, movers, puntosLuz }) {
+// Elegir las fachadas antes de colgar los anuncios. Mantener el sorteo de
+// tamaño y programa en detalle para no cambiar las luces de la ciudad.
+export function fachadasLed(T, lots, low) {
+  const paneles = new Map(), hechas = [];
+  for (const l of lots.filter(q => q.h > 26 && q.dist < 330 && q.w > 9).sort((a, b) => a.dist - b.dist)) {
+    if (paneles.size >= (low ? 12 : 34)) break;
+    if (hechas.some(q => Math.hypot(q.x - l.x, q.z - l.z) < 62)) continue;
+    const { P } = l, { i } = T.nearest(l.x, l.z, 4);
+    if (i < 0) continue;
+    let best = null;
+    for (let e = 0; e < 4; e++) {
+      const a = P[e], b = P[(e + 1) % 4], w = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (w <= 8) continue;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      let nx = -(b[1] - a[1]) / w, nz = (b[0] - a[0]) / w;
+      if ((m[0] - l.x) * nx + (m[1] - l.z) * nz < 0) { nx = -nx; nz = -nz; }
+      const dx = T.x[i] - m[0], dz = T.z[i] - m[1];
+      const c = (dx * nx + dz * nz) / (Math.hypot(dx, dz) || 1);
+      if (!best || c > best.c) best = { c, w, m, nx, nz, e };
+    }
+    if (best) { paneles.set(l, best); hechas.push(l); }
+  }
+  return paneles;
+}
+
+export function detalle(ctx, C, { paneles, M: _, put, luz, tinte, r, low, trk, occ, movers, puntosLuz }) {
   const { T, world, scene } = ctx, { L, lots } = C, mat = cityMaterial('static'), pick = (l) => l[Math.floor(r() * l.length)], FI = new Trozos(scene, mat, 90, low ? 90 : 210), GR = new Trozos(scene, mat, 260, 2400, true);
   const plaza = [], two = (G, a, b, c, d) => G.quad(a, b, c, d).quad(b, a, d, c);
 
@@ -86,13 +112,13 @@ export function detalle(ctx, C, { M: _, put, luz, tinte, r, low, trk, occ, mover
   GR.finish();
 
   // ------------------------------------------------------------ pantallas en las torres que miran a la pista, dragón y dirigible (exactos de 9f19044)
-  const PA = new Pantallas(scene), G2 = new Geo().pal(0, 1); let nP = 0; const hechas = [];
-  for (const l of lots.filter((q) => q.h > 26 && q.dist < 330 && q.w > 9).sort((a, b) => a.dist - b.dist)) {
-    if (nP >= (low ? 12 : 34) || hechas.some((q) => Math.hypot(q.x - l.x, q.z - l.z) < 62)) continue; const { P } = l, q = T.nearest(l.x, l.z, 4); let tx = T.x[Math.max(0, q.i)], tz = T.z[Math.max(0, q.i)]; let best = null; for (let e = 0; e < 4; e++) { const a = P[e], b = P[(e + 1) % 4], w = Math.hypot(b[0] - a[0], b[1] - a[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let nx = -(b[1] - a[1]) / w, nz = (b[0] - a[0]) / w; if ((m[0] - l.x) * nx + (m[1] - l.z) * nz < 0) { nx = -nx; nz = -nz; } const d = Math.hypot(tx - m[0], tz - m[1]) || 1, c = ((tx - m[0]) * nx + (tz - m[1]) * nz) / d; if (w > 8 && (!best || c > best.c)) best = { c, w, m, nx, nz, e }; } if (!best || q.i < 0) continue;
+  const PA = new Pantallas(scene), G2 = new Geo().pal(0, 1); let nP = 0;
+  for (const [l, best] of paneles) {
     const { w, m, nx: ax, nz: az } = best, W = w * 0.86, H = Math.min(l.h * 0.62, W * (0.9 + r() * 1.3)), y = l.top - 3 - H / 2;
-    const fondo = Math.max(0.45, (l.nota?.vuelos?.[best.e] || 0) + 0.08);
+    // El bastidor debe quedar por delante de miradores, toldos y tendederos.
+    const fondo = vueloFachada(l, best.e) + 0.15;
     G2.at(m[0], y, m[1], Math.atan2(ax, az)); G2.use(M('#101116', { r: 0.5, m: 0.4 })).box(-W / 2 - 0.4, -H / 2 - 0.4, 0, W / 2 + 0.4, H / 2 + 0.4, fondo, 'FLRUD'); G2.reset();
-    PA.pon(m[0] + ax * (fondo + 0.05), y, m[1] + az * (fondo + 0.05), W, H, ax, az, nP % 5 === 4 ? 3 : 8, r()); tinte(m[0] + ax * 16, m[1] + az * 16, 34, pick(['#5a8aff', '#ff5aa8', '#48e0d0', '#b070ff']), 0.42, ax, az); luz(2, m[0] + ax * 10, m[1] + az * 10, 26, 0.4); hechas.push(l); nP++;
+    PA.pon(m[0] + ax * (fondo + 0.05), y, m[1] + az * (fondo + 0.05), W, H, ax, az, nP % 5 === 4 ? 3 : 8, r()); tinte(m[0] + ax * 16, m[1] + az * 16, 34, pick(['#5a8aff', '#ff5aa8', '#48e0d0', '#b070ff']), 0.42, ax, az); luz(2, m[0] + ax * 10, m[1] + az * 10, 26, 0.4); nP++;
   }
   // y en la otra orilla, seis fachadas enteras (exactas de 9f19044)
   for (const [x, w, h] of [[-560, 46, 96], [-240, 40, 120], [190, 54, 80], [470, 40, 130], [760, 60, 86], [1090, 44, 104]]) { const z = orilla(x) - 26, y = 5 + h / 2; G2.at(x, y, z, 0); G2.use(M('#0c0d12', { r: 0.5 })).box(-w / 2 - 1, -h / 2 - 2, -12, w / 2 + 1, h / 2 + 1, -0.4); G2.reset(); PA.pon(x, y, z, w, h, 0, 1, 8, r()); luz(2, x, z + 20, 60, 1); }

@@ -17,7 +17,7 @@ import { NeonMap } from './neonSuelo.js';
 import { Carteles, cuelga } from './neonCarteles.js';
 import { vapor } from './neonVapor.js';
 import * as PZ from './neonPiezas.js';
-import { detalle, PUERTAS } from './neonDetalle.js';
+import { detalle, fachadasLed, PUERTAS } from './neonDetalle.js';
 import { Gente, despeja } from './gente.js';
 
 const led = LN.led, C3 = (h, k = 1) => { const c = new THREE.Color(h); return [c.r * k, c.g * k, c.b * k]; }, ROJO = M('#ff4a24', { k: 'glow' }), CAL = M('#ffb868', { k: 'glow' });
@@ -56,7 +56,8 @@ export function dressNeon(ctx, C, V) {
 
   const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (x, z, R, c, k, nx, nz) => NM.add(x, z, R, c, k, nx, nz);
   // ------------------------------------------------------------ carteles de las fachadas, y el color que dejan en la calle
-  const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
+  const paneles = fachadasLed(T, C.lots, low);
+  const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { paneles, M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
 
   // ------------------------------------------------------------ focos de la pista: torres detrás del muro; en el viaducto, báculos en el canto
   const F = world.floods = [], over = (s) => T.over[T.idx(s)] && T.y[T.idx(s)] - T.yb[T.idx(s)] > 3, vueltos = [];
@@ -176,7 +177,7 @@ export function dressNeon(ctx, C, V) {
     const ot = []; for (let x = -1580; x < 2080; x += 16) ot.push([x, 3.5, orilla(x) - 17]); const b = movers.path(ot); for (let k = 0; k < (low ? 30 : 90); k++) movers.add('luces', b, (k % 2 ? 1 : -1) * (13 + (k % 3)), r() * b.L, 0, { side: 2 + (k % 2) * 2 }); }
   // luces sueltas en los montes y resplandor de la ciudad sobre las nubes
   for (let k = 0; k < 500; k++) { const a = r() * 6.283, d = 1700 + r() * 2600, x = 180 + Math.cos(a) * d, z = 330 + Math.sin(a) * d; chispas.push([x, L.G(x, z) + 6 + r() * 10, z, ...C3(r() < 0.7 ? '#ffb468' : '#dfe9ff', 1.2 + r() * 2)]); }
-  const DE = detalle(ctx, C, { put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
+  const DE = detalle(ctx, C, { paneles, put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
   for (const [x, y, z, a] of DE.plaza) { S.add('carrito', x, y, z, a, 1.15, pick(TOL), x); puestos.push([x, y + 1.6, z]); luz(1, x, z, 8, 0.8); for (let q = 0; q < 6; q++) { const e = r() * 6.283, d = 18 + r() * 26, X = 94 + Math.cos(e) * d, Z = 584 + Math.sin(e) * d; man(r() < 0.6 ? 'anda' : 'pie', X, y, Z, r() * 6); } }
   const lejos = puntos(scene, chispas); resplandor(scene, [100, -20, -1800], 5600, 1300, '#ff5aa0', 0.05); resplandor(scene, [300, -20, 2300], 6000, 1300, '#4a9aff', 0.045);
   // vapor: planchas de los puestos y rejillas de la acera
