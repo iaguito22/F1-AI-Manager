@@ -421,8 +421,10 @@ export class Driving {
     const kFF = I.kFF = klI / Math.max(0.3, 1 - klI * e);
     // su punto (trazada + desvío), pero nunca fuera de la pista
     const hwS = hw[i];
-    const lim = Math.min(hwS, hw[fastIdx(cs + 10, L, dsT, N)]) - CAR_HALF - 0.15;
-    let goal = Math.max(-lim, Math.min(lim, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
+    const s10 = cs + 10;
+    const limL = Math.min(T.lineLim(cs, 1, 0.15), T.lineLim(s10, 1, 0.15));
+    const limR = Math.min(T.lineLim(cs, -1, 0.15), T.lineLim(s10, -1, 0.15));
+    let goal = Math.max(-limR, Math.min(limL, Ls + car.devTarget)), vHi = 1e9, vLo = -1e9;
     // los que lleva al lado: no se les echa encima (ve cuánto hueco queda y a qué velocidad se cierra)
     // (descuenta lo que se acercarán en los 0,18 s que tardan las manos y el coche en responder)
     const straight = this.session.id === 'RACE' && !car.inPit && v > 25 && Math.abs(T.k[i]) < 0.0015;
@@ -436,7 +438,7 @@ export class Driving {
       const rel = T.rel(car.s, o.s); if (rel < -LEN || rel > Math.max(45, v * 1.7)) continue;
       if (o.d > 0) { goal = Math.min(goal, o.d - SEP - 0.6); vHi = Math.min(vHi, Math.sqrt(10 * Math.max(0, o.d - car.d - SEP - 0.3))); } else { goal = Math.max(goal, o.d + SEP + 0.6); vLo = Math.max(vLo, -Math.sqrt(10 * Math.max(0, car.d - o.d - SEP - 0.3))); }
     }
-    const err = Math.max(-lim, Math.min(lim, goal)) - car.d;
+    const err = Math.max(-limR, Math.min(limL, goal)) - car.d;
     car.laneErr = err;
     // corrección hacia su punto: nunca más de un tercio del agarre (cambiar de carril no es tirar el coche)
     // (salvo si va abierto y todavía hacia fuera en plena curva: ahí se cierra con decisión, que se acaba la pista)

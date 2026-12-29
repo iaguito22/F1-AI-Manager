@@ -323,11 +323,11 @@ export function buildTrack(id = 'gp') {
   detectCorners(T);
   if (meta.banks) buildBanks(T);
   buildZones(T);
-  T.ideal = storedIdeal(T) || idealLine(T);
-  T.sectors = meta.sectors || [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
   buildPit(T);
   buildDRS(T);
   buildRunoff(T);
+  T.ideal = storedIdeal(T) || idealLine(T);
+  T.sectors = meta.sectors || [0, Math.round(T.L * 0.34), Math.round(T.L * 0.68)];
   T.speedTraps = Math.round(T.pit.boxes[0].s + 200);
   return T;
 }
@@ -440,7 +440,8 @@ function storedIdeal(T) {
     const u = (i * T.ds) / step, j = Math.floor(u), t = u - j;
     const p0 = P[(j - 1 + n) % n], p1 = P[j % n], p2 = P[(j + 1) % n], p3 = P[(j + 2) % n], t2 = t * t, t3 = t2 * t;
     out[i] = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
-    const lim = T.hw[i] - CAR_HALF - 0.3; out[i] = Math.max(-lim, Math.min(lim, out[i]));   // (dentro también donde se estrecha)
+    const limL = T.lineLim(i * T.ds, 1, T.meta.kerbLine ? 0 : 0.3), limR = T.lineLim(i * T.ds, -1, T.meta.kerbLine ? 0 : 0.3);
+    out[i] = Math.max(-limR, Math.min(limL, out[i]));   // (dentro también donde se estrecha y respetando muros)
   }
   return out;
 }
@@ -637,6 +638,21 @@ function buildRunoff(T) {
   T.wall = (s, side) => (side < 0 && between(T, s, wA, wB) ? -PIT_WALL_D - 0.4 : T.barrier(s, side));
   // lo primero que toca el coche: el muro del pit, la cara del tecpro o el muro
   T.wallIn = (s, side) => (side < 0 && between(T, s, wA, wB) ? -PIT_WALL_D - 0.4 : T.barrier(s, side) - (T.soft(s, side) ? 1.0 : 0));
+  // pianos (mismo criterio que physics/wheels.js: |kS| > 1/160 y cornerKerbs)
+  const kerbMask = new Uint8Array(M);
+  const markK = (s0, len, mask) => { const idx = Math.floor(T.wrap(s0) / STEP) % M; for (let j = 0; j * STEP < len; j++) kerbMask[(idx + j) % M] |= mask; };
+  for (let j = 0; j < M; j++) if (Math.abs(kS[j]) > 1 / 160) markK(j * STEP - 12, 24 + STEP, 3);
+  if (T.meta.cornerKerbs) for (const c of T.corners) {
+    markK(c.sIn - 8, T.ahead(c.sIn, c.sOut) + 20, c.dir > 0 ? 1 : 2);
+    markK(c.apex - 20, T.ahead(c.apex, c.sOut) + 46, c.dir > 0 ? 2 : 1);
+  }
+  // tope lateral seguro de trazada y dirección: dentro del asfalto salvo donde el circuito habilita pianos (kerbLine,
+  // hasta +0.98 m, legal < +1.05 m), y siempre dejando holgura respecto al muro
+  T.lineLim = (s, side, pad = 0.25) => {
+    const w = T.hwAt(s), hasK = T.meta.kerbLine && (kerbMask[Math.floor(T.wrap(s) / STEP) % M] & (side > 0 ? 1 : 2)) !== 0;
+    const byTrack = hasK ? w + 0.98 : w - CAR_HALF - pad;
+    return T.meta.kerbLine ? Math.min(byTrack, T.wallIn(s, side) - 1.25) : byTrack;
+  };
 }
 
 export function between(T, s, a, b) { return T.ahead(a, s) <= T.ahead(a, b); }

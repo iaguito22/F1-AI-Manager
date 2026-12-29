@@ -10,7 +10,7 @@ const LIM_BRK = [0.45, 0.93], LIM_GAS = [0.34, 0.6];   // límites de los pedale
 
 export class Learning {
   // nodo j de n de una trazada, dentro de la pista (su anchura en ese punto)
-  clampN(j, n, v) { const T = this.T, lim = Math.min(LIMN, T.hwAt(j * T.L / n) - CAR_HALF - 0.25); return Math.max(-lim, Math.min(lim, v)); }
+  clampN(j, n, v) { const T = this.T, s = j * T.L / n; return Math.max(-T.lineLim(s, -1, 0.25), Math.min(T.lineLim(s, 1, 0.25), v)); }
 
   // Modelo interno del piloto: tiempo que cree que tardaría en la zona z con esos nodos (frenada + aceleración,
   // con la elipse de agarre). modelPrep calcula la ventana entera; modelNode solo el tramo que mueve un nodo.

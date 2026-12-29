@@ -18,7 +18,7 @@ import { Torres } from './neonTorres.js';
 import { trazaTren, viaTren, pasilloTren } from './neonTren.js';
 
 const pick = (l, r) => l[Math.floor(r() * l.length)], G1 = (x, m, w) => Math.exp(-(((x - m) / w) ** 2));
-export const VIEJO = [940, 2560];                         // tramo de pista del barrio viejo (s)
+export const VIEJO = [940, 2560], LED = ['#ff2f8e', '#27d8ff', '#a855ff', '#ffd23f', '#2fff9a', '#ff6a2a', '#4a8cff'];                         // tramo de pista del barrio viejo (s) y paleta de 9f19044
 
 export function buildNeon(ctx) {
   const { T, world, scene, quality } = ctx, L = world.alba, r = rng(7702), low = quality === 'low', bb = world.bb;
@@ -127,9 +127,9 @@ export function buildNeon(ctx) {
     const G = new Geo().pal(0, 2), C = 9, mu = M('#6f6a64', { l: 'ashlar', r: 0.8 }), lo = M('#8d8a88', { l: 'granite', r: 0.55 }), rej = M('#c9ccd0', { r: 0.3, m: 0.8 }), Y = (x, z) => L.G(x, z) + 0.5;
     for (let k = 1; k < MUELLE.length - 2; k++) {
       const a = MUELLE[k], b = MUELLE[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 12)), tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, P = (t, d, y) => [a[0] + tx * t - tz * d, y, a[1] + tz * t + tx * d], alt = (t) => { const p = P(t, 14, 0); return Math.max(MAR + 1.4, Y(p[0], p[2])); };
-      for (let q = 0; q < n; q++) { const t0 = l * q / n, t1 = l * (q + 1) / n, y0 = alt(t0), y1 = alt(t1), m = P((t0 + t1) / 2, 0, 0); G.use(mu).quad(P(t1, 0, MAR - 5), P(t0, 0, MAR - 5), P(t0, 0, y0), P(t1, 0, y1)); if (m[0] < -1500 || m[0] > 1600 || m[2] > 1100) continue; G.use(lo).quad(P(t0, C, y0), P(t1, C, y1), P(t1, 0, y1), P(t0, 0, y0)); if (q % 2) G.use(led('#8a6f4e', 0)).bar(P(t0 + (t1 - t0) * 0.35, -0.1, y0 - 0.5), P(t0 + (t1 - t0) * 0.65, -0.1, y0 + (y1 - y0) * 0.65 - 0.5), 0.05, 3); for (const h of [1.05, 0.55]) G.use(rej).bar(P(t0, 0.5, y0 + h), P(t1, 0.5, y1 + h), h > 1 ? 0.045 : 0.02, 4); for (let e = 0; e < 4; e++) { const p = P(t0 + (t1 - t0) * e / 4, 0.5, y0 + (y1 - y0) * e / 4); G.bar(p, [p[0], p[1] + 1.05, p[2]], 0.03, 4); } }
+      for (let q = 0; q < n; q++) { const t0 = l * q / n, t1 = l * (q + 1) / n, y0 = alt(t0), y1 = alt(t1), m = P((t0 + t1) / 2, 0, 0); G.use(mu).quad(P(t1, 0, MAR - 5), P(t0, 0, MAR - 5), P(t0, 0, y0), P(t1, 0, y1)); if (m[0] < -1500 || m[0] > 1600 || m[2] > 1100) continue; G.use(lo).quad(P(t0, C, y0), P(t1, C, y1), P(t1, 0, y1), P(t0, 0, y0)); G.use(led(k % 2 ? '#ff2f8e' : '#27d8ff', 0)).bar(P(t0, -0.1, y0 - 0.5), P(t1, -0.1, y1 - 0.5), 0.14, 3); for (const h of [1.05, 0.55]) G.use(rej).bar(P(t0, 0.5, y0 + h), P(t1, 0.5, y1 + h), h > 1 ? 0.045 : 0.02, 4); for (let e = 0; e < 4; e++) { const p = P(t0 + (t1 - t0) * e / 4, 0.5, y0 + (y1 - y0) * e / 4); G.bar(p, [p[0], p[1] + 1.05, p[2]], 0.03, 4); } }
     }
-    for (let x = -1600; x < 2100; x += 25) { const P = (xx, d, y) => [xx, y, orilla(xx) - d]; G.use(mu).quad(P(x, 0, MAR - 3), P(x + 25, 0, MAR - 3), P(x + 25, 0, 3.3), P(x, 0, 3.3)); G.use(lo).quad(P(x, 0, 3.3), P(x + 25, 0, 3.3), P(x + 25, 24, 3.3), P(x, 24, 3.3)); G.use(led('#8a6f4e', 0)).bar(P(x + 8, -0.2, 2.5), P(x + 17, -0.2, 2.5), 0.16, 3); luz(1, x + 12, orilla(x) - 12, 26, 0.9); }
+    for (let x = -1600; x < 2100; x += 25) { const P = (xx, d, y) => [xx, y, orilla(xx) - d]; G.use(mu).quad(P(x, 0, MAR - 3), P(x + 25, 0, MAR - 3), P(x + 25, 0, 3.3), P(x, 0, 3.3)); G.use(lo).quad(P(x, 0, 3.3), P(x + 25, 0, 3.3), P(x + 25, 24, 3.3), P(x, 24, 3.3)); G.use(led(LED[Math.floor(x / 150 + 40) % 7], 0)).bar(P(x, -0.2, 2.5), P(x + 25, -0.2, 2.5), 0.3, 3); luz(1, x + 12, orilla(x) - 12, 26, 0.9); }
     addStatic(G, { refl: true });
   }
   // aceras junto al muro de la pista (las del barrio viejo, mojadas y oscuras)

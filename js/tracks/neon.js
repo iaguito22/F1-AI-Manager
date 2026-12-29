@@ -15,11 +15,11 @@ const POLY = [
 ];
 export const NEON = {
   id: 'neon', name: 'Bahía Neón', place: 'Ciudad junto al mar · de noche', neon: true, urban: true, night: true, poly: POLY, pitK: 0.72,
-  ideal: NEON_IDEAL, nodeStep: 10,
+  ideal: NEON_IDEAL, nodeStep: 10, kerbLine: true,
   // paseo a 4 m sobre el mar, el barrio viejo algo más alto, la calle que pasa por debajo a 4 m y el tablero a 14
   yProf: [[0, 4], [900, 4], [1080, 5], [1440, 7], [1840, 6.4], [2170, 4], [2840, 4], [3240, 14], [3560, 14], [4130, 4.4], [4450, 4]],
   over: [2930, 4060],                                       // tramo elevado (s): por debajo hay calle
-  sectors: [0, 955, 2840],                                  // paseo · barrio viejo · autopista
+  sectors: [0, 1498, 2840],                                 // paseo y horquilla · callejones y plaza · viaducto y vuelta rápida
   narrow: [[945, 1385, 7.2], [1555, 2180, 7.2], [2870, 4140, 7.8]],   // calles del barrio (la horquilla, a todo lo ancho) y viaducto
   // muros pegados (metros desde el borde: izquierda, derecha)
   walls: [[765, 855, 2.4, 2.2], [955, 1010, 1.8, 1.8], [1095, 1150, 1.8, 1.8], [1240, 1285, 1.8, 1.8], [1372, 1400, 2, 2], [1545, 1690, 2, 2],
