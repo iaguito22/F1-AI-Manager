@@ -138,7 +138,7 @@ export function floraMaterial(tA, tN, { cover = 0, zoom = null, grove = false, w
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT)
       .replace('#include <map_fragment>', `{
         if (vI.z < 1.0) {   // relevo: el árbol se va (o viene, en negativo) rama a rama, y solo la rama que está cambiando enseña la trama
-          float d = ign(gl_FragCoord.xy), f = abs(vI.z); if (vT.w > 0.5) f = (f * 1.25 - vRama) * 4.0; ${grove ? 'else f = abs(vI.z) * 2.;' : ''} if (${grove ? 'f < .5' : 'vI.z >= 0.0 ? d > f : 1.0 - d > f'}) discard; }
+          float d = ign(gl_FragCoord.xy), f = abs(vI.z); if (vT.w > 0.5) f = (f * 1.25 - vRama) * 4.0; ${grove ? 'else f = abs(vI.z) * 2.;' : ''} if (vI.z >= 0.0 ? d > f : 1.0 - d > f) discard; }
 
         vec3 uvl = vec3(vU, floor(vT.x + 0.5)); vec3 tn = texture(tFN, uvl, ${grove ? '-1.1' : '-0.5'}).xyz;
         if (vT.w > 0.5) { vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; ${grove ? `
@@ -226,7 +226,7 @@ export function floraPrepass(m) {
     m.onBeforeCompile(sh);
     sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray tFN; uniform sampler2D tBarkNoise; varying vec2 vU; varying vec4 vT; varying vec4 vI; flat varying float vRama; ${DITHER}
       void main() {
-        if (vI.z < 1.0) { float f = abs(vI.z); if (vT.w > 0.5) f = (f * 1.25 - vRama) * 4.0; else f = abs(vI.z) * 2.; if (f < .5) discard; }
+        if (vI.z < 1.0) { float f = abs(vI.z); if (vT.w > 0.5) f = (f * 1.25 - vRama) * 4.0; else f = abs(vI.z) * 2.; float d = ign(gl_FragCoord.xy); if (vI.z >= 0.0 ? d > f : 1.0 - d > f) discard; }
         if (vT.w > 0.5) {
           vec2 dx = dFdx(vU) * 512.0, dy = dFdy(vU) * 512.0; float z = texture(tFN, vec3(vU, floor(vT.x + 0.5)), -1.1).z; if (z < .46) discard;
           float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 0.5);

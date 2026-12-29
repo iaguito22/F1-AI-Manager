@@ -12,7 +12,7 @@ import { beside, clearing, fanHill } from './places.js';
 import { birds } from './life.js';
 import { mist } from './air.js';
 
-const fans = [[780, 1], [2450, 1], [4130, -1], [5260, 1]];
+const fans = [[2450, 1], [4130, -1], [5260, 1]];
 const gaps = [1100, 1440, 1560, 1658, 1730, 1885, 1960, 2080, 2196, 2260, 2340, 2670, 2830, 2980, 3110, 3197, 3250, 3350, 3575, 4570, 4685, 4730, 4840, 4930, 5030, 5110];
 
 export function design(nat, ctx) {
@@ -203,12 +203,20 @@ export function decorate(nat, ctx, kitMat) {
   bridgeSign(g, kit, T, nat.plan.viaducts[0][0] - 11);
   nat.extraTrees = [];
   canopy(nat, ctx);
+  // El talud de T1 es demasiado empinado para el público. Escalonar el
+  // sotobosque por debajo de los cedros sin invadir la escapatoria.
+  const slopeRng = rng(919);
+  for (let x = 771; x < 824; x += 6) for (let z = -29; z < 44; z += 7) {
+    const a = x + slopeRng() * 5, b = z + slopeRng() * 6;
+    if (nat.edgeRaw(a, b) < 5 || slopeRng() < .32) continue;
+    nat.extraTrees.push([a, b, slopeRng() < .55 ? 'espino' : 'arce', .65 + slopeRng() * .52]);
+  }
   waterfall(nat);
   byways(nat, kit, T);
   takimi(nat,kit,T,world);
   understory(nat,ctx,kit);
   fans.forEach(([s, side], i) => nat.smokes.push(...fanHill(nat, ctx, kit,
-    { s, side, off: 19, r: 34, n: 270, tents: 10, seed: 171 + i })));
+    { s, side, off: 19, r: 34, n: 270, tents: 10, seed: 172 + i })));
   g.add(kit.mesh(kitMat));
   birds(g, [[-745, 95, 1060, 68, 15, 0.9], [570, 126, 780, 110, 22, 1.2]]);
   mist(nat, ctx, null, { n: 18, size: 72, k: 0.17 });
