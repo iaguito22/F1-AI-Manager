@@ -20,7 +20,7 @@ export function buildCar(team,drv,quality='high') {
   const d=design(team), slot=Number(DRIVERS.find(p=>p.team===team.id)?.code!==drv.code);
   const root=new THREE.Group(), body=group(root), lod=group(body), hi=group(lod), lo=group(lod);
   // Suciedad, carga aerodinámica y posición del piloto en el atlas.
-  const signals = new THREE.Vector3(0,0,slot), dent = signals.dent = new THREE.Vector4();
+  const signals = new THREE.Vector3(0,0,slot), dent = signals.dent = new THREE.Vector4(0,0,0,0);
   // El nivel de detalle simplifica la malla, pero la laca sigue reflejando el entorno.
   const mat=paint(d,signals,quality!=='low');
   const levels=[0,1,2].map(n=>{

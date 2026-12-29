@@ -45,7 +45,7 @@ export function buildNeon(ctx) {
   const PV = VJ.map((c, k) => palette(c, 'plaster', ['#cfc2a8', '#8a6a58', '#6a7672', '#d8cfba'][k % 4], ['#6a3a30', '#3f5558', '#46594a', '#5a4632'][k % 4], 'plaster'));
   const PB = ['#8d9298', '#a39a90', '#6f7a80', '#9a8f86', '#7f8a86', '#b0a79c'].map((c, k) => palette(c, 'concrete', ['#5a6066', '#c4bcae', '#48525a'][k % 3], ['#74493f', '#465a60', '#3a3f46'][k % 3], 'concrete'));
   const PT = ['#2c3a4a', '#3a4652', '#4b5863', '#26303c', '#55606a', '#6a6a72', '#3c3448', '#24404a'].map((c, k) => palette(c, 'smooth', ['#8f9498', '#5a6670', '#b7b2a6'][k % 3], '#20262c', 'smooth'));
-  const lots = [], torres = [], TO = new Torres(scene, r, { low });
+  const lots = [], zocalos = [], torres = [], TO = new Torres(scene, r, { low });
   const put = (P, o) => {
     const cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2, dist = world.trackDist(cx, cz), y = (o.y ?? gmin(P) - 0.1), res = city.add({ poly: P, y, seed: Math.floor(r() * 4e6), near: dist < 165 && !o.lejos ? 1 : 0, detail: dist < 150, lit: 0.4 + r() * 0.25, roof: 'flat', ...o });
     const w = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), dp = Math.hypot(P[2][0] - P[1][0], P[2][1] - P[1][1]), yaw = Math.atan2(-(P[1][1] - P[0][1]), P[1][0] - P[0][0]);
@@ -109,7 +109,13 @@ export function buildNeon(ctx) {
     if (tipo === 'bloque') { mete(-W, -H, 0 - 0.3, H, { tipo, fl: 6 + (r() * 6 | 0) }); mete(0.3, -H, W, H, { tipo, fl: 6 + (r() * 7 | 0) }); }
     else {                                                  // la torre no llena la manzana: plaza delante, o zócalo comercial si está cerca
       const e = Math.min(W, H), hw = Math.min(W - 1, e * (0.6 + 0.3 * r()) * (tipo === 'viviendas' ? 1.05 : 1)), hd = Math.min(H - 1, e * (0.58 + 0.22 * r()));
-      if (k.dist < 330 && r() < 0.6) { const z0 = TO.zocalo(rect(-W + 0.6, -H + 0.6, W - 0.6, H - 0.6), gmin(blk) - 0.1, 2 + (r() * 2 | 0)); mete(-hw * 0.85, -hd * 0.85, hw * 0.85, hd * 0.85, { tipo, fl, y: z0, calle: false }); }
+      if (k.dist < 330 && r() < 0.6) {
+        const P = rect(-W + 0.6, -H + 0.6, W - 0.6, H - 0.6), y = gmin(blk) - 0.1;
+        const z0 = TO.zocalo(P, y, 2 + (r() * 2 | 0));
+        // La base comercial ocupa mucho más que la torre que se levanta sobre ella.
+        zocalos.push({ Q: blk, y0: y, y1: z0 + 1 });
+        mete(-hw * 0.85, -hd * 0.85, hw * 0.85, hd * 0.85, { tipo, fl, y: z0, calle: false });
+      }
       else mete(-hw, -hd, hw, hd, { tipo, fl });
     }
     nT++; occ.fill(blk, 2);
@@ -146,5 +152,5 @@ export function buildNeon(ctx) {
   // terreno: asfalto de ciudad mojado; los montes de alrededor, a oscuras
   neonGround(world, L, (x, z) => Math.max(sstep(1150, 1500, Math.hypot(x - 180, z - 330)), L.sd(x, z) < 0 && z < -600 ? sstep(320, 420, orilla(x) - z) : 0));
   farLand(scene, world, L, { col: [[0.012, 0.016, 0.014], [0.018, 0.02, 0.018], [0.02, 0.02, 0.022]] });
-  return { city, occ, trk, r, low, L, LM, luz, lots, calles, torres, TO, tren, addStatic, mat, tp, PV, PB, FR, fin: () => { TO.finish(); setLightMap(LM, L.G); } };
+  return { city, occ, trk, r, low, L, LM, luz, lots, zocalos, calles, torres, TO, tren, addStatic, mat, tp, PV, PB, FR, fin: () => { TO.finish(); setLightMap(LM, L.G); } };
 }

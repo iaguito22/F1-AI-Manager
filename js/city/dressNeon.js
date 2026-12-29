@@ -57,18 +57,49 @@ export function dressNeon(ctx, C, V) {
   const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (x, z, R, c, k, nx, nz) => NM.add(x, z, R, c, k, nx, nz);
   // ------------------------------------------------------------ carteles de las fachadas, y el color que dejan en la calle
   const paneles = fachadasLed(T, C.lots, low);
-  const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { paneles, M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
+  // Reservar el volumen de las puertas antes de colgar los neones.
+  const reservas = [...C.zocalos];
+  const reservar = ([x, y, z], yaw, ancho, fondo, alto) => {
+    const a = Math.sin(yaw), b = Math.cos(yaw);
+    const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) =>
+      [x + a * u * fondo + b * v * ancho, z + b * u * fondo - a * v * ancho]);
+    reservas.push({ Q, y0: y - 1, y1: y + alto });
+  };
+  for (const s of PUERTAS) {
+    const i = T.idx(s), w = Math.max(world.barrier(s, 1), world.barrier(s, -1)) + 0.9;
+    reservar(T.pos(s, 0), Math.atan2(T.tx[i], T.tz[i]), w + 4.7, 2.2, 20);
+  }
+  const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { reservas, paneles, M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
 
   // ni la copa de un árbol ni un poste pueden atravesar un cartel
   const conCartel = (x, z, e) => K.huecos.some((h) => Math.hypot(h.x - x, h.z - z) < 14 && cruzan([[x - e, z - e], [x + e, z - e], [x + e, z + e], [x - e, z + e]], h.Q));
+
+  // La torre queda 1,25 m por detrás de la cámara. Elegir el sitio antes de calcular la cobertura.
+  world.sitioCamara = (s, side, off) => {
+    const p = T.pos(s, side * (world.barrier(s, side) + off + 1.25));
+    return !conCartel(p[0], p[2], 1.5);
+  };
 
   // ------------------------------------------------------------ focos de la pista: torres detrás del muro; en el viaducto, báculos en el canto
   const F = world.floods = [], over = (s) => T.over[T.idx(s)] && T.y[T.idx(s)] - T.yb[T.idx(s)] > 3, vueltos = [];
   { const cx = 177, cz = 463; let k = 0;
     for (let s0 = 10; s0 < T.L; s0 += 52, k++) {
-      const s = [0, 3, -3, 6, -6].map((q) => s0 + q).find((q) => [1, -1].every((d) => { const p = T.pos(q, d * (world.barrier(q, d) + 2.6)); return !conCartel(p[0], p[2], 0.6); })) ?? s0;
-      const arr = over(s), i = T.idx(s); let side = k % 2 ? 1 : -1; if (side < 0 && between(T, s, T.wrap(T.pit.entryA - 20), T.wrap(T.pit.exitB + 20))) side = 1;
-      const m = (d) => { const B = world.barrier(s, d), p = T.pos(s, d * (B + (arr ? 0.55 : 2.6))); return { d, p, ok: Math.hypot(p[0] - cx, p[2] - cz) > 26 && (arr || !trk.at(...tp(s, d * (B + 5))) || (s < 700 || s > 4400)) && (arr || !sobrePista(T, p[0], p[2], 1)) }; }; let q = m(side); if (!q.ok) q = m(-side); if (!q.ok) continue; side = q.d; const p = q.p, yaw = Math.atan2(-side * T.lx[i], -side * T.lz[i]), H = arr ? 15 : 24;
+      // Buscar en el lado real del poste. Si ambos lados están ocupados, no volver al punto inicial.
+      let sitio;
+      for (const delta of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
+        const s = T.wrap(s0 + delta), arr = over(s), preferido = k % 2 ? 1 : -1;
+        for (const side of [preferido, -preferido]) {
+          if (side < 0 && between(T, s, T.wrap(T.pit.entryA - 20), T.wrap(T.pit.exitB + 20))) continue;
+          const B = world.barrier(s, side), p = T.pos(s, side * (B + (arr ? 0.55 : 2.6)));
+          if (Math.hypot(p[0] - cx, p[2] - cz) <= 26 || conCartel(p[0], p[2], 1.1)) continue;
+          if (!arr && (sobrePista(T, p[0], p[2], 1) || (s >= 700 && s <= 4400 && trk.at(...tp(s, side * (B + 5)))))) continue;
+          sitio = { p, side, arr, i: T.idx(s) };
+          break;
+        }
+        if (sitio) break;
+      }
+      if (!sitio) continue;
+      const { p, side, arr, i } = sitio, yaw = Math.atan2(-side * T.lx[i], -side * T.lz[i]), H = arr ? 15 : 24;
       const y = arr ? p[1] : Math.max(p[1] - 0.3, L.G(p[0], p[2])); vueltos.push([p[0], y, p[2], yaw, H]); F.push({ gy: y, x: p[0] + Math.sin(yaw) * 2.6, y: y + H + 0.6, z: p[2] + Math.cos(yaw) * 2.6, dx: Math.sin(yaw) * 0.55, dy: -0.83, dz: Math.cos(yaw) * 0.55, k: arr ? 520 : 850 }); if (!arr) world.addOccluder(p[0], p[2], 0.4, 0.4, 0, y - 1, y + H);
     }
     // báculo: poste fino con brazo sobre la calle y cinco pantallas
@@ -181,7 +212,7 @@ export function dressNeon(ctx, C, V) {
     const ot = []; for (let x = -1580; x < 2080; x += 16) ot.push([x, 3.5, orilla(x) - 17]); const b = movers.path(ot); for (let k = 0; k < (low ? 30 : 90); k++) movers.add('luces', b, (k % 2 ? 1 : -1) * (13 + (k % 3)), r() * b.L, 0, { side: 2 + (k % 2) * 2 }); }
   // luces sueltas en los montes y resplandor de la ciudad sobre las nubes
   for (let k = 0; k < 500; k++) { const a = r() * 6.283, d = 1700 + r() * 2600, x = 180 + Math.cos(a) * d, z = 330 + Math.sin(a) * d; chispas.push([x, L.G(x, z) + 6 + r() * 10, z, ...C3(r() < 0.7 ? '#ffb468' : '#dfe9ff', 1.2 + r() * 2)]); }
-  const DE = detalle(ctx, C, { paneles, put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
+  const DE = detalle(ctx, C, { conCartel, paneles, put, luz, tinte, r, low, trk, occ, movers, puntosLuz: chispas });
   for (const [x, y, z, a] of DE.plaza) { S.add('carrito', x, y, z, a, 1.15, pick(TOL), x); puestos.push([x, y + 1.6, z]); luz(1, x, z, 8, 0.8); for (let q = 0; q < 6; q++) { const e = r() * 6.283, d = 18 + r() * 26, X = 94 + Math.cos(e) * d, Z = 584 + Math.sin(e) * d; man(r() < 0.6 ? 'anda' : 'pie', X, y, Z, r() * 6); } }
   const lejos = puntos(scene, chispas); resplandor(scene, [100, -20, -1800], 5600, 1300, '#ff5aa0', 0.05); resplandor(scene, [300, -20, 2300], 6000, 1300, '#4a9aff', 0.045);
   // vapor: planchas de los puestos y rejillas de la acera

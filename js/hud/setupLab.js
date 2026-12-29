@@ -24,7 +24,7 @@ function estimate(T, team, trim, susp) {
   model.T = T;
   model.track = { lineGrip: 1 };
   const car = { team, trim, susp, fuel: 20, parts: { fw: 0, rw: 0, susp: 0 },
-    tyre: { c: 'M' }, gripEst: COMPOUNDS.M.grip, drv: { pace: 0.88 },
+    tyre: { c: 'M' }, gripEst: COMPOUNDS.M.grip, drv: { pace: 0.88 }, line: T.ideal,
     wary: T.zones.map(() => 0), kb: { commit: T.zones.map(() => 0.97), brk: T.zones.map(() => 0.8) },
     kl: new Float64Array(N), len: new Float64Array(N), vprof: new Float64Array(N) };
   lineGeometry(T, T.ideal, car.kl, car.len);

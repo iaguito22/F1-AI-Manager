@@ -341,6 +341,9 @@ export class Driving {
     const pitMerge = this.flag !== 'GREEN' && car.inPit && car.pitPhase === 'out' &&
       between(T, car.s, T.pit.limitB, T.pit.exitB);
     if (pitMerge) target = Math.min(target, 30);
+    // En la primera vuelta la fila se comprime en las chicanes. Reservar otra décima
+    // de reacción al seguir a alguien, sin frenar al que ya tiene carril para pasar.
+    const peloton = T.meta.kerbLine && this.session.id === 'RACE' && car.lap < 1 && !car.inPit;
     // seguir al de delante sin comérselo
     for (const { o, rel } of car.nb) {
       // neutralizado: prohibido adelantar; llega a la cola con suavidad vaya por el carril que vaya
@@ -373,7 +376,7 @@ export class Driving {
         else if (lateral < -0.5 && closing > 0 && lat - lateral * 0.8 * Math.min(0.8, (rel - LEN - 0.5) / closing) > SEP + 0.1) sameLane = merging = false;
       }
       if ((sameLane || merging) && !beside) {
-        const gap = LEN + 1.0 + car.v * 0.05;
+        const gap = LEN + 1.0 + car.v * (peloton ? 0.15 : 0.05);
         const extra = o === car.target ? car.followGap || 0 : 0;
         if (straight || extra > 0) {
           // Preparar la salida de una curva es opcional: abre hueco levantando,
@@ -387,7 +390,7 @@ export class Driving {
         // En curva, igual con menos margen: mantener 11 m a 340 km/h obligaba a frenar 50 m antes y se contagiaba a toda la fila.
         // En recta el freno es el último recurso: solo si con el hueco que queda no basta con levantar (12 m/s² de
         // diferencia). Con la regla de curva pisaba a fondo una décima por llegar 4 m/s más rápido al rebufo.
-        const room = rel - LEN - (straight ? 1.5 : 1.2);
+        const room = rel - LEN - (straight ? 1.5 : 1.2 + (peloton ? car.v * 0.1 : 0));
         const cap = Math.max(0, o.v + (straight && room > 0 ? Math.sqrt(24 * room) : straight ? room * 1.4 : room > 0 ? Math.max((rel - gap) * 1.4, Math.min(2.2 * room, Math.sqrt(14 * room))) : room * 1.4));
         if (straight) I.trafficLimit = Math.min(I.trafficLimit, cap);
         else if (cap < target) target = cap;
@@ -459,7 +462,17 @@ export class Driving {
     I.kLine = car.kl[i] / Math.max(0.3, 1 - car.kl[i] * e);
     // la corrección entra con las manos, no de golpe: ~0,1 s. Con un coche al lado reacciona ya
     I.kFb += (Math.max(-fb, Math.min(fb, 2 * (vWant - vlat) / (Pp * v))) - I.kFb) * (vHi < 1e8 || vLo > -1e8 ? 1 : Math.min(1, DT / 0.1));
-    return kFF + I.kFb;
+    const giro = kFF + I.kFb;
+    // La trazada cruza la calle en las chicanes. Limitar solo la corrección deja que
+    // el giro de la propia trazada cierre el hueco. Limitar el giro total respecto al
+    // eje de pista durante la respuesta del coche, salvo si toca esquivar el muro.
+    if (T.meta.kerbLine && v > 8 && v < 55 && T.zoneOf[i] >= 0 && !Number.isFinite(car.edgeV) && (vHi < 1e8 || vLo > -1e8)) {
+      const vl = v * Math.sin(car.psi), ref = T.k[i] / Math.max(0.3, 1 - T.k[i] * car.d);
+      const hi = ref + (vHi - vl) / (v * v * 0.21), lo = ref + (vLo - vl) / (v * v * 0.21);
+      // Si dos vecinos cierran a la vez, repartir el poco espacio disponible.
+      return lo <= hi ? clamp(giro, lo, hi) : (hi + lo) / 2;
+    }
+    return giro;
   }
 
   // Fuera de su trazada no puede copiar el mismo giro: la línea cruza la calle de lado a lado, y calcarla 5 m más adentro

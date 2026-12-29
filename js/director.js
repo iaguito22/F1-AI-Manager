@@ -40,8 +40,13 @@ export class Director {
     // nocturno: carteles altos sobre el muro: cámaras más altas y algo más atrás, y más a menudo
     const night = T.id === 'night' || T.id === 'neon', hK = night ? 5 : 0, oK = night ? 3 : 0;
     const add = (s, side, h, off, tag) => {
-      const B = this.world.barrier(s, side);
       h += hK; off = this.world.camOff ?? off + oK;
+      if (this.world.sitioCamara) {
+        const delta = [0, 4, -4, 8, -8, 12, -12].find(d => this.world.sitioCamara(T.wrap(s + d), side, off));
+        if (delta == null) return;
+        s = T.wrap(s + delta);
+      }
+      const B = this.world.barrier(s, side);
       T.pos(s, side * (B + off), P);
       const gy = Math.max(P[1], this.world.groundY(P[0], P[2]));
       cams.push({ s: T.wrap(s), pos: new THREE.Vector3(P[0], gy + h, P[2]), side, tag });

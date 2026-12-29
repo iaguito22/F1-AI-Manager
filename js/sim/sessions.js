@@ -114,7 +114,7 @@ export class Sessions {
       if (wc) car.strategy.stints = [{ c: wc, from: 0, to: this.raceLaps }];
       const dr = car.mgr?.draft;
       if (dr && dr.length && dr[dr.length - 1].to === this.raceLaps) car.strategy.stints = dr.map((x) => ({ ...x }));
-      car.tyre = null; mountTyre(car, car.strategy.stints[0].c, wc ? 0 : 0.03, BLANKET[car.strategy.stints[0].c]);
+      car.tyre = null; mountTyre(car, car.strategy.stints[0].c, 0, BLANKET[car.strategy.stints[0].c]);
       car.stint = 0; car.lapW0 = car.tyre.wear;
       if (car.mgr) { car.mgr.stopNow = false; car.mgr.stopsLog = []; car.mgr.plan0 = car.strategy.stints.map((x) => ({ ...x })); }
       car.lapStart = 0; car.sector = 0; car.sectorStart = 0;
