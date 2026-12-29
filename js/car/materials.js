@@ -49,7 +49,7 @@ export function paint(d, signals, close, array = null, map = null) {
   m.customProgramCacheKey = () => 'monoplaza-golpes-' + close + '-' + !!array;
   m.onBeforeCompile = shader => {
     if (array) shader.uniforms.tArr = { value: array };
-    else { shader.uniforms.aSignals = { value: signals }; shader.uniforms.aDent = { value: signals.dent ??= new THREE.Vector4() }; }
+    else { shader.uniforms.aSignals = { value: signals }; shader.uniforms.aDent = { value: signals.dent ??= new THREE.Vector4(0, 0, 0, 0) }; }
     shader.uniforms.uFibre = { value: microstructure() };
     const shared = 'varying vec4 vFinish; varying vec3 vPoint; varying float vDirt; varying float vCrush;\n';
     shader.vertexShader = shared + 'attribute vec4 finish;\n' +
