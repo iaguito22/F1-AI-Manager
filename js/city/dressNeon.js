@@ -51,7 +51,7 @@ export function dressNeon(ctx, C, V) {
   const S = new Scatter(near, id, { cell: 40, near: 120 * big }), PE = new Scatter(near, id, { cell: 40, near: 140 * big }), VI = new Scatter(far, id, { cell: 90, near: 1300 }), CARS = new Scatter(near, id, { cell: 60, near: 200 * big }), LU = new Scatter(far, id, { cell: 110, near: low ? 300 : 520 }), FO = new Scatter(far, id, { cell: 160, near: 2600 });
   const TOL = [['#c2281e', '#f3e6c8'], ['#1f6f6a', '#f3e6c8'], ['#d88a1e', '#f6efdc'], ['#5a2a7a', '#e8c8f0']].map(([a, b]) => palette(a, null, b, a, null)), VEL = ['#b8452c', '#d8a25a', '#8a2a22'].map((c) => palette('#ffffff', null, c, c, null));
   const suelo = (x, z) => world.meshY(x, z), libre = (x, z, m = 0) => !trk.at(x, z) && (!m || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => !trk.at(x + a * m, z + b * m)));
-  const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a), lamp = (x, y, z, k = 1, R = 11) => { LU.add('farol', x, y, z, r() * 6); luz(1, x, z, R, 1.1 * k); }, chispas = [];
+  const gen = new Gente(scene, PE, r, low), man = (...a) => gen.add(...a), lamp = (x, y, z, k = 1, R = 11) => { LU.add('farol', x, y, z, r() * 6, .84); luz(1, x, z, R, 1.1 * k); }, chispas = [];
   const stat = cityMaterial('static'), put = (G, o = {}) => { if (!G.v) return; const m = new THREE.Mesh(G.build(), stat); m.castShadow = !!o.sombra; m.receiveShadow = true; m.layers.enable(REFL); m.userData.noOcclude = m.userData.dynamic = true; m.raycast = () => {}; m.matrixAutoUpdate = false; scene.add(m); };
 
   const movers = new Movers(scene, cat), NM = new NeonMap([-760, -140, 1180, 880], low ? 512 : 1024), tinte = (x, z, R, c, k, nx, nz) => NM.add(x, z, R, c, k, nx, nz);
@@ -86,7 +86,10 @@ export function dressNeon(ctx, C, V) {
     if (t * w < .6 || (1 - t) * w < .6) return null;
     const x = a[0] + dx * t, z = a[1] + dz * t;
     if (Math.hypot(x - p[0], z - p[2]) > 3) return null;
-    if (K.banderas.some(m => m.top > y - 1.3 && Math.hypot(x - m.x, z - m.z) < m.reach + .6)) return null;
+    // La bandera sobresale perpendicular a la pared. Dejar paso al cable
+    // por los lados aunque el anuncio sea largo.
+    if (K.banderas.some(m => m.top > y - 1.3 && Math.hypot(x - m.x, z - m.z) < m.reach + .6 &&
+        Math.abs((x - m.x) * m.nz - (z - m.z) * m.nx) < 1.15 + m.reach * .14)) return null;
     return [x, y, z];
   };
   // Si el vano está ocupado, buscar el siguiente par de fachadas.
@@ -100,10 +103,17 @@ export function dressNeon(ctx, C, V) {
     const B1 = world.barrier(s, 1) + C.FR, B2 = world.barrier(s2, -1) + C.FR;
     if (B1 + B2 > 46) continue;
     const p = T.pos(s, B1), q = T.pos(s2, -B2);
-    const u = anclaje(a, p, p[1] + y0 + lucesRng()), v = anclaje(b, q, q[1] + y0 + lucesRng());
+    // Si hay un cartel, subir los dos extremos juntos sin superar la fachada.
+    const h1 = p[1] + y0 + lucesRng(), h2 = q[1] + y0 + lucesRng();
+    let u, v;
+    for (let j = 0; j < 8; j++) {
+      u = anclaje(a, p, h1 + j * .7);
+      v = anclaje(b, q, h2 + j * .7);
+      if (u && v) break;
+    }
     if (!u || !v || PUERTAS.some(g => Math.abs(s - g) < 9)) continue;
     if (vueltos.some(([x, , z]) => Math.min(Math.hypot(u[0] - x, u[2] - z), Math.hypot(v[0] - x, v[2] - z)) < 4.5)) continue;
-    tira(u, v, .9, Math.round((B1 + B2) / 2.3), .9);
+    tira(u, v, 1.1, Math.round((B1 + B2) / 2), 1.04);
     luz(1, mid[0], mid[2], 15, .3);
     tinte(mid[0], mid[2], 13, '#ff5a28', .22);
     nT++;

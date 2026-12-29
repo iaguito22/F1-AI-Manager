@@ -6,9 +6,9 @@ import { REFL } from './water.js';
 const S = 2048, F = '"Archivo", "Yu Gothic UI", "Yu Gothic", "Microsoft YaHei", "Hiragino Sans", "Noto Sans CJK JP", "PingFang SC", sans-serif';
 const COL = ['#ff2f8e', '#27d8ff', '#ffb02e', '#ff4030', '#36ff9c', '#a866ff', '#ffe25a', '#4a8cff'];
 // [texto vertical en caracteres, versión latina, dibujo]
-const V = [['夜市', 'MERCADO', 0], ['茶室', 'TÉ', 1], ['旅館', 'HOTEL', 2], ['酒場', 'BAR', 3], ['薬局', 'FARMACIA', 4], ['海鮮', 'MARISCO', 5], ['電器', 'RADIO', 6], ['時計', 'RELOJES', 7], ['食堂', 'COMIDAS', 0], ['点心', 'BOLLOS', 1], ['写真', 'FOTOS', 6], ['書店', 'LIBROS', 2], ['両替', 'CAMBIO', 7], ['火鍋', 'CALDOS', 0], ['理髪', 'BARBERO', 4], ['麺', 'FIDEOS', 1],
-  ['', 'HOTEL', 2], ['', 'KARAOKE', 6], ['', 'CINE', 7], ['', 'NOODLES', 0], ['', 'FIDEOS', 1], ['', 'BILLAR', 3], ['', 'SAUNA', 5], ['', 'OPEN 24H', 7], ['', 'DISCOS', 6], ['', 'PENSIÓN', 2], ['夜総会', 'CLUB', 3], ['駐車場', 'PARKING', 4], ['居酒屋', 'TABERNA', 3], ['水族館', 'ACUARIO', 5], ['拉麺', 'SOPAS', 0], ['花屋', 'FLORES', 4]];
-const H = ['NIGHT MARKET', 'CASA DE TÉ', 'ABIERTO 24 H', 'SEAFOOD · 海鮮', 'FIDEOS AL WOK', 'ARCADE', 'HOTEL BAHÍA', 'LIVE MUSIC', 'FARMACIA', 'DIM SUM · 点心', 'KARAOKE', 'BAR DEL PUERTO', 'NOODLE HOUSE', 'MERCADO NOCTURNO', 'CINE LUNA', 'HERBOLARIO · 薬', 'RELOJES', 'TEA ROOM', 'ELECTRÓNICA · 電器', 'PESCADO FRESCO', 'BILLARES', 'ZUMOS', 'RAMEN · 拉麺', 'LAVANDERÍA', 'SASTRE EN 24 H', 'JAZZ CLUB', 'POSTRES · 甘味', 'FOTO RÁPIDA', 'OPEN LATE', 'BAÑOS PÚBLICOS', 'DISCOS Y CINTAS', 'BUENA SUERTE · 福'];
+const V = [['夜市', 'MERCADO', 0], ['茶馆', 'TÉ', 1], ['旅馆', 'HOTEL', 2], ['酒吧', 'BAR', 3], ['药房', 'FARMACIA', 4], ['海鲜', 'MARISCO', 5], ['电器', 'RADIO', 6], ['钟表', 'RELOJES', 7], ['食堂', 'COMIDAS', 0], ['点心', 'BOLLOS', 1], ['照相', 'FOTOS', 6], ['书店', 'LIBROS', 2], ['兑换', 'CAMBIO', 7], ['火锅', 'CALDOS', 0], ['理发', 'BARBERO', 4], ['面馆', 'FIDEOS', 1],
+  ['酒店', 'HOTEL', 2], ['', 'KARAOKE', 6], ['影院', 'CINE', 7], ['拉面', 'NOODLES', 0], ['', 'FIDEOS', 1], ['台球', 'BILLAR', 3], ['', 'SAUNA', 5], ['便利店', 'OPEN 24H', 7], ['唱片', 'DISCOS', 6], ['客栈', 'PENSIÓN', 2], ['夜总会', 'CLUB', 3], ['停车场', 'PARKING', 4], ['小酒馆', 'TABERNA', 3], ['水族馆', 'ACUARIO', 5], ['汤面', 'SOPAS', 0], ['花店', 'FLORES', 4]];
+const H = ['NIGHT MARKET', 'CASA DE TÉ', 'ABIERTO 24 H', 'SEAFOOD · 海鲜', 'FIDEOS AL WOK', 'ARCADE', 'HOTEL BAHÍA', 'LIVE MUSIC', 'FARMACIA', 'DIM SUM · 点心', 'KARAOKE', 'BAR DEL PUERTO', 'NOODLE HOUSE', 'MERCADO NOCTURNO', 'CINE LUNA', 'HERBOLARIO · 药', 'RELOJES', 'TEA ROOM', 'ELECTRÓNICA · 电器', 'PESCADO FRESCO', 'BILLARES', 'ZUMOS', 'RAMEN · 拉面', 'LAVANDERÍA', 'SASTRE EN 24 H', 'JAZZ CLUB', 'POSTRES · 甘味', 'FOTO RÁPIDA', 'OPEN LATE', 'BAÑOS PÚBLICOS', 'DISCOS Y CINTAS', 'BUENA SUERTE · 福'];
 
 const tubo = (g, c, lw, fn) => { for (const [w, a, k] of [[4.6, 0.13, c], [2.6, 0.28, c], [1, 1, c], [0.36, 0.85, '#ffffff']]) { g.lineWidth = lw * w; g.globalAlpha = a; g.strokeStyle = k; fn(); } g.globalAlpha = 1; };
 const marco = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.stroke(); };
@@ -62,18 +62,42 @@ export function cuelga(C, K, G, { M, luz, luzB, trk }) {
   K.banderas = [];
   const frio = (c) => /^#(2|3|4|a)/.test(c), mancha = (x, z, R, q, k, nx, nz) => { luz(x + nx * R * 0.35, z + nz * R * 0.35, R, q.c, k, nx, nz); luzB(frio(q.c) ? 2 : 1, x + nx * 2, z + nz * 2, R * 0.9, k * 0.45); };
   // cajón plano en la pared o en bandera (perpendicular), con sus dos caras
-  const plano = (x, y, z, w, h, nx, nz, q, br) => { G.at(x, y - h / 2, z, Math.atan2(nx, nz)); G.use(caja).box(-w / 2 - 0.06, -0.06, 0, w / 2 + 0.06, h + 0.06, 0.24, 'FLRUD'); G.reset(); K.cara(x + nx * 0.26, y, z + nz * 0.26, w, h, nx, nz, q, br); };
-  const bandera = (x, y, z, w, h, nx, nz, q, sep, br) => { K.banderas.push({ x, z, top: y + h / 2, reach: sep + w }); const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx, e = r(); G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, br, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, br, e); };
+  const plano = (x, y, z, w, h, nx, nz, q, br, vuelo = 0) => {
+    const fondo = Math.max(0.24, vuelo + 0.08);
+    G.at(x, y - h / 2, z, Math.atan2(nx, nz)); G.use(caja).box(-w / 2 - 0.06, -0.06, 0, w / 2 + 0.06, h + 0.06, fondo, 'FLRUD'); G.reset();
+    K.cara(x + nx * (fondo + 0.02), y, z + nz * (fondo + 0.02), w, h, nx, nz, q, br);
+  };
+  const bandera = (x, y, z, w, h, nx, nz, q, sep, br) => { K.banderas.push({ x, z, nx, nz, top: y + h / 2, reach: sep + w }); const cx = x + nx * (sep + w / 2), cz = z + nz * (sep + w / 2), tx = nz, tz = -nx, e = r(); G.at(cx, y - h / 2, cz, Math.atan2(nx, nz) + Math.PI / 2); G.use(caja).box(-w / 2 - 0.05, -0.05, -0.17, w / 2 + 0.05, h + 0.05, 0.17); G.use(hierro); for (const f of [0.14, 0.86]) G.bar([-w / 2 - sep, h * f, 0], [w / 2, h * f, 0], 0.04, 4); G.reset(); K.cara(cx + tx * 0.19, y, cz + tz * 0.19, w, h, tx, tz, q, br, e); K.cara(cx - tx * 0.19, y, cz - tz * 0.19, w, h, -tx, -tz, q, br, e); };
   for (const l of lots) {
     if (l.dist > 270) continue; const { P, y, h } = l, cx = (P[0][0] + P[2][0]) / 2, cz = (P[0][1] + P[2][1]) / 2, calle = l.s != null, viejo = calle && l.s > 930 && l.s < 2570;
     for (let e = 0; e < (calle ? 1 : 4); e++) {
       const a = P[e], b = P[(e + 1) % 4], w = Math.hypot(b[0] - a[0], b[1] - a[1]); if (w < 5) continue; let nx = -(b[1] - a[1]) / w, nz = (b[0] - a[0]) / w; if (((a[0] + b[0]) / 2 - cx) * nx + ((a[1] + b[1]) / 2 - cz) * nz < 0) { nx = -nx; nz = -nz; } const at = (t, d = 0) => [a[0] + (b[0] - a[0]) * t + nx * d, a[1] + (b[1] - a[1]) * t + nz * d], m = at(0.5);
       if (!calle && (trk.at(...at(0.5, 2)) || r() < 0.12)) continue; const cerca = calle || l.dist < 120;
-      if (r() < (calle ? 0.75 : 0.4)) { const W = Math.min(w * 0.78, 4.4 + r() * 3), q = pick(T.h); plano(m[0], y + 4.35 + W / 8 - 0.35, m[1], W, W / 4, nx, nz, q); mancha(m[0], m[1], 9, q, 0.55, nx, nz); }
-      if (h > 9 && cerca) for (let k = 0, n = viejo ? 2 + (r() < 0.4 ? 1 : 0) : r() < 0.8 ? 1 + (r() < 0.35 ? 1 : 0) : 0; k < n; k++) { const t = n > 1 ? [0.12, 0.88, 0.5][k] : 0.12 + 0.76 * r(), H_ = Math.min(h - 6.2, 4.2 + r() * 5), W = Math.max(1, H_ / 4), p = at(t), q = pick(T.v), yy = y + 5.6 + H_ / 2 + r() * Math.max(0, h - 7 - H_) * 0.6; bandera(p[0], yy, p[1], W, H_, nx, nz, q, 0.35); mancha(p[0], p[1], 8 + H_ * 0.6, q, 0.5, nx, nz); }
-      if (viejo && h > 12 && r() < 0.6) { const q = pick(T.h), p = at(0.3 + r() * 0.4), W = 4.4; bandera(p[0], y + 9.3 + r() * 2.5, p[1], W, W / 4, nx, nz, q, 0.4); mancha(p[0] + nx * 3, p[1] + nz * 3, 10, q, 0.45, nx, nz); }
-      if (!viejo && h > 22 && r() < 0.5) { const W = Math.min(w * 0.8, 15), q = pick(T.h); plano(m[0], y + h - W / 8 - 1.4, m[1], W, W / 4, nx, nz, q, 6.5); mancha(m[0], m[1], 20, q, 0.4, nx, nz); }
-      if (h > 16 && r() < (viejo ? 0.16 : 0.42) && w > 7) { const H_ = Math.min(h * 0.55, 16), q = pick(T.v), p = at(0.3 + r() * 0.4); plano(p[0], y + h - H_ / 2 - 1.5, p[1], H_ / 4, H_, nx, nz, q, 6); mancha(p[0], p[1], 14, q, 0.4, nx, nz); }
+      if (r() < (calle ? 0.75 : 0.4)) {
+        const W = Math.min(w * 0.78, 4.4 + r() * 3), q = pick(T.h);
+        // En los bloques con miradores la cornisa de la tienda sobresale 1,3 m.
+        plano(m[0], y + 4 + W / 8, m[1], W, W / 4, nx, nz, q, undefined, l.nota?.vuelos ? 1.3 : 0);
+        mancha(m[0], m[1], 9, q, 0.55, nx, nz);
+      }
+      // Reservar altura para la bandera horizontal sin quitar letreros ni cambiar el sorteo.
+      const vuelo = l.nota?.vuelos?.[e] || 0;
+      let borde = y;
+      if (h > 9 && cerca) for (let k = 0, n = viejo ? 2 + (r() < 0.4 ? 1 : 0) : r() < 0.8 ? 1 + (r() < 0.35 ? 1 : 0) : 0; k < n; k++) {
+        const t = n > 1 ? [0.12, 0.88, 0.5][k] : 0.12 + 0.76 * r();
+        const H_ = Math.min(h - (viejo && h > 12 ? 7.6 : 6.2), 4.2 + r() * 5), W = Math.max(1, H_ / 4);
+        const p = at(t), q = pick(T.v), yy = y + 5.6 + H_ / 2 + r() * Math.max(0, h - (viejo ? 7.6 : 7) - H_) * 0.6;
+        borde = Math.max(borde, yy + H_ / 2);
+        bandera(p[0], yy, p[1], W, H_, nx, nz, q, 0.35 + vuelo);
+        mancha(p[0], p[1], 8 + H_ * 0.6, q, 0.5, nx, nz);
+      }
+      if (viejo && h > 12 && r() < 0.6) {
+        const q = pick(T.h), p = at(0.3 + r() * 0.4), W = 4.4;
+        const alto = Math.min(y + h - 0.8, Math.max(borde + 1.15, y + 9.3 + r() * 2.5));
+        bandera(p[0], alto, p[1], W, W / 4, nx, nz, q, 0.4 + vuelo);
+        mancha(p[0] + nx * 3, p[1] + nz * 3, 10, q, 0.45, nx, nz);
+      }
+      if (!viejo && h > 22 && r() < 0.5) { const W = Math.min(w * 0.8, 15), q = pick(T.h); plano(m[0], y + h - W / 8 - 1.4, m[1], W, W / 4, nx, nz, q, 6.5, vuelo); mancha(m[0], m[1], 20, q, 0.4, nx, nz); }
+      if (h > 16 && r() < (viejo ? 0.16 : 0.42) && w > 7) { const H_ = Math.min(h * 0.55, 16), q = pick(T.v), p = at(0.3 + r() * 0.4); plano(p[0], y + h - H_ / 2 - 1.5, p[1], H_ / 4, H_, nx, nz, q, 6, vuelo); mancha(p[0], p[1], 14, q, 0.4, nx, nz); }
     }
     // Sin vallas ni rótulos neón en tejados/azoteas de casas (petición del usuario).
   }

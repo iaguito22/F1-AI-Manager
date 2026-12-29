@@ -251,6 +251,16 @@ export class Tactics {
     car.passOut = car.passOutNext || null; car.passOutNext = null;
     car.targetAbs = best;
     car.devTarget = Math.max(-2 * HALF_W, Math.min(2 * HALF_W, best - lineP));
+    // Con pista libre, reducir a la mitad la corrección hacia el centro al
+    // apuntar al piano. Conservar el carril táctico para el siguiente cálculo.
+    if (T.meta.kerbLine && car.mode === 'free' && !car.alt && car.state === 'track' &&
+        (race ? car.lap >= 1 : car.lapKind === 'push') && !vsc && !this.yellowAt(sP) &&
+        !rejoin && !car.mistake && !car.puncture && !this.obst.length &&
+        car.devTarget * lineP < 0 && T.hwAt(sP) - Math.abs(lineP) < 1.6 &&
+        T.lineLim(sP, Math.sign(lineP)) > T.hwAt(sP) &&
+        !car.nb.some(({ rel }) => rel > -25 && rel < 60)) {
+      car.devTarget *= 0.5;
+    }
 
     this.rightOfWay(car, near, i, nc, toCorner, brakeDist, fight, race && !vsc);
     this.energy(car, near, onStraight, toCorner);
