@@ -18,6 +18,36 @@ test('Bahía Neón conserva los puntos de giro de la referencia al iniciar el ap
   }
 });
 
+test('solo con pista libre se reduce a la mitad la corrección que aleja del piano', () => {
+  const sim = new Sim(T, { seed: 11, raceLaps: 8 });
+  sim.weatherMode = 'dry';
+  sim.startSession('RACE');
+  sim.flag = 'GREEN'; sim.t = 125; sim.raceStart = 0;
+  const [car, other] = sim.cars;
+  // A 25 m/s la IA decide el carril mirando 20 m por delante.
+  const i = T.ideal.findIndex((d, j) => Math.abs(d) > T.hw[j] && T.lineLim(j * T.ds, Math.sign(d)) > T.hw[j]);
+  assert.ok(i >= 0);
+  const s = i * T.ds - 20;
+  const check = (factor, lap, rel) => {
+    Object.assign(car, { s, v: 25, d: 0, targetAbs: 0, state: 'track', inPit: false, lap, nb: [] });
+    if (rel != null) {
+      Object.assign(other, { s: s + rel, v: 25, d: 0, state: 'track', inPit: false, nb: [] });
+      car.nb.push({ o: other, rel });
+    }
+    car.line[i] = T.ideal[i];
+    sim.think(car);
+    const correction = car.targetAbs - car.line[i];
+    assert.ok(correction * car.line[i] < 0);
+    assert.equal(car.devTarget, correction * factor);
+  };
+  check(.5, 1);
+  check(1, 0);
+  check(1, 1, 35);
+  check(1, 1, -15);
+  sim.yellow.fill(1);
+  check(1, 1);
+});
+
 // dónde se cruzan en planta el tramo de arriba y el de abajo
 let up = 0, lo = 0, best = 1e9;
 for (let i = 0; i < T.N; i++) if (D[i]) for (let j = 0; j < T.N; j++) if (!D[j]) { const d = Math.hypot(T.x[i] - T.x[j], T.z[i] - T.z[j]); if (d < best) { best = d; up = i; lo = j; } }
