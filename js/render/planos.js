@@ -22,7 +22,7 @@ export class Planos {
   // antes de carPool.update() y después
   begin() { this.fresh = false; this.quick = true; }
   end() { this.quick = false; this.fresh = true; }
-  matrices() { for (const o of this.scene.children) if (o.children.length || o.matrixAutoUpdate || o.matrixWorldNeedsUpdate) o.updateMatrixWorld(); }
+  matrices() { for (const o of this.scene.children) if (!o.userData.staticTree && (o.children.length || o.matrixAutoUpdate || o.matrixWorldNeedsUpdate)) o.updateMatrixWorld(); }
   list(root, E) {
     E.list = []; const walk = (o, way) => { if (draws(o)) { if (o.layers.mask !== POOL) { E.list.push({ o, way }); return; } } for (const c of o.children) walk(c, [...way, c]); }; walk(root, [root]); return E.list;
   }

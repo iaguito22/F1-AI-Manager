@@ -181,7 +181,7 @@ const SURFACE_F = /* glsl */`
   void surfaceAt(float layer, vec3 N, inout vec3 col, inout vec3 Nw, inout float rough){
     vec3 Tg, Bt; vec2 uv; frameOf(N, Tg, Bt, uv);
     // mugre y variación grande (rompe la repetición; más oscuro cerca del suelo lo ponen los edificios)
-    float mac = cn(uv * 0.11 + vInst.y) * 0.6 + cn(uv * 0.47) * 0.4;
+    float mac = textureLod(tCloud, uv * 0.014 + vInst.y * 0.125, 0.0).r;
     col *= 0.88 + 0.24 * mac;
     float far = fwidth(vWP.y) + fwidth(vWP.x) + fwidth(vWP.z); if (layer > 250.0 || far > 0.35) return; float kf = 1.0 - smoothstep(0.18, 0.35, far);   // (el dibujo se funde con su media: sin una raya que avance por la pared)
     int l = int(layer + 0.5); vec4 I = uSI[l]; vec2 q = uv * I.w;

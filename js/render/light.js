@@ -40,11 +40,12 @@ export class Sun {
       const len = a + back; for (const q of view.planes) { const n = q.normal, k = -(n.x * d.x + n.y * d.y + n.z * d.z) * len; if (q.distanceToPoint(p) + Math.max(0, k) < -b.radius - 1) return false; } return true;
     };
   }
-  setDir(d) { this.dir.copy(d).normalize(); M.lookAt(this.dir, O, UP); this.rot = M.clone(); this.inv = M.clone().invert(); this.age = 1e9; }
+  setDir(d) { this.dir.copy(d).normalize(); M.lookAt(this.dir, O, UP); this.rot = M.clone(); this.inv = M.clone().invert(); this.age = 1e9; for (const l of this.lights) l.target.position.set(1e9, 0, 0); }
   set(color, intensity) { for (const l of this.lights) { l.color.copy(color); l.intensity = intensity; } }
   place(i, p) {
     const r = this.radii[i], l = this.lights[i], tx = (2 * r) / l.shadow.mapSize.x;
     c.copy(p).applyMatrix4(this.inv); c.x = Math.round(c.x / tx) * tx; c.y = Math.round(c.y / tx) * tx; c.z = Math.round(c.z); c.applyMatrix4(this.rot);
+    if (l.target.position.distanceToSquared(c) < 1e-6) return;
     l.target.position.copy(c); l.position.copy(c).addScaledVector(this.dir, 700 + r * 0.5);
     l.target.updateMatrixWorld(); l.updateMatrixWorld();
   }

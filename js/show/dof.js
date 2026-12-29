@@ -26,7 +26,7 @@ export function buildDof(post) {
       }
       gl_FragColor = vec4( s / w, clamp( fg / float( NS ) * 2.6, 0.0, 1.0 ) );
     }`, { NS: n });
-  const gLow = gather(30), gHigh = gather(110);
+  const gLow = gather(20), gHigh = gather(110);
   // suaviza el grano del giro aleatorio
   const tent = mk({ tC: v(), uPx: v(new THREE.Vector2()) }, `uniform sampler2D tC; uniform vec2 uPx;
     void main() { vec4 s = texture2D( tC, vUv ) * 4.0; for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) if ( x != 0 || y != 0 ) s += texture2D( tC, vUv + vec2( float( x ), float( y ) ) * uPx ) * ( x == 0 || y == 0 ? 2.0 : 1.0 ); gl_FragColor = s / 16.0; }`);
@@ -42,7 +42,7 @@ export function buildDof(post) {
         vec2 p = uv * vec2( uHeat.w, 1.0 ) * 58.0; p.y -= uHeat.z * 5.0; vec2 o = vec2( ns( p ), ns( p + 41.7 ) ) + 0.6 * vec2( ns( p * 2.3 + 9.1 ), ns( p * 2.3 + 77.0 ) );
         uv += o * g * vec2( 0.6 / uHeat.w, 1.0 );
       }
-      vec4 c = texture2D( tC, uv ), b = uBlur > 0.5 ? texture2D( tB, uv ) : c; b.a *= uBlur; float k = uBlur * max( smoothstep( 0.35, 1.5, abs( coc( min( lin( texture2D( tD, vUv ).r ), 60000.0 ) ) ) ), b.a ); gl_FragColor = vec4( mix( c.rgb, b.rgb, k ), 1.0 ); }`);
+      vec4 c = texture2D( tC, uv ), b = uBlur > 0.5 ? texture2D( tB, uv ) : c; b.a *= uBlur; float k = uBlur * max( smoothstep( 0.35, 1.5, abs( coc( min( z, 60000.0 ) ) ) ), b.a ); gl_FragColor = vec4( mix( c.rgb, b.rgb, k ), 1.0 ); }`);
   const copy = mk({ tC: v() }, 'uniform sampler2D tC; void main() { gl_FragColor = texelFetch( tC, ivec2( gl_FragCoord.xy ), 0 ); }');
   let A = null, B = null, full = null;
   const D = {

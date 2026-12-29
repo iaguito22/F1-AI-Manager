@@ -310,7 +310,7 @@ export function buildFx(scene, T, sim, visuals, world, quality = 'high') {
     if (app?.skipping) { if (soft.alive) clearAir(); return; }
     const mult = SHOW.now.roll ? 1 : SHOW.now.photo ? 0 : isReplay ? app.replay.rate || 1 : sim.session && !sim.session.done ? app?.speed ?? 1 : 1;
     const simDt = Math.min(0.25, dt * mult), burst = mult > 8 ? 0 : 1;
-    cam.copy(camera.position); const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577;
+    cam.copy(camera.position); const zoom = Math.max(0.25, Math.tan(camera.fov * Math.PI / 360) / 0.577);
     const vap = [];
     soft.update(simDt);
     for (const car of sim.cars) {

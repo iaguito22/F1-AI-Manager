@@ -1,7 +1,8 @@
 // Ajustes de cada mapa natural: capas del terreno, umbrales, viaductos, especies…
 // orden de capas: hierba, hierba seca/alta, suelo de bosque, tierra, roca, pedrera, nieve, peñas con hierba
-import { RIVERS, PARK, fieldEdge } from './layout.js';
+import { RIVERS, PARK, fieldEdge, FUJI, FALL } from './layout.js';
 import { noise2 } from './noise.js';
+import { fitByways } from './byways.js';
 import { MAR, GALERIA } from '../city/serena.js';
 export const PLANS = {
   mount: {
@@ -126,4 +127,46 @@ export const PLANS = {
       big: (o) => { const f = Math.min(1, o.d * 1.6), ed = 1 - Math.abs(f - 0.3) * 1.4; return { roca: 0.014 + 0.10 * o.talus + 0.07 * (o.sl > 0.4) + (o.n > 0.25 ? 0.03 : 0), rs: 0.9 + o.talus * 0.6 + (o.sl > 0.4 ? 0.4 : 0), mata: 0.09 + 0.16 * Math.max(0, ed) * (o.n > -0.15 ? 1 : 0.25) + (o.sl > 0.35 ? 0.08 : 0), helecho: 0, tronco: f * 0.006, tocon: f * 0.006 }; },
     },
   },
+};
+
+// Los grandes ejemplares de copa alta se plantan a mano en las eses.
+const green = PLANS.gp;
+PLANS.cascade = {
+  ...green, fields: false, viaducts: [[3400, 3508]], water: { lake: FALL.pool }, gorge: true, fitByways,
+  layers: green.layers.map((l, i) => i === 4
+    ? { tex: 'crag', scale: 8, tint: [0.37, 0.43, 0.42], rough: 0.61, nrm: 1.65 }
+    : i < 2 ? { ...l, tint: [0.46, 0.64, 0.46] } : l),
+  volcano: FUJI, snow: [1130, 1420, 340, 1], rock: [0.36, 0.55, 0.2, 0.33], alt: [700, 1200, 0.6, FALL.pool],
+  cover: { ...green.cover, dens: 3.65,
+    tufts: [green.cover.tufts[0],green.cover.tufts[1],{ leaf: 'fern', w: .77, h: .51, n: 3, flat: .24 }],
+    mix: o => {
+      const w=green.cover.mix(o);
+      const grass = Math.max(0,1-o.sl*2.7-o.d*.85);
+      return [w[0]*grass,w[1]*grass,(w[2]+.062*o.d)*grass];
+    },
+    bushes: [{ leaf:['keyaki'], bark:'barkPine', y0:.1, card:.69, H:1.55, R:1.1 }],
+    big: o => {
+    const b = green.cover.big(o);
+    return { ...b, mata: b.mata * 1.8, helecho: .026 + o.d * .082, roca: b.roca + o.sl * 0.07 };
+  } },
+  leaves: [...green.leaves, 'keyaki', 'keyakiL', 'momiji', 'spruceB', 'take'],
+  species: {
+    roble: { ...green.species.roble, gen: 'zelkova', y0: .26, limbs: 16, card: 1.27, bunches: 3, leaf: ['keyaki'] },
+    haya: { ...green.species.haya, card: 1.59, cards: 510, leaf: ['keyaki'] },
+    tilo: { ...green.species.tilo, card: 1.37, cards: 352, leaf: ['keyaki'] },
+    abedul: { ...green.species.abedul, leaf: ['keyaki'] }, pino: green.species.pino, sauce: { ...green.species.sauce, leaf: ['keyakiL'] },
+    espino: { ...green.species.espino, card: .89, cards: 129, leaf: ['keyaki'] },
+    arce: { gen: 'zelkova', H: 9.5, R: 5.2, y0: .3, trunk: .19, limbs: 11,
+      leaf: ['momiji'], bark: 'barkBeech', card: 1.1, bunches: 4, vars: 1 },
+    bambu: { gen: 'bamboo', H: 12, R: 4.7, leaf: ['take'], bark: 'barkPlane', vars: 1 },
+    hinoki: { ...green.species.abeto, H: 23, R: 4.7, y0: .13, leaf: ['spruceB'], step: .72, low: .095, sag: .26, lift: .24, gap: .13, wide: 1.25, fold: .21, prof: t => Math.pow(1-t,.56) * (.79 + .18*Math.sin(t*21)) },
+    sugi: { ...green.species.abeto, H: 32, R: 4.12, step: .66, y0: .25, vars: 2, sag: .29, low: -.15, high: 1.14, stubs: 23, gap: .052, lift: .14, wide: 1.23, prof: t => Math.pow(1-t,.64) * (.93 + .22*Math.sin(3*t)) },
+    dosel: { gen: 'zelkova', H: 31, R: 23, clearStem: { height: 10, radius: 2.4 }, y0: .41, limbs: 27,
+      leaf: ['keyakiL'], bark: 'barkBeech', trunk: .78, bunches: 4, card: 1.65, fineShadow: true } },
+  forest: { grove: true, space: 7.4, steep: 2.3, treeline: 1170, clear: [-0.6, -0.19], slope: 0.55,
+    hollow: 1, canopy: 24, edge: 9, seed: 98,
+    mix: (x, z, y, d) => ({ roble: 0.5, haya: 0.55, tilo: 0.26, abedul: 0.09,
+      hinoki: .24 + Math.max(0, noise2(x / 83, z / 83, 87)) * 1.7,
+      sugi: .41 + Math.max(0, noise2(x / 130, z / 130, 23)) * 3.2,
+      sauce: y < 25 ? 0.65 : 0, espino: d < 0.6 ? 0.55 : 0.08, pino: y > 115 ? 0.8 : 0.11 }) },
 };

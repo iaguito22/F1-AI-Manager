@@ -14,9 +14,32 @@ import { alongK, STEP } from './light.js';
 //  2 dirección del sol, 1/altura de la bruma                       5 noche 0/1, luz dentro del túnel, brillo del sol, relámpago 0..1
 export const ATM = new Float32Array(24);
 
+// textura de ruido fBM repetible de 256×256 para nubes y manchas MACRO (1 lectura en vez de 12 sin() o 8 hashes por píxel)
+const CLOUD_TEX = (() => {
+  const N = 256, d = new Uint8Array(N * N);
+  const h = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const n2 = (x, y, p) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const x0 = ((ix % p) + p) % p, x1 = (x0 + 1) % p, y0 = ((iy % p) + p) % p, y1 = (y0 + 1) % p;
+    return (h(x0, y0) * (1 - ux) + h(x1, y0) * ux) * (1 - uy) + (h(x0, y1) * (1 - ux) + h(x1, y1) * ux) * uy;
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / N, v = j / N;
+    const val = n2(u * 8, v * 8, 8) * 0.6 + n2(u * 16 + 7.1, v * 16 + 7.1, 16) * 0.28 + n2(u * 32 + 3.7, v * 32 + 3.7, 32) * 0.12;
+    d[j * N + i] = Math.min(255, Math.max(0, Math.round(val * 255)));
+  }
+  const t = new THREE.DataTexture(d, N, N, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  t.clone = () => t;
+  return t;
+})();
+export const CLOUD = { tCloud: { value: CLOUD_TEX } };
+
 const DECL = `#ifndef U_ATM
 #define U_ATM
 uniform vec4 uAtm[6];
+uniform sampler2D tCloud;
 #endif
 `;
 const C = THREE.ShaderChunk;
@@ -58,10 +81,8 @@ C.shadowmap_pars_fragment += `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3 && defined( SHADOWMAP_TYPE_PCF )
 ${DECL}
 float csmTap( sampler2DShadow m, vec3 c, float o ) {
-  float s = texture( m, c ) * 4.0;
-  s += ( texture( m, c + vec3( o, 0.0, 0.0 ) ) + texture( m, c - vec3( o, 0.0, 0.0 ) ) + texture( m, c + vec3( 0.0, o, 0.0 ) ) + texture( m, c - vec3( 0.0, o, 0.0 ) ) ) * 2.0;
-  s += texture( m, c + vec3( o, o, 0.0 ) ) + texture( m, c + vec3( -o, o, 0.0 ) ) + texture( m, c + vec3( o, -o, 0.0 ) ) + texture( m, c + vec3( -o, -o, 0.0 ) );
-  return s / 16.0;
+  float h = o * 0.55;
+  return ( texture( m, c + vec3( -h, -h, 0.0 ) ) + texture( m, c + vec3( h, -h, 0.0 ) ) + texture( m, c + vec3( -h, h, 0.0 ) ) + texture( m, c + vec3( h, h, 0.0 ) ) ) * 0.25;
 }
 // peso de una cascada: 1 dentro, 0 antes de su borde. a: dónde empieza a irse; k: lo mismo a lo largo del rayo de sol (alongK)
 float csmIn( vec3 c, float a, float k ) { vec3 e = abs( c - 0.5 ); return 1.0 - smoothstep( a, 0.485, max( max( e.x, e.y ), e.z * k ) ); }
@@ -75,16 +96,13 @@ vec3 csmC( vec4 c, float b ) {
   return vec3( c.xy, c.z + b );
   #endif
 }
-float csmNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
-  vec4 h = fract( sin( vec4( dot( i, vec2( 127.1, 311.7 ) ), dot( i + vec2( 1.0, 0.0 ), vec2( 127.1, 311.7 ) ), dot( i + vec2( 0.0, 1.0 ), vec2( 127.1, 311.7 ) ), dot( i + 1.0, vec2( 127.1, 311.7 ) ) ) ) * 43758.5453 );
-  return mix( mix( h.x, h.y, f.x ), mix( h.z, h.w, f.x ), f.y ); }
 // 0 a la sombra, 1 al sol (vp: posición en el espacio de la cámara)
 float sunShadow( vec3 vp ) {
   float s = 1.0, w, left = 1.0, acc = 0.0; vec3 c;
-  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c, 0.42, ${ alongK( 0 ) } );
+  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c, 0.455, ${ alongK( 0 ) } );
   if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 0 ], c, directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize.x ); left -= w; }
   if ( left > 0.001 ) {
-    c = csmC( vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias ); w = csmIn( c, 0.37, ${ alongK( 1 ) } ) * left;
+    c = csmC( vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias ); w = csmIn( c, 0.435, ${ alongK( 1 ) } ) * left;
     if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 1 ], c, directionalLightShadows[ 1 ].shadowRadius / directionalLightShadows[ 1 ].shadowMapSize.x ); left -= w; }
     if ( left > 0.001 ) {
       c = csmC( vDirectionalShadowCoord[ 2 ], directionalLightShadows[ 2 ].shadowBias ); w = csmFar( c ) * left;
@@ -93,8 +111,8 @@ float sunShadow( vec3 vp ) {
   }
   s = acc + left;
   if ( uAtm[3].y > 0.0 && s > 0.0 ) {   // nubes que pasan por encima
-    vec3 wp = cameraPosition + vp * mat3( viewMatrix ); vec2 q = ( wp.xz - uAtm[2].xz / max( 0.15, uAtm[2].y ) * wp.y + uAtm[3].zw ) / 420.0;
-    float n = csmNoise( q ) * 0.6 + csmNoise( q * 2.3 + 7.1 ) * 0.28 + csmNoise( q * 5.1 + 3.7 ) * 0.12;
+    vec3 wp = cameraPosition + vp * mat3( viewMatrix ); vec2 q = ( wp.xz - uAtm[2].xz / max( 0.15, uAtm[2].y ) * wp.y + uAtm[3].zw ) / 3360.0;
+    float n = textureLod( tCloud, q, 0.0 ).r;
     s *= 1.0 - uAtm[3].y * smoothstep( 0.5, 0.68, n );
   }
   return s;
@@ -109,8 +127,10 @@ float sunShadow( vec3 vp ) {
   DirectionalLight directionalLight = directionalLights[ 0 ];
   getDirectionalLightInfo( directionalLight, directLight );
   // de espaldas al sol no llega nada: ni se miran las sombras (salvo lo que se ilumina por otra normal o a través)
-  #if defined( SUN_WRAP ) || defined( SSS ) || defined( USE_CLEARCOAT ) || defined( USE_SHEEN )
+  #if defined( SUN_WRAP ) || defined( SSS ) || defined( USE_SHEEN )
   #define SUN_LIT receiveShadow
+  #elif defined( USE_CLEARCOAT )
+  #define SUN_LIT ( receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0 ) )
   #else
   #define SUN_LIT ( receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 )
   #endif
@@ -199,7 +219,7 @@ C.clipping_planes_fragment += `
 C.map_fragment += `
 #if defined( MACRO ) && defined( USE_MAP )
 { vec2 mU = vMapUv; vec3 mB = texture2D( map, mU.yx * 0.23 + 0.37 ).rgb / max( vec3( 0.02 ), textureLod( map, vec2( 0.5 ), 12.0 ).rgb );
-  float mN = sfNoise( mU * 0.071 ) * 0.6 + sfNoise( mU * 0.29 + 3.1 ) * 0.4;
+  float mN = textureLod( tCloud, mU * 0.0089, 0.0 ).r;
   diffuseColor.rgb *= mix( vec3( 1.0 ), mB, 0.45 ) * ( 1.0 + uSurf.y * ( mN - 0.5 ) * 2.0 ); }
 #endif
 `;
@@ -355,4 +375,5 @@ vec2 nightLit( vec3 p ) {
 ` + C.lights_pars_begin;
 
 THREE.UniformsLib.fog.uAtm = { value: ATM };
-for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uAtm = { value: ATM }, Object.assign(THREE.ShaderLib[k].uniforms, NIGHT, TUNNEL);
+THREE.UniformsLib.fog.tCloud = CLOUD.tCloud;
+for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uAtm = { value: ATM }, Object.assign(THREE.ShaderLib[k].uniforms, CLOUD, NIGHT, TUNNEL);

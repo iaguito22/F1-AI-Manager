@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { FLOODS, FLOOD_GLSL } from '../render/floods.js';
 import { surf, SURF } from '../render/materials.js';
 import { SSR } from '../render/chunks.js';
+import { approaches } from '../nature/byways.js';
 
 // carácter del asfalto de cada circuito: tono (lineal), edad 0..1 (grietas selladas y parches), polvo de los bordes
 export const ROAD = {
+  cascade: { tone: [0.087, 0.091, 0.097], age: 0.3, dust: [0.19, 0.17, 0.105], grass: [0.056, 0.132, 0.045], stone: [0.32, 0.31, 0.275] },
   gp: { tone: [0.098, 0.098, 0.101], age: 0.35, dust: [0.27, 0.235, 0.165], grass: [0.078, 0.122, 0.031], stone: [0.42, 0.37, 0.28] },
   urban: { tone: [0.086, 0.087, 0.091], age: 0.75, dust: [0.22, 0.21, 0.19], grass: [0.08, 0.108, 0.036], stone: [0.4, 0.38, 0.34] },
   coast: { tone: [0.108, 0.107, 0.107], age: 0.5, dust: [0.36, 0.315, 0.23], grass: [0.092, 0.122, 0.036], stone: [0.47, 0.42, 0.335] },
@@ -57,7 +59,7 @@ const ASPHALT = `
   { vec2 g = vec2( rS / 19.0, rD / 5.5 + 7.0 ); ivec2 c = ivec2( floor( g ) ); float h = sfHash( c + 41 ); if ( h < uAge * 0.09 ) { vec2 f = abs( fract( g ) - 0.5 ) * vec2( 19.0, 5.5 ), hs = vec2( 2.0 + 6.5 * sfHash( c + 3 ), 0.8 + 1.7 * sfHash( c + 8 ) ), q = hs - f; float in_ = min( q.x, q.y );
       if ( in_ > -0.1 ) { float k = smoothstep( -0.02, 0.02, in_ ); rAlb = mix( rAlb, rAlb * ( h < uAge * 0.05 ? 0.72 : 1.22 ), k ); rAlb *= 1.0 - 0.55 * rLine( in_, 0.035 ); rRough -= 0.06 * k; } } }
   // grietas selladas con betún
-  { float m = smoothstep( 0.62 - 0.22 * uAge, 0.75, sfNoise( rP * 0.017 + 31.0 ) ) * uAge; if ( m > 0.0 ) { float c = sfNoise( rP * 0.33 ) + 0.35 * sfNoise( rP * 1.1 ) + 0.12 * sfNoise( rP * 4.0 ) - 0.73; float l = rLine( c, 0.01 ) * m; rAlb *= 1.0 - 0.6 * l; rRough -= 0.35 * l; } }
+  if ( rDist < 85.0 ) { float m = smoothstep( 0.62 - 0.22 * uAge, 0.75, sfNoise( rP * 0.017 + 31.0 ) ) * uAge * smoothstep( 85.0, 70.0, rDist ); if ( m > 0.0 ) { float c = sfNoise( rP * 0.33 ) + 0.35 * sfNoise( rP * 1.1 ) + 0.12 * sfNoise( rP * 4.0 ) - 0.73; float l = rLine( c, 0.01 ) * m; rAlb *= 1.0 - 0.6 * l; rRough -= 0.35 * l; } }
   // goma: banda ancha de la trazada, las dos huellas y vetas a lo largo
   float along_ = sfNoise( vec2( rLo * 5.0, rS * 0.04 ) ) * 0.5 + sfNoise( vec2( rLo * 13.0, rS * 0.11 + 4.0 ) ) * 0.5;
   float w = 2.1 + 1.2 * rBr, band = exp( - rLo * rLo / ( w * w ) ), tr = abs( abs( rLo ) - 0.78 ), foot = exp( - tr * tr / 0.09 );
@@ -68,7 +70,8 @@ const ASPHALT = `
   rub = max( rub, sk * 0.72 );
   rAlb = mix( rAlb, vec3( 0.021, 0.021, 0.023 ) * ( 0.6 + 0.4 * a.r ), rub ); rRough = mix( rRough, 0.62, rub ); rBump = 1.0 - 0.45 * rub;
   // fuera de la trazada: bolitas de goma, polvo y suciedad que entra desde el borde
-  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK ), mb = smoothstep( 0.86 - 0.2 * rT.b, 0.94 - 0.16 * rT.b, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist + 0.0 ); rAlb *= 1.0 - 0.55 * mb;
+  float off = smoothstep( 2.6, 4.5, abs( rLo ) ) * ( 0.4 + 0.6 * rK );
+  if ( rDist < 14.0 && off > 0.001 ) { float mb = smoothstep( 0.86 - 0.2 * rT.b, 0.94 - 0.16 * rT.b, sfNoise( rP * 38.0 ) * ( 0.75 + 0.3 * rN2 ) + 0.05 ) * off * rNear * smoothstep( 14.0, 4.0, rDist ); rAlb *= 1.0 - 0.55 * mb; }
   float dirt = smoothstep( 1.3, -0.4, rE + 1.6 * ( rN2 - 0.5 ) + 0.9 * ( rN3 - 0.5 ) ) * uR0.y + 0.1 * off * rN2; rAlb = mix( rAlb, uDust * ( 0.7 + 0.5 * a.g ), dirt * 0.42 );
   rRough *= 0.84 + 0.3 * rN.b;
 }
@@ -106,8 +109,8 @@ const GRAVEL = `
 { vec3 a = det( rU ), b = det( rU.yx * 0.43 + 0.6 ); rAlb = uColA * mix( vec3( 1.0 ), a, 0.9 ) * mix( vec3( 1.0 ), b, 0.35 ) * ( 0.78 + 0.24 * rN1 + 0.2 * rN2 );
   float ph = ( rD + 0.35 * ( sfNoise( vec2( rS * 0.09, rD * 0.12 ) ) - 0.5 ) ) / 0.3, fade = 1.0 - smoothstep( 0.12, 0.45, fwidth( ph ) );   // surcos del rastrillo
   float dist = smoothstep( 0.35, 0.65, sfNoise( rP * 0.12 + 60.0 ) ); rG.y += cos( ph * 6.2831853 ) * 0.2 * fade * dist; rAlb *= ( 1.0 + 0.09 * sin( ph * 6.2831853 ) * dist * fade ) * ( 0.95 + 0.1 * dist );
-  vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
-  rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear;
+  if ( rNear > 0.001 ) { vec2 l1 = mat2( 0.8, 0.6, -0.6, 0.8 ) * rP * 1.35 + 0.9 * vec2( rN1, rN2 ), l2 = mat2( 0.39, 0.92, -0.92, 0.39 ) * rP * 3.7; vec2 e1 = vec2( 0.16, 0.12 ), e2 = vec2( -0.12, 0.16 );   // hoyos y montones, en dos tamaños girados para que no se vea la cuadrícula
+    rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear; }
   rAlb = mix( rAlb, uTone, smoothstep( 1.2, 0.0, abs( rD ) - rHw - 3.0 + 1.4 * ( rN3 - 0.5 ) ) * 0.4 ); rRough = 0.93; rBump = 1.6; }
 `;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca
@@ -154,6 +157,117 @@ const KINDS = {
   gravel:  { tex: 'grava',    body: GRAVEL,         grp: 'gravel',  ssr: false, r0: [0.0,  0.0,  0.0, 0.0], r1: [1.05, 0.0, 0, 0] },
 };
 
+// Las marcas de la carretera del puerto quedan debajo de la goma y el agua.
+// rS y rD son distancias en metros a lo largo y a lo ancho de la pista.
+const PASS = /* glsl */`
+{
+  float section = max(max(step(1442.,rS)-step(2271.,rS),step(2660.,rS)-step(3730.,rS)),
+                      step(4560.,rS)-step(4995.,rS));
+  float lateral = abs(rD);
+  float repair = 0.;
+  float abrasion = sfNoise(vec2(rS*1.6,rD*6.));
+  if (section>.5 && rDist < 127.) {
+    // Recortes rectangulares de fresadora, junta de alquitrán y fisuras selladas.
+    float station=floor((rS+7.)/18.);
+    float seed=sfHash(ivec2(int(station),43));
+    vec2 uv=vec2(mod(rS+7.,18.)-9.,rD-.31*sin(station*18.));
+    vec2 patchEdge=abs(uv)-vec2(.65+seed*3.2,1.1+seed*2.7);
+    float cut=length(max(patchEdge,0.)) + min(max(patchEdge.x,patchEdge.y),0.) - .15 + .18*(abrasion-.5) + .17*(rN3-.5);
+    float near=1.-smoothstep(68.,126.,rDist);
+    repair=(1.-smoothstep(-.02,.024,cut))*step(.69,seed)*near;
+    float tar = rLine(cut,.048)*step(.69,seed);
+    float crack = rLine(rD - 5.3*sin(station*38.) + .42*rN2 + .27*rN3 + .058*abrasion,.018);
+    tar=max(tar,crack*smoothstep(.48,.62,rN2));
+    float grain=sfNoise(rP*103.)-.5;
+    rAlb *= mix(vec3(1.),vec3(1.05,1.,.89),near);
+    rAlb *= (1.-(.34+grain*.32)*repair) * (1.-.58*tar*near) * (1.+near*(grain*.43 + .19*(rN2-.5)));
+    rRough *= 1.-.23*repair-.28*tar*near;
+  }
+  float wear = clamp(.79 + .65 * (rN3-.5) - .6 * rT.y - .3 * exp(-.28*rLo*rLo),.13,.91);
+  wear *= (1.-.93*repair)*smoothstep(.21,.49,abrasion+.12*rN2);
+  float chips = clamp(1.45 * rN.r + .22 + (rN2-.5)*.49, .25, 1.);
+  float grit = clamp(dot(rAlb,vec3(3.,6.,2.)),.24,1.56);
+  float paint = wear * chips * section;
+  if (uR0.x > .9) {
+    // Los dos accesos al puerto tienen bandas de aproximación cada vez más juntas.
+    float stop = min(abs(1600.-rS),abs(2900.-rS));
+    float t = clamp(1.-stop/96.,0.,1.);
+    float bar = rLine(fract(t * (6. + t * 5.) + .5) - .5,.106) * step(.025,t)
+              * (1.-step(1600.,rS)+step(2690.,rS)-step(2900.,rS));
+    float brick = (step(2002.,rS)-step(2158.,rS)) * smoothstep(.47,.53,rD)
+                + (step(4602.,rS)-step(4704.,rS)) * smoothstep(1.5,1.6,-rD);
+    float red = max(brick,bar) * smoothstep(.32,.43,lateral) * smoothstep(.26,.36,rE);
+    rAlb = mix(rAlb,vec3(.23,.038,.019)*grit,red * mix(paint,section*(1.-repair),.34));
+    float white = step(2660.,rS)-step(2791.,rS) + step(3180.,rS)-step(3270.,rS);
+    float dash = 1.-smoothstep(4.5,4.6,mod(rS,10.));
+    float amber = rLine(lateral - .155,.07);
+    float marking = mix(amber,dash * rLine(rD,.086),white);
+    vec3 color = mix(vec3(.86,.34,.026),vec3(.76,.78,.74),white);
+    rAlb = mix(rAlb,color * grit,marking * paint);
+    // Cebreado de los arcenes en las bocas de la carretera.
+    float island = max(1.-abs(rS-1519.)/27.,1.-abs(rS-3696.)/34.);
+    float border = 1.94 * max(0.,island);
+    float stripe = rLine(mod(rS + lateral,2.1)-1.05,.24);
+    float hatch = smoothstep(.08,.15,rE) * (1.-smoothstep(border,border+.055,rE));
+    rAlb = mix(rAlb,vec3(.61,.62,.56)*grit,hatch*paint*max(stripe,rLine(rE-border,.09)));
+    rRough = mix(rRough,.72,paint*max(red,marking));
+  } else {
+    float edge = smoothstep(.55,2.87,-rE + .78*(rN2-.5) + .32*(rN3-.5));
+    rAlb = mix(rAlb, mix(vec3(.067,.056,.031),vec3(.049,.061,.022),rN1)*grit,edge*section);
+    rAlb *= 1.-.19*section;
+  }
+}`;
+
+const JUNCTIONS = /* glsl */`
+{
+  float distRoad = 1e4;
+  ${approaches.map(({curvature,start,side}) => `
+    if (rD * ${side}. > 0. && rS > ${start}. && rS < ${start+85}.) {
+      float t = rS - ${start}.;
+      float arc = ${curvature.toFixed(7)} * t;
+      distRoad = min(distRoad,abs(t * arc - abs(rD)) * inversesqrt(1.+4.*arc*arc));
+    }`).join('')}
+  float width = smoothstep(.19,1.65,abs(rD));
+  float inside = width * (1.-smoothstep(4.21,4.35,distRoad));
+  float age = .64 + .25 * rN2 + .26 * rN3;
+  rAlb = mix(rAlb, vec3(.065,.067,.067)*age,inside * smoothstep(4.,6.,abs(rD)));
+  float sideLine = rLine(distRoad-3.77,.112);
+  float taper = smoothstep(.5,2.4,abs(rD)) * (1.-smoothstep(3.2,6.6,abs(rD)));
+  float triangle = smoothstep(4.4,4.5,distRoad)*(1.-smoothstep(7.5,7.6,distRoad));
+  float island = triangle*taper*rLine(mod(rS+rD*.5,1.4)-.7,.19);
+  rAlb = mix(rAlb,vec3(.62,.63,.54),island*.57);
+  vec3 tint = mix(vec3(.58,.58,.52),vec3(.76,.32,.034),1.-step(.3,distRoad));
+  rAlb = mix(rAlb, tint * age, inside * max(sideLine,rLine(distRoad,.116)) * (.83-.31*rT.y)*smoothstep(.21,.49,sfNoise(rP*6.)+.09*rN2));
+}`;
+
+const DRAINAGE = /* glsl */`
+{
+  // Paseo de mantenimiento del viaducto y canal prefabricado con rejillas.
+  if(rS>=3400. && rS<3508.) {
+    float offset = -rE;
+    float joint = max(rLine(mod(rS,3.)-1.5,.018),rLine(mod(offset,1.8)-.9,.012));
+    float aggregate = .73+.34*rN3+.27*(sfNoise(rP*44.)-.5);
+    float lip = rLine(offset-1.19,.056);
+    float grill = rLine(offset-1.48,.24)*step(6.7,mod(rS,8.));
+    float seam = rLine(mod(rS,12.)-6.,.047);
+    float stains = smoothstep(.5,.8,rN1*.44+rN3*.21+rN2*.35);
+    float slots = step(.034,mod(rS,.096));
+    rAlb = vec3(.175,.17,.149) * aggregate * max(.11,1.-.49*joint-.52*lip-.32*stains-.55*seam);
+    rAlb = mix(rAlb,vec3(.023+.067*slots),grill);
+    rAlb *= .8 + .29 * rN2;
+    rRough = .81 - .39 * grill;
+  } else if ((rS>1450. && rS<2360.) || (rS>2610. && rS<3720.) || (rS>4520. && rS<5130.)) {
+    float grain = sfNoise(rP*58.);
+    float edge = smoothstep(-1.9,-.7,rE);
+    rAlb *= 1. + edge*((grain-.5)*.81 + .31*(rN3-.5));
+    if(rE < -2. && uR0.x == 0. && uR0.z==0. && rAlb.r>.115) {
+      rAlb *= vec3(.74,.705,.57) * (.79 + rN2*.4 + .46*(grain-.5));
+      rAlb *= 1.-.36*smoothstep(.57,.74,rN1*.4+rN2*.5+.15*rN3);
+    }
+    float drain = rLine(-rE-.72,.11);
+    rAlb = mix(rAlb,vec3(.061,.055,.042)*(.46+.76*grain),drain*.7);
+  }
+}`;
 const cache = new Map();
 /** Material de suelo de circuito. Necesita los atributos aR (s, d, distancia a la trazada, frenada) y aQ (medio ancho, curva, a lo ancho, –). */
 export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...rest } = {}) {
@@ -165,20 +279,30 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
   const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
+  // Brillo irregular del árido pulido, especialmente en los márgenes fríos.
+  const drainage = id === 'cascade' && ['grass','painted','gravel','verge'].includes(kind) ? DRAINAGE : '';
+  const sheen = id === 'cascade' && K.grp === 'asph' ? PASS + JUNCTIONS + `
+    float dew = .25 + .75 * smoothstep(.3,.72,rN2*.68 + rN3*.32 + .15*smoothstep(.55,1.,abs(rD)/rHw));
+    rRough *= 1. - .39*dew;
+    rAlb *= (1. - .17*dew)*vec3(1.065,1.005,.9);
+  ` : id === 'cascade' && kind === 'grass' ? `
+    if (rS < 3400. || rS >= 3508.) rAlb *= mix(vec3(.52,.46,.39), vec3(.95,.92,.75),smoothstep(.31,.75,rN2*.64+rN3*.36));
+    if (rS < 3400. || rS >= 3508.) rAlb = mix(rAlb, vec3(.077,.047,.021)*(.65+.4*rN3),.65*smoothstep(.58,.74,rN1*.44+rN3*.56));
+  ` + JUNCTIONS : id === 'cascade' && (kind === 'gravel' || kind === 'painted') ? JUNCTIONS : '';
   m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + PARS)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : ''))
-      .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
+      .replace('#include <map_fragment>', SHADE + K.body + drainage + sheen + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
         vec3 px = dFdx( vFogW ), py = dFdy( vFogW ); vec2 qx = vec2( dFdx( rS ), dFdx( rD ) ), qy = vec2( dFdy( rS ), dFdy( rD ) ); float dt = qx.x * qy.y - qy.x * qx.y; dt = dt < 0.0 ? min( dt, -1e-12 ) : max( dt, 1e-12 );
         vec3 dS = normalize( ( px * qy.y - py * qx.y ) / dt + 1e-9 ), dD = normalize( ( py * qx.x - px * qy.x ) / dt + 1e-9 );   // hacia dónde crecen s y d
         ssrNrm = normalize( nW + 0.035 * vec3( h.x, 0.0, h.y ) - ( dS * rG.x + dD * rG.y ) * 0.35 ); nW = normalize( nW + vec3( h.x, 0.0, h.y ) - dS * rG.x - dD * rG.y ); normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }`);
   };
-  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '');
+  m.customProgramCacheKey = () => 'road-' + K.grp + (K.ssr && Q.ssr ? Q.ssr : '') + (lamps ? 'F' : '') + (sheen ? '-dew' : '') + (drainage ? '-drain' : '');
   cache.set(key, m); return m;
 }
 

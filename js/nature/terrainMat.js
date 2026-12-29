@@ -20,6 +20,9 @@ const COMMON = /* glsl */`
 varying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;
 uniform sampler2DArray tA, tN; uniform sampler2D tNoise, tC1, tC2; uniform vec4 uRect; uniform vec4 uLay[8]; uniform vec3 uTint[8];
 uniform vec4 uRock, uSnow, uAlt; uniform vec3 uFloorTint; uniform float uGlobalScale;
+#ifdef VOLCANO
+uniform vec4 uCone;
+#endif
 vec3 gAlb; vec3 gNrm; float gRough, gAO, gSun; vec3 gDx, gDy; float gLod, gDist;
 struct Smp { vec3 c; vec2 n; float h; };
 vec4 tg(sampler2DArray t, vec2 uv, float l, vec2 dx, vec2 dy) { return textureGrad(t, vec3(uv, l), dx, dy); }
@@ -28,7 +31,12 @@ Smp one(float L, vec2 uv, vec2 dx, vec2 dy) {
   #ifdef FARM
     s.n = vec2(0.0); s.h = 0.5;
   #else
-    if (gDist < 180.0) { vec3 n = tg(tN, uv, L, dx, dy).xyz; s.n = n.xy * 2.0 - 1.0; s.h = n.z; }
+    #if defined(GORGE) || defined(RAVINE)
+    bool showRelief = gDist < 180. || (L == 4. && gDist < 580.);
+    #else
+    bool showRelief = gDist < 180.;
+    #endif
+    if (showRelief) { vec3 n = tg(tN, uv, L, dx, dy).xyz; s.n = n.xy * 2.0 - 1.0; s.h = n.z; }
     else { s.n = vec2(0.0); s.h = 0.5; }
   #endif
   return s;
@@ -37,6 +45,10 @@ Smp one(float L, vec2 uv, vec2 dx, vec2 dy) {
 Smp smp(int i, vec2 p, vec2 dx, vec2 dy) {
   float sc = 1.0 / uLay[i].x, f = floor(gLod); float L = float(i);
   float s0 = sc * exp2(-1.585 * f);
+  #if defined(GORGE) || defined(RAVINE)
+    // Estratos de tamaño constante incluso desde la cabecera del puente.
+    if(i==4 && gDist<580.) return one(L,p*sc,dx*sc,dy*sc);
+  #endif
   #ifdef FARM
     return one(L, p * s0, dx * s0, dy * s0);
   #else
@@ -109,6 +121,20 @@ const BODY = /* glsl */`
     float band = texture2D(tNoise, vec2(P.y / 90.0 + bend * 0.01, 0.31)).g; put(s, rock, 4, uTint[4] * (0.72 + 0.56 * band) * (0.85 + 0.3 * n1.g), dn, H);
   }
   float ice = c2.r, snow = uSnow.w * smoothstep(uSnow.x, uSnow.y, alt + (n1.r - 0.5) * 380.0 + (n2.g - 0.5) * 130.0 + (n3.g - 0.5) * 30.0 - slope * uSnow.z) * smoothstep(0.52, 0.36, slope + (n2.b - 0.5) * 0.2); snow = max(snow, smoothstep(0.3, 0.7, ice));
+  #ifdef VOLCANO
+    // Las laderas suaves del cono son ceniza y lava. La nieve baja por los
+    // barrancos y deja al descubierto las aristas hasta cerca de la cumbre.
+    vec2 radial = P.xz - uCone.xy;
+    float r = length(radial);
+    vec2 flow = radial / max(1., r) * (4.7 + r * .00017) + .043 * (n1.rg - .5);
+    vec3 grooves = texture2D(tNoise, flow).rgb;
+    float ash = texture(tA, vec3(P.xz / 640., 4.)).g;
+    float cone = 1. - smoothstep(uCone.z, uCone.w, r);
+    float rib = dot(grooves - .5, vec3(.76,.43,.22));
+    gAlb = mix(gAlb, vec3(.083,.086,.102) * (.58 + 2. * ash + .65 * rib), cone);
+    float line = alt + 950. * rib + (n1.a-.5)*215. - 690. * slope;
+    snow = mix(snow, smoothstep(uSnow.x,uSnow.y,line), cone);
+  #endif
   #ifdef ARENA   // playa y fondo de las calas: arena, mojada donde lame el agua
   snow *= smoothstep(9.0, 5.5, alt) * smoothstep(0.5, 0.3, slope); if (snow > 0.04) { Smp s = smp(6, P.xz, dx, dy); float mj = smoothstep(uAlt.w + 0.75, uAlt.w + 0.2, alt + (n3.r - 0.5) * 0.35); put(s, snow, 6, uTint[6] * mix(1.0, 0.5, mj) * (0.9 + 0.2 * n2.r), gn(s.n) * (1.0 - 0.7 * mj), H); gRough = mix(gRough, 0.35, mj * snow); }
   #else
@@ -120,14 +146,50 @@ const BODY = /* glsl */`
   #ifdef CORTADO   // franja mojada y algas a ras de agua, chorreras oscuras y manchas ocres
   { float w = P.y - uAlt.w + (n3.g - 0.5) * 1.2; gAlb *= mix(vec3(0.30, 0.31, 0.26), vec3(1.0), smoothstep(0.2, 1.5, w)); gRough = mix(0.35, gRough, smoothstep(0.1, 1.2, w)); float ch = texture2D(tNoise, vec2((P.x + P.z) / 31.0, P.y / 210.0)).b; gAlb *= mix(vec3(1.0), vec3(0.62, 0.60, 0.60), smoothstep(0.54, 0.72, ch) * rock); gAlb *= mix(vec3(1.0), vec3(1.16, 0.97, 0.74), smoothstep(0.5, 0.72, n1.b) * rock); }
   #endif
+  #ifdef RAVINE
+    vec2 fromFalls = P.xz - vec2(-535.,1290.);
+    float cliffSide = (1.-smoothstep(122.,178.,length(fromFalls))) * smoothstep(.16,.44,slope);
+    if(cliffSide>.001) {
+      vec2 scarp = vec2(dot(fromFalls,vec2(.6,.8)), P.y + dot(fromFalls,vec2(.08,.14)));
+      vec3 cracks = texture2D(tNoise, scarp*vec2(.041,.15) + n3.rg*.075).rgb;
+      float fissure = smoothstep(.027,.11,abs(cracks.g-.54));
+      float streak = texture2D(tNoise, scarp*vec2(.061,.007)).g;
+      float lichen = smoothstep(.49,.69,streak*.56+cracks.r*.44+N.y*.29);
+      vec3 basalt = gAlb*vec3(.26,.32,.34)*(.54+.67*cracks.b)*(.41+.59*fissure);
+      gAlb = mix(gAlb,mix(basalt,vec3(.024,.060,.014)*(.55+.84*cracks.g),lichen),cliffSide);
+      gRough = mix(gRough,.42+.45*lichen,cliffSide);
+    }
+    // El sotobosque recibe algo de luz reflejada del cielo en los claros.
+    gAO = max(gAO, .36);
+  #endif
+  #ifdef GORGE
+    // Basalto en sombra, mojado junto a la cortina y con musgo en las repisas.
+    float wet = clamp(vTrk.z + (n3.r-.5) * .63, 0., 1.);
+    float layers = sin(P.y*1.72 + dot(P.xz,vec2(.22,-.13)) + n2.r*5.);
+    float seep = texture2D(tNoise,vec2((P.x*.6+P.z*.8)*.075,P.y*.006)).r;
+    float moss = smoothstep(.19,.62,N.y + (n3.g-.5) * .89 + .4*seep) * (1.-.78*wet);
+    wet = max(wet,.68*smoothstep(.57,.76,seep));
+    gAlb *= .78 + .15*layers + .21*n3.b;
+    gAlb *= mix(vec3(.69,.75,.73), vec3(.24,.33,.36),wet);
+    gAlb = mix(gAlb,vec3(.033,.068,.015)*(.31 + n3.g),moss);
+    gAlb *= .93 + .22 * texture2D(tNoise,vec2(P.x*.6+P.z*.8,P.y*3.)*.168).b;
+    gRough = mix(gRough, .435, wet);
+    gSun *= .45 + .55 * vTrk.y;
+  #endif
   gNrm = normalize(N + gNrm * (1.0 - 0.45 * smoothstep(150.0, 1500.0, gDist)));
   diffuseColor.rgb *= gAlb;
 }
 `;
-export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt, fields, mar }, kind = 'near') {
+export function terrainMaterial({ tA, tN, c1, c2, rect, layers, rock, snow, alt, fields, mar, volcano, gorge }, kind = 'near') {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   const u = { tA: { value: tA }, tN: { value: tN }, tNoise: { value: noiseTex() }, tC1: { value: c1 }, tC2: { value: c2 }, uRect: { value: rect }, uLay: { value: layers.map((l) => new THREE.Vector4(l.scale, l.nrm ?? 1, l.rough ?? 0.95, 0)) }, uTint: { value: layers.map((l) => new THREE.Vector3(...(l.tint || [1, 1, 1]))) }, uRock: { value: new THREE.Vector4(...rock) }, uSnow: { value: new THREE.Vector4(...snow) }, uAlt: { value: new THREE.Vector4(...alt) } };
   m.userData.u = u; m.defines = { ...(kind === 'far' ? { FARM: 1 } : {}), ...(kind === 'lawn' ? { LAWN: 1 } : {}), ...(kind === 'cliff' ? { CORTADO: 1 } : {}), ...(fields ? { FIELDS: 1 } : {}), ...(mar ? { ARENA: 1 } : {}) };
+  if (volcano && (kind === 'near' || kind === 'far')) m.defines.RAVINE = 1;
+  if (volcano && kind === 'far') {
+    m.defines.VOLCANO = 1;
+    u.uCone = { value: new THREE.Vector4(...volcano) };
+  }
+  if (gorge) m.defines.GORGE = 1;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec4 vTrk; varying vec2 vUvT;${kind === 'near' || kind === 'cliff' ? ' attribute vec4 trk;' : ''}`)

@@ -29,3 +29,13 @@ export const PROFILES = {
     grade: { ev: 0.5, contrast: 1.1, sat: 1.1, temp: -0.01, shadows: [0.96, 0.99, 1.06], lights: [1.01, 1.0, 1.0], bloom: 0.11, vig: 0.24 } },
 };
 export const RAIN_SKY = 'lluvia';
+
+PROFILES.cascade = {
+  // Sol lateral sobre el puerto. El cielo aporta el azul en la sombra.
+  sky: 'altocumulos', az: 205, el: 40, k: 0.51, sun: 1, sunE: [5.58, 5.25, 4.84],
+  air: [0.92, 1.02, 1.1], soft: 0.85, clouds: 0.08, heat: 0,
+  ground: [0.079, 0.098, 0.075], haze: [0.000073, 95, 0.000048],
+  shaft: 0.0018, canopyLight: true, mist: 0.00036, mistH: 2.8,
+  grade: { ev: 0.38, contrast: 1.21, sat: 1.035, temp: 0.002,
+    shadows: [0.966, 1.0, 1.04], lights: [1.01, 1.0, 1.0], bloom: 0.06, vig: 0.19 },
+};

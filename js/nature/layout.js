@@ -2,6 +2,12 @@
 // Lo comparten el generador de terreno (node) y el decorado (navegador).
 const byPoint = (pts, v) => { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return v.map((y, i) => [L[i] / L[L.length - 1], y]); };
 const AMBRE = [[2420, -760], [2050, -420], [1740, -110], [1400, 110], [1210, 220], [1064, 256], [900, 300], [700, 325], [500, 415], [345, 520], [222, 610], [152, 698], [96, 820], [10, 980], [-100, 1170], [-240, 1400], [-430, 1670], [-700, 2010], [-1010, 2420]];
+// Centro y transición del cono volcánico a las sierras, en metros.
+export const FUJI = [7300, -540, 2550, 3430];
+// El eje u apunta corriente abajo. El eje v cruza la garganta.
+export const FALL = { x: -535, z: 1290, cos: .8, sin: .6, lip: 112, pool: 3 };
+export const streamV = u => 8 * Math.sin(u / 36) * Math.sin(u / 54);
+export const streamY = u => FALL.lip + Math.max(0, -u - 20) * .155;
 export const RIVERS = {
   // el Ambre: sale de una garganta de pizarra al este, cruza la pista en s ≈ 1350 y s ≈ 3585 y se va por el valle hacia el sur
   forest: { pts: AMBRE, bank: 1.1,

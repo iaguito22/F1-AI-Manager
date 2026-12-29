@@ -58,7 +58,7 @@ async function main(choice) {
   paintTeam(choice.mode === 'watch' ? null : TEAMS.find((t) => t.id === (choice.mode === 'mp' ? choice.mp.players.find((p) => p.id === choice.mp.myId)?.team : choice.team)));
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('ngp-brains')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ }
   const canvas = document.getElementById('view');
-  const RR = createRenderer(canvas, quality), renderer = RR.renderer, base = RR.Q; RR.Q = { ...base };
+  const RR = createRenderer(canvas, quality, trackId), renderer = RR.renderer, base = RR.Q; RR.Q = { ...base };
   // (el tamaño sale del propio lienzo: en vertical solo ocupa la parte de arriba, ver body.portrait)
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
   TX.setAnisotropy(Math.min(RR.Q.aniso, renderer.capabilities.getMaxAnisotropy()));
@@ -227,7 +227,7 @@ async function main(choice) {
   const camWorld = new THREE.Vector3(), up = new THREE.Vector3(), tilt = new THREE.Quaternion();
   function dress(car, V, dt, steer) {
     // detalle según tamaño en pantalla (distancia corregida por el zoom), con histéresis
-    const eff = camera.position.distanceTo(V.root.position) * Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6);
+    const eff = camera.position.distanceTo(V.root.position) * Math.max(0.25, Math.tan((camera.fov * Math.PI) / 360) / Math.tan(Math.PI / 6));
     V.update(car, { dt, sim, time: replay.active ? replay.t : sim.t, steer, distance: eff,
       camera: director.focus === car ? director.actualType || director.type : '', wet: sim.wx?.wet ?? 0, vsc: sim.flag !== 'GREEN' });
   }

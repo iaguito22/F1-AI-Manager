@@ -74,6 +74,15 @@ const COAST_Y = [[0, 40], [700, 41], [900, 44], [1031, 38], [1287, 28], [1519, 2
 // por el oeste sigue la tierra firme. 'quay' = el borde del muelle, paralelo a la pista (meta.quay: s0, s1, metros desde el eje)
 const COAST_LAND = [[-9000, -1300], [-2700, -420], [-1700, -250], [-900, -190], [-600, -150], [-200, -185], [200, -160], [600, -190], [950, -150], [1150, -120], [1290, 0], [1380, 170], [1395, 330], [1345, 430], [1220, 428], [1090, 424], 'quay', [990, 700], [1040, 745], [1130, 790], [1230, 860], [1180, 960], [900, 990], [500, 1000], [100, 975], [-250, 1040], [-560, 880], [-760, 860], [-900, 900], [-960, 760], [-890, 560], [-1050, 380], [-1600, 450], [-2700, 800], [-9000, 1700]];
 
+// Cascade Valley: subida por las eses, cresta y bajada hacia el salto de agua al oeste.
+const CASCADE = [
+  [735, 0, 46], [850, 200, 105], [1090, 245, 180], [1270, 450, 90],
+  [1080, 655, 96], [850, 565, 135], [675, 725, 115], [490, 640, 155],
+  [260, 730, 80], [430, 940, 120], [280, 1160, 185], [-40, 1280, 440], [-396, 1280, 310],
+  [-724, 1065, 58], [-505, 860, 165], [-230, 790, 106],
+  [-345, 565, 115], [-530, 525, 100], [-650, 350, 80], [-805, 265, 150], [-645, 0, 105],
+];
+
 export const CIRCUITS = {
   gp: { id: 'gp', name: 'Neural Park', place: 'Circuito permanente · de día', laps: 20 },
   urban: { id: 'urban', name: 'Puerto Alba', place: 'Ciudad entre la bahía y el castillo · de día', urban: true, poly: URBAN, yProf: URBAN_Y,
@@ -96,6 +105,12 @@ export const CIRCUITS = {
     // la 1 (frenada desde lo más rápido, cuesta abajo) es donde más se salían: más escapatoria, de grava (medido en 2
     // fines de semana: golpes contra el muro en la 1, 11 -> 3-4; con asfalto llegaban más rápido al muro)
     runoff: [[1, 14, 1], [6, 18, 1], [10, 8], [11, 6]] },
+  cascade: { id: 'cascade', name: 'Cascade Valley', place: 'Japón · Sol entre los cedros', poly: CASCADE.map(p => p.map(v => v * 0.96565)), footbridge: 1080, pitK: 0.8, cornerKerbs: true,
+    yProf: [[0, 29], [600, 29], [910, 18], [1200, 32], [1520, 54], [1870, 68], [2130, 62], [2530, 86], [2730, 92],
+      [2910, 86], [3970, 8], [4180, 10], [4460, 27], [4750, 47], [5000, 52], [5260, 37], [5500, 29]],
+    narrow: [[1520, 2400, 7.3], [2920, 3790, 7.2], [4580, 5100, 7.6]],
+    runoff: [[1, 21, 1], [4, 12], [5, 10], [9, 14], [11, 8], [12, 24, 1], [14, 14], [17, 7], [19, 10]],
+    stands: [[-310, 570, 1, 24, true], [470, 195, 1, 17, true], [1250, 145, 1, 12, false], [4230, 110, -1, 12, true]] },
 };
 
 // Polígono con esquinas redondeadas -> puntos de control densos (arcos cada ~8 m, rectas cada ~60 m)

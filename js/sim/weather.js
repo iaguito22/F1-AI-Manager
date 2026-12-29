@@ -7,7 +7,7 @@ import { RUBBER } from '../physics/tyres.js';
 import { LANES, newTrackState, weatherSlice, summarize, waterAt } from '../physics/trackstate.js';
 
 // aire y asfalto (°C) de cada circuito a su hora
-const CLIMA = { gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47] };
+const CLIMA = { cascade: [13, 21], gp: [25, 38], urban: [27, 41], night: [23, 26], mount: [18, 27], forest: [14, 19], coast: [30, 47] };
 
 export class Weather {
   // ---------------------------------------------------------------- tiempo: lluvia y agua en pista

@@ -79,6 +79,7 @@ export function addFlags(scene, items) {
 }
 
 /** Paraguas: solo existen cuando llueve (crecen con la lluvia). items = [{ p: [x, y, z] }], donde pisa quien lo lleva. */
+export const UMBRELLAS = [];
 let umbMat = null, umbGeo = null;
 export function addUmbrellas(scene, items, { seed = 1 } = {}) {
   if (!items.length) return null;
@@ -94,5 +95,5 @@ export function addUmbrellas(scene, items, { seed = 1 } = {}) {
   }
   let a = seed * 977 + 3; const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }, im = new THREE.InstancedMesh(umbGeo, umbMat, items.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), pal = [0x15171a, 0x15171a, 0x1d3557, 0x8c1f24, 0x1f5c42, 0xc28a12, 0x6a2c70, 0x1b7a8c, 0xb7bbbd];
   items.forEach((it, i) => { q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.28, (r() - 0.5) * 0.3)); const k = 0.95 + r() * 0.25; im.setMatrixAt(i, m.compose(new THREE.Vector3(it.p[0], it.p[1] + (it.sit ? 1.45 : 1.95) + r() * 0.12, it.p[2]), q, new THREE.Vector3(k, k, k))); im.setColorAt(i, c.set(pal[Math.floor(r() * pal.length)])); });
-  im.castShadow = false; im.receiveShadow = true; im.userData.noOcclude = true; im.name = 'paraguas'; im.matrixAutoUpdate = false; scene.add(im); return im;
+  im.castShadow = false; im.receiveShadow = true; im.userData.noOcclude = true; im.name = 'paraguas'; im.matrixAutoUpdate = false; im.visible = false; UMBRELLAS.push(im); scene.add(im); return im;
 }

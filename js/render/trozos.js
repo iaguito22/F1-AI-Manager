@@ -29,7 +29,7 @@ export class Trozos {
       if (!live) return de.call(gl, mode, count, type, off); const B = type === gl.UNSIGNED_INT ? 4 : 2; if (ext && k > 1) { for (let i = 0; i < k; i++) st[i] *= B; ext.multiDrawElementsWEBGL(mode, ct, 0, type, st, 0, k); } else for (let i = 0; i < k; i++) de.call(gl, mode, ct[i], type, st[i] * B); };
     gl.drawArrays = function (mode, first, count) { if (!live) return da.call(gl, mode, first, count); if (ext && k > 1) ext.multiDrawArraysWEBGL(mode, st, 0, ct, 0, k); else for (let i = 0; i < k; i++) da.call(gl, mode, st[i], ct[i]); };
     renderer.renderBufferDirect = function (cam, scene, g, mat, o, group) {
-      const F = me.on && !group && o.frustumCulled && me.frustum(cam), T = F ? me.of(g, o) : null; if (!T) return one.call(this, cam, scene, g, mat, o, group);
+      const F = me.on && !group && o.frustumCulled && cam.isOrthographicCamera && me.frustum(cam), T = F ? me.of(g, o) : null; if (!T) return one.call(this, cam, scene, g, mat, o, group);
       const S = T.s, R = T.r, G = T.g, sp = me.sph, c = sp.center, e = o.matrixWorld.elements, sc = o.matrixWorld.getMaxScaleOnAxis(); k = 0; let end = -1; if (T.n > cap) { cap = T.n * 2; st = new Int32Array(cap); ct = new Int32Array(cap); }
       const out = (S, i) => { const x = S[i], y = S[i + 1], z = S[i + 2]; c.x = e[0] * x + e[4] * y + e[8] * z + e[12]; c.y = e[1] * x + e[5] * y + e[9] * z + e[13]; c.z = e[2] * x + e[6] * y + e[10] * z + e[14]; sp.radius = S[i + 3] * sc; return !F.intersectsSphere(sp); };
       for (let q = 0; q < T.n; q++) {

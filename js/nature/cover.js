@@ -29,9 +29,12 @@ class Scatter {
     const giro = 12 * clamp(zoom, 1, 12), step = S >= 30 ? 4 : 2.5, key = `${Math.round(p.x / step)},${Math.round(p.y / step)},${Math.round(p.z / step)},${Math.round(e[2] * giro)},${Math.round(e[6] * giro)},${Math.round(e[10] * giro)},${Math.round(Math.log2(zoom) * 24)}`;
     if (key === this.last && !this.more) return; this.last = key;
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const t of this.types) t.n = 0;
-    const i0 = Math.floor((p.x - R) / S), i1 = Math.floor((p.x + R) / S), j0 = Math.floor((p.z - R) / S), j1 = Math.floor((p.z + R) / S), list = [];
-    // (con teleobjetivo se miran miles de celdas: la altura de cada una se guarda, y sin Math.hypot, que deja basura)
-    const px = p.x, py = p.y, pz = p.z, ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center; sp.radius = S * 0.75 + 5;
+    const px = p.x, py = p.y, pz = p.z, mw = cam.matrixWorld.elements, far = R + S, hF = far * Math.tan((cam.fov * Math.PI) / 360), wF = hF * (cam.aspect || 1.78);
+    const fx = px - mw[8] * far, fz = pz - mw[10] * far, ex = Math.abs(mw[0]) * wF + Math.abs(mw[4]) * hF, ez = Math.abs(mw[2]) * wF + Math.abs(mw[6]) * hF;
+    const i0 = Math.max(Math.floor((px - R) / S), Math.floor((Math.min(px, fx - ex) - S) / S)), i1 = Math.min(Math.floor((px + R) / S), Math.floor((Math.max(px, fx + ex) + S) / S));
+    const j0 = Math.max(Math.floor((pz - R) / S), Math.floor((Math.min(pz, fz - ez) - S) / S)), j1 = Math.min(Math.floor((pz + R) / S), Math.floor((Math.max(pz, fz + ez) + S) / S)), list = [];
+    // (con teleobjetivo se miran solo las celdas dentro de la caja del frustum, guardando la altura)
+    const ys = this.ys ||= new Float32Array(1 << 20).fill(NaN), far2 = (R + S * 0.7) ** 2, top2 = (R + S) ** 2, sp = this.sph, C = sp.center; sp.radius = S * 0.75 + 5;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const x = (i + 0.5) * S, z = (j + 0.5) * S, dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz; if (d2 > far2) continue;
       const q = ((i & 1023) << 10) | (j & 1023); let y = ys[q]; if (y !== y) y = ys[q] = this.yAt(x, z);
@@ -49,7 +52,7 @@ export function buildCover(nat, ctx) {
   const kOf = (x, z) => { const i = Math.round((x - c[0] + half) / cell), j = Math.round((z - c[1] + half) / cell); return i < 1 || j < 1 || i > n - 2 || j > n - 2 ? -1 : j * n + i; };
   const eAt = (x, z) => { const u = (x - c[0] + half) / cell, w = (z - c[1] + half) / cell, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i > n - 2 || j > n - 2) return 90; const a = u - i, b = w - j, k = j * n + i, E = nat.edge; return (E[k] * (1 - a) + E[k + 1] * a) * (1 - b) + (E[k + n] * (1 - a) + E[k + n + 1] * a) * b; };
   const slope = (x, z) => Math.hypot(Y(x + 1.5, z) - Y(x - 1.5, z), Y(x, z + 1.5) - Y(x, z - 1.5)) / 3; nat.edgeAt = eAt;
-  const R1 = hi ? (C.R ?? 62) * 1.35 : 30, R2 = hi ? 170 : 90, cov = (R) => floraMaterial(nat.leaf.tFA, nat.leaf.tFN, { cover: R, zoom: nat.uZoom }), m1 = cov(R1), m2 = cov(R2);
+  const R1 = hi ? (C.R ?? 62) * 1.35 : 30, R2 = hi ? 170 : 90, cov = (R) => floraMaterial(nat.leaf.tFA, nat.leaf.tFN, { cover: R, zoom: nat.uZoom, woodland: !!P.forest.grove }), m1 = cov(R1), m2 = cov(R2);
   // --- hierba y flores
   const G1 = C.tufts.map((t, k) => ({ geo: tuft(L(t.leaf), t.w, t.h, t.n || 3, 40 + k, t.flat || 0), mat: m1, cap: hi ? 24000 : 2500 })), dens = (hi ? 1 : 0.45) * (C.dens ?? 1.5), wet = P.water ? P.water.lake + 0.4 : -1e9, blocked = nat.blocked || (() => false);
   const grass = new Scatter(group, 12, R1, G1, (x0, z0, S, r, put) => {
@@ -72,7 +75,7 @@ export function buildCover(nat, ctx) {
         const x = x0 + r() * S, z = z0 + r() * S, k = kOf(x, z); if (k < 0) continue; const e = eAt(x, z); if (e < 2.5 || blocked(x, z)) continue; const y = Y(x, z); if (y < wet - 1.5 || g.ice[k] > 60) continue; const sl = slope(x, z), d = nat.densAt(x, z), sh = clamp(nat.shadeY(x, z) - y, -8, 60), o = { x, z, y, e, d, sl, talus: g.talus[k] / 255, flow: g.flow[k] / 255, n: noise2(x / 31, z / 31, 8), r }, w = B(o), u = r(); let a = 0;
         if (u < (a += w.roca || 0)) { const c2 = 1 + Math.floor(cl() * 3); for (let h = 0; h < c2; h++) { const xx = x + (r() - 0.5) * 5 * (h ? 1 : 0), zz = z + (r() - 0.5) * 5 * (h ? 1 : 0), s1 = (0.25 + 1.3 * Math.pow(r(), 3)) * (h ? 0.6 : 1) * (w.rs || 1); if (e < 2 + s1 * 2) continue; put(pick(tag.roca, r), xx, Y(xx, zz) - 0.12 * s1, zz, s1, r() * 6.28, sh, (r() - 0.5) * 0.4); } }
         else if (u < (a += w.mata || 0) && tag.mata.length) put(pick(tag.mata, r), x, y - 0.05, z, 0.45 + 0.8 * r(), r() * 6.28, sh, 0, 0.8 + 0.4 * r());
-        else if (u < (a += w.helecho || 0) && tag.helecho.length) put(pick(tag.helecho, r), x, y, z, 0.6 + 0.7 * r(), r() * 6.28, sh);
+        else if (u < (a += w.helecho || 0) && tag.helecho.length) put(pick(tag.helecho, r), x, y - (P.forest.grove ? .13 : 0), z, 0.6 + 0.7 * r(), r() * 6.28, sh);
         else if (u < (a += w.tronco || 0) && e > 6 && sl < 0.5) put(pick(tag.tronco, r), x, y - 0.02, z, 0.9 + 1.1 * r(), r() * 6.28, sh);
         else if (u < (a += w.tocon || 0)) put(pick(tag.tocon, r), x, y - 0.04, z, 0.7 + 0.5 * r(), r() * 6.28, sh);
       }

@@ -58,7 +58,7 @@ export function fitTrack(T, relief, plan) {
     const q = e - flat; if (q < 9) { h = lerp(base - (flat ? 0.28 : 0), h, sstep(1.0, 9, q)); h -= 0.55 * Math.exp(-((q - 3.4) ** 2) / 1.6) * (plan.ditch ?? 1); }
     return h;
   };
-  if (!MR) return { G: G0, H, info, S, samples: S };
+  if (!MR) return { G: G0, H, info, S, samples: S, ...plan.fitByways?.(T, G0, info) };
   // costa: mar, muelle y colina por encima del túnel. info.z: 1 encima del túnel, 3 su ladera (se une a todo lo de tierra), 2 mar bajo la galería (entre las demás zonas no se tiende malla)
   const [gA, gB] = plan.galeria, MAR = plan.water.lake, cerca = (x, z) => { let b = null, m = 4900; for (const p of TS) { const q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < m) { m = q; b = p; } } return b; };
   const orilla = (x, z, s, h, top) => (MR.cinta(x, z) ? lerp(MAR - 2.5, top, sstep(9.5, 13, s)) : h);   // detrás de la malla de roca
@@ -149,7 +149,7 @@ export function buildTerrain(T, world, scene, relief, plan, matNear, matFar, qua
     const B = 2560; for (let tx = -FH; tx < FH; tx += B) for (let tz = -FH; tz < FH; tz += B) { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const ox = tx + a * 1280, oz = tz + b * 1280; if (ox >= -HALF && ox < HALF && oz >= -HALF && oz < HALF) continue; const r = Math.max(Math.abs(ox + 640), Math.abs(oz + 640)); box(c[0] + ox, c[1] + oz, 1280, r < 5200 ? (hi ? 32 : 20) : r < 8000 ? (hi ? 24 : 14) : 14); } flush(); }
   }
   scene.add(group);
-  const update = (cam, zoom) => { for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / zoom, w = d / t.st, l = w > (t.lod > 1 ? 380 : 420) && !t.costa ? 2 : w > (t.lod ? 172 : 190) ? 1 : 0;   // (con holgura: el zoom de la tele rondaba el límite y parpadeaba)
+  const update = (cam, zoom) => { const z = Math.min(zoom, 4.0); for (const t of tiles) { if (t.fijo) continue; const dx = cam.x - t.cx, dz = cam.z - t.cz, d = Math.max(0, Math.hypot(dx, dz, cam.y - t.cy) - t.size * 0.7) / z, w = d / t.st, l = w > (t.lod > 1 ? 380 : 420) && !t.costa ? 2 : w > (t.lod ? 172 : 190) ? 1 : 0;   // (con holgura: el zoom de la tele rondaba el límite y parpadeaba)
     if (l !== t.lod) { t.lod = l; t.m.geometry.setIndex(idx[l]); } } };
   return { ...fit, meshY, tiles, group, update, x0, z0, size: 2 * HALF };
 }
