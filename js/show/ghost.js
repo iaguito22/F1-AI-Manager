@@ -27,11 +27,20 @@ export class Ghost {
   at(t) {
     const C = this.sim.bestCP, n = C.length; let a = 0, ta = 0;
     for (let k = 1; k <= n; k++) { const tb = k < n ? C[k] : this.sim.fastest?.t ?? null; if (tb == null) continue; const s = Math.min(k * CP_STEP, this.T.L); if (tb >= t) return a + (s - a) * (t - ta) / Math.max(1e-3, tb - ta); a = s; ta = tb; }
-    return null;
+    // Si la referencia ya cruzó meta, continúa por el inicio de su trazada hasta que llegue el piloto.
+    const extra = t - this.sim.fastest?.t;
+    return extra > 0 && extra < 4 && ta > 4 ? this.at(extra) : null;
   }
   update(dt) {
     const { sim, T, mesh } = this, c = this.dir.focus, ss = sim.session, ok = ss && ss.id !== 'RACE' && !ss.done && sim.bestCP && !SHOW.now.replay && !SHOW.now.photo && c && c.lapKind === 'push' && c.lapClean && !c.inPit && c.state === 'track';
-    let k = 0, s = null; if (ok) { s = this.at((this.dir.renderTime ?? sim.t) - c.lapStart); if (s != null) { const g = Math.abs(T.rel(s, this.dir.vis[c.i].trackS ?? c.s)); k = Math.min(1, Math.max(0, (90 - g) / 40)) * (0.45 + 0.55 * Math.min(1, g / 7)); } }
+    const t = ok ? (this.dir.renderTime ?? sim.t) - c.lapStart : 0;
+    const s = ok ? this.at(t) : null;
+    let k = 0;
+    if (s != null) {
+      const g = Math.abs(T.rel(s, this.dir.vis[c.i].trackS ?? c.s));
+      const finish = Math.min(1, (sim.fastest?.t ?? Infinity) + 4 - t);
+      k = Math.min(1, Math.max(0, (250 - g) / 100)) * (0.45 + 0.55 * Math.min(1, g / 7)) * finish;
+    }
     if (this.car !== c) { this.car = c; this.k = 0; } this.k += (k - this.k) * Math.min(1, dt * 3); mesh.visible = this.k > 0.02 && s != null; if (!mesh.visible) return;
     this.U.uK.value = this.k; this.U.uT.value = (this.U.uT.value + dt) % 700;
     const d = (x) => { const L = c.line; if (!L) return 0; const f = T.wrap(x) / T.ds, i = Math.floor(f) % T.N; return L[i] + (L[(i + 1) % T.N] - L[i]) * (f - Math.floor(f)); }, { P, Q } = this;
