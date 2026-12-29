@@ -99,7 +99,9 @@ vec3 csmC( vec4 c, float b ) {
 // 0 a la sombra, 1 al sol (vp: posición en el espacio de la cámara)
 float sunShadow( vec3 vp ) {
   float s = 1.0, w, left = 1.0, acc = 0.0; vec3 c;
-  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c, 0.455, ${ alongK( 0 ) } );
+  // En bosque denso, repartir el cambio de resolución cercano en 7 m.
+  float blend = directionalLightShadows[ 0 ].shadowIntensity;
+  c = csmC( vDirectionalShadowCoord[ 0 ], directionalLightShadows[ 0 ].shadowBias ); w = csmIn( c, mix( 0.31, 0.455, blend ), ${ alongK( 0 ) } );
   if ( w > 0.0 ) { acc += w * csmTap( directionalShadowMap[ 0 ], c, directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize.x ); left -= w; }
   if ( left > 0.001 ) {
     c = csmC( vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias ); w = csmIn( c, 0.435, ${ alongK( 1 ) } ) * left;

@@ -33,20 +33,40 @@ function cone(k,x,z) {
   k.cyl(x,.06,z,.205,.03,.77,9,vermilion);
   k.cyl(x,.34,z,.15,.111,.17,9,white);
 }
+// Luz rebotada de los faroles en la madera y la lona. Se hornea en los
+// vértices del kit una vez, en coordenadas locales de cada fachada.
+function lanternLight(k,start,lights) {
+  const local=k.m.clone().invert(), p=new THREE.Vector3(), n=new THREE.Vector3();
+  for(let i=start;i<k.p.length;i+=3){
+    const e=i/3*4+2;
+    if(k.k[e]>0)continue;
+    p.fromArray(k.p,i).applyMatrix4(local);
+    n.fromArray(k.n,i).transformDirection(local);
+    let fill=0;
+    for(const [x,y,z,power] of lights){
+      const dx=x-p.x,dy=y-p.y,dz=z-p.z,d2=dx*dx+dy*dy+dz*dz;
+      const facing=Math.max(0,(n.x*dx+n.y*dy+n.z*dz)/Math.sqrt(.01+d2));
+      fill+=power*(.22+.78*facing)/(1+d2);
+    }
+    k.k[e]=Math.min(.31,fill)*(k.k[e-2]>=0?.48:1);
+  }
+}
 function house(k,tea){
-  k.box(0,0,-1,7.8,3.54,4.5,tea?cream:cedar);
+  const start=k.p.length;
+  const pine={l:'tablaClara',c:[1.28,.92,.58]};
+  k.box(0,0,-1,7.8,3.54,4.5,tea?cream:pine);
   k.gable(0,3.58,-1,7.8,4.5,1.96,.68,slate,wood,.33);
   for(const a of [-1,1])for(let i=0;i<15;i++){
     const x=a*(i+.58)*.307,y=5.86-Math.abs(x)*.503;
     k.beam([x,y,-3.93],[x,y,1.93],.072,.09,{l:'teja',c:[.34,.42,.49]});
   }
-  k.tri(0,3.52,1.26,7.8,1.98,1,wood);
+  k.tri(0,3.52,1.26,7.8,1.98,1,tea?wood:pine);
   k.tri(0,3.52,-3.26,7.8,1.98,-1,wood);
   k.box(0,5.69,-1,.29,.21,6.12,slate);
   for(const x of [-3.75,-1.23,1.23,3.75])k.box(x,0,1.37,.19,3.63,.19,wood);
   for(const x of [-2.46,0,2.46]){
     const h=x===0?.12:.87;
-    k.box(x,h,1.29,2.23,2.46-h,.099,x===0?wood:paint(.77,.37,.11,tea?.56:.19));
+    k.box(x,h,1.29,2.23,2.46-h,.099,x===0?wood:paint(.77,.37,.11,tea?.56:.42));
     for(let i=-3;i<=3;i++) k.box(x+i*.31,h,1.355,.041,2.51-h,.038,wood);
     for(let i=0;i<3;i++) k.box(x,1.1+i*.7,1.38,2.24,.058,.043,wood);
   }
@@ -59,14 +79,19 @@ function house(k,tea){
     for(let j=-4;j<5;j++)k.box(.89*j,2.75,2.13,.09,.16,2.35,cedar);
     for(const x of [-2.8,2.9]) for(const o of [-.67,.67])k.box(x+o,0,3,.14,.42,.47,wood);
   }else{
+    // Cercha y borde del tejado contra el hastial claro.
+    for(const a of [-1,1])k.beam([0,5.48,1.39],[a*3.9,3.52,1.39],.15,.18,wood);
+    k.box(0,3.54,1.37,.19,1.96,.21,wood);
+    k.box(0,3.51,1.37,7.86,.15,.22,wood);
     for(let j=0;j<5;j++)for(let i=0;i<7-j;i++){
       const x=-3.52+(i+j*.5)*.49,y=.26+j*.432;
       disk(k,x,y,2.16,.245,1.61,wood);
-      disk(k,x,y,2.973,.21,.03,cedar);
+      disk(k,x,y,2.973,.21,.03,pine);
       disk(k,x,y,2.992,.095,.013,wood);
     }
     for(let j=0;j<3;j++)cone(k,1.6+j*.87,2.7+.25*Math.sin(j));
     k.beam([2.4,0,2],[3,2.3,1.48],.062,.07,cedar);k.box(3,2.17,1.48,.61,.22,.07,iron);
+    lanternLight(k,start,[[-2.36,2.27,3.35,.59],[2.36,2.27,3.35,.59]]);
   }
 }
 function shrine(k) {
@@ -189,17 +214,24 @@ function overlook(k) {
   }
 }
 function stall(k){
+  const start=k.p.length, lights=[];
   for(const x of [-2.7,2.7])for(const z of [-1.5,1.5])k.box(x,0,z,.096,3.23,.096,metal);
   for(let i=-5;i<5;i++){
     const x=i*.6+.3,c=i%2?vermilion:cream;
     for(const d of [-1,1])k.beam([x,3.7,0],[x,2.85,d*2],.603,.09,c);
     k.box(x,2.4,1.96,.6,.48,.12,c);
-    if(!(i%2))lantern(k,x,2.07,1.78,paper);
+    if(!(i%2)){
+      lantern(k,x,2.07,1.78,paper);
+      lights.push([x,2.06,2.46,.38]);
+    }
   }
-  k.box(0,0,1.24,5.51,1.1,.94,green);
+  // Listones y ribete de madera del mostrador.
+  for(let i=-8;i<=8;i++)k.box(i*.32,0,1.24,.32,1.1,.94,i%2?green:paint(.027,.25,.17));
+  for(const h of [.11,.98])k.box(0,h,1.733,5.52,.075,.05,cedar);
   k.box(0,1.1,1.24,5.77,.1,1.08,cedar);
   for(let i=-7;i<8;i++) k.cyl(i*.34,1.2,1.42,.091,.087,.24,7,i%3?cream:vermilion);
   k.box(3.43,0,1.71,1.18,.66,.54,green);k.box(3.43,.66,1.71,1.2,.085,.57,white);
+  lanternLight(k,start,lights);
 }
 function lookout(k){
   k.box(0,.2,0,5,1.17,2.7,green);
@@ -410,10 +442,14 @@ function hamlet(nat,T,terrain){
     const i=T.idx(s), p=T.pos(s,side*(T.barrier(s,side)+8.7)), yaw=Math.atan2(-T.tx[i],-T.tz[i])+side*.84;
     const floor=p[1]+(site==='view'?2:site==='shrine'?.64:1.16);
     const k=new Kit().push(p[0],floor,p[2],yaw);
-    if(['tea','view','stall','shrine'].includes(site)){
+    if(['tea','view','stall','shrine','logs'].includes(site)){
       const patio=world(k,0,1.52,2.77);
       const sun=terrain.sunDir;
       openings.push([patio.clone().addScaledVector(sun,site==='stall'?4.8:8),patio.clone().addScaledVector(sun,75)]);
+      if(site==='stall'||site==='logs'){
+        const roof=world(k,0,site==='stall'?3.4:4.7,1);
+        openings.push([roof,roof.clone().addScaledVector(sun,96)]);
+      }
     }
     k.box(0,-8,0,10.36,7.83,8.35,{l:'mamposteria',c:[.98,.94,.76]});
     garden(k,random,site,plants,groundAt);

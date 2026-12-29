@@ -5,7 +5,7 @@ import { clamp, sstep, noise2, fbm, rng, hash1 } from './noise.js';
 import { floraMaterial, floraPrepass, impostorMaterial, bakeImpostors, conifer, broadleaf, deadTree, entra, sale } from './flora.js';
 import { zelkova, bamboo } from './grove.js';
 
-const SHADE = 9;   // capa de los árboles que solo dan sombra (cascada fina)
+const SHADE = 9;   // primera capa de los árboles que solo dan sombra, una por cascada
 
 const GEN = { conifer, broadleaf, dead: deadTree, zelkova, bamboo };
 
@@ -60,13 +60,15 @@ export function buildForest(nat, ctx, renderer) {
   // aQ.x conserva la especie entera. El cuarto de unidad indica la primera
   // línea del bosque, que conserva su malla veinte metros más en calidad alta.
   const front = P.forest.grove && hi ? Uint8Array.from(X, (x,k) => nat.edgeRaw(x,Z[k]) < 22 ? 1 : 0) : null;
+  const sun = world.render.sun;
+  const meshCameras = sun.lights.slice(0, F.grove ? 2 : 1).map(l => l.shadow.camera);
   const CH = 640, blocks = new Map(); for (let k = 0; k < M; k++) { const b = Math.floor((X[k] - c[0]) / CH) * 1000 + Math.floor((Z[k] - c[1]) / CH); let l = blocks.get(b); if (!l) blocks.set(b, l = []); l.push(k); }
   const where = new Int32Array(M), wb = new Array(M), quad = new THREE.PlaneGeometry(1, 1), imps = [];
   for (const l of blocks.values()) {
     const gg = new THREE.InstancedBufferGeometry(); gg.index = quad.index; gg.setAttribute('position', quad.attributes.position); gg.setAttribute('normal', quad.attributes.normal); gg.setAttribute('uv', quad.attributes.uv); const a = new Float32Array(l.length * 4), b = new Float32Array(l.length * 4), bb = new THREE.Box3(), v = new THREE.Vector3();
     l.forEach((k, q) => { a.set([X[k], Yy[k], Z[k], S[k]], q * 4); b.set([K[k] + (front?.[k] ? .25 : 0), Ro[k], Sh[k], Se[k]], q * 4); where[k] = q; wb[k] = gg; bb.expandByPoint(v.set(X[k], Yy[k], Z[k])); bb.expandByPoint(v.set(X[k], Yy[k] + 30, Z[k])); });
     gg.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); gg.setAttribute('aQ', new THREE.InstancedBufferAttribute(b, 4)); gg.instanceCount = l.length; gg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); gg.boundingSphere.radius += 12; gg.boundingBox = bb;
-    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = false; m.castShadow = true; m.renderOrder = 3; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = sc.right > 50 ? l.length : 0; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
+    const m = new THREE.Mesh(gg, im); m.customDepthMaterial = im.userData.depth; m.receiveShadow = false; m.castShadow = true; m.renderOrder = 3; m.userData.noOcclude = true; m.matrixAutoUpdate = false; m.onBeforeShadow = (_r, _o, _c, sc) => { gg.instanceCount = meshCameras.includes(sc) ? 0 : l.length; }; m.onAfterShadow = () => { gg.instanceCount = l.length; }; group.add(m); imps.push(m);
   }
   // --- modelos cercanos
   const mat = floraMaterial(tFA, tFN, { grove: P.forest.grove }); nat.mats.flora = mat; const CAP = [hi ? 90 : 8, hi ? 900 : 260];
@@ -84,33 +86,55 @@ export function buildForest(nat, ctx, renderer) {
   const radius = B.dims.map(([w, , h]) => Math.hypot(w, h));
   const ancha = kinds.map((kd) => clamp(kd.R / 4, 1, 1.5));   // las copas grandes cambian más lejos y más despacio: ocupan media pantalla
   const put = (m, q, k, fade) => { const e = m.instanceMatrix.array, o = q * 16, s = S[k], co = C[k] * s, si = Sn[k] * s; e[o] = co; e[o + 1] = 0; e[o + 2] = -si; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = si; e[o + 9] = 0; e[o + 10] = co; e[o + 11] = 0; e[o + 12] = X[k]; e[o + 13] = Yy[k]; e[o + 14] = Z[k]; e[o + 15] = 1; const a = m.geometry.attributes.aI.array, p = q * 4; a[p] = 0; a[p + 1] = Sh[k]; a[p + 2] = fade; a[p + 3] = Se[k]; };
-  // --- sombra de la cascada fina: los árboles que tapan el sol en ella, los mire o no la cámara y sin cambio de detalle. De la media y la
-  // lejana se ocupan los impostores: un téxel suyo mide lo mismo que uno del mapa. Se rehace solo cuando la cascada se mueve unos metros.
+  // En Cascade las copas cubren la pista. Mantener la misma geometría de
+  // sombra en los dos mapas cercanos evita que el dibujo cambie al avanzar.
+  // Los impostores se reservan para el mapa lejano en ese bosque.
   const bare = (g) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== 'aI') o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); return o; };   // (mismos vértices, sin copiarlos)
-  const cast = kinds.map((kd) => { const m = new THREE.InstancedMesh(bare(kd.gSh || (P.species[kd.name].fineShadow ? kd.g0 : kd.g1)), mat, 384); m.name = 'sombra árboles'; m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.castShadow = true; m.userData.noOcclude = true; m.layers.set(SHADE); m.matrixAutoUpdate = false; m.count = 0; m.userData.n = 0;
-    m.geometry.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(384 * 4), 4)); m.onBeforeShadow = (_r, o, _c, sc) => { o.count = sc.right > 50 ? 0 : o.userData.n; }; m.onAfterShadow = (_r, o) => { o.count = o.userData.n; }; group.add(m); return m; });
-  const sun = world.render.sun; sun.lights[0].shadow.camera.layers.enable(SHADE); let castKey = '';
+  const casters = meshCameras.map((camera, level) => {
+    camera.layers.enable(SHADE + level);
+    const cast = kinds.map((kd) => {
+      const geo = bare(kd.gSh || (P.species[kd.name].fineShadow ? kd.g0 : kd.g1));
+      const m = new THREE.InstancedMesh(geo, mat, 384);
+      m.name = 'sombra árboles'; m.customDepthMaterial = mat.userData.depth;
+      m.frustumCulled = false; m.castShadow = true; m.userData.noOcclude = true;
+      m.layers.set(SHADE + level); m.matrixAutoUpdate = false; m.count = 0;
+      geo.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array(384 * 4), 4));
+      group.add(m); return m;
+    });
+    return { level, cast, last: new THREE.Vector3(Infinity, 0, 0) };
+  });
   const shadeL = kinds.map(() => []);
   const room = (m, n) => {   // sitio para n árboles de esta clase
     const old = m.instanceMatrix.count; if (n <= old) return; const cap = Math.ceil(n * 1.5), im = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16), at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4), g = bare(m.geometry);
     im.setUsage(THREE.DynamicDrawUsage); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', at); m.geometry = g; m.instanceMatrix = im;
   };
-  const shade = () => {
-    const A = sun.lights[0].target.position, key = `${Math.round(A.x / 5)},${Math.round(A.z / 5)}`; if (key === castKey) return; castKey = key;
+  const shade = ({ level, cast, last }) => {
+    const A = sun.lights[level].target.position;
+    // El margen de hits cubre cualquier desplazamiento hasta el siguiente repaso.
+    if (last.distanceToSquared(A) < 16) return;
+    last.copy(A);
     for (const a of shadeL) a.length = 0;
-    const R = sun.reach(0) + 52, i0 = Math.floor((A.x - R) / CC), i1 = Math.floor((A.x + R) / CC), j0 = Math.floor((A.z - R) / CC), j1 = Math.floor((A.z + R) / CC);
+    // En el valle se recorre hasta el plano más próximo al sol. La prueba
+    // por celda descarta las laderas cuya proyección no toca este mapa.
+    const R = F.grove ? meshCameras[level].far * .5 + sun.radii[level] * 1.5 + CC : sun.reach(level) + 52;
+    const i0 = Math.floor((A.x - R) / CC), i1 = Math.floor((A.x + R) / CC), j0 = Math.floor((A.z - R) / CC), j1 = Math.floor((A.z + R) / CC);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const l = cells.get(i * 100003 + j); if (!l) continue; const cy = (l.y0 + l.y1) / 2, cr = Math.hypot(CC * 0.71, (l.y1 - l.y0) / 2) + 4 + l.overhang; if (!sun.hits(0, l.cx, cy, l.cz, cr, 4)) continue;
-      for (const k of l.l) { if (!S[k]) continue; const tree = kinds[K[k]], h = tree.H * S[k] * 0.55, y = Yy[k] + h, r = tree.clearStem ? Math.max(h + 2, tree.R * S[k]) : h + 2; if (sun.hits(0, X[k], y, Z[k], r, 4)) shadeL[K[k]].push(k); }
+      const l = cells.get(i * 100003 + j); if (!l) continue; const cy = (l.y0 + l.y1) / 2, cr = Math.hypot(CC * 0.71, (l.y1 - l.y0) / 2) + 4 + l.overhang; if (!sun.hits(level, l.cx, cy, l.cz, cr, 4, F.grove)) continue;
+      for (const k of l.l) {
+        if (!S[k]) continue;
+        const h = (F.grove ? B.dims[K[k]][2] : kinds[K[k]].H * .55) * S[k];
+        const r = F.grove ? radius[K[k]] * S[k] + 2 : h + 2;
+        if (sun.hits(level, X[k], Yy[k] + h, Z[k], r, 4, F.grove)) shadeL[K[k]].push(k);
+      }
     }
-    shadeL.forEach((a, q) => { const m = cast[q], n = a.length; room(m, n); m.userData.n = n; m.count = n; m.visible = n > 0; if (!n) return; let o = 0; for (const k of a) put(m, o++, k, 1);
+    shadeL.forEach((a, q) => { const m = cast[q], n = a.length; room(m, n); m.count = n; m.visible = n > 0; if (!n) return; let o = 0; for (const k of a) put(m, o++, k, 1);
       const im = m.instanceMatrix, t = m.geometry.attributes.aI; im.clearUpdateRanges(); im.addUpdateRange(0, n * 16); im.needsUpdate = true; t.clearUpdateRanges(); t.addUpdateRange(0, n * 4); t.needsUpdate = true; });
   };
   const qBuf = sets.map((s) => s.map((_, L) => ({ k: new Int32Array(CAP[L]), f: new Float32Array(CAP[L]), d: new Float32Array(CAP[L]), n: 0 })));
   const pushQ = (b, k, fade, dist, cap) => { const n = b.n; if (n >= cap) return; b.k[n] = k; b.f[n] = fade; b.d[n] = dist; b.n = n + 1; };
   let lastKey = '';
   const update = (cam, focus, zoom) => {
-    shade();
+    for (const map of casters) shade(map);
     const zT = Math.min(zoom, 4.0);
     uLod.value.z = 1 / zT; const R1 = (uLod.value.y + (front ? 20 : 0)) * zT, R0 = uLod.value.x * zT, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; cam.updateMatrixWorld();
     const ce = cam.matrixWorldInverse.elements;
@@ -156,7 +180,7 @@ export function buildForest(nat, ctx, renderer) {
     }
   };
   // las cámaras de TV tienen que ver la pista: se talan los árboles que se cruzan
-  const remove = (k) => { if (!S[k]) return; S[k] = 0; const at = wb[k].attributes.aP; at.array[where[k] * 4 + 3] = 0; at.needsUpdate = true; castKey = ''; };
+  const remove = (k) => { if (!S[k]) return; S[k] = 0; const at = wb[k].attributes.aP; at.array[where[k] * 4 + 3] = 0; at.needsUpdate = true; for (const map of casters) map.last.x = Infinity; };
   // Bajo las copas altas solo el tronco puede ocultar un coche.
   const sightRadius = (kd, scale, h) => kd.clearStem && h < kd.clearStem.height * scale
     ? kd.clearStem.radius * scale : kd.R * scale;
