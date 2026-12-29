@@ -14,7 +14,7 @@ import { sobrePista } from './neonVia.js';
 import * as LN from './landNoor.js';
 import { Fuegos, Haces, puntos, resplandor } from './luces.js';
 import { NeonMap } from './neonSuelo.js';
-import { Carteles, cuelga } from './neonCarteles.js';
+import { Carteles, cuelga, cruzan } from './neonCarteles.js';
 import { vapor } from './neonVapor.js';
 import * as PZ from './neonPiezas.js';
 import { detalle, fachadasLed, PUERTAS } from './neonDetalle.js';
@@ -59,10 +59,14 @@ export function dressNeon(ctx, C, V) {
   const paneles = fachadasLed(T, C.lots, low);
   const K = new Carteles(scene, r); { const G = new Geo().pal(0, 1); cuelga(C, K, G, { paneles, M, luz: tinte, luzB: luz, trk }); put(G); K.finish(); }
 
+  // ni la copa de un árbol ni un poste pueden atravesar un cartel
+  const conCartel = (x, z, e) => K.huecos.some((h) => Math.hypot(h.x - x, h.z - z) < 14 && cruzan([[x - e, z - e], [x + e, z - e], [x + e, z + e], [x - e, z + e]], h.Q));
+
   // ------------------------------------------------------------ focos de la pista: torres detrás del muro; en el viaducto, báculos en el canto
   const F = world.floods = [], over = (s) => T.over[T.idx(s)] && T.y[T.idx(s)] - T.yb[T.idx(s)] > 3, vueltos = [];
   { const cx = 177, cz = 463; let k = 0;
-    for (let s = 10; s < T.L; s += 52, k++) {
+    for (let s0 = 10; s0 < T.L; s0 += 52, k++) {
+      const s = [0, 3, -3, 6, -6].map((q) => s0 + q).find((q) => [1, -1].every((d) => { const p = T.pos(q, d * (world.barrier(q, d) + 2.6)); return !conCartel(p[0], p[2], 0.6); })) ?? s0;
       const arr = over(s), i = T.idx(s); let side = k % 2 ? 1 : -1; if (side < 0 && between(T, s, T.wrap(T.pit.entryA - 20), T.wrap(T.pit.exitB + 20))) side = 1;
       const m = (d) => { const B = world.barrier(s, d), p = T.pos(s, d * (B + (arr ? 0.55 : 2.6))); return { d, p, ok: Math.hypot(p[0] - cx, p[2] - cz) > 26 && (arr || !trk.at(...tp(s, d * (B + 5))) || (s < 700 || s > 4400)) && (arr || !sobrePista(T, p[0], p[2], 1)) }; }; let q = m(side); if (!q.ok) q = m(-side); if (!q.ok) continue; side = q.d; const p = q.p, yaw = Math.atan2(-side * T.lx[i], -side * T.lz[i]), H = arr ? 15 : 24;
       const y = arr ? p[1] : Math.max(p[1] - 0.3, L.G(p[0], p[2])); vueltos.push([p[0], y, p[2], yaw, H]); F.push({ gy: y, x: p[0] + Math.sin(yaw) * 2.6, y: y + H + 0.6, z: p[2] + Math.cos(yaw) * 2.6, dx: Math.sin(yaw) * 0.55, dy: -0.83, dz: Math.cos(yaw) * 0.55, k: arr ? 520 : 850 }); if (!arr) world.addOccluder(p[0], p[2], 0.4, 0.4, 0, y - 1, y + H);
@@ -162,7 +166,7 @@ export function dressNeon(ctx, C, V) {
   }
   put(Gu);
   // huecos entre la pista y la ciudad: arbolado, farolas y coches aparcados, para que no quede ningún descampado
-  { const AR = new Scatter(near, id, { cell: 44, near: 130 * big }), AL = new Scatter(far, id, { cell: 120, near: low ? 300 : 700, desde: 130 * big }), K = ['platano', 'tilo', 'platano']; for (let x = -740; x < 1080; x += 9.5) for (let z = -66; z < 860; z += 9.5) { const X = x + (r() - 0.5) * 5, Z = z + (r() - 0.5) * 5; if (occ.at(X, Z) || !occ.freeDisc(X, Z, 3) || L.sd(X, Z) < 14 || world.trackDist(X, Z) > 130) continue; const y = suelo(X, Z), t = r(); if (t < 0.3) { const k = pick(K), a = r() * 6, s = 0.7 + r() * 0.35; AR.add(k, X, y - 0.05, Z, a, s); AL.add(k + '_', X, y - 0.05, Z, a, s); } else if (t < 0.42) lamp(X, y, Z, 1, 13); else if (t < 0.6) CARS.add(pick(['turismo', 'suv', 'compacto', 'furgon']), X, y + 0.02, Z, r() < 0.5 ? 1.57 : -1.57, 1, pick(CP), x); } AR.finish(); AL.finish(10); }
+  { const AR = new Scatter(near, id, { cell: 44, near: 130 * big }), AL = new Scatter(far, id, { cell: 120, near: low ? 300 : 700, desde: 130 * big }), K = ['platano', 'tilo', 'platano']; for (let x = -740; x < 1080; x += 9.5) for (let z = -66; z < 860; z += 9.5) { const X = x + (r() - 0.5) * 5, Z = z + (r() - 0.5) * 5; if (occ.at(X, Z) || !occ.freeDisc(X, Z, 3) || L.sd(X, Z) < 14 || world.trackDist(X, Z) > 130) continue; const y = suelo(X, Z), t = r(); if (t < 0.3) { const k = pick(K), a = r() * 6, s = 0.7 + r() * 0.35; if (conCartel(X, Z, 3.4 * s)) continue; AR.add(k, X, y - 0.05, Z, a, s); AL.add(k + '_', X, y - 0.05, Z, a, s); } else if (t < 0.42) lamp(X, y, Z, 1, 13); else if (t < 0.6) CARS.add(pick(['turismo', 'suv', 'compacto', 'furgon']), X, y + 0.02, Z, r() < 0.5 ? 1.57 : -1.57, 1, pick(CP), x); } AR.finish(); AL.finish(10); }
 
   // ------------------------------------------------------------ barcos: amarrados, de paso y pescadores con sus luces
   const YP = [palette('#f6f6f3', null, '#e9e2d2', '#1b2a44', null), palette('#1d2b44', null, '#efe9dc', '#e9e2d2', null), palette('#2c3034', null, '#e9e2d2', '#c9a24a', null)];
