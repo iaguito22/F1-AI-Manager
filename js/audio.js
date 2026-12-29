@@ -784,8 +784,9 @@ export class EngineAudio {
       set(b.level, crowd * (.22 + Math.random() * .6), t, .35);
       set(b.freq, b.hz * (.9 + Math.random() * .2), t, .5);
     }
+    const real = sim.wind?.k || 0;   // la racha de la simulación (Duna Brava)
     if (!this.gust || t >= this.gust.next) this.gust = { k: .55 + Math.random() * .9, next: t + 1.5 + Math.random() * 3.5 };
-    const gust = this.gust.k * (id === 'mount' ? 1.7 : id === 'duna' ? 1.6 : id === 'coast' ? 1.4 : 1);
+    const gust = this.gust.k * (id === 'mount' ? 1.7 : id === 'duna' ? 1.6 + 2.6 * real : id === 'coast' ? 1.4 : 1);
     set(this.wind.level, (.033 * gust + ramp(v, 0, 95) ** 2 * (onboard ? .29 : fixed ? .025 : .13)) * (1 - .7 * tunnel), t, .24);
     set(this.wind.freq, (260 + 14 * v) * (.78 + .24 * gust), t, .3);
     const drops = this.layers.lluvia, fall = Math.sqrt(rain) * (1 - tunnel);

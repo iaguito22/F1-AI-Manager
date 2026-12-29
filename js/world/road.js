@@ -25,7 +25,7 @@ export function updateTrackState(sim, dt) {
   const g = sim.track; if (!g || (trkT -= dt) > 0) return; trkT = 0.1; const W = g.wat.length / g.n, N = g.wat.length;
   if (!trkA || trkA.g !== g) { trkA = { g, f: new Float32Array(N * 3), n: 0 }; TRK.tTrk.value?.dispose(); const t = TRK.tTrk.value = new THREE.DataTexture(new Uint8Array(N * 4), W, g.n); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapT = THREE.RepeatWrapping; TRK.uTrk.value.set(1 / sim.T.L, 1); }
   const f = trkA.f, o = TRK.tTrk.value.image.data, k = trkA.n++ ? 0.3 : 1;
-  for (let i = 0; i < N; i++) { const a = i * 3, b = i * 4; f[a] += (Math.min(1, g.wat[i] * 1.4) - f[a]) * k; f[a + 1] += (g.rub[i] - f[a + 1]) * k; f[a + 2] += (g.marb[i] - f[a + 2]) * k; o[b] = f[a] * 255; o[b + 1] = f[a + 1] * 255; o[b + 2] = f[a + 2] * 255; o[b + 3] = 255; }
+  for (let i = 0; i < N; i++) { const a = i * 3, b = i * 4; f[a] += (Math.min(1, g.wat[i] * 1.4) - f[a]) * k; f[a + 1] += (g.rub[i] - f[a + 1]) * k; f[a + 2] += (g.marb[i] - f[a + 2]) * k; o[b] = f[a] * 255; o[b + 1] = f[a + 1] * 255; o[b + 2] = f[a + 2] * 255; if (g.sand) o[b + 3] += (g.sand[i] * 255 - o[b + 3]) * (k === 1 ? 1 : 0.4); }
   TRK.tTrk.value.needsUpdate = true;
 }
 
@@ -112,6 +112,17 @@ const GRAVEL = `
     rG += ( vec2( sfNoise( l1 + e1 ), sfNoise( l1 + e2 ) ) - sfNoise( l1 ) + 0.6 * ( vec2( sfNoise( l2 + vec2( 0.08, 0.18 ) ), sfNoise( l2 + vec2( -0.18, 0.08 ) ) ) - sfNoise( l2 ) ) ) * 0.36 * rNear; }
   rAlb = mix( rAlb, uTone, smoothstep( 1.2, 0.0, abs( rD ) - rHw - 3.0 + 1.4 * ( rN3 - 0.5 ) ) * 0.4 ); rRough = 0.93; rBump = 1.6; }
 `;
+// arena que deja el viento (canal alfa del estado de la pista): lenguas que cruzan el asfalto y un velo entre ellas
+const SANDY = `
+#ifdef ARENA
+{ float sa = uTrk.y > 0.5 ? texture2D( tTrk, vec2( clamp( ( rD + 9.9 ) / 19.8, 0.0, 1.0 ), rS * uTrk.x ) ).a : 0.0;
+  if ( sa > 0.02 ) { const vec2 w = ARENA; vec2 q = vec2( dot( rP, w ), dot( rP, vec2( - w.y, w.x ) ) );
+    float n = sfNoise( q * vec2( 0.05, 0.42 ) + 3.0 ) * 0.5 + sfNoise( q * vec2( 0.21, 1.25 ) + 11.0 ) * 0.32 + rN3 * 0.18, t = mix( 0.76, 0.4, sa ), cv = smoothstep( t, t + 0.26, n );
+    float gr = sfNoise( rP * 31.0 ), th = clamp( cv * 0.72 + sa * 0.12 * ( 0.5 + rN2 ), 0.0, 0.8 );
+    rAlb = mix( rAlb, uDust * ( 0.78 + 0.2 * gr + 0.16 * rN3 ), th ); rRough = mix( rRough, 0.95, th ); rBump *= 1.0 - 0.6 * cv;
+    if ( rNear > 0.001 ) { float ph = q.x * 21.0 + 5.0 * sfNoise( q * 1.7 ); rG += vec2( cos( ph ) * 0.10 * cv * rNear, 0.0 ); } } }
+#endif
+`;
 // agua: película que oscurece y alisa, charcos en las zonas bajas y en los bordes, ondas de lluvia, carril que se seca
 const WET = `
 float rLw = rT.r, rPud = 0.0; { float t = abs( abs( rLo ) - 0.8 ); rLw = max( 0.0, rLw - 0.3 * exp( - t * t * 9.0 ) * uR0.z * smoothstep( 0.02, 0.2, uAtm[4].x - uAtm[4].y ) ); }   // las ruedas secan primero sus dos huellas
@@ -167,13 +178,13 @@ export function roadMaterial(kind, id, Q, { a = null, b = null, offset = 0, ...r
     uColA: { value: kind === 'gravel' ? v(R.stone) : col(a, 0xffffff) }, uColB: { value: col(b, 0xffffff) },
     uR0: { value: new THREE.Vector4(...K.r0) }, uR1: { value: new THREE.Vector4(...K.r1) } };
   const lamps = id === 'night' && kind !== 'grass' && kind !== 'gravel';
-  m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
+  m.userData.suelo = true; m.defines = { ...m.defines, NO_WET: '', ROAD: '', ...(id === 'duna' && kind !== 'grass' && kind !== 'gravel' ? { ARENA: 'vec2( 0.841, - 0.541 )' } : {}), ...(K.ssr && Q.ssr ? { SSR: '', SSR_N: Q.ssr, SSR_NRM: '' } : {}) };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, SSR, TRK, lamps ? FLOODS : null);
     sh.vertexShader = 'attribute vec4 aR, aQ; varying vec4 vR, vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vQ = aQ;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + (lamps ? FLOOD_GLSL : '') + PARS)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lamps ? LAMPS : ''))
-      .replace('#include <map_fragment>', SHADE + K.body + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
+      .replace('#include <map_fragment>', SHADE + K.body + SANDY + WET + 'diffuseColor.rgb = max( rAlb, vec3( 0.0 ) );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( rRough, 0.03, 1.0 );')
       .replace('#include <normal_fragment_maps>', `{ vec3 nW = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ); vec2 h = ( rN.xy * 2.0 - 1.0 ) * rBump * 0.9;
         vec3 px = dFdx( vFogW ), py = dFdy( vFogW ); vec2 qx = vec2( dFdx( rS ), dFdx( rD ) ), qy = vec2( dFdy( rS ), dFdy( rD ) ); float dt = qx.x * qy.y - qy.x * qx.y; dt = dt < 0.0 ? min( dt, -1e-12 ) : max( dt, 1e-12 );

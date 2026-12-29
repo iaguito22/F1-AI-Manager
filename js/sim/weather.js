@@ -38,6 +38,7 @@ export class Weather {
     for (let k = 0; k < g.marb.length; k++) g.marb[k] *= 0.25;      // barren la pista entre sesiones
     for (let c = 0; c < g.n; c++) { const s = (c + 0.5) * g.step, w = Math.min(1, w0 * this.puddle(s) * this.rainCell(s)); for (let l = 0; l < LANES; l++) g.wat[c * LANES + l] = w; g.lineWat[c] = w; }
     summarize(g); this.wx.wet = g.meanOff; this.wx.line = g.meanLine; this.watN = 0;
+    this.initWind(id);
   }
 
   updateWeather() {
@@ -57,6 +58,7 @@ export class Weather {
     }
     else if ((g.cur = (g.cur + 1) % g.n) === 0) summarize(g);
     W.wet = g.meanOff; W.line = g.meanLine;
+    if (g.sand) this.updateWind();
     const nd = W.line > 0.3 || (W.noDRS && W.line > 0.2);
     if (nd !== W.noDRS) { W.noDRS = nd; this.emit({ type: 'weather', what: nd ? 'drsOff' : 'drsOn' }); }
   }

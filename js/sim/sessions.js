@@ -36,7 +36,7 @@ export class Sessions {
         car.tyre = null; mountTyre(car, 'M', 0, 40);
         car.fuel = 30;
         car.plan = car.mgr ? null : this.makePlan(car, id);
-        if (car.mgr) { car.mgr.go = null; car.mgr.boxReq = false; }
+        if (car.mgr) { car.mgr.go = car.mgr.wait = null; car.mgr.boxReq = false; }
       }
     }
     for (const car of this.cars) this.rebuildLine(car);
@@ -147,6 +147,8 @@ export class Sessions {
         continue;
       }
       if (this.mgrHand(car)) {
+        // «que limpien otros»: espera en el garaje a que barran la arena; si se acaba el tiempo, sale igual
+        if (car.mgr.wait && this.sandCall(car, ss.dur - this.t) <= 0) { car.mgr.go = car.mgr.wait; car.mgr.wait = null; }
         const go = car.mgr.go;
         if (go && !over) { this.leaveGarage(car, go); car.mgr.go = null; }
         continue;
@@ -161,7 +163,9 @@ export class Sessions {
       if (!isFP(ss.id) && left < (wetQ ? this.wetOutTime(car) : (isFinite(car.best) ? car.best : this.T.L / 62) * 1.18 + 10)) continue;
       // en clasificación, si no sale ya no le da tiempo; y sin tiempo marcado, sale antes
       const late = !isFP(ss.id) && p.idx === p.runs.length - 1 && (left < 200 || (!isFinite(car.best) && this.t > run.go - 150));
-      if (this.t >= run.go || late) this.leaveGarage(car, run);
+      const wait = this.wind && !isFP(ss.id) ? this.sandCall(car, left, run) : 0;   // arena y rachas: esperar a que limpien o adelantarse
+      if (wait > 0) continue;
+      if (this.t >= run.go || late || (wait < 0 && run.go - this.t < 100)) this.leaveGarage(car, run);
     }
     if (ss.phase === 'flag' && !anyOut) this.endSession();
   }

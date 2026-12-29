@@ -19,6 +19,7 @@ import { Strategy } from './sim/strategy.js';
 import { Pit } from './sim/pit.js';
 import { Energy } from './sim/energy.js';
 import { Control } from './sim/control.js';
+import { Viento } from './sim/viento.js';
 
 export { DT, setDT, mulberry, gearPower, wetGrip, idealTyre, MGR, SESSIONS, isFP } from './sim/const.js';
 
@@ -81,7 +82,7 @@ export class Sim {
       fitted: null, puncture: false, gripReal: 1.01, gripEst: 1.01,
       yawRate: 0.1, deltaSteer: 0.1, axFeel: 0.1, axLoad: 0.1, ayLoad: 0.1, ay: 0.1, ax: 0.1, brakeLift: 0.1, throttleLift: 0.1, rideHeight: 0.065, brakeBias: 0.55, diff: 0.5,
       grade: 0.1, bank: 0.1, turn: 0.1, gearN: 1, plank: 0.1, steerTorque: 0.1, powerUse: 0.1, x: null, understeer: 0.1, oversteer: 0.1, wheelspin: 0.1, tyreSlip: 0.1, slideOn: false, lockOn: false, lockSaid: false, lockT0: 0.1,
-      passedBy: null, passedT: -99.5, planned: -1, excursion: false, wetEst: 0.1, wxC: null, wxPit: false, wxBias: null, wxRead: null, watK: null, watT: -9.5, watC: '',
+      passedBy: null, passedT: -99.5, planned: -1, excursion: false, wetEst: 0.1, wxC: null, wxPit: false, wxBias: null, wxRead: null, watK: null, watT: -9.5, watC: '', sandK: null, sandT: -9.5, sandNew: false,
       prevSectors: [], secCol: [], prevSecCol: [], deltaOwn: null, bestCP: null, ers: 1.01, ersMode: 'normal', ersWhy: '', ersPlan: null, stuckT: 0.1, fedT: 0.1, lunge: 0.1, stuckO: null, pressT: 0.1, stress: 0.1, nerve: 1.01, lapW0: 0.1, otTry: null, parked: false, lift: false, parkSide: 0, out: false, lapFlag: false,
       nb: [], run: null, runGood: false, pushN: 0, testRun: false, I: { target: 0.1, followAccel: Infinity, trafficLimit: Infinity, mult: 1.1, k: 0.1, kFF: 0.1, kLine: 0.1, kFb: 0.1, wide: 0.1 }, olT: 0, olCap: 200.5, wake: 0.1, towK: 1.01, tyT: i * 0.0041,
       vs: null, dPrev: 0.1, idx: 0, lapBad: null, trafT: 0.1, yieldT: 0.1, zoneSlide: 0.1, zoneWide: false, zoneLock: false, brkLate: 0.1, gasExec: 1.01, zoneV0: 0.1, zoneVref: null,
@@ -168,7 +169,7 @@ export class Sim {
   brains() { const o = {}; for (const c of this.cars) o[c.code] = c.brain; return o; }
 }
 
-for (const M of [Driving, Learning, Tactics, Timing, Contacts, Crash, Weather, Sessions, Strategy, Pit, Energy, Control]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
+for (const M of [Driving, Learning, Tactics, Timing, Contacts, Crash, Weather, Sessions, Strategy, Pit, Energy, Control, Viento]) for (const k of Object.getOwnPropertyNames(M.prototype)) {
   if (k === 'constructor') continue;
   if (k in Sim.prototype) throw Error('Método repetido: ' + k);
   Object.defineProperty(Sim.prototype, k, Object.getOwnPropertyDescriptor(M.prototype, k));

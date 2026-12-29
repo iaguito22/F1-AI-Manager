@@ -110,6 +110,8 @@ export const CIRCUITS = {
     // nadie; así las dos trazadas tardan lo mismo. La última, 14°: con eso va a fondo (tools/peralte.mjs)
     banks: [[3, 18, 15, 80, 80], [12, 14, 14, 90, 70]],
     runoff: [[1, 14, 1], [3, 6, 1], [8, 8, 1], [10, 7, 1], [11, 6]],
+    // viento del mar: dirección (x, z), lo que llega a cualquier sitio y los tramos expuestos [s0, s1, cuánto] (sim/viento.js)
+    viento: { dir: [0.84, -0.54], base: 0.1, zonas: [[1330, 2560, 1], [2850, 3260, 0.35], [3750, 4100, 0.22]] },
     // gradas: [s, largo, lado, filas, techo]: la recta, el cuenco de la 3 y la última peraltada
     stands: [[-330, 560, 1, 20, true], [1095, 170, 1, 20, false], [3440, 250, 1, 18, false]] },
 };

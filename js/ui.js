@@ -5,7 +5,7 @@ import { SESSIONS, isFP } from './sim.js';
 import { CAM_TYPES, CAM_LABEL } from './director.js';
 import { degSlope, buildLine } from './brain.js';
 import { theoLap } from './theo.js';
-import { forecast, rainWord } from './wall/intel.js';
+import { forecast, rainWord, windInfo } from './wall/intel.js';
 import { prefs, setPref, teamColor } from './settings.js';
 import { openPrefs } from './hud/prefs.js';
 import { gameKey, keysHTML, kbd } from './hud/keys.js';
@@ -241,8 +241,12 @@ export class UI {
     const wx = sim.wx, wxEl = $('wx');
     if (wx && wxEl) {
       const F = forecast(sim), wet = wx.rain > 0.03 || wx.wet > 0.05 || wx.target > 0.05;
-      const soon = F && (F.kind === 'rain' || F.kind === 'more') && F.mins <= 10;
-      wxEl.classList.toggle('hidden', !wet && !soon);
+      const soon = F && (F.kind === 'rain' || F.kind === 'more') && F.mins <= 10, A = wet ? null : windInfo(sim);
+      wxEl.classList.toggle('hidden', !wet && !soon && !A);
+      if (A) {   // viento: la racha de ahora o la que viene, y lo que cuesta la arena por vuelta
+        const html = `<span class="l">${A.gust ? 'Racha' : 'Viento'} ${A.kmh} km/h</span><span class="s" title="Arena en la trazada de las eses y lo que cuesta por vuelta">Arena ${Math.round(A.on * 100)} %${A.cost > 0.08 ? `, +${A.cost.toFixed(1).replace('.', ',')} s` : ''}</span>${A.next ? `<span class="f">Racha ${A.word} <b>${A.when}</b></span>` : ''}${soon ? `<span class="f">Lluvia en <b>${F.mins} min</b></span>` : ''}`;
+        if (wxEl.innerHTML !== html) wxEl.innerHTML = html;
+      } else
       if (wet || soon) {
         const lbl = wx.rain > 0.55 ? 'Lluvia fuerte' : wx.rain > 0.2 ? 'Lluvia' : wx.rain > 0.03 ? 'Llovizna' : wx.wet > 0.05 ? 'Pista secándose' : 'Va a llover';
         const html = `<span class="l">${lbl}</span>${wet ? `<span class="w" title="Agua en la trazada">Agua ${Math.round(wx.line * 100)} %</span>` : ''}${F && F.kind !== 'less' ? `<span class="f">${F.kind === 'stop' ? 'Escampa' : `Lluvia ${rainWord(F.rain)}`} en <b>${F.mins} min</b>, ${F.prob} %</span>` : ''}${wx.noDRS ? '<span class="d">Sin DRS</span>' : ''}`;
@@ -392,6 +396,12 @@ export class UI {
       case 'weather': {
         const W = { rainStart: ['Empieza a llover', 'La pista se va a mojar'], rainMore: ['Llueve más', 'Más agua en la pista'], rainLess: ['Llueve menos', 'La lluvia afloja'], rainStop: ['Deja de llover', 'La trazada empezará a secarse'], drsOff: ['Sin DRS', 'Pista mojada'], drsOn: ['DRS activado', 'La pista se ha secado'] }[e.what];
         if (W) this.note(e.what === 'drsOn' || e.what === 'rainStop' ? 'green' : 'blue', W[0], W[1], 7000);
+        break;
+      }
+      case 'wind': {
+        if (sim.wx?.wet > 0.05) break;
+        if (e.what === 'gust' && e.k > 0.55) this.note('yellow', 'Racha de viento', 'Entra arena en las eses', 6000);
+        else if (e.what === 'calm' && e.cost > 0.4) this.note('yellow', 'Arena en las eses', `Cuesta ~${e.cost.toFixed(1).replace('.', ',')} s por vuelta hasta que la barran`, 6000);
         break;
       }
       case 'lap': if (!race && c === this.dir.focus && this.dir.auto) this.lapPop(c, e); break;

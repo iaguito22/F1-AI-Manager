@@ -49,7 +49,7 @@ const { wing: [WF, WR], floor: FLOOR, best: BEST, norm: NORM, plank: PLANK } = A
 const LINK = Float64Array.of(RCF / WY[0], RCF / WY[1], RCR / WY[2], RCR / WY[3]);
 
 // E: lo que el coche tiene alrededor en este paso. ax y ay son lo que pide la cabeza del piloto (m/s²).
-export const newEnv = () => ({ mass: 800, mu: 1.8, aero: 0.0038, wake: 0, drag: 1, roll: 160, power: 7e5, ax: 0, ay: 0, feel: 0.5, limiter: 0 });
+export const newEnv = () => ({ mass: 800, mu: 1.8, aero: 0.0038, wake: 0, drag: 1, roll: 160, power: 7e5, ax: 0, ay: 0, feel: 0.5, limiter: 0, gf: 1, gr: 1, side: 0 });   // gf, gr y side: racha de viento (carga delante y detrás, empujón de lado en m/s²)
 
 export function stepCar(T, car, i, E, mode, dt) {
   const R = roadData(T), W = car.w, x = car.x, P = car.parts, mass = E.mass, wet = car.tyre.c;
@@ -107,7 +107,7 @@ export function stepCar(T, car, i, E, mode, dt) {
 
   // --- aire: lo que no cambia dentro del paso
   const Q = 798 * E.aero, wake = E.wake, cb = Math.cos(beta), yawLoss = Math.max(0.15, cb * cb * (1 - 1.6 * Math.min(0.3, beta * beta)));
-  const fwK = (1 - 1.4 * wake) * (1 - P.fw * 0.18) * (car.drs ? 0.86 : 1) * yawLoss, rwK = (1 - 0.68 * wake) * (1 - P.rw * 0.14) * (car.drs ? 0.75 : 1) * yawLoss;
+  const fwK = (1 - 1.4 * wake) * (1 - P.fw * 0.18) * (car.drs ? 0.86 : 1) * yawLoss * E.gf, rwK = (1 - 0.68 * wake) * (1 - P.rw * 0.14) * (car.drs ? 0.75 : 1) * yawLoss * E.gr;
   const hF0 = AERO_MAP.h0[0] - car.fuel * 0.00003, hR0 = AERO_MAP.h0[1] - car.fuel * 0.00004;
 
   const gear = car.gearN, ratio = RATIO[gear] || RATIO[1], eJ = ENGINE.J;
@@ -246,7 +246,7 @@ export function stepCar(T, car, i, E, mode, dt) {
     if (coast) continue;
     // --- plano
     const res = (drag * v2 * (slide ? 1 + 1.2 * Math.abs(vy) / Math.max(1, v) : 1) + E.roll + dragG + 0.22 * (pF + pR)) / Math.max(0.5, v);
-    const ax = (fx - res * vx) / mass + gx, ay = (fy - res * vy) / mass + gy;
+    const ax = (fx - res * vx) / mass + gx, ay = (fy - res * vy) / mass + gy + E.side;
     axM = ax; sFx += fx; sFy += fy;
     if (mode === RAILS) { vx = Math.max(0, vx + h * ax); vy = r = 0; }
     else {

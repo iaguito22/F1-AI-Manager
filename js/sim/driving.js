@@ -11,7 +11,7 @@ import { roadData, rollWheels } from '../physics/wheels.js';
 import { stepCar, newEnv, DRIVE, RAILS, SPIN, COAST } from '../physics/chassis.js';
 import { updateTyres } from '../physics/tyres.js';
 import { A, B } from '../physics/wheels.js';
-import { LANES, laneOf, laneGrip, layRubber, cellAt } from '../physics/trackstate.js';
+import { LANES, laneOf, laneGrip, layRubber, cellAt, SAND } from '../physics/trackstate.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 // Alerón abierto en carrera: ~15 km/h más de punta que el de delante. Con 0.8 eran ~30 y el pase en la recta larga salía solo
@@ -85,7 +85,7 @@ export class Driving {
     car.muPlan = mu0;
     const aero = AEROP * this.aeroM(car), mass = MASS + car.fuel, drag = CD * this.dragK(car) / mass;
     const cz = car.cand ? car.cand.z : -9, nz = car.candNext ? car.candNext.z : -9;
-    const wat = this.wx?.wet > 0.02 ? this.waterPlan(car) : null, g = this.track;
+    const wat = this.wx?.wet > 0.02 ? this.waterPlan(car) : null, g = this.track, sand = g.sand && this.wind ? this.sandPlan(car) : null;
     let i0 = 0, cnt = N, passes = 2;
     if (zone) { i0 = T.idx(zone.a - 700); cnt = Math.min(N, Math.round(zone.len + 760)); passes = 1; }
     const MUA = this.pMu || (this.pMu = new Float64Array(N)), BR = this.pBr || (this.pBr = new Float64Array(N));
@@ -95,6 +95,7 @@ export class Driving {
       const i = i0 + q < N ? i0 + q : i0 + q - N, z = zoneOf[i];
       if (z !== lz) { lz = z; com = z < 0 ? 1 : this.commitAt(car, z); br = this.brkAt(car, z); }
       let mu = mu0 * com; if (wat) mu *= wat[Math.min(g.n - 1, (i * T.ds / g.step) | 0)];
+      if (sand) mu *= sand[Math.min(g.n - 1, (i * T.ds / g.step) | 0)];
       MUA[i] = mu; BR[i] = br;
       const bkd = BKD && BKD[i], b = bkd ? T.slope(i, line[i]) : bank[i], cr = bkd ? crest[i] + R.crestAt(i, line[i]) : crest[i];
       const k = kl[i], kk = k < 0 ? -k : k, den = kk - mu * (aero + cr + k * b);   // (el peralte apoya el coche)
@@ -158,6 +159,9 @@ export class Driving {
     const off = pit ? 1 : this.offLineK(car);
     let muP = car.muPlan;
     if (wx.wet > 0.02 && !pit) muP *= this.waterPlan(car)[cellAt(T, g, car.s)];
+    // viento: la racha cambia la carga de este paso (E) y el piloto, que la nota, levanta un poco
+    const gusty = g.sand !== null && !pit;
+    if (gusty) { E.aero = aero; E.drag = 1; muP *= this.sandPlan(car)[cellAt(T, g, car.s)] * this.gustOn(car, E, v); }
     let down = G + (AEROP * this.aeroM(car) * (car.drs ? 0.8 : 1) + (pit ? 0 : road.crest[i])) * v2;
     // peralte de verdad: lo que ya le hace girar la pendiente (gb) no se lo pide a la goma, y la curva lo aprieta contra el suelo
     let gb = 0, cosB = 1;
@@ -228,10 +232,12 @@ export class Driving {
     // --- cuatro ruedas
     if (!pit) this.tyreEnv(car);
     const F = car.brain.feel, wm = Math.min(1, wx.wet * 3), feel = F ? F.d * (1 - wm) + F.w * wm : 0.5;
-    E.mass = mass; E.mu = mu; E.aero = aero; E.wake = wake; E.drag = drag; E.roll = ROLL; E.ax = axT; E.ay = ayCmd; E.feel = feel;
+    E.mass = mass; E.mu = mu; E.wake = wake; E.roll = ROLL; E.ax = axT; E.ay = ayCmd; E.feel = feel;
     // (un 3 % más de lo que llega al suelo: al cambiar cae de vueltas y no siempre está en la potencia máxima)
     E.power = 1.03 * car.team.power * 1000 * POWER * gearPower(v) * (car.lapKind === 'cool' ? 0.8 : 1) * this.ersK(car);
+    if (gusty) E.drag *= drag; else { E.aero = aero; E.drag = drag; }
     stepCar(T, car, i, E, pit ? RAILS : DRIVE, DT);
+    if (gusty) { E.gf = E.gr = 1; E.side = 0; }
     this.tyreStep(car, race);
 
     // --- avance
@@ -475,6 +481,7 @@ export class Driving {
       ENV.water[j] = w;
       ENV.lane[j] = car.inPit || off ? 0.985 : 0.975 + 0.027 * g.rub[q] - (w > 0.05 ? Math.min(0.06, w * 0.14) * g.rub[q] : 0);
       ENV.dirt[j] = car.inPit || off ? 0 : Math.max(g.marb[q], this.gravel.length ? this.gravelDirt(car) : 0);
+      if (g.sand && !car.inPit && !off) { const x = g.sand[q]; ENV.lane[j] *= 1 - SAND.lane * x; if (x * SAND.dirt > ENV.dirt[j]) ENV.dirt[j] = x * SAND.dirt; }
     }
     const M = car.mgr, perLap = WEAR / (T.L / 55), wearK = perLap / WEAR_LAPS(this.raceLaps, race);
     const manage = (1.12 - car.drv.tyre * 0.3) * (M ? MGR.pace[M.pace].wear * (1 + 0.1 * (car.susp || 0)) : 1);
@@ -484,7 +491,7 @@ export class Driving {
     car.tyT = 0;
     if (car.muPlan && !car.inPit && (car.planT = (car.planT || 0) - 1) <= 0) {
       car.planT = 8;
-      if (Math.abs(this.plannedMu(car) - car.muPlan) > car.muPlan * 0.011) this.rebuildProfile(car);
+      if (car.sandNew || Math.abs(this.plannedMu(car) - car.muPlan) > car.muPlan * 0.011) { car.sandNew = false; this.rebuildProfile(car); }
     }
   }
 

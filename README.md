@@ -79,7 +79,7 @@ Se elige en la pantalla de inicio:
 - **Monte Alto**: montaña al atardecer, 5,9 km con desniveles fuertes.
 - **Val d'Ambre**: bosque en otoño, nublado; la lluvia llega por zonas.
 - **Punta Serena**: costa a mediodía, 6,2 km sobre el acantilado; bajada al puerto, muelle entre casas de colores y túnel bajo el pueblo.
-- **Duna Brava**: dunas junto al mar, por la mañana con bruma; el más corto, 4,1 km y vueltas de 1:12. Horquilla en cuenco (15-18°) con dos trazadas que tardan lo mismo, eses ciegas entre dunas, una zona lenta junto a las casetas de la playa y un curvón final peraltado (14°) que se hace a fondo.
+- **Duna Brava**: dunas junto al mar, por la mañana con bruma; el más corto, 4,1 km y vueltas de 1:12. Horquilla en cuenco (15-18°) con dos trazadas que tardan lo mismo, eses ciegas entre dunas, una zona lenta junto a las casetas de la playa y un curvón final peraltado (14°) que se hace a fondo. Hay viento: las rachas mueven el coche en las eses y las llenan de arena, que cuesta hasta ~1,4 s por vuelta y se va barriendo con el paso de los coches (en un par de vueltas de carrera; fuera de la trazada se queda). En clasificación toca elegir entre salir ya o esperar a que limpien otros.
 
 | | |
 |---|---|
