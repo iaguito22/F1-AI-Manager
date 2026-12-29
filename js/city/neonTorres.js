@@ -243,7 +243,7 @@ export class Torres {
       this.azotea(P, yy, { c: col, gordo: 1, x, z, yaw, w: w * 0.6, d: d * 0.6 }); if (fl > 30) this.focos.push([x, yy + 8, z]); top = yy + 1.1; H = top - y;
     } else {                                                          // bloque antiguo: tiendas abajo, ventanas corridas, miradores y añadidos
       fh = 3.1; const col = lin(tono || pick(TONO.viejo)); P = Wd(PLANTA.recta(w, d)); let yy = suelo(P, 4.7, F.zocalo, col); const h = fl * fh, lit = 0.2 + r() * 0.16, bw = pick([3, 3.4, 3.8]), e = r() < 0.7 ? F.viejo : F.hueco; this.anillo(P, yy, yy + h, { e, sd, bw, fh, lit, c: col, base: yy });
-      if (cerca) { this.miradores(P, yy, h, fh, bw, sd, lit, col); const m = M('#8f8a80', { l: 'concrete', r: 0.95 }); if (r() < 0.5) for (let f = 1; f < fl; f++) this.imposta(P, yy + f * fh - 0.14, 0.16, 0.3, m); }
+      if (cerca) { nota.vuelos = this.miradores(P, yy, h, fh, bw, sd, lit, col); const m = M('#8f8a80', { l: 'concrete', r: 0.95 }); if (r() < 0.5) for (let f = 1; f < fl; f++) this.imposta(P, yy + f * fh - 0.14, 0.16, 0.3, m); }
       yy += h; this.imposta(P, yy - 0.1, 0.35, 0.45, M('#938d82', { l: 'concrete', r: 0.95 })); this.azotea(P, yy + 0.25, { c: col, gordo: 1, x, z, yaw, w, d }); top = yy + 0.25; H = top - y; nota.recta = true;
     }
     const Q4 = Wd(PLANTA.recta(w, d)), o = { P: Q4, x, z, y, h: H, w: w * 2, dp: d * 2, yaw: a, top, res: { floors: fl + 1, hG: tipo === 'bloque' ? 4.7 : 6.2, fl: fh }, style: tipo === 'bloque' ? 'bloque' : 'torre', tipo, sd, nota }; void lejosF; this.lista.push(o); return o;
@@ -251,11 +251,14 @@ export class Torres {
   pilastras(P, y0, y1, bw, col) { const G = this.geo(P[0][0], P[0][1]); G.use(M('#' + new THREE.Color(...col).getHexString(), { l: 'smooth', r: 0.75 })); for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < bw) continue; const n = Math.max(1, Math.round(L / bw)); for (let e = 0; e <= n; e++) { const t = e / n; G.at(a[0] + (b[0] - a[0]) * t, 0, a[1] + (b[1] - a[1]) * t, Math.atan2(-(b[1] - a[1]) / L, (b[0] - a[0]) / L)); G.box(-0.16, y0, 0, 0.16, y1, 0.42, 'FLRU'); } } G.reset(); }
   // cuerpos volados de una o dos crujías, de la primera planta a la última
   miradores(P, y, h, fh, bw, sd, lit, col) {
+    const vuelos = [];   // saliente real por fachada para montar los rótulos y las pantallas
     const r = this.r, g = this.zona(P[0][0], P[0][1]), G = this.geo(P[0][0], P[0][1]); for (let k = 0; k < P.length; k++) {
       const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < bw * 2.5) continue; const n = Math.round(L / bw), w = L / n, tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, nx = -tz, nz = tx; if (r() < 0.3) continue;
       const paso = r() < 0.5 ? 2 : 3, D = 0.75 + r() * 0.35, Q = (t, d) => [a[0] + tx * t + nx * d, a[1] + tz * t + nz * d], alt = h - (r() < 0.4 ? fh : 0);
+      vuelos[k] = D;
       for (let e = r() < 0.5 ? 0 : 1; e < n; e += paso) { const t0 = e * w + 0.12, t1 = (e + 1) * w - 0.12, o = { sd, bw: w, fh, lit, c: col, base: y, n0: 200 + e }; this.pared(g, Q(t0, D), Q(t1, D), Q(t0, D), Q(t1, D), y, y + alt, { ...o, e: F.viejo }); this.pared(g, Q(t0, 0), Q(t0, D), Q(t0, 0), Q(t0, D), y, y + alt, { ...o, e: F.liso }); this.pared(g, Q(t1, D), Q(t1, 0), Q(t1, D), Q(t1, 0), y, y + alt, { ...o, e: F.liso }); const V = (p, yy) => [p[0], yy, p[1]]; G.use(M('#8f8a80', { l: 'concrete', r: 0.95 })).quad(V(Q(t0, 0), y), V(Q(t1, 0), y), V(Q(t1, D), y), V(Q(t0, D), y)).quad(V(Q(t0, D), y + alt), V(Q(t1, D), y + alt), V(Q(t1, 0), y + alt), V(Q(t0, 0), y + alt)); }
     }
+    return vuelos;
   }
   /** Zócalo comercial de una manzana: tiendas, una o dos plantas y terraza con jardineras. Devuelve la cota de la terraza */
   zocalo(P, y, fl) {
